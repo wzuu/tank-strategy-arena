@@ -15,7 +15,7 @@ export async function testPractice({postgres, request, createTank, addVersion, c
     return result.json();
   }
 
-  // Switching both accounts to fresh ranked tanks starts an empty board while preserving their previous matches.
+  // Give both accounts distinguishable active tanks while keeping their existing season results.
   const players = [];
   for (const [index,cookie] of cookies.entries()) {
     const name = '练习对手 ' + (index+1);
@@ -99,8 +99,8 @@ export async function testPractice({postgres, request, createTank, addVersion, c
   await ranked(1,[first.moving,second.held],{time:'2096-01-04'});
   await lead(second,1000);
   const tied = (await read('/api/leaderboard?by=wins')).rows;
-  assert.equal(tied[0].wins,tied[1].wins);
-  assert.equal(tied[0].games,tied[1].games);
+  assert.deepEqual(tied.slice(0,2).map(row=>[row.tank_name,row.points,row.rank]),
+    [[second.name,1000,1],[first.name,1000,1]]);
   await practice(EXAMPLE,second);
 
   await ranked(0,bothMoving,{time:'2096-01-05'});

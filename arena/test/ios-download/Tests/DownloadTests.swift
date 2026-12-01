@@ -9,12 +9,20 @@ final class DownloadTests: XCTestCase {
             let close = safari.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "Dismiss", "Got It"])).firstMatch
             if close.exists && close.isHittable { close.tap() }
         }
+        let sound = safari.webViews.buttons["播放回放音效"]
+        guard sound.waitForExistence(timeout: 25), sound.isHittable else {
+            return XCTFail("Replay audio control missing. " + safari.debugDescription)
+        }
+        sound.tap()
         let play = safari.webViews.buttons["播放已下载的 MP4"]
-        XCTAssertTrue(play.waitForExistence(timeout: 25), "Playback control missing. " + safari.debugDescription)
-        XCTAssertTrue(play.isHittable, "Playback control covered. " + safari.debugDescription)
+        guard play.waitForExistence(timeout: 40), play.isHittable else {
+            return XCTFail("No audible replay waveform after native tap. " + safari.debugDescription)
+        }
         play.tap()
         let played = safari.webViews.buttons["已验证下载视频播放"]
-        XCTAssertTrue(played.waitForExistence(timeout: 50), "Movie did not advance. " + safari.debugDescription)
+        guard played.waitForExistence(timeout: 55) else {
+            return XCTFail("Saved movie did not advance with an enabled audio track. " + safari.debugDescription)
+        }
         let link = safari.webViews.links.matching(NSPredicate(format: "label CONTAINS %@", "保存 MP4")).firstMatch
         XCTAssertTrue(link.waitForExistence(timeout: 20), safari.debugDescription)
         XCTAssertTrue(link.isHittable, safari.debugDescription)

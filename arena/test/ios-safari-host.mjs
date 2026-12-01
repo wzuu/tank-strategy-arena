@@ -64,7 +64,7 @@ server.on('request',(req,res)=>{
     if (req.method==='POST') {
       if (req.headers.origin!==clientOrigin) {res.writeHead(403);return res.end();}
       if (!nativePlayback || req.headers['x-saved-sha256']!==nativeFile?.sha256 ||
-          Number(req.headers['x-saved-bytes'])!==nativeFile?.savedBytes) {res.writeHead(409);return res.end();}
+          Number(req.headers['x-saved-bytes'])!==nativeFile?.savedBytes || !(Number(req.headers['x-aac-peak'])>.0001)) {res.writeHead(409);return res.end();}
       return res.end('confirmed',()=>end(0,'MobileSafari passed: verified playback and native Downloads bytes'));
     }
     res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
@@ -91,7 +91,7 @@ server.on('request',(req,res)=>{
       if (data.status==='verified' && data.stage==='save-and-decode-history-mp4' && nativeFile) {
         const {savedBytes,video,duration,playedTo,canShare}=data.detail;
         nativePlayback=savedBytes===nativeFile.savedBytes && video?.[0]===640 && video[1]===464 &&
-          duration>0 && playedTo>0 && canShare===true && data.detail.audioPeak>.0001 && data.detail.exportPeak>.0001;
+          duration>0 && playedTo>0 && canShare===true && data.detail.audioPeak>.0001 && data.detail.nativeAudio===true && data.detail.nativeMedia?.muted===false;
       }
       console.log(JSON.stringify(data));
       res.end('ok',()=>{

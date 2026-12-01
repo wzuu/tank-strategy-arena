@@ -117,11 +117,21 @@ jobs:
           test -n "$saved" && test "$(shasum -a 256 "$saved" | cut -d' ' -f1)" = "$expected"
           ffprobe -v error -select_streams a:0 -show_entries stream=codec_name,profile -of json "$saved" |
             jq -e '.streams[0] | .codec_name == "aac" and .profile == "LC"'
+          "$FFMPEG_PATH" -v error -i "$saved" -map 0:a:0 -ac 1 -ar 24000 -f s16le "$RUNNER_TEMP/saved-audio.pcm"
+          peak=$(python3 - "$RUNNER_TEMP/saved-audio.pcm" <<'PY'
+          import array, pathlib, sys
+          samples = array.array("h", pathlib.Path(sys.argv[1]).read_bytes())
+          peak = max(map(abs, samples), default=0) / 32768
+          if peak <= 0.0001: raise SystemExit("The native Downloads AAC audio decoded to silence")
+          print(peak)
+          PY
+          )
+          echo "Decoded AAC-LC peak in native Downloads: $peak"
           actual=$(shasum -a 256 "$saved" | cut -d' ' -f1)
           bytes=$(stat -f '%z' "$saved")
           echo "Native Safari saved $name ($bytes bytes, SHA-256 $actual)."
           curl --fail --silent --show-error -X POST -H 'Origin: http://127.0.0.1:4174' \
-            -H "X-Saved-SHA256: $actual" -H "X-Saved-Bytes: $bytes" http://127.0.0.1:4174/__ios/native
+            -H "X-Saved-SHA256: $actual" -H "X-Saved-Bytes: $bytes" -H "X-AAC-Peak: $peak" http://127.0.0.1:4174/__ios/native
           wait "$harness" || { cat "$RUNNER_TEMP/safari-ios.log"; exit 1; }
           cat "$RUNNER_TEMP/safari-ios.log"
       - name: Capture the simulator

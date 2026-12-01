@@ -17,8 +17,17 @@ function check(value,message) {
   if (!value) throw new Error(message);
 }
 async function report(status,detail) {
-  await fetch('/__ios/event',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({stage,status,detail,route:location.pathname})});
+  const body=JSON.stringify({stage,status,detail,route:location.pathname});
+  for (let attempt=0;attempt<3;attempt++) {
+    try {
+      const response=await fetch('/__ios/event',{method:'POST',headers:{'Content-Type':'application/json'},body});
+      if (!response.ok) throw Error('HTTP '+response.status);
+      return;
+    } catch(error) {
+      if (attempt===2) throw Error('Cannot report '+status+' in '+stage+': '+error.message);
+      await sleep(300*(attempt+1));
+    }
+  }
 }
 async function step(name) {
   stage=name;
@@ -120,45 +129,58 @@ async function verifyMp4(score) {
   reopened.close();
   check(saved.size===blob.size && saved.size>1024,'saved MP4 is incomplete');
   const native=(await (await fetch('/__ios/native')).json()).enabled;
+  // Read the persisted File once, before XCTest activates Safari. Keep the exact
+  // bytes alive for playback while the simulator may suspend the IndexedDB store.
+  const savedBytes=await saved.arrayBuffer();
+  const movie=new File([savedBytes],saved.name,{type:'video/mp4'});
   const player=document.createElement('video');
-  player.width=240;player.height=174;player.muted=true;player.playsInline=true;player.preload='metadata';
-  player.src=URL.createObjectURL(saved);
+  player.width=240;player.height=174;player.playsInline=true;player.preload='metadata';
+  player.src=URL.createObjectURL(movie);
   const play=document.createElement('button');
-  play.type='button';play.textContent='播放已下载的 MP4';
-  let touched=false,playError='';
+  play.type='button';play.textContent='播放回放音效';
+  let heard=false,touched=false,playError='';
   play.addEventListener('click',event=>{
-    if (native && !event.isTrusted) return;
+    if (!event.isTrusted) return;
+    if (!heard) {
+      if (!$('#play').textContent.includes('暂停')) $('#play').click();
+      return;
+    }
     touched=true;
+    player.muted=false;
     player.play().catch(error=>{playError=error.name;});
-    $('#play').click();
   });
   link.parentElement.before(player,play);
   play.scrollIntoView({block:'center'});
   let keepPlaybackMarker=false;
   try {
+    lastControl='native-replay-audio';
     if (native) {
-      const hash=await crypto.subtle.digest('SHA-256',await saved.arrayBuffer());
+      const hash=await crypto.subtle.digest('SHA-256',savedBytes);
       const sha256=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
-      await report('native-ready',{name:link.download,sha256,savedBytes:saved.size});
-    } else { play.click(); }
-    await until(()=>touched,'XCTest tap on the visible MP4 play button',180000);
-    await report('checking','native-play-tapped');
-    const state=()=>({ready:player.readyState,network:player.networkState,mediaError:player.error?.code ?? null,playError,
-      currentTime:player.currentTime,video:[player.videoWidth,player.videoHeight]});
-    try { await until(()=>player.currentTime>0 || player.error || playError,'native video playback',45000); }
-    catch { throw new Error('Native playback timed out '+JSON.stringify(state())); }
-    check(!playError && !player.error && player.videoWidth===640 && player.videoHeight===464 && player.duration>0,
-      'Saved H.264 video cannot play '+JSON.stringify(state()));
-    await until(()=>window.arenaAudioProbe.peak>.0001,'audible Web Audio samples from the ranked replay',15000);
+      await report('native-ready',{name:link.download,sha256,savedBytes:movie.size});
+    }
+    await until(()=>window.arenaAudioProbe.peak>.0001,'XCTest gesture and audible ranked replay',180000);
     if ($('#play').textContent.includes('暂停')) $('#play').click();
-    const sound=await window.arenaAudioProbe.context.decodeAudioData(await saved.arrayBuffer());
-    let exportPeak=0;
-    for (const sample of sound.getChannelData(0)) exportPeak=Math.max(exportPeak,Math.abs(sample));
-    check(exportPeak>.0001,'exported AAC decoded to silence while webpage muted');
-    check(navigator.canShare?.({files:[saved]}),'iOS cannot share the saved movie');
+    heard=true;
+    play.textContent='播放已下载的 MP4';
+    play.scrollIntoView({block:'center'});
+    await report('checking',{phase:'ranked-replay-audible',audioPeak:window.arenaAudioProbe.peak});
+    lastControl='native-play-saved-movie';
+    await until(()=>touched,'XCTest tap on saved MP4 playback',120000);
+    const audioTrack=()=>Boolean(player.audioTracks?.length && player.audioTracks[0].enabled || player.webkitAudioDecodedByteCount>0);
+    const state=()=>({ready:player.readyState,mediaError:player.error?.code ?? null,playError,muted:player.muted,
+      currentTime:player.currentTime,video:[player.videoWidth,player.videoHeight],audioTracks:player.audioTracks?.length,
+      selected:player.audioTracks?.[0]?.enabled,decodedAudioBytes:player.webkitAudioDecodedByteCount});
+    lastControl='native-media-audio-and-video';
+    try {await until(()=>player.currentTime>0 && audioTrack() || player.error || playError,'audible AAC and H.264 playback',40000);}
+    catch {throw new Error('Native playback timed out '+JSON.stringify(state()));}
+    check(!playError && !player.error && !player.muted && audioTrack() && player.videoWidth===640 && player.videoHeight===464 && player.duration>0,
+      'Saved H.264/AAC movie cannot play '+JSON.stringify(state()));
+    check(navigator.canShare?.({files:[movie]}),'iOS cannot share the saved movie');
     player.pause();
-    await report('verified',{savedBytes:saved.size,video:[player.videoWidth,player.videoHeight],duration:player.duration,
-      playedTo:player.currentTime,canShare:true,audioPeak:window.arenaAudioProbe.peak,exportPeak});
+    lastControl='native-report-before-save';
+    await report('verified',{savedBytes:movie.size,video:[player.videoWidth,player.videoHeight],duration:player.duration,
+      playedTo:player.currentTime,canShare:true,audioPeak:window.arenaAudioProbe.peak,nativeMedia:state(),nativeAudio:true});
     if (native) {
       keepPlaybackMarker=true;
       player.hidden=true;
