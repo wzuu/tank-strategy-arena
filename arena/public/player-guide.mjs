@@ -138,7 +138,10 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
     showDialog('workbench');
     $('strategy').focus();
   });
-  bind('guideImport','click',()=>{showDialog('workbench');$('strategy').focus();});
+  bind('guideImport','click',()=>{
+    showDialog('workbench');
+    if (!matchMedia('(pointer: coarse)').matches) $('strategy').focus();
+  });
   bind('guideLogin','click',()=>showDialog('account'));
   bind('inspectDraft','click',async()=>{
     const {draft}=await api('/api/strategy-drafts/'+$('draftChoice').value);

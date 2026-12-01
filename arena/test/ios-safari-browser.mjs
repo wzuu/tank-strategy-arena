@@ -2,6 +2,7 @@ const $=selector=>document.querySelector(selector);
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const visible=selector=>Boolean($(selector)?.getClientRects().length);
 let stage='loading';
+let lastControl='';
 function check(value,message) {
   if (!value) throw new Error(message);
 }
@@ -24,10 +25,17 @@ function hittable(element) {
   return r.width>0 && r.height>0 && (hit===element || element.contains(hit));
 }
 async function tap(selector) {
+  lastControl=selector;
   await until(()=>visible(selector) && !$(selector).disabled,selector);
   const element=$(selector);
-  element.scrollIntoView({block:'center',behavior:'instant'});
-  await until(()=>hittable(element),'unobstructed '+selector);
+  if (document.activeElement!==element && document.activeElement?.matches('textarea,input:not([type=range])')) {
+    document.activeElement.blur();
+  }
+  await until(()=>{
+    if (hittable(element)) return true;
+    element.scrollIntoView({block:'center',behavior:'instant'});
+    return false;
+  },'unobstructed '+selector);
   element.click();
 }
 function firstScreen() {
@@ -117,6 +125,12 @@ async function run() {
   await nav('/');
   await report('passed',{score,rounds:3,viewport:[innerWidth,innerHeight]});
 }
-window.addEventListener('error',event=>void report('failed',event.message));
-window.addEventListener('unhandledrejection',event=>void report('failed',String(event.reason)));
-run().catch(error=>report('failed',String(error.stack ?? error)));
+function reportFailure(error) {
+  const viewport=window.visualViewport;
+  return report('failed',{message:error?.message ?? String(error),stack:error?.stack,lastControl,focus:document.activeElement?.id,
+    dialog:$('dialog[open]')?.id,viewport:[viewport.width,viewport.height,viewport.offsetTop,viewport.scale],
+    feedback:['#strategyError','#strategyStatus','#guideFeedback','#queueStatus'].map(id=>$(id)?.textContent).filter(Boolean)});
+}
+window.addEventListener('error',event=>void reportFailure(event.error ?? event.message));
+window.addEventListener('unhandledrejection',event=>void reportFailure(event.reason));
+run().catch(reportFailure);

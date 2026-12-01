@@ -45,6 +45,7 @@ const server=createServer((req,res)=>{
   const headers={...req.headers,host:'127.0.0.1:4173'};
   if (headers.origin===clientOrigin) headers.origin=upstream;
   const forwarded=request(upstream,{path:target.pathname+target.search,method:req.method,headers},reply=>{
+    if (req.method==='POST' && ['/api/strategies','/api/challenges'].includes(path)) console.log(req.method,path,reply.statusCode);
     const html=req.method==='GET' && reply.headers['content-type']?.startsWith('text/html');
     if (!html) { res.writeHead(reply.statusCode,reply.headers); return reply.pipe(res); }
     let source='';

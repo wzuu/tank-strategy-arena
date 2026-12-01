@@ -81,6 +81,7 @@ button:disabled{opacity:.42;cursor:not-allowed}
 #strategyForm{margin-top:12px}
 textarea,input:not([type=range]),select{max-width:100%;padding:7px 9px;border:1px solid #a1a1aa;border-radius:8px;background:#fff}
 textarea{width:100%;resize:vertical;font: .95rem/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
+@media(pointer:coarse){#strategy{font-size:16px}}
 textarea:user-invalid,textarea[aria-invalid=true]{border-color:#b91c1c}
 .error{color:#b91c1c}
 .hint,.notice,.rule-text{color:var(--ink-2);overflow-wrap:anywhere}
