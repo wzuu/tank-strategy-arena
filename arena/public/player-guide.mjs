@@ -22,12 +22,13 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,copyRules
     const tank=state.tanks.find(t=>t.id===chosen?.tank);
     const selectedVersion=state.versions.find(v=>v.id===chosen?.version);
     $('guideTitle').textContent=tank?'练习你的坦克策略':'创建你的坦克策略';
+    $('guideIntro').textContent=tank?'先用当前版本练习十局，回看每一局或授权 AI 复盘。也可以导入改进后的策略再比较结果。':
+      '把提示词交给 AI 生成策略 JSON，再导入竞技场。支持 API 的工具也可以按说明直接上传草稿。';
     $('guideStep').textContent=tank?'坦克与练习':drafts.length?'为策略绑定坦克':'选择策略草稿';
     $('draftEmpty').hidden=Boolean(drafts.length);
     $('bindDraft').hidden=!drafts.length;
-    $('guideBatch').hidden=!chosen;
+    $('guideReady').hidden=!chosen;
     $('guideBatch').disabled=Boolean(state.batchPending);
-    $('guideRank').hidden=!chosen;
     $('guideTanks').hidden=!state.tanks.length;
     $('guideSelection').textContent=tank?'当前坦克 '+tank.name+' · 策略 '+selectedVersion.digest.slice(0,8):'';
     const key=JSON.stringify(state.tanks.map(t=>[t.id,t.name]));

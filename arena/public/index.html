@@ -70,6 +70,13 @@
             <h3 id="guideStep">选择策略草稿</h3>
             <button type="button" id="refreshDrafts">刷新草稿</button>
           </div>
+          <div id="guideReady" class="stack" hidden>
+            <p id="guideSelection" class="hint"></p>
+            <div class="row wrap">
+              <button id="guideBatch" class="primary" type="button">练习十局</button>
+              <button id="guideRank" type="button">参加排位</button>
+            </div>
+          </div>
           <p id="draftEmpty" class="hint">在工作台保存草稿，或授权 AI 上传后刷新。</p>
           <form id="bindDraft" class="stack" hidden>
             <div class="selectors">
@@ -79,11 +86,8 @@
             <label id="draftNameLabel" class="stack">新坦克名称<input id="draftTankName" maxlength="32" autocomplete="off" required></label>
             <div class="row wrap"><button type="submit" class="primary">绑定策略</button><button id="inspectDraft" type="button">查看草稿</button><button id="deleteDraft" type="button">移除草稿</button></div>
           </form>
-          <p id="guideSelection" class="hint"></p>
           <div class="row wrap">
-            <button id="guideBatch" class="primary" type="button" hidden>练习十局</button>
             <button id="guideTanks" type="button" hidden>选择坦克与版本</button>
-            <button id="guideRank" type="button" hidden>参加排位</button>
             <button id="guideHistory" type="button">历史与 AI 复盘</button>
           </div>
         </div>
@@ -232,7 +236,7 @@
       <details id="historyAccess" class="key-access">
         <summary>训练数据 API</summary>
         <div class="stack">
-          <p class="hint">工具可用只读密钥查询你参与且有回放的已结算比赛，并下载回放。<a href="/training-api" target="_blank" rel="noopener noreferrer">查看下载接口文档</a></p>
+          <p class="hint">工具可用只读密钥查询你的十局练习和有回放的已结算排位，并下载回放。<a href="/training-api" target="_blank" rel="noopener noreferrer">查看下载接口文档</a></p>
           <p id="keyMeta" data-key="meta" role="status"></p>
           <p id="keyExpiry" data-key="expiry" class="hint"></p>
           <div class="row wrap">

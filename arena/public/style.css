@@ -55,7 +55,7 @@ main>.layout{height:clamp(520px,78dvh,830px)}
 .batch-results{padding:9px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
 .batch-results strong{display:block;margin-bottom:5px}
 #batchRounds{gap:4px}
-#batchRounds button{min-height:31px;padding-inline:8px;font-size:12px}
+#batchRounds button{min-height:31px;padding-inline:8px;font-size:12px;transition:none}
 .btn,button:not(.btn){display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid var(--line-2);border-radius:10px;background:#fafafa;color:var(--ink);font-size:13px;font-weight:700;cursor:pointer;transition:background .14s,border-color .14s}
 button:hover:not(:disabled){background:#f0f0f3;border-color:#a1a1aa}
 button:disabled{opacity:.42;cursor:not-allowed}
