@@ -6,11 +6,7 @@ import {SCHEMA, RULE_VERSION} from './strategy-spec.mjs';
 
 const root = new URL('../public/', import.meta.url);
 const assets = new URL('generated/', root);
-const offline = await readFile(new URL('../../tank-trouble-2.html', import.meta.url), 'utf8');
-const inline = offline.match(/<script>\s*([\s\S]*?)<\/script>/)?.[1];
-const marker = inline?.lastIndexOf('if (isDodgePreview) {\n  installDodgePreviewWorker();');
-if (!marker || marker < 0) throw new Error('Offline engine entry not found');
-let core = inline.slice(0, marker);
+let core = await readFile(new URL('./engine-source.js', import.meta.url), 'utf8');
 function editFunction(name, next, edit) {
   const start = core.indexOf('function ' + name + '(');
   const end = core.indexOf('function ' + next + '(', start + 1);
