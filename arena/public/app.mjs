@@ -1,5 +1,5 @@
 import validate from './generated/validate.mjs';
-import {LIMITS} from './generated/strategy-spec.mjs';
+import {AI_PROMPT,EXAMPLE,LIMITS,RULE_TEXT} from './generated/strategy-spec.mjs';
 
 const $ = id => document.getElementById(id);
 const state={user:null,dev:false,rules:null,tanks:[],versions:[],board:'wins',historyCursor:null,historyKey:'',clip:null,frame:0,round:0};
@@ -387,7 +387,7 @@ function practice(value,preview=false) {
 
 async function copyRules(notice) {
   try {
-    await navigator.clipboard.writeText(state.rules.prompt);
+    await navigator.clipboard.writeText(state.rules?.prompt ?? AI_PROMPT);
     text(notice,'已复制固定规则和 AI 提示词。');
   } catch {
     showDialog('rules');
@@ -398,11 +398,11 @@ async function copyRules(notice) {
 }
 function samplePractice() {
   if (sampleClip) loadClip(sampleClip,'浏览器练习');
-  else practice(state.rules.example);
+  else practice(EXAMPLE);
 }
 bind('copyRules','click',()=>copyRules('strategyStatus'),'strategyStatus');
 bind('copyRulesFromRules','click',()=>copyRules('rulesStatus'),'rulesStatus');
-bind('fillExample','click',()=>setStrategy(state.rules.example),'strategyStatus');
+bind('fillExample','click',()=>setStrategy(EXAMPLE),'strategyStatus');
 bind('samplePractice','click',samplePractice,'battleStatus');
 bind('play','click',()=>state.clip?(animation?stop():start()):samplePractice(),'battleStatus');
 bind('speed','click',()=>{
@@ -494,11 +494,14 @@ for (const tab of ['wins','rate']) bind(tab,'click',async()=>{
 },'boardStatus');
 
 draw();
+for(const id of ['samplePractice','play']) $(id).disabled=false;
+text('rulesText',RULE_TEXT);
+$('prompt').value=AI_PROMPT;
+practice(EXAMPLE,true);
 try {
   state.rules=await api('/api/rules');
   text('rulesText',state.rules.text);
   $('prompt').value=state.rules.prompt;
-  practice(state.rules.example,true);
   await Promise.all([initAccount(),refreshBoard()]);
   const loginError=new URL(location.href).searchParams.get('login');
   if (loginError) showDialog('account');

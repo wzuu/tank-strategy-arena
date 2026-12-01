@@ -147,6 +147,26 @@ test('PostgreSQL permissions and online match workflow', {timeout:60_000}, async
       const {chromium}=await import('playwright');
       const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
       try {
+        const delayed=await browser.newPage();
+        let resumeRules;
+        const blockedRules=new Promise(resolve=>{resumeRules=resolve;});
+        await delayed.route('**/api/rules',async route=>{
+          await blockedRules;
+          await route.continue();
+        });
+        try {
+          await delayed.goto(origin,{waitUntil:'commit'});
+          await delayed.locator('#samplePractice').click();
+          await delayed.locator('#replayControls').waitFor();
+          assert.equal(await delayed.locator('#battleStatus').textContent(),'');
+          const response=delayed.waitForResponse(r=>new URL(r.url()).pathname==='/api/rules');
+          resumeRules();
+          assert.ok((await response).ok());
+          assert.equal(await delayed.locator('#replayControls').isVisible(),true);
+        } finally {
+          resumeRules();
+          await delayed.close();
+        }
         const page=await browser.newPage({viewport:{width:1280,height:800}});
         const pageErrors=[];
         page.on('pageerror',error=>pageErrors.push(error.message));
