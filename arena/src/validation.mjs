@@ -9,7 +9,7 @@ export class HttpError extends Error {
   }
 }
 export const digest = value => createHash('sha256').update(value).digest('hex');
-export function strategyData(source) {
+export function parseStrategy(source) {
   if (typeof source !== 'string' || Buffer.byteLength(source) > LIMITS.bytes) {
     throw new HttpError(413, '策略文件最大为 32 KiB。');
   }
@@ -21,7 +21,10 @@ export function strategyData(source) {
       keyword === 'additionalProperties' ? '/' + params.additionalProperty : '');
     throw new HttpError(422, `策略字段 ${location || '/'} 无效。`);
   }
-  const normalized = JSON.stringify(parsed, (key, value) =>
+  return parsed;
+}
+export function strategyData(source) {
+  const normalized = JSON.stringify(parseStrategy(source), (key, value) =>
     value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.keys(value).sort().map(name => [name, value[name]])) : value);
   return {strategy: normalized, hash: digest(normalized)};

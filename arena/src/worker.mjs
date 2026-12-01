@@ -1,22 +1,11 @@
-import {Worker} from 'node:worker_threads';
+import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {pool} from './db.mjs';
 import {matchWaiting,leaseMatch,settle,failMatch} from './ranking.mjs';
+import {simulate} from './simulation.mjs';
 
 export function simulateJob(job) {
-  return new Promise((resolve,reject) => {
-    const task = new Worker(new URL('./run-match.mjs',import.meta.url), {
-      workerData: {entries:job.entries,seed:job.seed}, env:{},
-      resourceLimits:{maxOldGenerationSizeMb:128,maxYoungGenerationSizeMb:24,stackSizeMb:4}
-    });
-    const timer = setTimeout(() => {
-      task.terminate();
-      reject(new Error('Match timed out'));
-    },30_000);
-    task.once('message', value => { clearTimeout(timer); resolve(value); });
-    task.once('error', error => { clearTimeout(timer); reject(error); });
-    task.once('exit', code => { clearTimeout(timer); reject(new Error('Simulator exited ' + code)); });
-  });
+  return simulate(new URL('./run-match.mjs',import.meta.url),{entries:job.entries,seed:job.seed});
 }
 async function run() {
   let stopping = false;
@@ -51,4 +40,4 @@ async function run() {
   }
   await pool.end();
 }
-if (process.argv[1] && import.meta.url === new URL(process.argv[1],'file:').href) await run();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await run();

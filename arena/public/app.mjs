@@ -28,8 +28,8 @@ function showDialog(id) {
   }
   if (!$(id).open) $(id).showModal();
 }
-async function api(path, method='GET', value) {
-  const response=await fetch(path,{method,headers:value===undefined ? {} : {'Content-Type':'application/json'},
+async function api(path, method='GET', value, signal) {
+  const response=await fetch(path,{method,signal,headers:value===undefined ? {} : {'Content-Type':'application/json'},
     body:value===undefined ? undefined : JSON.stringify(value)});
   const data=await response.json();
   if (!response.ok) throw new Error(data.error || '请求失败。');
@@ -70,7 +70,7 @@ function readStrategy() {
       error.keyword==='additionalProperties' ? '/'+error.params.additionalProperty : '');
     throw new Error('策略字段 '+(location || '/')+' 无效。');
   }
-  return value;
+  return source;
 }
 function setStrategy(value) {
   $('strategy').value=JSON.stringify(value,null,2);
@@ -160,8 +160,11 @@ function addMatch(item) {
     button.className='btn';
     button.textContent='回放';
     button.addEventListener('click',async ()=>{
+      text('battleStatus','');
       try {
-        loadClip(await api('/api/matches/'+item.id+'/replay'),'排位回放');
+        const replay=await requestClip('/api/matches/'+item.id+'/replay');
+        if (!replay) return;
+        loadClip(replay,'排位回放');
         $('historyPanel').close();
         $('play').focus();
       } catch(error) { text('historyStatus',error.message); }
@@ -207,6 +210,7 @@ const speeds=[1,1.5,2,3];
 let speedIndex=0;
 let animation=0;
 let sampleClip;
+let stopPreview;
 let battleState='';
 function draw() {
   const clip=state.clip ?? sampleClip;
@@ -342,11 +346,10 @@ function pickRound(index) {
   $('seek').max=round.frames.length-1;
   draw();
 }
-function loadClip(clip,label) {
-  practiceWorker?.terminate();
-  practiceWorker=null;
-  clearTimeout(practiceTimer);
-  text('battleStatus','');
+function loadClip(clip,label,status='') {
+  stopPreview?.();
+  text('battleStatus',status);
+  sampleClip=null;
   state.clip=clip;
   $('readyOverlay').hidden=true;
   $('replayLabel').hidden=false;
@@ -360,30 +363,55 @@ function loadClip(clip,label) {
   text('replayLabel',label+'  '+clip.players.join(' 对 '));
   start();
 }
-let practiceWorker;
-let practiceTimer;
-function practice(value,preview=false) {
-  practiceWorker?.terminate();
-  clearTimeout(practiceTimer);
+function previewArena() {
   const worker=new Worker('/practice.mjs',{type:'module'});
-  practiceWorker=worker;
-  if (!preview) text('battleStatus','正在模拟练习。');
-  function finish(data) {
-    if (worker!==practiceWorker) return;
-    clearTimeout(practiceTimer);
+  const timer=setTimeout(finish,30000);
+  function finish() {
+    clearTimeout(timer);
     worker.terminate();
-    practiceWorker=null;
-    if (preview) {
-      if (!data.error) {sampleClip=data;draw();}
-      return;
-    }
-    text('battleStatus',data.error || '');
-    if (!data.error) loadClip(data,'浏览器练习');
+    stopPreview=null;
   }
-  practiceTimer=setTimeout(()=>finish({error:'练习运行超时。'}),30000);
-  worker.onmessage=({data})=>finish(data);
-  worker.onerror=()=>finish({error:'无法完成练习。'});
-  worker.postMessage(value);
+  stopPreview=finish;
+  worker.onmessage=({data})=>{
+    finish();
+    if (!state.clip && !data.error) {
+      sampleClip=data;
+      draw();
+    }
+  };
+  worker.onerror=finish;
+  worker.postMessage(null);
+}
+let clipRequest;
+async function requestClip(path,method,value) {
+  clipRequest?.abort();
+  const request=new AbortController();
+  clipRequest=request;
+  const timer=setTimeout(()=>request.abort(new Error('等待回放超时，请重试。')),45000);
+  try {
+    const data=await api(path,method,value,request.signal);
+    if (!request.signal.aborted) return data;
+  } catch(error) {
+    if (clipRequest===request) throw request.signal.reason ?? error;
+  } finally {
+    clearTimeout(timer);
+    if (clipRequest===request) clipRequest=null;
+  }
+}
+async function practice(source) {
+  const buttons=['samplePractice','repeatSample','strategyPractice'];
+  if (!state.clip) buttons.push('play');
+  for (const id of buttons) $(id).disabled=true;
+  text('battleStatus','正在模拟练习。');
+  try {
+    const result=await requestClip('/api/practice','POST',{source});
+    if (result) loadClip(result.replay,result.fallback?'示例练习':'胜场榜首练习',
+      result.fallback?'暂无榜首，当前对战示例策略':'');
+  } catch(error) {
+    text('battleStatus',error instanceof TypeError?'无法连接练习服务，请重试。':error.message);
+  } finally {
+    for (const id of buttons) $(id).disabled=false;
+  }
 }
 
 async function copyRules(notice) {
@@ -398,13 +426,13 @@ async function copyRules(notice) {
   }
 }
 function samplePractice() {
-  if (sampleClip) loadClip(sampleClip,'浏览器练习');
-  else practice(EXAMPLE);
+  return practice(JSON.stringify(EXAMPLE));
 }
 bind('copyRules','click',()=>copyRules('strategyStatus'),'strategyStatus');
 bind('copyRulesFromRules','click',()=>copyRules('rulesStatus'),'rulesStatus');
 bind('fillExample','click',()=>setStrategy(EXAMPLE),'strategyStatus');
 bind('samplePractice','click',samplePractice,'battleStatus');
+bind('repeatSample','click',samplePractice,'battleStatus');
 bind('play','click',()=>state.clip?(animation?stop():start()):samplePractice(),'battleStatus');
 bind('speed','click',()=>{
   const playing=Boolean(animation);
@@ -446,16 +474,15 @@ bind('upload','change',async e=>{
 },'strategyStatus');
 bind('strategyForm','submit',async e=>{
   e.preventDefault();
-  let value;
-  try {value=readStrategy();strategyError();}
+  let source;
+  try {source=readStrategy();strategyError();}
   catch(error){strategyError(error.message);$('strategy').focus();return;}
   if (e.submitter?.id!=='saveVersion') {
     $('workbench').close();
-    practice(value);
-    return;
+    return practice(source);
   }
   const tank=$('tanks').value;
-  const {version}=await api('/api/tanks/'+tank+'/strategies','POST',{source:$('strategy').value});
+  const {version}=await api('/api/tanks/'+tank+'/strategies','POST',{source});
   if (tank===$('tanks').value) await loadVersions(version.id);
   text('strategyStatus','已保存策略版本 '+version.digest.slice(0,8)+'。');
 },'strategyStatus');
@@ -498,7 +525,7 @@ draw();
 for(const id of ['samplePractice','play']) $(id).disabled=false;
 text('rulesText',RULE_TEXT);
 $('prompt').value=AI_PROMPT;
-practice(EXAMPLE,true);
+previewArena();
 const loginError=new URL(location.href).searchParams.get('login');
 if (loginError==='invite' || loginError==='failed') {
   showDialog('account');

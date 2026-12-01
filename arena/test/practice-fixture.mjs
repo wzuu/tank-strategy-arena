@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {ENGINE_VERSION, SEASON} from '../public/generated/release.mjs';
+import {EXAMPLE, RULE_VERSION} from '../src/strategy-spec.mjs';
+
+const hold = {version:RULE_VERSION, rules:[], fallback:{move:'hold', shoot:'never'}};
+const pursue = {...hold, fallback:{move:'pursue', shoot:'never'}};
+
+export async function testPractice({postgres, request, createTank, addVersion, cookies}) {
+  async function read(path, options) {
+    const result = await request(path,options);
+    assert.equal(result.status,200,path);
+    return result.json();
+  }
+
+  // Switching both accounts to fresh ranked tanks starts an empty board while preserving their previous matches.
+  const players = [];
+  for (const [index,cookie] of cookies.entries()) {
+    const name = '练习对手 ' + (index+1);
+    const {user} = await read('/api/me',{cookie});
+    const tank = await createTank(cookie,name);
+    const held = await addVersion(tank,cookie,hold);
+    const moving = await addVersion(tank,cookie,pursue);
+    await postgres.query('UPDATE profiles SET ranked_tank_id=$1 WHERE id=$2',[tank,user.id]);
+    players.push({name,user:user.id,tank,held,moving});
+  }
+  // Slot one wins the ID tiebreak under the board's ascending UUID order.
+  players.sort((a,b) => a.user < b.user ? 1 : -1);
+  const [first,second] = players;
+  async function ranked(winner,versions,{season=SEASON,status='completed',time}) {
+    const id = randomUUID();
+    await postgres.query(`
+      INSERT INTO matches(id,season,engine_version,rule_version,seed,status,winner_slot,completed_at)
+      VALUES($1,$2,$3,$4,1,$5,$6,$7)`,[id,season,ENGINE_VERSION,RULE_VERSION,status,winner,time]);
+    for (const [slot,player] of players.entries()) {
+      await postgres.query('INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name) VALUES($1,$2,$3,$4,$5,$6)',
+        [id,slot,player.user,player.tank,versions[slot],player.name]);
+    }
+  }
+
+  async function rankedState() {
+    const {rows} = await read('/api/leaderboard?by=wins');
+    const {matches} = await read('/api/history',{cookie:cookies[0]});
+    const {rows:tables} = await postgres.query(`
+      SELECT (SELECT count(*) FROM matches) AS match_count, (SELECT count(*) FROM entries) AS entry_count,
+             (SELECT jsonb_agg(q ORDER BY user_id) FROM queue q) AS queue,
+             (SELECT jsonb_agg(r ORDER BY user_id,season) FROM ratings r) AS ratings`);
+    return {rows,matches,tables};
+  }
+  async function practice(strategy,leader,cookie) {
+    const before = await rankedState();
+    assert.equal(before.rows[0]?.tank_name,leader?.name);
+    const data = await read('/api/practice',{method:'POST',cookie,body:{source:JSON.stringify(strategy)}});
+    assert.deepEqual(Object.keys(data).sort(),['fallback','replay']);
+    assert.equal(data.fallback,!leader);
+    assert.deepEqual(data.replay.players,['我的策略',leader?.name ?? '示例对手']);
+    assert.equal(data.replay.version,1);
+    assert.equal(data.replay.rounds.length,1);
+    const serialized = JSON.stringify(data.replay);
+    assert.ok(!serialized.includes(RULE_VERSION));
+    assert.doesNotMatch(serialized,/enemyDistancePx|"(?:strategy|source|rules|fallback)"/);
+    for (const {held,moving} of players) assert.ok(!serialized.includes(held) && !serialized.includes(moving));
+    assert.deepEqual(await rankedState(),before);
+    const {frames} = data.replay.rounds[0];
+    assert.ok(frames.length>1);
+    return frames;
+  }
+  function moved(frames,slot) {
+    const tank = frame => frame.tanks.find(([id]) => id===slot);
+    const [,x,y] = tank(frames[0]);
+    return frames.some(frame => tank(frame)[1]!==x || tank(frame)[2]!==y);
+  }
+
+  const bothMoving = [first.moving,second.moving];
+  await ranked(0,bothMoving,{season:'previous-test-season',time:'2026-01-08'});
+  await ranked(null,bothMoving,{status:'invalid',time:'2026-01-09'});
+  await practice(EXAMPLE);
+  const invalid = await request('/api/practice',{method:'POST',body:{source:'invalid'}});
+  assert.equal(invalid.status,422);
+
+  await ranked(0,bothMoving,{time:'2026-01-01'});
+  assert.equal(moved(await practice(hold,first),1),true);
+
+  // Insert the latest loss before the older win. Its stationary version is also older than the latest upload.
+  await ranked(1,[first.held,second.moving],{time:'2026-01-03'});
+  await ranked(0,bothMoving,{time:'2026-01-02'});
+  const stationary = await practice(hold,first,cookies[1]);
+  assert.equal(moved(stationary,0),false);
+  assert.equal(moved(stationary,1),false);
+
+  await ranked(1,[first.moving,second.held],{time:'2026-01-04'});
+  const tied = (await read('/api/leaderboard?by=wins')).rows;
+  assert.equal(tied[0].wins,tied[1].wins);
+  assert.equal(tied[0].games,tied[1].games);
+  assert.equal(moved(await practice(EXAMPLE,second),0),true);
+
+  await ranked(0,bothMoving,{time:'2026-01-05'});
+  await practice(hold,first);
+}

@@ -1,18 +1,15 @@
 坦克策略竞技场部署
 
 本机体验
-从项目根目录执行 cd arena，再执行 npm ci 和 npm run dev。
-打开 http://127.0.0.1:4173/ 。在两个不同浏览器配置文件或隐身窗口，
-分别登录测试账号 A 和 B。各建一辆坦克，填入示例，保存策略并加入排位。
-开发服务只监听本机，内置测试账号与临时数据库随进程结束而清除。
-另一个端口可用 PORT=4180 npm run dev。
+从项目根目录按 README.md 的“本地跑起来”步骤运行。默认地址为 http://127.0.0.1:4173/ 。
+需要更换端口时，先设置 PORT 环境变量，然后运行 npm run dev。以下为 PowerShell 写法。
+  $env:PORT = '4180'
+  npm run dev
+此时访问 http://127.0.0.1:4180/ 。在启动终端按 Enter，等命令退出即可清理整套临时数据库。
 
 联调及备份演练
-npm test 启动隔离的临时 PostgreSQL，使用两种数据库身份跑端到端测试。
-设置 PG_TOOLS 为 pg_dump 和 pg_restore 所在目录可运行恢复演练。
-先安装 Chromium 测试浏览器，再设置 ARENA_BROWSER_TEST=1 可运行浏览器测试，
-也可用 CHROMIUM_PATH 指向机器上已有的 Chromium 可执行文件。
-设置 ARENA_OIDC_TEST=1 可用本地 TLS 发行方运行生产登录契约测试，需 OpenSSL。
+在 arena 目录运行 npm test。浏览器、OIDC 和数据库恢复演练的环境变量和前置条件见
+仓库根目录 README.md 的“构建和测试”。
 
 生产前置条件
 使用专用私网 PostgreSQL 数据库和 HTTPS 站点。准备支持 OIDC 的托管登录提供方，
@@ -22,13 +19,14 @@ npm test 启动隔离的临时 PostgreSQL，使用两种数据库身份跑端到
 API 和模拟进程共用数据库但使用不同的登录身份。
 
 在数据库中事先由管理员创建两个 NOLOGIN 角色 arena_api 和 arena_worker，
-再把两个独立的 LOGIN 账号分别加入对应角色。API 和 worker 不能拥有表。
+再把两个独立的 LOGIN 账号分别加入对应角色。这两个账号使用各自角色的权限，
+由迁移管理员持有表的所有权。
 将 .env.api.example 和 .env.worker.example 作为模板，配置 .env.api 和 .env.worker。
-从 arena 目录运行 docker compose build web。
-用数据库管理员的 DATABASE_URL 执行：
+从 arena 目录运行 docker compose build web。web 和 worker 共用该镜像。
+在运行迁移的终端将 DATABASE_URL 设为管理员连接，执行以下命令。
   docker compose run --rm --no-deps -e DATABASE_URL web npm run migrate -- --roles
-保留该管理员连接用于运维，应用运行连接使用上面准备的两种低权限身份。
-启动服务：
+这一步初始化数据库并授予两个角色所需的表权限。为两个常驻服务保持各自的
+低权限连接配置，然后从 arena 目录启动服务。
   docker compose up -d
 在已有 HTTPS 反代中将流量转发到 127.0.0.1:4173，不公开容器端口或 PostgreSQL。
 反代设置上传请求体不超过 96 KiB，配置连接与速率限制。只有代理总是覆盖
@@ -38,11 +36,14 @@ X-Real-IP，且无法绕过代理访问应用时，才在 API 环境设置 TRUST
 运营
 生成邀请码时，把 DATABASE_URL 设为管理员连接，然后运行 npm run invite。
 生成的码七天有效且只能绑定一个新账号，应通过私密渠道发给受邀者。
-恢复或暂停排位使用 npm run admin -- resume 或 npm run admin -- pause。
+在同一管理员环境恢复或暂停排位使用 npm run admin -- resume 或 npm run admin -- pause。
 查看排队、运行、无效场次与回放占用使用 npm run admin -- status。
 状态查询、备份与邀请码生成从受控管理员环境执行。
 
-升级前先暂停排位，等待旧版本待结算的任务清空。再构建并同步更新 web 和 worker。
+升级前先暂停排位，保留旧 worker 直至 status 中 pending 和 running 同时为 0。
+waiting 表示尚未配成比赛的账号，暂停排位期间它们会留在队列中。
+在 arena 目录运行 docker compose build web 和 docker compose up -d，同步更新两个服务。
+核对服务状态和 /health 后，用管理员连接运行 npm run admin -- resume 恢复匹配。
 规则或引擎改变时赛季自动分开。旧排队在重新排队时替换，已结算历史与回放可读。
 使用托管数据库备份，并在隔离数据库定期演练恢复。公开前用两个真实受邀账号验证
 OIDC 登录、策略导入、排位、榜单与私有回放，并检查数据库备份和运行日志。

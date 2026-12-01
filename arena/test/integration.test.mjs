@@ -82,8 +82,8 @@ test('PostgreSQL permissions and online match workflow', {timeout:60_000}, async
     assert.equal((await request(strategyPath,{cookie:b})).status,404);
     assert.equal((await request(strategyPath,{method:'POST',cookie:a,body:{source:'{"script":"console.log(1)"}'}})).status,422);
     assert.equal((await request(strategyPath,{method:'POST',cookie:a,body:{source:' '.repeat(33000)}})).status,413);
-    async function addVersion(tank,cookie) {
-      const response=await request('/api/tanks/'+tank+'/strategies',{method:'POST',cookie,body:{source:JSON.stringify(EXAMPLE)}});
+    async function addVersion(tank,cookie,strategy=EXAMPLE) {
+      const response=await request('/api/tanks/'+tank+'/strategies',{method:'POST',cookie,body:{source:JSON.stringify(strategy)}});
       assert.equal(response.status,201);
       return (await response.json()).version.id;
     }
@@ -156,9 +156,27 @@ test('PostgreSQL permissions and online match workflow', {timeout:60_000}, async
         });
         try {
           await delayed.goto(origin,{waitUntil:'commit'});
-          await delayed.locator('#samplePractice').click();
+          const sampleResponse=delayed.waitForResponse(r=>new URL(r.url()).pathname==='/api/practice');
+          await delayed.getByRole('button',{name:'用示例开战',exact:true}).click();
+          const sample=await sampleResponse;
+          assert.equal(sample.request().method(),'POST');
+          assert.deepEqual(JSON.parse(sample.request().postDataJSON().source),EXAMPLE);
+          const {replay:sampleReplay}=await sample.json();
           await delayed.locator('#replayControls').waitFor();
           assert.equal(await delayed.locator('#battleStatus').textContent(),'');
+          assert.equal(await delayed.locator('#round option').count(),1);
+          const {rows:[leader]}=await (await request('/api/leaderboard?by=wins')).json();
+          assert.equal(await delayed.locator('#battleNames strong').nth(1).textContent(),leader.tank_name);
+          await delayed.route('**/api/practice',route=>route.fulfill({status:503,json:{error:'练习服务忙，请重试。'}}),{times:1});
+          await delayed.locator('#repeatSample').click();
+          await delayed.getByText('练习服务忙，请重试。',{exact:true}).waitFor();
+          const sampleRound=sampleReplay.rounds[0];
+          await delayed.route('**/api/practice',route=>route.fulfill({json:{fallback:true,replay:{
+            ...sampleReplay,players:['我的策略','示例对手'],rounds:[{...sampleRound,frames:sampleRound.frames.slice(0,1)}]
+          }}}),{times:1});
+          await delayed.locator('#repeatSample').click();
+          await delayed.getByText('暂无榜首，当前对战示例策略',{exact:true}).waitFor();
+          assert.equal(await delayed.locator('#battleNames strong').nth(1).textContent(),'示例对手');
           await delayed.locator('#sessionLink').click();
           await delayed.getByRole('button',{name:'测试账号 A',exact:true}).waitFor();
           await delayed.locator('#close-account').click();
@@ -180,11 +198,15 @@ test('PostgreSQL permissions and online match workflow', {timeout:60_000}, async
         await page.reload();
         await page.getByRole('button',{name:'测试玩家 A',exact:true}).waitFor();
         await page.locator('#showStrategy').click();
+        const editorSource=JSON.stringify({...EXAMPLE,rules:[]},null,2);
         await page.locator('#upload').setInputFiles({name:'strategy.json',mimeType:'application/json',
-          buffer:Buffer.from(JSON.stringify(EXAMPLE))});
+          buffer:Buffer.from(editorSource)});
         await page.waitForFunction(()=>document.querySelector('#strategyStatus').textContent==='文件已导入。');
+        const editorRequest=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/practice');
         await page.getByText('用这份策略练习',{exact:true}).click();
-        await page.waitForFunction(()=>document.querySelector('#play').disabled===false);
+        assert.deepEqual((await editorRequest).postDataJSON(),{source:editorSource});
+        await page.locator('#replayControls').waitFor();
+        assert.equal(await page.locator('#round option').count(),1);
         await page.locator('#showHistory').click();
         await page.getByRole('button',{name:'回放',exact:true}).click();
         await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3);
@@ -259,8 +281,12 @@ test('PostgreSQL permissions and online match workflow', {timeout:60_000}, async
       assert.equal(await settle(workerPool,next,result),true);
       assert.equal(await settle(workerPool,next,result),false);
     });
+    await t.test('practice follows the current wins leader without publishing strategies or changing ranked results',async()=>{
+      const {testPractice}=await import('./practice-fixture.mjs');
+      await testPractice({postgres,request,createTank,addVersion,cookies:[a,b]});
+    });
   } finally {
-    if (worker && worker.exitCode===null) {worker.kill('SIGTERM');await once(worker,'exit');}
+    if (worker && worker.exitCode===null && worker.signalCode===null) {worker.kill('SIGTERM');await once(worker,'exit');}
     if (http?.listening) await new Promise(resolve=>http.close(resolve));
     await Promise.all([apiPool?.end(),workerPool?.end(),postgres?.end()]);
     if (postgres) await pgServer.stop();

@@ -1,12 +1,14 @@
 import {createServer} from 'node:http';
 import {createReadStream} from 'node:fs';
-import {randomUUID} from 'node:crypto';
+import {randomInt,randomUUID} from 'node:crypto';
 import {isIP} from 'node:net';
+import {pathToFileURL} from 'node:url';
 import {config} from './config.mjs';
 import {pool,transaction} from './db.mjs';
 import {createAuth} from './auth.mjs';
-import {digest,HttpError,displayName,strategyData,uuid} from './validation.mjs';
-import {joinQueue,leaderboard} from './ranking.mjs';
+import {digest,HttpError,displayName,parseStrategy,strategyData,uuid} from './validation.mjs';
+import {joinQueue,leaderboard,practiceOpponent} from './ranking.mjs';
+import {simulate} from './simulation.mjs';
 import {RULE_VERSION,AI_PROMPT,RULE_TEXT,EXAMPLE,SCHEMA} from './strategy-spec.mjs';
 import {ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
 
@@ -16,6 +18,7 @@ const assets = new Map([
 ]);
 const mime = {html:'text/html',css:'text/css',mjs:'text/javascript'};
 const auth = createAuth(pool,config);
+let activePractices=0;
 
 function json(res,value,status=200) {
   res.statusCode=status;
@@ -113,6 +116,24 @@ async function route(req,res) {
     const start=await auth.start(invite);
     res.setHeader('Set-Cookie',start.cookie);
     return json(res,{url:start.url});
+  }
+  if (method==='POST' && path==='/api/practice') {
+    await throttle('practice:'+remoteKey(req),30);
+    const {source}=await requestJson(req);
+    const strategy=parseStrategy(source);
+    if (activePractices>=2) throw new HttpError(503,'练习场正忙，请稍后重试。');
+    activePractices++;
+    try {
+      const opponent=await practiceOpponent(pool);
+      const round=await simulate(new URL('./practice-round.mjs',import.meta.url),{
+        strategies:[strategy,opponent?.strategy ?? EXAMPLE],seed:randomInt(1,2**32)
+      });
+      return json(res,{fallback:!opponent,replay:{
+        version:1,players:['我的策略',opponent?.tank_name ?? '示例对手'],rounds:[round]
+      }});
+    } finally {
+      activePractices--;
+    }
   }
   if (method==='POST' && path==='/api/dev-session') {
     const {choice}=await requestJson(req);
@@ -225,7 +246,7 @@ export const server=createServer({requestTimeout:12000,headersTimeout:8000},(req
     return json(res,{error:'服务暂不可用。'},503);
   });
 });
-if (process.argv[1] && import.meta.url === new URL(process.argv[1],'file:').href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await pool.query('SELECT 1 FROM settings LIMIT 1');
   server.listen(config.port,config.host,()=>console.log('Arena HTTP listener ready'));
   for (const signal of ['SIGINT','SIGTERM']) process.once(signal,()=>server.close(()=>pool.end()));

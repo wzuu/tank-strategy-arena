@@ -51,8 +51,8 @@
           <div class="overlay" id="readyOverlay">
             <div class="ready">
               <strong>战场已就绪</strong>
-              <p>运行示例，或导入自己的策略开始练习。</p>
-              <button type="button" class="btn primary" id="samplePractice" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始练习</span></button>
+              <p>用示例或自己的策略，挑战本赛季胜场榜首。</p>
+              <button type="button" class="btn primary" id="samplePractice" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>用示例开战</span></button>
             </div>
           </div>
           <span id="replayLabel" class="pill" hidden></span>
@@ -71,6 +71,7 @@
       <div class="replaybar" id="replayControls" hidden>
         <label for="round">局次</label><select id="round" disabled></select>
         <input id="seek" type="range" min="0" max="0" value="0" aria-label="回放进度" disabled>
+        <button type="button" id="repeatSample">用示例开战</button>
       </div>
     </section>
     <aside class="side" aria-label="战绩侧栏">
@@ -103,7 +104,7 @@
           <p id="strategyError" class="error" role="alert" hidden></p>
           <label class="import">导入文件 <input id="upload" type="file" accept=".json,application/json"></label>
           <div class="row wrap">
-            <button type="submit" class="primary">用这份策略练习</button>
+            <button id="strategyPractice" type="submit" class="primary">用这份策略练习</button>
             <button id="saveVersion" type="submit" disabled>保存策略版本</button>
           </div>
           <p id="strategyStatus" class="notice" role="status"></p>

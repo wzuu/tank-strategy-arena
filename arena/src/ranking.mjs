@@ -127,19 +127,34 @@ export async function failMatch(db, job) {
   [job.id,job.lease_token,status]);
 }
 
-export async function leaderboard(db, by) {
+function standingsQuery(by, columns) {
   const score = by === 'rate' ? 'wins::numeric/games' : 'wins';
-  const {rows} = await db.query(`
+  return `
     WITH totals AS (
-      SELECT p.nickname,t.name AS tank_name,p.id,count(*)::int AS games,
+      SELECT p.nickname,t.name AS tank_name,p.id,t.id AS tank_id,count(*)::int AS games,
         count(*) FILTER(WHERE m.winner_slot=e.slot)::int AS wins
       FROM profiles p JOIN tanks t ON p.ranked_tank_id=t.id
       JOIN entries e ON e.tank_id=t.id JOIN matches m ON m.id=e.match_id
       WHERE m.season=$1 AND m.status='completed'
-      GROUP BY p.id,p.nickname,t.name
+      GROUP BY p.id,t.id
     )
-    SELECT rank() OVER(ORDER BY ${score} DESC)::int AS rank,nickname,tank_name,games,wins
-    FROM totals WHERE games >= $2 ORDER BY ${score} DESC,wins DESC,games DESC,id LIMIT 100`,
-  [SEASON,by === 'rate' ? 10 : 1]);
+    SELECT ${columns},rank() OVER(ORDER BY ${score} DESC)::int AS rank
+    FROM totals WHERE games >= ${by === 'rate' ? 10 : 1} ORDER BY ${score} DESC,wins DESC,games DESC,id`;
+}
+
+export async function leaderboard(db, by) {
+  const {rows} = await db.query(standingsQuery(by,'nickname,tank_name,games,wins')+' LIMIT 100',[SEASON]);
   return rows;
+}
+
+export async function practiceOpponent(db) {
+  // Use one snapshot for both the leader and the version they last played.
+  const {rows:[opponent]} = await db.query(`
+    WITH leader AS (${standingsQuery('wins','tank_id,tank_name')} LIMIT 1)
+    SELECT leader.tank_name,s.strategy FROM leader
+    JOIN entries e ON e.tank_id=leader.tank_id JOIN matches m ON m.id=e.match_id
+    JOIN strategies s ON s.id=e.strategy_id
+    WHERE m.season=$1 AND m.status='completed'
+    ORDER BY m.completed_at DESC NULLS LAST,m.id DESC LIMIT 1`,[SEASON]);
+  return opponent;
 }
