@@ -3,8 +3,9 @@ import {chromium} from 'playwright';
 
 export async function testLoginBrowser({base,origin,invite,authorize}) {
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  let context;
   try {
-    const context=await browser.newContext({viewport:{width:390,height:844}});
+    context=await browser.newContext({viewport:{width:390,height:844}});
     const page=await context.newPage();
     const starts=[];
     await context.route(origin+'/**',async route=>{
@@ -69,6 +70,10 @@ export async function testLoginBrowser({base,origin,invite,authorize}) {
     }
     assert.deepEqual(starts,[{},{}]);
   } finally {
-    await browser.close();
+    try {
+      await context?.unrouteAll({behavior:'wait'});
+    } finally {
+      await browser.close();
+    }
   }
 }

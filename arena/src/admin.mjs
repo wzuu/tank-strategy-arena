@@ -1,8 +1,12 @@
-import {pool} from './db.mjs';
+import {pool,transaction} from './db.mjs';
 try {
   const operation=process.argv[2] || 'status';
   if (operation==='pause' || operation==='resume') {
-    await pool.query('UPDATE settings SET ranked_enabled=$1 WHERE id=true',[operation==='resume']);
+    await transaction(pool,async client=>{
+      // Wait for in-flight challenge creation before reporting that intake is paused.
+      await client.query('SELECT pg_advisory_xact_lock(812036)');
+      await client.query('UPDATE settings SET ranked_enabled=$1 WHERE id=true',[operation==='resume']);
+    });
   } else if (operation!=='status') {
     throw new Error('Use status, pause or resume');
   }

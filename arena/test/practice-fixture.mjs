@@ -27,14 +27,14 @@ export async function testPractice({postgres, request, createTank, addVersion, c
   // Slot one wins the ID tiebreak under the board's ascending UUID order.
   players.sort((a,b) => a.user < b.user ? 1 : -1);
   const [first,second] = players;
-  async function ranked(winner,versions,{season=SEASON,status='completed',time}) {
+  async function ranked(winner,versions,{season=SEASON,status='completed',kind='legacy',reverse=false,time}) {
     const id = randomUUID();
     await postgres.query(`
-      INSERT INTO matches(id,season,engine_version,rule_version,seed,status,winner_slot,completed_at)
-      VALUES($1,$2,$3,$4,1,$5,$6,$7)`,[id,season,ENGINE_VERSION,RULE_VERSION,status,winner,time]);
+      INSERT INTO matches(id,season,engine_version,rule_version,seed,status,winner_slot,completed_at,kind)
+      VALUES($1,$2,$3,$4,1,$5,$6,$7,$8)`,[id,season,ENGINE_VERSION,RULE_VERSION,status,winner,time,kind]);
     for (const [slot,player] of players.entries()) {
       await postgres.query('INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name) VALUES($1,$2,$3,$4,$5,$6)',
-        [id,slot,player.user,player.tank,versions[slot],player.name]);
+        [id,reverse?1-slot:slot,player.user,player.tank,versions[slot],player.name]);
     }
   }
 
@@ -87,6 +87,9 @@ export async function testPractice({postgres, request, createTank, addVersion, c
   const stationary = await practice(hold,first,cookies[1]);
   assert.equal(moved(stationary,0),false);
   assert.equal(moved(stationary,1),false);
+  // Practice uses the leader's latest actual appearance, including playing defense.
+  await ranked(null,bothMoving,{time:'2026-01-03T12:00:00Z',kind:'challenge',reverse:true});
+  assert.equal(moved(await practice(hold,first),1),true);
 
   await ranked(1,[first.moving,second.held],{time:'2026-01-04'});
   const tied = (await read('/api/leaderboard?by=wins')).rows;

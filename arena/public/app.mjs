@@ -2,7 +2,7 @@ import validate from './generated/validate.mjs';
 import {AI_PROMPT,EXAMPLE,LIMITS,RULE_TEXT} from './generated/strategy-spec.mjs';
 
 const $ = id => document.getElementById(id);
-const state={user:null,dev:false,rules:null,tanks:[],versions:[],board:'wins',historyCursor:null,historyKey:'',clip:null,frame:0,round:0};
+const state={user:null,dev:false,rules:null,tanks:[],versions:[],board:'wins',historyCursor:null,historyKey:'',challenge:null,clip:null,frame:0,round:0};
 const text=(id,value)=>{
   $(id).textContent=value;
   if (id==='battleStatus') $(id).hidden=!value;
@@ -32,7 +32,7 @@ async function api(path, method='GET', value, signal) {
   const response=await fetch(path,{method,signal,headers:value===undefined ? {} : {'Content-Type':'application/json'},
     body:value===undefined ? undefined : JSON.stringify(value)});
   const data=await response.json();
-  if (!response.ok) throw new Error(data.error || '请求失败。');
+  if (!response.ok) throw Object.assign(new Error(data.error || '请求失败。'),{status:response.status});
   return data;
 }
 function bind(id,event,fn,notice='accountFeedback') {
@@ -85,6 +85,8 @@ function showOwnStats() {
 async function loadVersions(preferred) {
   const id=$('tanks').value;
   const previous=preferred || $('versions').value;
+  state.versions=[];
+  showChallenge();
   const versions=id ? (await api('/api/tanks/'+id+'/strategies')).versions : [];
   if (id!==$('tanks').value) return;
   state.versions=versions;
@@ -92,7 +94,7 @@ async function loadVersions(preferred) {
   if (versions.some(v=>v.id===previous)) $('versions').value=previous;
   $('editVersion').disabled=!versions.length;
   showOwnStats();
-  await refreshQueue();
+  showChallenge();
 }
 async function loadTanks(preferred) {
   const previous=preferred || $('tanks').value;
@@ -134,40 +136,84 @@ async function refreshBoard() {
   }));
   text('boardStatus',data.rows.length?'':'本榜暂时没有符合条件的战绩。');
 }
-async function refreshQueue() {
-  if (!state.user) return;
-  const data=await api('/api/queue');
-  const stale=data.queue && data.queue.season!==data.season;
-  const busy=(data.queue && !stale) || data.match;
+function matchResult(item) {
+  if (item.status!=='completed') return {score:'待定',result:item.status==='invalid'?'场次无效':
+    item.status==='running'?'模拟、结算中':'等待模拟'};
+  const score=[0,0];
+  for (const round of item.rounds ?? []) if (round.winner!==null) score[round.winner]++;
+  const result=item.winner_slot===null?'平局':item.winner_slot===item.slot?'胜':'负';
+  return {score:score[item.slot]+' : '+score[1-item.slot],result};
+}
+let submittingChallenge=false;
+let challengeRequest=0;
+function unfinished(match) {
+  return match && match.status!=='completed' && match.status!=='invalid';
+}
+function showChallenge() {
+  const match=state.challenge;
   const available=state.versions.some(v=>v.id===$('versions').value && v.rule_version===state.rules?.version);
-  $('queue').disabled=Boolean(busy) || !available;
-  $('cancelQueue').hidden=!data.queue;
-  text('queueStatus',stale?'旧赛季排队已结束，可以重新排队。':data.queue?'正在匹配对手。':data.match?'比赛已匹配，正在等待结算。':'');
+  $('queue').disabled=submittingChallenge || Boolean(unfinished(match)) || !available;
+  $('challengeReplay').hidden=match?.status!=='completed';
+  const label=match?.kind==='placement'?'定级赛 · 系统示例':'排位挑战';
+  let message='';
+  if (submittingChallenge) message='正在提交挑战。';
+  else if (match?.status==='queued') message=label+'，已创建，等待服务端模拟。';
+  else if (match?.status==='running') message=label+'，正在模拟，结束后自动结算。';
+  else if (match?.status==='invalid') message=label+'，未能结算，可重新发起。';
+  else if (match?.status==='completed') {
+    const {score,result}=matchResult(match);
+    const opponent=match.kind==='placement'?'':'，对阵'+match.opponent;
+    message=label+'，已结算'+opponent+'，'+result+'（'+score+'）。';
+  }
+  text('queueStatus',message);
+}
+function rememberChallenge(match) {
+  state.challenge=match;
+  try {
+    const key='arena-challenge:'+state.user.id;
+    if (match) sessionStorage.setItem(key,match.id);
+    else sessionStorage.removeItem(key);
+  } catch { /* The open page still tracks the challenge without storage. */ }
+}
+async function refreshChallenge() {
+  if (!state.user || submittingChallenge) return;
+  const request=++challengeRequest;
+  const {match}=await api('/api/challenges');
+  if (request!==challengeRequest) return;
+  if (match) rememberChallenge(match);
+  else if (unfinished(state.challenge)) {
+    try {
+      const result=await api('/api/challenges/'+encodeURIComponent(state.challenge.id));
+      if (request===challengeRequest) rememberChallenge(result.match);
+    } catch(error) {
+      if (request!==challengeRequest) return;
+      if (error.status!==404) throw error;
+      rememberChallenge(null);
+    }
+  }
+  showChallenge();
+}
+async function playMatch(item,dialog) {
+  text('battleStatus','');
+  const replay=await requestClip('/api/matches/'+item.id+'/replay');
+  if (!replay) return;
+  loadClip(replay,'排位回放',item.kind==='placement'?'定级赛 · 系统示例':'');
+  $(dialog).close();
+  $('play').focus();
 }
 function addMatch(item) {
   const row=document.createElement('tr');
-  const complete=item.status==='completed';
-  const score=[0,0];
-  for (const round of item.rounds ?? []) if (round.winner!==null) score[round.winner]++;
-  const result=complete ? item.winner_slot===null?'平局':item.winner_slot===item.slot?'胜':'负':
-    item.status==='invalid'?'场次无效':'等待结算';
-  row.append(...[when(item.queued_at),item.tank_name,item.opponent,
-    complete?score[item.slot]+' : '+score[1-item.slot]:'待定',result].map(cell));
+  const {score,result}=matchResult(item);
+  row.append(...[when(item.queued_at),item.tank_name,item.kind==='placement'?'定级赛 · 系统示例':item.opponent,score,result].map(cell));
   const action=cell('');
-  if (complete) {
+  if (item.status==='completed') {
     const button=document.createElement('button');
     button.type='button';
     button.className='btn';
     button.textContent='回放';
     button.addEventListener('click',async ()=>{
-      text('battleStatus','');
-      try {
-        const replay=await requestClip('/api/matches/'+item.id+'/replay');
-        if (!replay) return;
-        loadClip(replay,'排位回放');
-        $('historyPanel').close();
-        $('play').focus();
-      } catch(error) { text('historyStatus',error.message); }
+      try { await playMatch(item,'historyPanel'); }
+      catch(error) { text('historyStatus',error.message); }
     });
     action.append(button);
   }
@@ -200,7 +246,13 @@ async function initAccount() {
   buttonLabel('sessionLink',user?user.nickname:'登录');
   text('accountStatus',user?'为坦克保存策略后即可排位。':
     dev?'当前为本地体验，请选择测试账号。':'登录后保存策略和参加排位。');
-  if (user) await Promise.all([loadTanks(),refreshHistory()]);
+  if (user) {
+    try {
+      const id=sessionStorage.getItem('arena-challenge:'+user.id);
+      if (id) state.challenge={id};
+    } catch { /* Storage can be unavailable in private browsing. */ }
+    await Promise.all([loadTanks(),refreshHistory(),refreshChallenge()]);
+  }
 }
 const canvas=$('battle');
 const ctx=canvas.getContext('2d');
@@ -521,16 +573,25 @@ bind('newTank','submit',async e=>{
   text('accountFeedback','已创建坦克。');
 });
 bind('tanks','change',()=>loadVersions());
-bind('versions','change',refreshQueue);
+bind('versions','change',showChallenge);
 bind('editVersion','click',()=>{
   const version=state.versions.find(v=>v.id===$('versions').value);
   if (version) {setStrategy(version.strategy);showDialog('workbench');$('strategy').focus();}
 });
 bind('queue','click',async()=>{
-  await api('/api/queue','POST',{tank:$('tanks').value,version:$('versions').value});
-  await refreshQueue();
+  submittingChallenge=true;
+  challengeRequest++;
+  showChallenge();
+  text('accountFeedback','');
+  try {
+    const {match}=await api('/api/challenges','POST',{tank:$('tanks').value,version:$('versions').value});
+    rememberChallenge(match);
+  } finally {
+    submittingChallenge=false;
+    showChallenge();
+  }
 });
-bind('cancelQueue','click',async()=>{await api('/api/queue','DELETE');await refreshQueue();});
+bind('challengeReplay','click',()=>playMatch(state.challenge,'account'));
 bind('more','click',()=>refreshHistory(true),'historyStatus');
 for (const tab of ['wins','rate']) bind(tab,'click',async()=>{
   state.board=tab;
@@ -552,18 +613,21 @@ if (pageUrl.searchParams.get('login')==='failed') {
 }
 initAccount().catch(error=>text('accountFeedback',error.message));
 refreshBoard().catch(error=>text('boardStatus',error.message));
-api('/api/rules').then(async rules=>{
+api('/api/rules').then(rules=>{
   state.rules=rules;
   text('rulesText',rules.text);
   $('prompt').value=rules.prompt;
-  await refreshQueue();
+  showChallenge();
 }).catch(error=>text('rulesStatus',error.message));
 let cycles=0;
+let refreshing=false;
 setInterval(async()=>{
-  if (!state.user || document.hidden) return;
+  if (!state.user || document.hidden || refreshing) return;
+  refreshing=true;
   try {
-    const [,changed]=await Promise.all([refreshQueue(),refreshHistory()]);
+    const [,changed]=await Promise.all([refreshChallenge(),refreshHistory()]);
     if (changed) await loadTanks();
     if (changed || ++cycles%4===0) await refreshBoard();
   } catch(error) {text('accountFeedback',error.message);}
+  finally {refreshing=false;}
 },3000);

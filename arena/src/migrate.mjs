@@ -6,9 +6,13 @@ export async function migrate(db) {
   await transaction(db, async client => {
     await client.query('SELECT pg_advisory_xact_lock(812035)');
     await client.query('CREATE TABLE IF NOT EXISTS arena_migrations(version integer PRIMARY KEY)');
-    if ((await client.query('SELECT 1 FROM arena_migrations WHERE version=1')).rowCount) return;
-    await client.query(await readFile(new URL('./001.sql', import.meta.url), 'utf8'));
-    await client.query('INSERT INTO arena_migrations VALUES(1)');
+    const {rows}=await client.query('SELECT version FROM arena_migrations');
+    const applied=new Set(rows.map(row=>row.version));
+    for (const [version,file] of [[1,'001.sql'],[2,'002.sql']]) {
+      if (applied.has(version)) continue;
+      await client.query(await readFile(new URL(file,import.meta.url),'utf8'));
+      await client.query('INSERT INTO arena_migrations VALUES($1)',[version]);
+    }
   });
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

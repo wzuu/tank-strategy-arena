@@ -1,7 +1,7 @@
 import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {pool} from './db.mjs';
-import {matchWaiting,leaseMatch,settle,failMatch} from './ranking.mjs';
+import {leaseMatch,settle,failMatch} from './ranking.mjs';
 import {simulate} from './simulation.mjs';
 
 export function simulateJob(job) {
@@ -18,7 +18,6 @@ async function run() {
         for (const table of ['sessions','login_attempts','limits']) await pool.query(`DELETE FROM ${table} WHERE expires_at < now()`);
         cleaned = Date.now();
       }
-      await matchWaiting(pool);
       const job = await leaseMatch(pool);
       if (!job) {
         await delay(700);

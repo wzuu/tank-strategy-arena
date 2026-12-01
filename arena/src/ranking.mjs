@@ -1,75 +1,78 @@
 import {randomUUID, randomInt} from 'node:crypto';
 import {ENGINE_VERSION, SEASON} from '../public/generated/release.mjs';
-import {RULE_VERSION} from './strategy-spec.mjs';
+import {EXAMPLE, RULE_VERSION} from './strategy-spec.mjs';
 import {transaction} from './db.mjs';
 import {HttpError} from './validation.mjs';
 
-export async function joinQueue(db, user, tank, version) {
-  return transaction(db, async client => {
-    await client.query('SELECT pg_advisory_xact_lock(812036)');
-    if (!(await client.query('SELECT ranked_enabled FROM settings WHERE id=true')).rows[0].ranked_enabled) {
-      throw new HttpError(503, '排位已暂停。');
-    }
-    const owned = await client.query(`
-      SELECT 1 FROM strategies s JOIN tanks t ON t.id=s.tank_id
-      WHERE s.id=$1 AND t.id=$2 AND t.owner_id=$3 AND s.rule_version=$4`, [version,tank,user,RULE_VERSION]);
-    if (!owned.rowCount) throw new HttpError(404, '找不到适用于当前规则的策略。');
-    const pending = await client.query(`
-      SELECT 1 FROM entries e JOIN matches m ON m.id=e.match_id
-      WHERE e.user_id=$1 AND m.status IN ('queued','running') LIMIT 1`, [user]);
-    if (pending.rowCount) throw new HttpError(409, '本账号已有一场待结算的对战。');
-    const daily = await client.query(`
-      SELECT count(*)::int AS count FROM entries e JOIN matches m ON m.id=e.match_id
-      WHERE e.user_id=$1 AND m.queued_at >= now()-interval '24 hours' AND m.status!='invalid'`, [user]);
-    if (daily.rows[0].count >= 20) throw new HttpError(429, '已达到 24 小时内 20 场的排位上限。');
-    await client.query('DELETE FROM queue WHERE user_id=$1 AND season!=$2', [user,SEASON]);
-    const existing = (await client.query('SELECT tank_id,strategy_id FROM queue WHERE user_id=$1', [user])).rows[0];
-    if (existing) {
-      if (existing.tank_id === tank && existing.strategy_id === version) return;
-      throw new HttpError(409, '请先取消当前排队。');
-    }
-    await client.query('INSERT INTO queue(user_id,tank_id,strategy_id,season) VALUES($1,$2,$3,$4)', [user,tank,version,SEASON]);
-    await client.query('UPDATE profiles SET ranked_tank_id=$1 WHERE id=$2', [tank,user]);
-  });
+async function selectDefender(client, user) {
+  const {rows:[defender]} = await client.query(`
+    WITH board AS (${standingsQuery('wins','id,tank_id,tank_name')} LIMIT 100),
+    recent_opponents AS (
+      SELECT other.user_id,count(*)::int AS meetings
+      FROM entries mine JOIN matches m ON m.id=mine.match_id
+      JOIN entries other ON other.match_id=mine.match_id AND other.slot<>mine.slot
+      WHERE mine.user_id=$2 AND m.queued_at>=now()-interval '24 hours' AND m.status<>'invalid'
+      GROUP BY other.user_id
+    )
+    SELECT board.id AS user_id,board.tank_id,board.tank_name,last_active.strategy_id,
+      COALESCE(recent.meetings,0) AS meetings
+    FROM board
+    JOIN LATERAL (
+      SELECT e.strategy_id FROM entries e JOIN matches m ON m.id=e.match_id
+      JOIN strategies s ON s.id=e.strategy_id
+      WHERE e.tank_id=board.tank_id AND m.season=$1 AND m.status='completed'
+        AND m.rule_version=$3 AND s.rule_version=$3
+        AND (e.slot=0 OR m.kind='legacy')
+      ORDER BY m.completed_at DESC NULLS LAST,m.id DESC LIMIT 1
+    ) last_active ON true
+    LEFT JOIN ratings mine ON mine.season=$1 AND mine.user_id=$2
+    LEFT JOIN ratings theirs ON theirs.season=$1 AND theirs.user_id=board.id
+    LEFT JOIN recent_opponents recent ON recent.user_id=board.id
+    WHERE board.id<>$2
+    ORDER BY (COALESCE(recent.meetings,0)>=3),
+      abs(COALESCE(mine.value,1000)-COALESCE(theirs.value,1000)),meetings,board.id LIMIT 1`,
+  [SEASON,user,RULE_VERSION]);
+  // Keep capped candidates in the query to distinguish a daily limit from an empty board.
+  if (defender?.meetings >= 3) throw new HttpError(429,'与可挑战对手已达到 24 小时内交手 3 场的上限。');
+  return defender;
 }
 
-export async function matchWaiting(db) {
+export async function createChallenge(db, user, tank, version) {
   return transaction(db, async client => {
+    // Opposite-direction challenges share the same pair cap.
     await client.query('SELECT pg_advisory_xact_lock(812036)');
-    if (!(await client.query('SELECT ranked_enabled FROM settings WHERE id=true')).rows[0].ranked_enabled) return null;
-    await client.query("DELETE FROM queue WHERE queued_at < now()-interval '24 hours'");
-    // Pair against all current candidates, so an unmatched oldest entry cannot block the queue.
-    const {rows:[pair]} = await client.query(`
-      WITH candidates AS (
-        SELECT q.*,COALESCE(r.value,1000) AS rating
-        FROM queue q LEFT JOIN ratings r ON r.season=q.season AND r.user_id=q.user_id
-        WHERE q.season=$1 ORDER BY q.queued_at,q.user_id LIMIT 250
-      )
-      SELECT a.user_id AS first,b.user_id AS second
-      FROM candidates a JOIN candidates b ON (a.queued_at,a.user_id) < (b.queued_at,b.user_id)
-      WHERE (a.queued_at < now()-interval '3 minutes' OR
-        abs(a.rating-b.rating) <= 100+floor(extract(epoch FROM now()-a.queued_at)/30)*50)
-      AND (SELECT count(*) FROM entries x JOIN entries y ON y.match_id=x.match_id
-        JOIN matches m ON m.id=x.match_id
-        WHERE x.user_id=a.user_id AND y.user_id=b.user_id
-          AND m.queued_at >= now()-interval '24 hours' AND m.status!='invalid') < 3
-      ORDER BY a.queued_at,abs(a.rating-b.rating),b.queued_at,a.user_id,b.user_id LIMIT 1`, [SEASON]);
-    if (!pair) return null;
-    const users = [pair.first,pair.second];
-    const {rows} = await client.query(`
-      SELECT q.user_id,q.tank_id,q.strategy_id,t.name FROM queue q JOIN tanks t ON t.id=q.tank_id
-      WHERE q.user_id=ANY($1::uuid[])`, [users]);
-    if (rows.length !== 2) return null;
-    const id = randomUUID();
-    await client.query(
-      'INSERT INTO matches(id,season,engine_version,rule_version,seed) VALUES($1,$2,$3,$4,$5)',
-      [id,SEASON,ENGINE_VERSION,RULE_VERSION,randomInt(1,2**32)]);
-    for (const [slot,user] of users.entries()) {
-      const row = rows.find(entry => entry.user_id === user);
-      await client.query('INSERT INTO entries VALUES($1,$2,$3,$4,$5,$6)', [id,slot,user,row.tank_id,row.strategy_id,row.name]);
+    if (!(await client.query('SELECT ranked_enabled FROM settings WHERE id=true')).rows[0].ranked_enabled) {
+      throw new HttpError(503,'排位已暂停。');
     }
-    await client.query('DELETE FROM queue WHERE user_id=ANY($1::uuid[])', [users]);
-    return id;
+    const {rows:[challenger]} = await client.query(`
+      SELECT t.owner_id AS user_id,t.id AS tank_id,t.name AS tank_name,s.id AS strategy_id
+      FROM strategies s JOIN tanks t ON t.id=s.tank_id
+      WHERE s.id=$1 AND t.id=$2 AND t.owner_id=$3 AND s.rule_version=$4`,[version,tank,user,RULE_VERSION]);
+    if (!challenger) throw new HttpError(404,'找不到适用于当前规则的策略。');
+    const {rows:[usage]} = await client.query(`
+      SELECT
+        count(*) FILTER (WHERE (e.slot=0 OR m.kind='legacy') AND m.status IN ('queued','running'))>0 AS busy,
+        count(*) FILTER (WHERE (e.slot=0 OR m.kind='legacy') AND m.status<>'invalid'
+          AND m.queued_at>=now()-interval '24 hours')::int AS daily,
+        count(*) FILTER (WHERE m.season=$2 AND m.status='completed')>0 AS placed
+      FROM entries e JOIN matches m ON m.id=e.match_id WHERE e.user_id=$1`,[user,SEASON]);
+    if (usage.busy) throw new HttpError(409,'本账号已有一场待结算的主动排位。');
+    if (usage.daily >= 20) throw new HttpError(429,'已达到 24 小时内主动发起 20 场的排位上限。');
+    const defender = await selectDefender(client,user);
+    if (!defender && usage.placed) throw new HttpError(409,'暂无其他可挑战的上榜选手。');
+    const id = randomUUID();
+    const kind = defender ? 'challenge' : 'placement';
+    await client.query(`
+      INSERT INTO matches(id,kind,season,engine_version,rule_version,seed)
+      VALUES($1,$2,$3,$4,$5,$6)`,[id,kind,SEASON,ENGINE_VERSION,RULE_VERSION,randomInt(1,2**32)]);
+    const participants = defender ? [challenger,defender] : [challenger];
+    for (const [slot,entry] of participants.entries()) {
+      await client.query(`
+        INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name) VALUES($1,$2,$3,$4,$5,$6)`,
+      [id,slot,entry.user_id,entry.tank_id,entry.strategy_id,entry.tank_name]);
+    }
+    await client.query('UPDATE profiles SET ranked_tank_id=$1 WHERE id=$2',[tank,user]);
+    return {id,status:'queued',kind};
   });
 }
 
@@ -86,13 +89,14 @@ export async function leaseMatch(db) {
       )
       UPDATE matches m SET status='running',attempts=m.attempts+1,lease_token=$2,
         lease_until=now()+interval '60 seconds'
-      FROM pending WHERE m.id=pending.id RETURNING m.id,m.seed,m.season,m.lease_token,m.attempts`,
+      FROM pending WHERE m.id=pending.id RETURNING m.id,m.kind,m.seed,m.season,m.lease_token,m.attempts`,
     [ENGINE_VERSION,randomUUID()]);
     if (!job) return null;
     const {rows} = await client.query(`
       SELECT e.slot,e.user_id,e.tank_name,s.strategy
       FROM entries e JOIN strategies s ON s.id=e.strategy_id
       WHERE e.match_id=$1 ORDER BY e.slot`, [job.id]);
+    if (job.kind === 'placement') rows.push({slot:1,tank_name:'系统示例',strategy:EXAMPLE});
     return {...job,entries:rows};
   });
 }
@@ -102,9 +106,10 @@ export async function settle(db, job, result) {
     const changed = await client.query(`
       UPDATE matches SET status='completed',winner_slot=$3,rounds=$4::jsonb,replay=$5,
         completed_at=now(),lease_token=NULL,lease_until=NULL
-      WHERE id=$1 AND lease_token=$2 AND status='running' AND lease_until >= now()`,
+      WHERE id=$1 AND lease_token=$2 AND status='running' AND lease_until >= now() RETURNING kind`,
     [job.id,job.lease_token,result.winner,JSON.stringify(result.summary),Buffer.from(result.replay)]);
     if (!changed.rowCount) return false;
+    if (changed.rows[0].kind === 'placement') return true;
     const users = job.entries.map(entry => entry.user_id);
     for (const user of [...users].sort()) {
       await client.query('INSERT INTO ratings VALUES($1,$2,1000) ON CONFLICT DO NOTHING', [job.season,user]);

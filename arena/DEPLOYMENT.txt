@@ -41,14 +41,25 @@ X-Real-IP，且无法绕过代理访问应用时，才在 API 环境设置 TRUST
 每次建立 12 小时会话，码的到期时间固定。码到期后已有会话仍有效。码与所有会话均过期后，
 当前版本无法找回或重绑该账号。旧版中已经用于注册 Google 账号的邀请码不能用于直接登录。
 在同一管理员环境恢复或暂停排位使用 npm run admin -- resume 或 npm run admin -- pause。
-查看排队、运行、无效场次与回放占用使用 npm run admin -- status。
+查看待模拟、运行中、无效场次与回放占用使用 npm run admin -- status。
 状态查询、备份与邀请码生成从受控管理员环境执行。
 
-升级前先暂停排位，保留旧 worker 直至 status 中 pending 和 running 同时为 0。
-waiting 表示尚未配成比赛的账号，暂停排位期间它们会留在队列中。
-在 arena 目录运行 docker compose build web 和 docker compose up -d，同步更新两个服务。
-核对服务状态和 /health 后，用管理员连接运行 npm run admin -- resume 恢复匹配。
-规则或引擎改变时赛季自动分开。旧排队在重新排队时替换，已结算历史与回放可读。
+从旧版升级到异步排位
+1. 用管理员连接执行 npm run admin -- pause，再从 arena 目录运行 docker compose stop web。
+   保留旧 worker，
+   直至 npm run admin -- status 中 pending（待模拟）和 running（运行中）同时为 0。
+   旧版的 waiting 是尚未配成比赛的排队记录，升级时会清空。
+2. 备份数据库，在 arena 目录运行 docker compose build web，然后停止旧 worker。
+     docker compose stop worker
+3. 将当前终端的 DATABASE_URL 设为迁移管理员连接，使用新镜像执行迁移和角色授权。
+     docker compose run --rm --no-deps -e DATABASE_URL web npm run migrate -- --roles
+   v2 迁移标记已有比赛为 legacy，并清除旧队列。已结算比赛保留原有策略版本、成绩和私有回放。
+   角色授权同时更新 API 创建挑战和 worker 结算比赛所需的权限。
+4. 执行 docker compose up -d，核对 web、worker 与 /health。用管理员连接执行
+   npm run admin -- resume 恢复发起挑战。原先只有排队记录的玩家现在可以直接发起排位。
+
+规则或引擎改变时赛季自动分开。空榜时可用第一位玩家完成定级赛，再由第二位玩家发起
+对第一位玩家的离线挑战，检查两边的战绩、榜单与回放。
 使用托管数据库备份，并在隔离数据库定期演练恢复。公开前分别用 Google 账号和新生成的
 邀请码验证线上登录，再用这两个账号检查策略导入、排位、榜单与私有回放。
 检查数据库备份和运行日志。

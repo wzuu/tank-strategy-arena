@@ -144,17 +144,17 @@
           </div>
           <div class="row wrap">
             <button id="editVersion" type="button" disabled>载入到工作台</button>
-            <button id="queue" class="primary" type="button" disabled>加入排位</button>
-            <button id="cancelQueue" type="button" hidden>取消排队</button>
+            <button id="queue" class="primary" type="button" disabled>发起排位挑战</button>
           </div>
           <p id="ownStats" class="hint"></p>
           <p id="queueStatus" class="notice" role="status"></p>
+          <button id="challengeReplay" type="button" hidden>观看本场回放</button>
         </div>
         <p id="accountFeedback" class="notice" role="status"></p></div>
 </dialog>
 <dialog id="historyPanel" class="modal m-lg" aria-labelledby="historyPanelTitle">
   <header class="m-hd"><h2 id="historyPanelTitle"><svg class="ic" aria-hidden="true"><use href="#i-history"></use></svg>我的对战记录</h2><form method="dialog"><button  class="btn sq" id="close-historyPanel" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
-  <div class="m-bd"><p class="hint">回放仅参赛双方可见。</p><div class="table-wrap">
+  <div class="m-bd"><p class="hint">回放仅参赛玩家可见。</p><div class="table-wrap">
         <table><thead><tr><th>开始时间</th><th>我的坦克</th><th>对方坦克</th><th>比分</th><th>结果</th><th>回放</th></tr></thead><tbody id="history"></tbody></table>
       </div>
       <p id="historyStatus" class="notice" role="status"></p>

@@ -7,7 +7,7 @@ import {config} from './config.mjs';
 import {pool,transaction} from './db.mjs';
 import {createAuth} from './auth.mjs';
 import {digest,HttpError,displayName,parseStrategy,strategyData,uuid} from './validation.mjs';
-import {joinQueue,leaderboard,practiceOpponent} from './ranking.mjs';
+import {createChallenge,leaderboard,practiceOpponent} from './ranking.mjs';
 import {simulate} from './simulation.mjs';
 import {RULE_VERSION,AI_PROMPT,RULE_TEXT,EXAMPLE,SCHEMA} from './strategy-spec.mjs';
 import {ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
@@ -19,6 +19,13 @@ const assets = new Map([
 const mime = {html:'text/html',css:'text/css',mjs:'text/javascript'};
 const auth = createAuth(pool,config);
 let activePractices=0;
+const participantMatch=`
+  SELECT m.id,m.kind,m.season,m.status,m.queued_at,m.queued_at::text AS cursor_time,
+    m.completed_at,m.rounds,m.winner_slot,e.slot,e.tank_name,
+    CASE WHEN m.kind='placement' THEN '系统示例' ELSE other.tank_name END AS opponent
+  FROM entries e JOIN matches m ON m.id=e.match_id
+  LEFT JOIN entries other ON other.match_id=m.id AND other.slot<>e.slot
+  WHERE e.user_id=$1`;
 
 function json(res,value,status=200) {
   res.statusCode=status;
@@ -197,23 +204,28 @@ async function route(req,res) {
     });
     return json(res,{version},201);
   }
-  if (path==='/api/queue' && method==='POST') {
+  const challenges=path==='/api/challenges' || path==='/api/queue';
+  if (challenges && method==='POST') {
     const {tank,version}=await requestJson(req);
-    await joinQueue(pool,user.id,requiredId(tank),requiredId(version));
-    return json(res,{ok:true},202);
+    const match=await createChallenge(pool,user.id,requiredId(tank),requiredId(version));
+    return json(res,{ok:true,match},202);
   }
   if (path==='/api/queue' && method==='DELETE') {
-    await transaction(pool,async client=>{
-      await client.query('SELECT pg_advisory_xact_lock(812036)');
-      await client.query('DELETE FROM queue WHERE user_id=$1',[user.id]);
-    });
+    // Unpaired entries were cleared during migration. A created match already has an opponent.
     return json(res,{ok:true});
   }
-  if (path==='/api/queue' && method==='GET') {
-    const {rows:[queue]}=await pool.query('SELECT tank_id,strategy_id,queued_at,season FROM queue WHERE user_id=$1',[user.id]);
-    const {rows:[match]}=await pool.query(`SELECT m.id,m.status FROM entries e JOIN matches m ON m.id=e.match_id
-      WHERE e.user_id=$1 AND m.status IN ('queued','running') LIMIT 1`,[user.id]);
-    return json(res,{queue:queue??null,match:match??null,season:SEASON});
+  if (challenges && method==='GET') {
+    const {rows:[match]}=await pool.query(`SELECT m.id,m.status,m.kind FROM entries e JOIN matches m ON m.id=e.match_id
+      WHERE e.user_id=$1 AND (e.slot=0 OR m.kind='legacy') AND m.status IN ('queued','running') LIMIT 1`,[user.id]);
+    const result={match:match??null,season:SEASON};
+    if (path==='/api/queue') result.queue=null;
+    return json(res,result);
+  }
+  const challenge=path.match(/^\/api\/challenges\/([^/]+)$/);
+  if (challenge && method==='GET') {
+    const {rows:[match]}=await pool.query(participantMatch+' AND m.id=$2',[user.id,requiredId(challenge[1])]);
+    if (!match) throw new HttpError(404,'找不到该场排位。');
+    return json(res,{match});
   }
   if (path==='/api/history' && method==='GET') {
     const before=url.searchParams.get('before');
@@ -221,10 +233,7 @@ async function route(req,res) {
     if ((before || beforeTime) && (!uuid(before) || !beforeTime || !Number.isFinite(Date.parse(beforeTime)))) {
       throw new HttpError(422,'记录游标无效。');
     }
-    const {rows}=await pool.query(`SELECT m.id,m.season,m.status,m.queued_at,m.queued_at::text AS cursor_time,m.completed_at,m.rounds,m.winner_slot,
-      e.slot,e.tank_name,other.tank_name AS opponent FROM entries e JOIN matches m ON m.id=e.match_id
-      JOIN entries other ON other.match_id=m.id AND other.slot<>e.slot
-      WHERE e.user_id=$1 AND ($2::timestamptz IS NULL OR (m.queued_at,m.id)<($2,$3::uuid))
+    const {rows}=await pool.query(participantMatch+` AND ($2::timestamptz IS NULL OR (m.queued_at,m.id)<($2,$3::uuid))
       ORDER BY m.queued_at DESC,m.id DESC LIMIT 25`,[user.id,beforeTime,before]);
     return json(res,{matches:rows});
   }
