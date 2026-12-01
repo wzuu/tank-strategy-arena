@@ -1,5 +1,5 @@
 import {createServer} from 'node:https';
-import {generateKeyPairSync,sign,createHash,randomBytes} from 'node:crypto';
+import {generateKeyPairSync,sign,createHash,randomBytes,randomUUID} from 'node:crypto';
 import {execFile,spawn} from 'node:child_process';
 import {promisify} from 'node:util';
 import {readFile} from 'node:fs/promises';
@@ -54,7 +54,7 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     provider.listen(0,'127.0.0.1');
     await once(provider,'listening');
     issuer='https://127.0.0.1:'+provider.address().port;
-    web=spawn(process.execPath,['src/server.mjs'],{env:{...process.env,ARENA_DEV:'0',NODE_ENV:'production',
+    web=spawn(process.execPath,['src/server.mjs'],{env:{...process.env,ARENA_DEV:'0',NODE_ENV:'production',TRUST_PROXY:'1',
       HOST:'127.0.0.1',PORT:String(port),PUBLIC_ORIGIN:origin,DATABASE_URL:databaseUrl,
       NODE_EXTRA_CA_CERTS:cert,OIDC_ISSUER:issuer,OIDC_CLIENT_ID:clientId,OIDC_CLIENT_SECRET:'fixture-secret'},stdio:'ignore'});
     let ready=false;
@@ -64,34 +64,127 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
       await delay(80);
     }
     assert.ok(ready);
-    assert.equal((await fetch(base+'/api/dev-session',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:'{"choice":"a"}'})).status,404);
-    const invite=randomBytes(32).toString('base64url');
-    await postgres.query("INSERT INTO invites(digest,expires_at) VALUES($1,now()+interval '1 hour')",
-      [createHash('sha256').update(invite).digest('hex')]);
-    async function login(subject,codeInvite,tryBadState=false) {
-      const start=await fetch(base+'/api/auth/start',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
-        body:JSON.stringify({invite:codeInvite})});
-      assert.equal(start.status,200);
-      const auth=new URL((await start.json()).url);
-      const cookie=start.headers.get('set-cookie');
-      assert.match(cookie,/HttpOnly; SameSite=Lax; Max-Age=600; Secure/);
+    // Keep this production proxy client separate from the development browser fixture's rate limit.
+    const post=(path,body,cookie)=>fetch(base+path,{method:'POST',redirect:'manual',body:JSON.stringify(body),
+      headers:{Origin:origin,'X-Real-IP':'192.0.2.13','Content-Type':'application/json',...(cookie?{cookie}:{})}});
+    assert.equal((await post('/api/dev-session',{choice:'a'})).status,404);
+    function authorize(url,subject) {
+      const auth=new URL(url);
+      assert.equal(auth.origin,issuer);
+      assert.equal(auth.pathname,'/authorize');
+      assert.equal(auth.searchParams.get('redirect_uri'),origin+'/api/auth/callback');
       assert.equal(auth.searchParams.get('code_challenge_method'),'S256');
       const code=randomBytes(24).toString('base64url');
       codes.set(code,{subject,challenge:auth.searchParams.get('code_challenge'),nonce:auth.searchParams.get('nonce')});
-      const callback=state=>fetch(base+'/api/auth/callback?'+new URLSearchParams({code,state}),{
+      return origin+'/api/auth/callback?'+new URLSearchParams({code,state:auth.searchParams.get('state')});
+    }
+    async function google(subject,tryBadState=false) {
+      const start=await post('/api/auth/start',{});
+      assert.equal(start.status,200);
+      const callbackUrl=new URL(authorize((await start.json()).url,subject));
+      const cookie=start.headers.get('set-cookie');
+      assert.match(cookie,/HttpOnly; SameSite=Lax; Max-Age=600; Secure/);
+      const callback=url=>fetch(base+url.pathname+url.search,{
         redirect:'manual',headers:{cookie:cookie.split(';')[0]}
       });
-      if(tryBadState) assert.equal((await callback('invalid')).headers.get('location'),'/?login=failed');
-      return callback(auth.searchParams.get('state'));
+      if(tryBadState) {
+        const invalid=new URL(callbackUrl);
+        invalid.searchParams.set('state','invalid');
+        const bad=await callback(invalid);
+        assert.equal(bad.headers.get('location'),'/?login=failed');
+        assert.ok(!bad.headers.getSetCookie().some(value=>value.startsWith('__Host-arena=')));
+      }
+      const result=await callback(callbackUrl);
+      assert.equal(result.headers.get('location'),'/');
+      return sessionCookie(result);
     }
-    const good=await login('first',invite,true);
-    assert.equal(good.headers.get('location'),'/');
-    const session=good.headers.getSetCookie().find(value=>value.startsWith('__Host-arena='));
-    assert.match(session,/HttpOnly; SameSite=Lax; Max-Age=43200; Secure/);
-    const account=await fetch(base+'/api/me',{headers:{cookie:session.split(';')[0]}});
-    assert.equal((await account.json()).user.nickname,'OIDC 玩家');
-    assert.equal((await login('second',invite)).headers.get('location'),'/?login=invite');
-    assert.equal((await login('first','')).headers.get('location'),'/');
+    function sessionCookie(result) {
+      const session=result.headers.getSetCookie().find(value=>value.startsWith('__Host-arena='));
+      assert.match(session,/HttpOnly; SameSite=Lax; Max-Age=43200; Secure/);
+      return session.split(';')[0];
+    }
+    async function account(cookie) {
+      const response=await fetch(base+'/api/me',{headers:{cookie}});
+      assert.equal(response.status,200);
+      return (await response.json()).user;
+    }
+    async function invite({expired=false,usedBy=null}={}) {
+      const value=randomBytes(32).toString('base64url');
+      const expires=new Date(Date.now()+(expired?-3600000:3600000));
+      await postgres.query('INSERT INTO invites(digest,expires_at,used_by) VALUES($1,$2,$3)',
+        [createHash('sha256').update(value).digest('hex'),expires,usedBy]);
+      return value;
+    }
+
+    const newGoogle=await account(await google('first',true));
+    assert.equal(newGoogle.nickname,'OIDC 玩家');
+    const legacyId=randomUUID(),tankId=randomUUID();
+    await postgres.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',
+      [legacyId,JSON.stringify([issuer,'legacy']),'老玩家']);
+    await postgres.query('INSERT INTO tanks(id,owner_id,name) VALUES($1,$2,$3)',[tankId,legacyId,'旧坦克']);
+    const oldInvite=await invite({usedBy:legacyId});
+    const existing=await google('legacy');
+    assert.deepEqual(await account(existing),{id:legacyId,nickname:'老玩家'});
+    const garage=await fetch(base+'/api/tanks',{headers:{cookie:existing}});
+    assert.equal((await garage.json()).tanks[0].id,tankId);
+
+    if(process.env.ARENA_BROWSER_TEST==='1') {
+      const {testLoginBrowser}=await import('./login-browser.mjs');
+      await testLoginBrowser({base,origin,invite:await invite(),authorize:url=>authorize(url,'browser-google')});
+    }
+    await new Promise(resolve=>provider.close(resolve));
+    const direct=value=>post('/api/auth/invite',{invite:value});
+    async function denied(value) {
+      const result=await direct(value);
+      assert.equal(result.status,403);
+      assert.ok((await result.json()).error);
+      assert.equal(result.headers.getSetCookie().length,0);
+    }
+    async function enter(value) {
+      const result=await direct(value);
+      assert.equal(result.status,200);
+      return sessionCookie(result);
+    }
+    await denied(randomBytes(32).toString('base64url'));
+    await denied(await invite({expired:true}));
+    await denied(oldInvite);
+
+    const minted=await promisify(execFile)(process.execPath,['src/invite.mjs'],{
+      env:{...process.env,DATABASE_URL:postgres.options.connectionString}});
+    const valid=minted.stdout.trim();
+    const hash=value=>createHash('sha256').update(value).digest('hex');
+    const inviteHash=hash(valid);
+    const expiry=async()=>(await postgres.query('SELECT expires_at FROM invites WHERE digest=$1',[inviteHash])).rows[0].expires_at;
+    const validUntil=await expiry();
+    assert.ok(Math.abs(validUntil.getTime()-Date.now()-7*86400000)<60000);
+    const [first,second]=await Promise.all([enter(valid),enter(valid)]);
+    assert.notEqual(first,second);
+    const invited=await account(first);
+    assert.ok(invited.id && invited.nickname);
+    assert.notEqual(invited.id,newGoogle.id);
+    assert.notEqual(invited.id,legacyId);
+    assert.deepEqual(await account(second),invited);
+    assert.deepEqual(await expiry(),validUntil);
+    assert.notEqual((await account(await enter(await invite()))).id,invited.id);
+
+    assert.equal((await post('/api/auth/logout',{},first)).status,200);
+    assert.equal(await account(first),null);
+    const relogged=await enter(valid);
+    assert.deepEqual(await account(relogged),invited);
+    await postgres.query("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE digest=$1",[hash(second.split('=')[1])]);
+    assert.equal(await account(second),null);
+    // A code near expiry still issues its normal independent session.
+    await postgres.query("UPDATE invites SET expires_at=now()+interval '1 minute' WHERE digest=$1",[inviteHash]);
+    const nearExpiry=await expiry();
+    const lastSession=await enter(valid);
+    assert.deepEqual(await expiry(),nearExpiry);
+    const {rows:[stored]}=await postgres.query(
+      'SELECT extract(epoch FROM expires_at-now())::integer AS seconds FROM sessions WHERE digest=$1',
+      [hash(lastSession.split('=')[1])]);
+    assert.ok(Math.abs(stored.seconds-43200)<60);
+    await postgres.query("UPDATE invites SET expires_at=now()-interval '1 second' WHERE digest=$1",[inviteHash]);
+    await denied(valid);
+    assert.deepEqual(await account(lastSession),invited);
   } finally {
     if (web && web.exitCode===null && web.signalCode===null) {web.kill('SIGTERM');await once(web,'exit');}
     if (provider.listening) await new Promise(resolve=>provider.close(resolve));

@@ -102,8 +102,8 @@ async function route(req,res) {
     try {
       res.setHeader('Set-Cookie',await auth.complete(req,url));
       return redirect(res,'/');
-    } catch (error) {
-      return redirect(res,error.status===403 ? '/?login=invite' : '/?login=failed');
+    } catch {
+      return redirect(res,'/?login=failed');
     }
   }
   if (method==='POST' || method==='DELETE') {
@@ -112,10 +112,15 @@ async function route(req,res) {
     if (path.startsWith('/api/auth/') || path==='/api/dev-session') await throttle('auth:'+remoteKey(req),15);
   }
   if (method==='POST' && path==='/api/auth/start') {
-    const {invite}=await requestJson(req);
-    const start=await auth.start(invite);
+    await requestJson(req);
+    const start=await auth.start();
     res.setHeader('Set-Cookie',start.cookie);
     return json(res,{url:start.url});
+  }
+  if (method==='POST' && path==='/api/auth/invite') {
+    const {invite}=await requestJson(req);
+    res.setHeader('Set-Cookie',await auth.inviteLogin(invite));
+    return json(res,{ok:true});
   }
   if (method==='POST' && path==='/api/practice') {
     await throttle('practice:'+remoteKey(req),30);

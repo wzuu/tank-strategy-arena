@@ -36,13 +36,12 @@ export function createAuth(db, config) {
     return account ?? null;
   }
 
-  async function start(invite) {
+  async function start() {
     if (config.dev) throw new HttpError(404,'找不到该入口。');
-    if (invite && !validToken(invite)) throw new HttpError(422,'邀请码格式错误。');
     const client = await provider();
     const [handle,state,nonce,verifier] = [token(),oidc.randomState(),oidc.randomNonce(),oidc.randomPKCECodeVerifier()];
-    await db.query(`INSERT INTO login_attempts VALUES($1,$2,$3,$4,$5,now()+interval '10 minutes')`,
-      [digest(handle),state,nonce,verifier,invite ? digest(invite) : null]);
+    await db.query(`INSERT INTO login_attempts(digest,state,nonce,verifier,expires_at)
+      VALUES($1,$2,$3,$4,now()+interval '10 minutes')`,[digest(handle),state,nonce,verifier]);
     const url = oidc.buildAuthorizationUrl(client,{
       redirect_uri:callback.href, scope:'openid profile', state, nonce,
       code_challenge:await oidc.calculatePKCECodeChallenge(verifier),code_challenge_method:'S256'
@@ -54,6 +53,33 @@ export function createAuth(db, config) {
     const session = token();
     await client.query("INSERT INTO sessions VALUES($1,$2,now()+interval '12 hours')",[digest(session),userId]);
     return cookie(name,session,43200);
+  }
+
+  async function inviteLogin(invite) {
+    if (config.dev) throw new HttpError(404,'找不到该入口。');
+    const invalid=() => new HttpError(403,'邀请码无效或已过期。');
+    if (!validToken(invite)) throw invalid();
+    const hash=digest(invite);
+    const subject='invite:'+hash;
+    return transaction(db,async tx => {
+      // Serialize first use so concurrent sessions belong to the same player.
+      const {rows:[code]}=await tx.query(`
+        WITH locked AS MATERIALIZED (
+          SELECT used_by,expires_at FROM invites WHERE digest=$1 FOR UPDATE
+        )
+        SELECT used_by FROM locked WHERE expires_at>clock_timestamp()`,[hash]);
+      if (!code) throw invalid();
+      if (code.used_by) {
+        // A code consumed by the old Google registration flow grants no access.
+        const profile=await tx.query('SELECT id FROM profiles WHERE id=$1 AND subject=$2',[code.used_by,subject]);
+        if (!profile.rowCount) throw invalid();
+        return establish(tx,code.used_by);
+      }
+      const id=randomUUID();
+      await tx.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',[id,subject,'玩家 '+id.slice(0,8)]);
+      await tx.query('UPDATE invites SET used_by=$1 WHERE digest=$2',[id,hash]);
+      return establish(tx,id);
+    });
   }
 
   async function complete(req,url) {
@@ -74,14 +100,10 @@ export function createAuth(db, config) {
       await tx.query('SELECT pg_advisory_xact_lock(hashtext($1),1)',[subject]);
       let {rows:[profile]} = await tx.query('SELECT id FROM profiles WHERE subject=$1',[subject]);
       if (!profile) {
-        const {rowCount} = await tx.query('SELECT 1 FROM invites WHERE digest=$1 AND expires_at>now() AND used_by IS NULL FOR UPDATE',
-          [attempt.invite_digest]);
-        if (!rowCount) throw new HttpError(403,'新账号需要有效邀请码。');
         const id = randomUUID();
         let nickname = '玩家 ' + id.slice(0,8);
         try { nickname = displayName(claims.preferred_username || claims.name); } catch { /* use generated nickname */ }
         await tx.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',[id,subject,nickname]);
-        await tx.query('UPDATE invites SET used_by=$1 WHERE digest=$2',[id,attempt.invite_digest]);
         profile = {id};
       }
       return establish(tx,profile.id);
@@ -104,5 +126,5 @@ export function createAuth(db, config) {
     if (validToken(value)) await db.query('DELETE FROM sessions WHERE digest=$1',[digest(value)]);
     return cookie(name,'',0);
   }
-  return {identify,start,complete,devLogin,logout};
+  return {identify,start,complete,inviteLogin,devLogin,logout};
 }

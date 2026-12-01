@@ -118,11 +118,15 @@
 </dialog>
 <dialog id="account" class="modal " aria-labelledby="accountTitle">
   <header class="m-hd"><h2 id="accountTitle"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg>我的坦克</h2><form method="dialog"><button  class="btn sq" id="close-account" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
-  <div class="m-bd"><div class="row wrap account-head"><p id="accountStatus">登录后保存策略和参加排位。</p><button type="button" class="btn " id="logout" hidden><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span>退出</span></button></div><form id="loginForm" class="stack" hidden>
-          <label for="invite">邀请码</label>
-          <input id="invite" type="text" autocomplete="off" placeholder="已有账号可以留空">
-          <button type="submit" class="primary">登录或凭邀请码注册</button>
-        </form>
+  <div class="m-bd"><div class="row wrap account-head"><p id="accountStatus">登录后保存策略和参加排位。</p><button type="button" class="btn " id="logout" hidden><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span>退出</span></button></div>
+        <fieldset id="loginOptions" class="stack" aria-label="登录方式" hidden>
+          <button id="googleLogin" type="button" class="primary">使用 Google 登录</button>
+          <form id="inviteLogin" class="stack">
+            <label for="invite">邀请码</label>
+            <input id="invite" type="password" required autocomplete="off" spellcheck="false">
+            <button type="submit">使用邀请码登录</button>
+          </form>
+        </fieldset>
         <div id="devLogin" class="row wrap" hidden>
           <button type="button" data-dev="a">测试账号 A</button>
           <button type="button" data-dev="b">测试账号 B</button>

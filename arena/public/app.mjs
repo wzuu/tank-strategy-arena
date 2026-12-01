@@ -195,7 +195,7 @@ async function initAccount() {
   state.user=user;
   state.dev=dev;
   $('devLogin').hidden=Boolean(user) || !dev;
-  $('loginForm').hidden=Boolean(user) || dev;
+  $('loginOptions').hidden=Boolean(user) || dev;
   for (const id of ['logout','garage']) $(id).hidden=!user;
   buttonLabel('sessionLink',user?user.nickname:'登录');
   text('accountStatus',user?'为坦克保存策略后即可排位。':
@@ -486,11 +486,28 @@ bind('strategyForm','submit',async e=>{
   if (tank===$('tanks').value) await loadVersions(version.id);
   text('strategyStatus','已保存策略版本 '+version.digest.slice(0,8)+'。');
 },'strategyStatus');
-bind('loginForm','submit',async e=>{
+async function login(e) {
   e.preventDefault();
-  const data=await api('/api/auth/start','POST',{invite:$('invite').value.trim()});
-  location.assign(data.url);
-});
+  const google=e.currentTarget.id==='googleLogin';
+  $('loginOptions').disabled=true;
+  text('accountFeedback','');
+  try {
+    if (google) {
+      const {url}=await api('/api/auth/start','POST',{});
+      location.assign(url);
+    } else {
+      await api('/api/auth/invite','POST',{invite:$('invite').value.trim()});
+      await initAccount();
+      if (!state.user) throw new Error('会话未建立，请检查浏览器是否允许本站使用 Cookie。');
+      $('inviteLogin').reset();
+      $('account').close();
+    }
+  } finally {
+    $('loginOptions').disabled=false;
+  }
+}
+bind('googleLogin','click',login);
+bind('inviteLogin','submit',login);
 bind('devLogin','click',async e=>{
   const choice=e.target.dataset.dev;
   if (choice) {await api('/api/dev-session','POST',{choice});location.reload();}
@@ -526,10 +543,12 @@ for(const id of ['samplePractice','play']) $(id).disabled=false;
 text('rulesText',RULE_TEXT);
 $('prompt').value=AI_PROMPT;
 previewArena();
-const loginError=new URL(location.href).searchParams.get('login');
-if (loginError==='invite' || loginError==='failed') {
+const pageUrl=new URL(location.href);
+if (pageUrl.searchParams.get('login')==='failed') {
   showDialog('account');
-  text('accountFeedback',loginError==='invite'?'新账号需要有效邀请码。':'登录未完成，请重试。');
+  text('accountFeedback','Google 登录未完成，请重试。');
+  pageUrl.searchParams.delete('login');
+  history.replaceState(null,'',pageUrl);
 }
 initAccount().catch(error=>text('accountFeedback',error.message));
 refreshBoard().catch(error=>text('boardStatus',error.message));

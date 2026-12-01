@@ -22,7 +22,7 @@ async function availablePort() {
   return port;
 }
 
-test('PostgreSQL permissions and online match workflow', {timeout:60_000}, async t=>{
+test('PostgreSQL permissions and online match workflow', {timeout:120_000}, async t=>{
   const dir=await mkdtemp(join(tmpdir(),'tank-arena-'));
   const port=await availablePort();
   const httpPort=await availablePort();

@@ -12,9 +12,11 @@
 仓库根目录 README.md 的“构建和测试”。
 
 生产前置条件
-使用专用私网 PostgreSQL 数据库和 HTTPS 站点。准备支持 OIDC 的托管登录提供方，
-注册回调 PUBLIC_ORIGIN/api/auth/callback 并开启 Authorization Code、PKCE S256。
-生产启动要求 HTTPS origin 和真实的 OIDC 发行方、客户端 ID、客户端密钥。
+使用专用私网 PostgreSQL 数据库和 HTTPS 站点。为 Google 登录配置 Web 应用 OAuth 客户端，
+将站点的完整回调地址（例如 https://arena.example/api/auth/callback）登记为允许的重定向 URI。
+设置 PUBLIC_ORIGIN 为站点的 HTTPS origin、OIDC_ISSUER 为 https://accounts.google.com，
+并配置 OIDC_CLIENT_ID 和 OIDC_CLIENT_SECRET。登录使用授权码流程和 PKCE S256。
+Google 新用户可直接注册。同一 Google 身份登录时保留原有坦克、策略与战绩。
 开发快捷登录在生产中禁用。数据库凭据和 OIDC 密钥只进运行时密钥存储。
 API 和模拟进程共用数据库但使用不同的登录身份。
 
@@ -35,7 +37,9 @@ X-Real-IP，且无法绕过代理访问应用时，才在 API 环境设置 TRUST
 
 运营
 生成邀请码时，把 DATABASE_URL 设为管理员连接，然后运行 npm run invite。
-生成的码七天有效且只能绑定一个新账号，应通过私密渠道发给受邀者。
+每个码自签发起七天有效，应通过私密渠道交给一名玩家。有效期内可重复登录同一独立账号，
+每次建立 12 小时会话，码的到期时间固定。码到期后已有会话仍有效。码与所有会话均过期后，
+当前版本无法找回或重绑该账号。旧版中已经用于注册 Google 账号的邀请码不能用于直接登录。
 在同一管理员环境恢复或暂停排位使用 npm run admin -- resume 或 npm run admin -- pause。
 查看排队、运行、无效场次与回放占用使用 npm run admin -- status。
 状态查询、备份与邀请码生成从受控管理员环境执行。
@@ -45,5 +49,6 @@ waiting 表示尚未配成比赛的账号，暂停排位期间它们会留在队
 在 arena 目录运行 docker compose build web 和 docker compose up -d，同步更新两个服务。
 核对服务状态和 /health 后，用管理员连接运行 npm run admin -- resume 恢复匹配。
 规则或引擎改变时赛季自动分开。旧排队在重新排队时替换，已结算历史与回放可读。
-使用托管数据库备份，并在隔离数据库定期演练恢复。公开前用两个真实受邀账号验证
-OIDC 登录、策略导入、排位、榜单与私有回放，并检查数据库备份和运行日志。
+使用托管数据库备份，并在隔离数据库定期演练恢复。公开前分别用 Google 账号和新生成的
+邀请码验证线上登录，再用这两个账号检查策略导入、排位、榜单与私有回放。
+检查数据库备份和运行日志。

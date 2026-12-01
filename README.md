@@ -54,4 +54,9 @@ npm test
 
 ## 生产部署
 
-生产使用持久的私网 PostgreSQL、HTTPS 反向代理和 OIDC 登录。新账号首次登录需要一次性邀请码。API 与排位 worker 使用独立的低权限数据库账号，迁移和运维使用管理员账号。将实际凭据放入运行环境的密钥存储。配置项见 [API 环境变量示例](arena/.env.api.example) 和 [worker 环境变量示例](arena/.env.worker.example)，迁移、启动、升级与备份步骤见 [部署手册](arena/DEPLOYMENT.txt)。
+线上有两种登录方式。
+
+- **使用 Google 登录。** 新玩家可直接用 Google 账号注册。老玩家选择原来的 Google 账号，即可继续使用已有的坦克、策略和战绩。
+- **使用邀请码登录。** 输入管理员发给你的邀请码即可直接进入竞技场，无需 Google 账号或邮箱验证码。请私下保管邀请码，持码者在签发后 7 天内都能登录同一个独立账号。登录不会给邀请码续期。每次登录建立的会话有效 12 小时，即使期间邀请码到期也可继续使用。邀请码和所有会话均到期后，当前版本无法找回或重新绑定该账号。
+
+生产使用持久的私网 PostgreSQL、HTTPS 反向代理和 Google OIDC 客户端。API 与排位 worker 使用独立的低权限数据库账号，迁移和运维使用管理员账号。将实际凭据放入运行环境的密钥存储。配置项见 [API 环境变量示例](arena/.env.api.example) 和 [worker 环境变量示例](arena/.env.worker.example)，迁移、启动、升级与备份步骤见 [部署手册](arena/DEPLOYMENT.txt)。
