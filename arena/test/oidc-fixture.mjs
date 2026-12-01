@@ -127,6 +127,13 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     assert.deepEqual(await account(existing),{id:legacyId,nickname:'老玩家'});
     const garage=await fetch(base+'/api/tanks',{headers:{cookie:existing}});
     assert.equal((await garage.json()).tanks[0].id,tankId);
+    const historyKey=cookie=>post('/api/history-key',{},cookie);
+    const training=token=>fetch(base+'/api/v1/training/matches',{headers:{Authorization:'Bearer '+token}});
+    const legacyIssued=await historyKey(existing);
+    assert.equal(legacyIssued.status,201);
+    const legacyReader=await legacyIssued.json();
+    assert.ok(legacyReader.token);
+    assert.equal(legacyReader.expiresAt,null);
 
     if(process.env.ARENA_BROWSER_TEST==='1') {
       const {testLoginBrowser}=await import('./login-browser.mjs');
@@ -148,11 +155,13 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     await denied(randomBytes(32).toString('base64url'));
     await denied(await invite({expired:true}));
     await denied(oldInvite);
+    const hash=value=>createHash('sha256').update(value).digest('hex');
+    await postgres.query("UPDATE invites SET expires_at=now()-interval '1 second' WHERE digest=$1",[hash(oldInvite)]);
+    assert.equal((await training(legacyReader.token)).status,200);
 
     const minted=await promisify(execFile)(process.execPath,['src/invite.mjs'],{
       env:{...process.env,DATABASE_URL:postgres.options.connectionString}});
     const valid=minted.stdout.trim();
-    const hash=value=>createHash('sha256').update(value).digest('hex');
     const inviteHash=hash(valid);
     const expiry=async()=>(await postgres.query('SELECT expires_at FROM invites WHERE digest=$1',[inviteHash])).rows[0].expires_at;
     const validUntil=await expiry();
@@ -166,6 +175,9 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     assert.deepEqual(await account(second),invited);
     assert.deepEqual(await expiry(),validUntil);
     assert.notEqual((await account(await enter(await invite()))).id,invited.id);
+    const firstKey=await historyKey(first);
+    assert.equal(firstKey.status,201);
+    assert.equal(Date.parse((await firstKey.json()).expiresAt),validUntil.getTime());
 
     assert.equal((await post('/api/auth/logout',{},first)).status,200);
     assert.equal(await account(first),null);
@@ -174,7 +186,7 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     await postgres.query("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE digest=$1",[hash(second.split('=')[1])]);
     assert.equal(await account(second),null);
     // A code near expiry still issues its normal independent session.
-    await postgres.query("UPDATE invites SET expires_at=now()+interval '1 minute' WHERE digest=$1",[inviteHash]);
+    await postgres.query("UPDATE invites SET expires_at=now()+interval '3 seconds' WHERE digest=$1",[inviteHash]);
     const nearExpiry=await expiry();
     const lastSession=await enter(valid);
     assert.deepEqual(await expiry(),nearExpiry);
@@ -182,9 +194,23 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
       'SELECT extract(epoch FROM expires_at-now())::integer AS seconds FROM sessions WHERE digest=$1',
       [hash(lastSession.split('=')[1])]);
     assert.ok(Math.abs(stored.seconds-43200)<60);
-    await postgres.query("UPDATE invites SET expires_at=now()-interval '1 second' WHERE digest=$1",[inviteHash]);
+    const rotatedKey=await historyKey(lastSession);
+    assert.equal(rotatedKey.status,201);
+    const invitedReader=await rotatedKey.json();
+    assert.equal(Date.parse(invitedReader.expiresAt),nearExpiry.getTime());
+    assert.equal((await training(invitedReader.token)).status,200);
+    await delay(Math.max(0,nearExpiry.getTime()-Date.now()+25));
     await denied(valid);
     assert.deepEqual(await account(lastSession),invited);
+    assert.equal((await training(invitedReader.token)).status,401);
+    assert.equal((await fetch(base+'/api/history',{headers:{cookie:lastSession}})).status,200);
+    assert.equal((await historyKey(lastSession)).status,403);
+    const keyStatus=()=>fetch(base+'/api/history-key',{headers:{cookie:lastSession}}).then(response=>response.json());
+    assert.equal((await keyStatus()).canIssue,false);
+    const revoked=await fetch(base+'/api/history-key',{method:'DELETE',headers:{Origin:origin,cookie:lastSession}});
+    assert.equal(revoked.status,200);
+    assert.equal((await keyStatus()).key,null);
+    assert.equal((await historyKey(lastSession)).status,403);
   } finally {
     if (web && web.exitCode===null && web.signalCode===null) {web.kill('SIGTERM');await once(web,'exit');}
     if (provider.listening) await new Promise(resolve=>provider.close(resolve));

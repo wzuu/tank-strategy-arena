@@ -254,6 +254,8 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
         await page.getByRole('button',{name:'测试玩家 A',exact:true}).waitFor();
         await page.reload();
         await page.getByRole('button',{name:'测试玩家 A',exact:true}).waitFor();
+        const {testHistoryKeyBrowser}=await import('./history-key-browser.mjs');
+        await testHistoryKeyBrowser(page);
         await page.locator('#showStrategy').click();
         const editorSource=JSON.stringify({...EXAMPLE,rules:[]},null,2);
         await page.locator('#upload').setInputFiles({name:'strategy.json',mimeType:'application/json',
@@ -344,6 +346,10 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
     await t.test('rated opponents, pinned defenses and active challenge limits',async()=>{
       const {testChallenges}=await import('./challenge-fixture.mjs');
       await testChallenges({postgres,request});
+    });
+    await t.test('personal training history, replay downloads and scoped reader keys',async()=>{
+      const {testTraining}=await import('./training-fixture.mjs');
+      await testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,placement,challengeId});
     });
   } finally {
     if (worker && worker.exitCode===null && worker.signalCode===null) {worker.kill('SIGTERM');await once(worker,'exit');}

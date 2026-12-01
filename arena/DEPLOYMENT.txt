@@ -54,6 +54,7 @@ X-Real-IP，且无法绕过代理访问应用时，才在 API 环境设置 TRUST
 3. 将当前终端的 DATABASE_URL 设为迁移管理员连接，使用新镜像执行迁移和角色授权。
      docker compose run --rm --no-deps -e DATABASE_URL web npm run migrate -- --roles
    v2 迁移标记已有比赛为 legacy，并清除旧队列。已结算比赛保留原有策略版本、成绩和私有回放。
+   v3 新增个人历史密钥表。已有 v2 的站点同样需要在更新服务前执行迁移和角色授权。
    角色授权同时更新 API 创建挑战和 worker 结算比赛所需的权限。
 4. 执行 docker compose up -d，核对 web、worker 与 /health。用管理员连接执行
    npm run admin -- resume 恢复发起挑战。原先只有排队记录的玩家现在可以直接发起排位。
@@ -63,3 +64,6 @@ X-Real-IP，且无法绕过代理访问应用时，才在 API 环境设置 TRUST
 使用托管数据库备份，并在隔离数据库定期演练恢复。公开前分别用 Google 账号和新生成的
 邀请码验证线上登录，再用这两个账号检查策略导入、排位、榜单与私有回放。
 检查数据库备份和运行日志。
+
+训练下载文档位于站内 /training-api。反代须向 API 转发 Authorization 请求头；
+访问日志与监控必须排除 Authorization、Cookie 和签发密钥的响应正文。

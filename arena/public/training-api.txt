@@ -1,0 +1,68 @@
+坦克策略竞技场 · 个人训练数据 API v1
+
+在「回放 → 我的对战记录」打开「训练数据 API」，签发个人只读密钥并复制到客户端的密钥存储。每个账号最多保留一把密钥。换发或撤销后旧密钥立即失效；Google 账号的密钥无固定期限，纯邀请码账号的密钥在原邀请码到期时失效。登出浏览器不会撤销密钥。页面仅在签发时显示原文。
+
+请求使用 Authorization: Bearer <个人历史密钥>。生产客户端使用站点 HTTPS 地址。下面的示例从环境变量 TSA_ORIGIN 和 TSA_HISTORY_TOKEN 读取站点地址与密钥。接口不需要浏览器 Cookie，密钥只能读取本人参与的已完成且有回放的排位。
+
+1. 查询对战
+
+  GET /api/v1/training/matches
+
+可选参数：
+  from、to  按结算时间筛选，包含 from、不包含 to。使用带秒和时区的 RFC 3339 时间戳，最多六位小数，例如 2026-12-01T00:00:00.000001Z。省略一端表示该端不设限制。
+  limit     每页 1 至 100 场，默认 50。
+  cursor    原样传入上页的 nextCursor，直到返回 null。游标包含原时间范围；可以只传游标，也可以同时传相同的 from 和 to。
+
+响应为 JSON 对象，含 formatVersion（当前为 1）、matches 数组和 nextCursor。比赛按 (completedAt, id) 升序排列，旧双人排位、主动挑战、被动防守和定级赛均可获取。
+
+每条比赛记录的字段：
+  id、season、kind             比赛 ID、赛季和类别（legacy / challenge / placement）。
+  queuedAt、completedAt        建赛、结算时间，以 UTC 表示，保留 PostgreSQL 微秒精度。
+  ruleVersion、engineVersion   该场实际使用的规则和引擎版本。
+  players、viewerSlot          两辆坦克按槽位 0、1 排列的名称，以及本人的槽位。定级赛槽位 1 为「系统示例」。
+  score、winnerSlot、result    按槽位排列的局胜数，整场胜方槽位（平局为 null），以及从本人角度看的 win / loss / draw。
+
+2. 下载一场回放
+
+  GET /api/v1/training/matches/{id}/replay
+
+成功响应是 UTF-8 JSON 附件。根对象含 formatVersion、match（上述同一场元数据）、replay（version、players、rounds）。每局保存 winner、durationTicks、地图尺寸、墙及 frames。每帧按 tick 记录坦克、子弹、道具和激光。可将 match.id 作为本地文件名或数据库主键，用 match.ruleVersion 和 match.engineVersion 区分不同版本。
+
+3. 分页和增量下载示例（Python 3 标准库）
+
+运行前设置 TSA_ORIGIN 和 TSA_HISTORY_TOKEN，并将下例的起止时间换成要下载的 UTC 区间。一个区间内固定 to；全部页与附件成功写入后，保存这个 to 作为下次的起点。任务中断可以重跑相同区间，用比赛 ID 去重。如需涵盖快照之后才提交的结算事务，下次可少量重叠上一时间区间，同样按 ID 去重。
+
+  import json, os
+  from pathlib import Path
+  from urllib.parse import urlencode
+  from urllib.request import Request, urlopen
+
+  base = os.environ["TSA_ORIGIN"].rstrip("/") + "/api/v1/training/matches"
+  headers = {"Authorization": "Bearer " + os.environ["TSA_HISTORY_TOKEN"]}
+  def read_json(url):
+      with urlopen(Request(url, headers=headers), timeout=60) as response:
+          return json.load(response)
+
+  output = Path("replays")
+  output.mkdir(exist_ok=True)
+  query = {"from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z"}
+  while True:
+      page = read_json(base + "?" + urlencode(query))
+      for match in page["matches"]:
+          path = output / (match["id"] + ".json")
+          if not path.exists():
+              data = read_json(base + "/" + match["id"] + "/replay")
+              temp = path.with_suffix(".tmp")
+              temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+              temp.replace(path)
+      if page["nextCursor"] is None:
+          break
+      query = {"cursor": page["nextCursor"]}
+
+4. 响应状态
+
+  200  查询或下载成功。空页返回空数组。
+  401  缺少有效密钥，或密钥已被替换、撤销、过期。
+  404  该 ID 没有本人可导出的比赛。
+  422  时间范围、页大小或游标无效。
+  429  请求过于频繁。每账号每分钟最多查询列表 60 次，下载回放 30 次（与网页回放共用），稍后继续即可。

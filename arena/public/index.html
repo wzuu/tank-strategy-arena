@@ -154,7 +154,31 @@
 </dialog>
 <dialog id="historyPanel" class="modal m-lg" aria-labelledby="historyPanelTitle">
   <header class="m-hd"><h2 id="historyPanelTitle"><svg class="ic" aria-hidden="true"><use href="#i-history"></use></svg>我的对战记录</h2><form method="dialog"><button  class="btn sq" id="close-historyPanel" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
-  <div class="m-bd"><p class="hint">回放仅参赛玩家可见。</p><div class="table-wrap">
+  <div class="m-bd"><p class="hint">回放仅参赛玩家可见。</p>
+      <details id="historyAccess">
+        <summary>训练数据 API</summary>
+        <div class="stack">
+          <p class="hint">工具可用只读密钥查询你参与且有回放的已结算比赛，并下载回放。<a href="/training-api" target="_blank" rel="noopener noreferrer">查看下载接口文档</a></p>
+          <p id="keyMeta" role="status"></p>
+          <p id="keyExpiry" class="hint"></p>
+          <div class="row wrap">
+            <button id="issueHistoryKey" type="button" disabled>签发密钥</button>
+            <button id="revokeHistoryKey" type="button" hidden>撤销密钥</button>
+            <button id="retryHistoryKey" type="button" hidden>重新读取密钥状态</button>
+          </div>
+          <div id="newHistoryKey" class="stack" hidden>
+            <label for="historyToken">新密钥</label>
+            <input id="historyToken" type="password" readonly autocomplete="off" spellcheck="false" aria-describedby="historyTokenHint">
+            <p id="historyTokenHint" class="hint">请现在复制并妥善保存。关闭此处后将无法再次查看原文。</p>
+            <div class="row wrap">
+              <button id="copyHistoryKey" type="button">复制密钥</button>
+              <button id="showHistoryKey" type="button" aria-pressed="false">显示密钥</button>
+            </div>
+          </div>
+          <p id="keyFeedback" class="notice" role="status"></p>
+        </div>
+      </details>
+      <div class="table-wrap">
         <table><thead><tr><th>开始时间</th><th>我的坦克</th><th>对方坦克</th><th>比分</th><th>结果</th><th>回放</th></tr></thead><tbody id="history"></tbody></table>
       </div>
       <p id="historyStatus" class="notice" role="status"></p>

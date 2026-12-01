@@ -6,6 +6,8 @@ import {pathToFileURL} from 'node:url';
 import {config} from './config.mjs';
 import {pool,transaction} from './db.mjs';
 import {createAuth} from './auth.mjs';
+import {historyKeyStatus,issueHistoryKey,identifyHistoryKey} from './history-key.mjs';
+import {listTrainingMatches,downloadTrainingReplay} from './training.mjs';
 import {digest,HttpError,displayName,parseStrategy,strategyData,uuid} from './validation.mjs';
 import {createChallenge,leaderboard,practiceOpponent} from './ranking.mjs';
 import {simulate} from './simulation.mjs';
@@ -14,14 +16,15 @@ import {ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
 
 const assets = new Map([
   ['/','index.html'],['/style.css','style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],
+  ['/training-api','training-api.txt'],['/history-access.mjs','history-access.mjs'],
   ...['engine','strategy-spec','validate','release'].map(name=>[`/generated/${name}.mjs`,`generated/${name}.mjs`])
 ]);
-const mime = {html:'text/html',css:'text/css',mjs:'text/javascript'};
+const mime = {html:'text/html',css:'text/css',mjs:'text/javascript',txt:'text/plain'};
 const auth = createAuth(pool,config);
 let activePractices=0;
 const participantMatch=`
   SELECT m.id,m.kind,m.season,m.status,m.queued_at,m.queued_at::text AS cursor_time,
-    m.completed_at,m.rounds,m.winner_slot,e.slot,e.tank_name,
+    m.completed_at,m.rounds,m.winner_slot,COALESCE(octet_length(m.replay),0)>0 AS has_replay,e.slot,e.tank_name,
     CASE WHEN m.kind='placement' THEN '系统示例' ELSE other.tank_name END AS opponent
   FROM entries e JOIN matches m ON m.id=e.match_id
   LEFT JOIN entries other ON other.match_id=m.id AND other.slot<>e.slot
@@ -105,6 +108,20 @@ async function route(req,res) {
   }
   if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,season:SEASON,text:RULE_TEXT,prompt:AI_PROMPT,example:EXAMPLE,schema:SCHEMA});
   if (method==='GET' && path==='/api/leaderboard') return json(res,{season:SEASON,rows:await leaderboard(pool,url.searchParams.get('by'))});
+  const training=path.match(/^\/api\/v1\/training\/matches(?:\/([^/]+)\/replay)?$/);
+  if (method==='GET' && training) {
+    const user=await identifyHistoryKey(pool,req.headers.authorization);
+    if (!user) {
+      res.setHeader('WWW-Authenticate','Bearer realm="training-history"');
+      throw new HttpError(401,'请提供有效的历史 API 密钥。');
+    }
+    if (training[1]) {
+      await throttle('replay:'+user,30);
+      return downloadTrainingReplay(pool,user,requiredId(training[1]),res);
+    }
+    await throttle('training-list:'+user,60);
+    return json(res,await listTrainingMatches(pool,user,url.searchParams));
+  }
   if (method==='GET' && path==='/api/auth/callback') {
     try {
       res.setHeader('Set-Cookie',await auth.complete(req,url));
@@ -160,6 +177,17 @@ async function route(req,res) {
   if (method==='GET' && path==='/api/me') return json(res,{user,dev:config.dev});
   if (!user) throw new HttpError(401,'请先登录。');
   if (method==='POST' || method==='DELETE') await throttle('write:'+user.id,30);
+  if (path==='/api/history-key') {
+    if (method==='GET') return json(res,await historyKeyStatus(pool,user.id));
+    if (method==='POST') {
+      await requestJson(req);
+      return json(res,await issueHistoryKey(pool,user.id),201);
+    }
+    if (method==='DELETE') {
+      await pool.query('DELETE FROM history_api_keys WHERE user_id=$1',[user.id]);
+      return json(res,{ok:true});
+    }
+  }
   if (path==='/api/tanks' && method==='GET') {
     const {rows}=await pool.query(`SELECT t.id,t.name,t.id=p.ranked_tank_id AS ranked,
       count(m.id)::int AS games,count(*) FILTER(WHERE m.winner_slot=e.slot)::int AS wins
@@ -242,7 +270,7 @@ async function route(req,res) {
     await throttle('replay:'+user.id,30);
     const {rows:[row]}=await pool.query(`SELECT m.replay FROM matches m JOIN entries e ON e.match_id=m.id
       WHERE m.id=$1 AND e.user_id=$2 AND m.status='completed'`,[requiredId(replay[1]),user.id]);
-    if (!row?.replay) throw new HttpError(404,'找不到回放。');
+    if (!row?.replay?.length) throw new HttpError(404,'找不到回放。');
     res.writeHead(200,{'Content-Type':'application/json','Content-Encoding':'gzip','Cache-Control':'private, no-store',
       'Content-Length':row.replay.length});
     res.end(row.replay);

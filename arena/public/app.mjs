@@ -1,5 +1,6 @@
 import validate from './generated/validate.mjs';
 import {AI_PROMPT,EXAMPLE,LIMITS,RULE_TEXT} from './generated/strategy-spec.mjs';
+import {initHistoryAccess} from './history-access.mjs';
 
 const $ = id => document.getElementById(id);
 const state={user:null,dev:false,rules:null,tanks:[],versions:[],board:'wins',historyCursor:null,historyKey:'',challenge:null,clip:null,frame:0,round:0};
@@ -153,7 +154,7 @@ function showChallenge() {
   const match=state.challenge;
   const available=state.versions.some(v=>v.id===$('versions').value && v.rule_version===state.rules?.version);
   $('queue').disabled=submittingChallenge || Boolean(unfinished(match)) || !available;
-  $('challengeReplay').hidden=match?.status!=='completed';
+  $('challengeReplay').hidden=match?.status!=='completed' || !match.has_replay;
   const label=match?.kind==='placement'?'定级赛 · 系统示例':'排位挑战';
   let message='';
   if (submittingChallenge) message='正在提交挑战。';
@@ -206,7 +207,7 @@ function addMatch(item) {
   const {score,result}=matchResult(item);
   row.append(...[when(item.queued_at),item.tank_name,item.kind==='placement'?'定级赛 · 系统示例':item.opponent,score,result].map(cell));
   const action=cell('');
-  if (item.status==='completed') {
+  if (item.status==='completed' && item.has_replay) {
     const button=document.createElement('button');
     button.type='button';
     button.className='btn';
@@ -216,7 +217,7 @@ function addMatch(item) {
       catch(error) { text('historyStatus',error.message); }
     });
     action.append(button);
-  }
+  } else if (item.status==='completed') action.textContent='暂无回放';
   row.append(action);
   return row;
 }
@@ -224,7 +225,7 @@ async function refreshHistory(append=false) {
   const cursor=append?state.historyCursor:null;
   const query=cursor?'?'+new URLSearchParams({before:cursor.id,beforeTime:cursor.cursor_time ?? cursor.queued_at}):'';
   const {matches}=await api('/api/history'+query);
-  const key=JSON.stringify(matches.map(m=>[m.id,m.status]));
+  const key=JSON.stringify(matches.map(m=>[m.id,m.status,m.has_replay]));
   if (!append && key===state.historyKey) return false;
   if (!append) {
     state.historyKey=key;
@@ -593,6 +594,7 @@ bind('queue','click',async()=>{
 });
 bind('challengeReplay','click',()=>playMatch(state.challenge,'account'));
 bind('more','click',()=>refreshHistory(true),'historyStatus');
+initHistoryAccess(api,when);
 for (const tab of ['wins','rate']) bind(tab,'click',async()=>{
   state.board=tab;
   for(const button of ['wins','rate']) $(button).setAttribute('aria-pressed',String(button===tab));

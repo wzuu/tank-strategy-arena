@@ -96,6 +96,10 @@ textarea:user-invalid,textarea[aria-invalid=true]{border-color:#b91c1c}
 .selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .selectors label{display:grid;gap:4px;min-width:0}
 .selectors select{width:100%;min-width:0}
+#historyAccess{margin-block:10px;border-block:1px solid var(--line)}
+#historyAccess summary{padding:9px 0;cursor:pointer;font-weight:700}
+#historyAccess a{display:inline-block}
+#historyToken{width:100%;font-family:ui-monospace,monospace}
 .table-wrap{overflow:auto;margin-block:8px}
 table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}
 td,th{padding:7px 8px;border-bottom:1px solid var(--line)}

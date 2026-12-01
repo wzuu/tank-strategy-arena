@@ -5,6 +5,7 @@ GRANT SELECT, INSERT ON profiles, tanks, strategies TO arena_api;
 GRANT UPDATE (ranked_tank_id) ON profiles TO arena_api;
 GRANT SELECT, UPDATE (used_by) ON invites TO arena_api;
 GRANT SELECT, INSERT, DELETE ON sessions, login_attempts TO arena_api;
+GRANT SELECT, INSERT, DELETE, UPDATE (digest,created_at) ON history_api_keys TO arena_api;
 REVOKE SELECT, INSERT, DELETE ON queue FROM arena_api;
 GRANT SELECT, INSERT, UPDATE ON limits TO arena_api;
 GRANT SELECT ON entries, matches, settings, ratings TO arena_api;

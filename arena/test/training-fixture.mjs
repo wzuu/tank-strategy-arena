@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict';
+import {gzipSync} from 'node:zlib';
+
+const api='/api/v1/training/matches';
+const keyPath='/api/history-key';
+const id=index=>'00000000-0000-4000-8001-'+String(index).padStart(12,'0');
+const timestamp=fraction=>'2002-03-04T01:02:03.'+fraction+'Z';
+
+async function archivedMatches(postgres,{at,bt,av,bv},sample) {
+  const boundary=Array.from({length:51},(_,i)=>id(i+10));
+  const records=[
+    {id:id(2),time:timestamp('123455')},
+    ...boundary.map(key=>({id:key,time:timestamp('123456')})),
+    {id:id(1),time:timestamp('123457')},
+    {id:id(3),time:timestamp('123458')},
+    {id:id(4),time:timestamp('123456'),blob:'missing'},
+    {id:id(5),time:timestamp('123456'),blob:'empty'},
+    {id:id(6),time:timestamp('123456'),status:'running',blob:'missing'},
+    {id:id(7),time:timestamp('123456'),status:'invalid'}
+  ];
+  const players=['归档进攻方','归档防守方'];
+  const winners=[1,0,1];
+  const replay={version:1,players,rounds:sample.rounds.map((round,i)=>({
+    ...round,winner:winners[i],frames:round.frames.slice(0,1)
+  }))};
+  const summary=replay.rounds.map(({winner,durationTicks})=>({winner,durationTicks}));
+  const source='FROM jsonb_to_recordset($1::jsonb) AS f(id uuid,time timestamptz,status text,blob text)';
+  await postgres.query(`
+    INSERT INTO matches(id,season,kind,engine_version,rule_version,seed,status,queued_at,completed_at,winner_slot,rounds,replay)
+    SELECT id,'archived-training','legacy','archived-engine','archived-rules',1,COALESCE(status,'completed'),
+      CASE WHEN blob IS NOT NULL OR status IS NOT NULL THEN now() ELSE time-interval '1 second' END,
+      CASE WHEN status='running' THEN NULL ELSE time END,1,$2::jsonb,
+      CASE blob WHEN 'missing' THEN NULL WHEN 'empty' THEN ''::bytea ELSE $3::bytea END ${source}`,
+    [JSON.stringify(records),JSON.stringify(summary),gzipSync(JSON.stringify(replay))]);
+  for(const [slot,tank,version] of [[0,bt,bv],[1,at,av]]) {
+    await postgres.query(`
+      INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name)
+      SELECT f.id,$2,t.owner_id,t.id,$4,$5 ${source} CROSS JOIN tanks t WHERE t.id=$3`,
+      [JSON.stringify(records),slot,tank,version,players[slot]]);
+  }
+  return {boundary,replay};
+}
+
+export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,placement,challengeId}) {
+  const machine=(path,token,options={})=>fetch(origin+path,{...options,headers:{
+    ...(token?{Authorization:'Bearer '+token}:{}),...options.headers
+  }});
+  const key=(cookie,method='GET')=>request(keyPath,{cookie,method,...(method==='POST'?{body:{}}:{})});
+  async function issue(cookie) {
+    const response=await key(cookie,'POST');
+    assert.equal(response.status,201);
+    const data=await response.json();
+    assert.ok(data.token && data.createdAt);
+    assert.equal(data.expiresAt,null);
+    return data;
+  }
+  const query=(token,params={})=>machine(api+'?'+new URLSearchParams(params),token);
+  async function page(token,params={}) {
+    const response=await query(token,params);
+    assert.equal(response.status,200);
+    const data=await response.json();
+    assert.equal(data.formatVersion,1);
+    return data;
+  }
+  const download=(match,token)=>machine(api+'/'+match+'/replay',token);
+  const replayFor=async(match,cookie)=>(await request('/api/matches/'+match+'/replay',{cookie})).json();
+  const actual=await replayFor(challengeId,a);
+  const archive=await archivedMatches(postgres,{at,bt,av,bv},actual);
+
+  assert.equal((await key()).status,401);
+  assert.equal((await (await key(a)).json()).key,null);
+  assert.equal((await machine(api)).status,401);
+  assert.equal((await request(api,{cookie:a})).status,401);
+  const first=await issue(a);
+  const status=await (await key(a)).json();
+  assert.deepEqual(status.key,{createdAt:first.createdAt,expiresAt:null});
+  assert.ok(!JSON.stringify(status).includes(first.token));
+  const reader=await issue(a);
+  assert.ok(first.token!==reader.token);
+  assert.equal((await machine(api,first.token)).status,401);
+  assert.equal((await download(challengeId,first.token)).status,401);
+  assert.equal((await machine(keyPath,reader.token)).status,401);
+  assert.equal((await machine('/api/history',reader.token)).status,401);
+  assert.equal((await machine('/api/challenges',reader.token,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+    body:JSON.stringify({tank:at,version:av})})).status,401);
+  const opponent=await issue(b);
+  const outsider=await issue(c);
+  assert.deepEqual((await page(outsider.token)).matches,[]);
+  assert.equal((await download(challengeId,outsider.token)).status,404);
+  assert.equal((await download(placement,opponent.token)).status,404);
+  assert.equal((await download(id(999),reader.token)).status,404);
+
+  const from=timestamp('123456'),to=timestamp('123458');
+  const range={from:'2002-03-04T10:02:03.123456+09:00',to};
+  const batch=await page(reader.token,range);
+  assert.deepEqual(batch.matches.map(row=>row.id),archive.boundary.slice(0,50));
+  assert.ok(batch.matches.every(row=>row.completedAt===from));
+  assert.ok(batch.nextCursor);
+  const next=await page(reader.token,{cursor:batch.nextCursor});
+  assert.deepEqual(next.matches.map(row=>row.id),[archive.boundary[50],id(1)]);
+  assert.equal(next.nextCursor,null);
+  assert.deepEqual(await page(reader.token,{cursor:batch.nextCursor,from,to,limit:'100'}),next);
+  assert.deepEqual((await page(reader.token,{from:timestamp('123457'),to})).matches.map(row=>row.id),[id(1)]);
+  for(const params of [{limit:'0'},{limit:'101'},{from:'2002-02-30T00:00:00Z'},
+    {from:'2002-03-04T01:02:03'},{from:timestamp('1234567')},{from:to,to:from},{cursor:'invalid'},
+    {cursor:batch.nextCursor,from:timestamp('123457')}]) {
+    assert.equal((await query(reader.token,params)).status,422);
+  }
+
+  const list=await page(reader.token,{limit:'100'});
+  for(const unavailable of [id(4),id(5),id(6),id(7)]) {
+    assert.ok(!list.matches.some(row=>row.id===unavailable));
+    assert.equal((await download(unavailable,reader.token)).status,404);
+  }
+  const history=await (await request('/api/history',{cookie:a})).json();
+  for(const empty of [id(4),id(5),id(6)]) {
+    assert.equal(history.matches.find(row=>row.id===empty)?.has_replay,false);
+  }
+  const placed=list.matches.find(row=>row.id===placement);
+  assert.deepEqual([placed.kind,placed.viewerSlot,placed.players[1],placed.result],['placement',0,'系统示例','loss']);
+  const passive=list.matches.find(row=>row.id===challengeId);
+  assert.deepEqual([passive.kind,passive.viewerSlot,passive.players],['challenge',1,actual.players]);
+  const archived=batch.matches[0];
+  assert.deepEqual(archived,{
+    id:archive.boundary[0],season:'archived-training',kind:'legacy',ruleVersion:'archived-rules',engineVersion:'archived-engine',
+    queuedAt:'2002-03-04T01:02:02.123456Z',completedAt:from,players:archive.replay.players,viewerSlot:1,
+    score:[1,2],winnerSlot:1,result:'win'
+  });
+  const otherView=(await page(opponent.token,{from,to,limit:'1'})).matches[0];
+  assert.deepEqual(otherView,{...archived,viewerSlot:0,result:'loss'});
+  for(const [match,expected] of [[archived,archive.replay],[passive,actual],[placed,await replayFor(placement,a)]]) {
+    const result=await download(match.id,reader.token);
+    assert.equal(result.status,200);
+    assert.match(result.headers.get('content-disposition'),/^attachment;/i);
+    assert.equal(result.headers.get('set-cookie'),null);
+    const data=await result.json();
+    assert.deepEqual(data,{formatVersion:1,match,replay:expected});
+    const text=JSON.stringify(data);
+    assert.doesNotMatch(text,/enemyDistancePx|incomingImpactMs|"(?:strategy|source|fallback|digest|token)"/);
+    for(const secret of [reader.token,first.token,opponent.token,outsider.token,a.split('=')[1],av,bv]) assert.ok(!text.includes(secret));
+  }
+  assert.equal((await request('/api/auth/logout',{cookie:b,method:'POST',body:{}})).status,200);
+  assert.equal((await machine(api,opponent.token)).status,200);
+  assert.equal((await key(a,'DELETE')).status,200);
+  assert.equal((await (await key(a)).json()).key,null);
+  assert.equal((await machine(api,reader.token)).status,401);
+  assert.equal((await download(challengeId,reader.token)).status,401);
+}
