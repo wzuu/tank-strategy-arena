@@ -1,0 +1,110 @@
+const $=id=>document.getElementById(id);
+const weapons={normal:'普通炮',shotgun:'散弹',laser:'激光',missile:'导弹',gatling:'加特林'};
+const outcomes={elimination:'击毁获胜',capture:'占领获胜',timeout:'超时平局',mutual:'同时出局'};
+const node=(tag,value,style)=>{
+  const el=document.createElement(tag);
+  if (value!=null) el.textContent=value;
+  if (style) el.className=style;
+  return el;
+};
+function set(id,value) { if ($(id).textContent!==value) $(id).textContent=value; }
+export function clockTime(ticks) {
+  const tenths=Math.floor(ticks/6);
+  return Math.floor(tenths/600)+':'+String(Math.floor(tenths/10)%60).padStart(2,'0')+'.'+tenths%10;
+}
+function roundLine(round,index,players) {
+  const reason=outcomes[round.outcome];
+  const result=round.winner==null?(reason || '平局'):(players[round.winner] ?? '胜方')+' · '+(reason || '胜');
+  return '第 '+(index+1)+' 局　'+result+(Number.isFinite(round.durationTicks)?'　'+clockTime(round.durationTicks):'');
+}
+export function roundLines(rounds,players) {
+  return rounds.map((round,index)=>node('li',roundLine(round,index,players)));
+}
+export function makeMatchCard(item,{when,result,change,play}) {
+  const card=node('article',null,'match-record');
+  const header=node('header'),matchType=item.kind==='practice'?'练习':'排位';
+  header.append(node('span',matchType,'record-type'),node('time',item.completed_at?when(item.completed_at):'尚未结算'));
+  card.append(header,node('h2',item.tank_name+' 对 '+item.opponent));
+  const summary=node('div',null,'record-score');
+  summary.append(node('strong',result.score),node('span',result.result));
+  card.append(summary,node('p',change,'hint'));
+  const rounds=item.rounds ?? [];
+  if (rounds.length) {
+    const players=item.slot===1?[item.opponent,item.tank_name]:[item.tank_name,item.opponent];
+    const detail=node('details'),list=node('ol');
+    list.append(...roundLines(rounds,players));
+    detail.append(node('summary','查看 '+rounds.length+' 局结果'),list);
+    card.append(detail);
+  }
+  if (item.status==='completed' && item.has_replay) {
+    const button=node('button','回放');
+    button.type='button';
+    button.addEventListener('click',()=>play(item));
+    card.append(button);
+  } else if (item.status==='completed') card.append(node('span','暂无回放','hint'));
+  return card;
+}
+export function lockedVersion(item) {
+  const digest=item?.strategy_digest;
+  $('lockedStrategy').hidden=!item?.strategy_id;
+  if (!item?.strategy_id) return;
+  set('lockedDigest','本场策略 '+(digest?digest.slice(0,8):item.strategy_id));
+  set('lockedId',item.strategy_id);
+}
+export function paintObjective(ctx,round,frame) {
+  const goal=round.objective;
+  if (!goal || frame.tick<goal.activationTick) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(goal.x,goal.y,goal.radius,0,2*Math.PI);
+  ctx.fillStyle='#e8b12d55';
+  ctx.fill();
+  ctx.setLineDash([6,4]);
+  ctx.lineWidth=3;
+  ctx.strokeStyle='#825500';
+  ctx.stroke();
+  ctx.restore();
+}
+export function initScoreboard() {
+  let previousClip=null,completedCount=-1;
+  function clear(own,opponent) {
+    previousClip=null;
+    completedCount=-1;
+    set('team0',own || '我方坦克');set('team1',opponent || '等待对手');
+    set('points0','—');set('points1','—');set('drawCount','');
+    set('status0','');set('status1','');
+    $('captureStatus').hidden=true;
+    $('roundEvents').hidden=true;
+    $('clipEvents').replaceChildren();
+    lockedVersion(null);
+  }
+  function frame(clip,roundIndex,position,first=0) {
+    const round=clip.rounds[roundIndex],snapshot=round.frames[position];
+    const count=roundIndex+Number(position===round.frames.length-1);
+    if (clip!==previousClip || count!==completedCount) {
+      previousClip=clip;
+      completedCount=count;
+      const wins=[0,0],done=clip.rounds.slice(0,count);
+      for (const round of done) if (round.winner===0 || round.winner===1) wins[round.winner]++;
+      $('team0').closest('.scoreboard').dataset.first=first;
+      set('team0',clip.players[first]);set('team1',clip.players[1-first]);
+      set('points0',String(wins[first]));set('points1',String(wins[1-first]));
+      set('drawCount',(count-wins[0]-wins[1])+' 平');
+      $('clipEvents').replaceChildren(...roundLines(done,clip.players));
+      if (count) set('latestRoundResult',roundLine(done.at(-1),count-1,clip.players));
+      $('roundEvents').hidden=!done.length;
+    }
+    for (const [id,,,,alive,shield,weapon] of snapshot.tanks) {
+      const equipment=weapons[weapon || 'normal'] ?? weapon;
+      set('status'+(id===first?0:1),alive?equipment+(shield>0?' · 护盾中':' · 无护盾'):'已出局');
+    }
+    const goal=round.objective,progress=snapshot.capture;
+    const active=Boolean(goal && snapshot.tick>=goal.activationTick && Array.isArray(progress));
+    $('captureStatus').hidden=!active;
+    if (active) {
+      const secs=ticks=>(ticks/60).toFixed(1);
+      set('captureStatus','据点占领　'+clip.players[first]+' '+secs(progress[first])+' 秒　·　'+clip.players[1-first]+' '+secs(progress[1-first])+' 秒　/ '+secs(goal.requiredTicks)+' 秒');
+    }
+  }
+  return {clear,frame};
+}

@@ -1,0 +1,210 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {once} from 'node:events';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {createServer} from 'node:net';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
+import EmbeddedPostgres from 'embedded-postgres';
+import pg from 'pg';
+import {ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
+import {simulateRound} from '../public/generated/engine.mjs';
+import doubao from '../src/doubao2.1.json' with {type:'json'};
+import {EXAMPLE,RULE_VERSION} from '../src/strategy-spec.mjs';
+import {digest,strategyData} from '../src/validation.mjs';
+import {processSimulationRound,runSimulationQueue} from '../src/simulation-queue.mjs';
+
+async function freePort() {
+  const socket=createServer().listen(0,'127.0.0.1');
+  await once(socket,'listening');
+  const {port}=socket.address();
+  await new Promise(resolve=>socket.close(resolve));
+  return port;
+}
+
+test('private background trials pin opponents, seeds, spawns and candidate-only reviews', {timeout:120000},async()=>{
+  const directory=await mkdtemp(join(tmpdir(),'tank-trial-'));
+  const port=await freePort(),httpPort=await freePort(),origin='http://127.0.0.1:'+httpPort;
+  const password=randomBytes(15).toString('hex');
+  const url=role=>'postgres://'+role+':'+password+'@127.0.0.1:'+port+'/postgres';
+  const pgServer=new EmbeddedPostgres({databaseDir:join(directory,'pg'),port,user:'postgres',password,persistent:true,
+    postgresFlags:['-h','127.0.0.1'],onLog:()=>{},onError:()=>{}});
+  let admin,worker,apiPool,http,started=false;
+  try {
+    await pgServer.initialise();
+    await pgServer.start();
+    started=true;
+    admin=new pg.Pool({connectionString:url('postgres')});
+    Object.assign(process.env,{ARENA_DEV:'1',PUBLIC_ORIGIN:origin,DATABASE_URL:url('arena_api_test')});
+    const {migrate}=await import('../src/migrate.mjs');
+    await migrate(admin);
+    for (const role of ['api','worker']) {
+      await admin.query('CREATE ROLE arena_'+role+' NOLOGIN; CREATE ROLE arena_'+role+'_test LOGIN PASSWORD '+
+        "'"+password+"' IN ROLE arena_"+role);
+    }
+    await admin.query(await readFile(new URL('../src/roles.sql',import.meta.url),'utf8'));
+    worker=new pg.Pool({connectionString:url('arena_worker_test')});
+    ({pool:apiPool}=await import('../src/db.mjs'));
+    ({server:http}=await import('../src/server.mjs'));
+    http.listen(httpPort,'127.0.0.1');
+    await once(http,'listening');
+    const path='/api/v1/simulations';
+    const {manageAiKey}=await import('../src/history-key.mjs');
+    async function account() {
+      const id=randomUUID();
+      await admin.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',[id,'trial-'+id,'试跑玩家']);
+      const {token}=await manageAiKey(apiPool,id,'prepare');
+      return {id,token};
+    }
+    const a=await account(),b=await account();
+    async function call(token,suffix='',body) {
+      return fetch(origin+path+suffix,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,
+        ...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+    }
+    async function expect(response,status) {
+      const result=await response;
+      if (result.status!==status) assert.fail('Expected '+status+' but received '+result.status+': '+(await result.text()).slice(0,130));
+      return result.json();
+    }
+    async function countState() {
+      return (await admin.query(`SELECT (SELECT COUNT(*) FROM tanks) AS tanks,(SELECT COUNT(*) FROM strategies) AS versions,
+        (SELECT COUNT(*) FROM matches) AS ranked,(SELECT COUNT(*) FROM ratings) AS ratings,(SELECT COUNT(*) FROM entries) AS entries,
+        (SELECT COUNT(*) FROM practice_batches) AS practice,(SELECT COUNT(*) FROM strategy_drafts) AS drafts,
+        (SELECT ranked_tank_id FROM profiles WHERE id=$1) AS tank`,[a.id])).rows[0];
+    }
+    const source=JSON.stringify(EXAMPLE),initial=await countState();
+    for (const [table,prefix] of [['strategy_upload_keys','tsa_upload_'],['history_api_keys','tsa_hist_']]) {
+      const old=prefix+randomBytes(32).toString('base64url');
+      await admin.query('INSERT INTO '+table+' (user_id,digest) VALUES($1,$2)',[a.id,digest(old)]);
+      await expect(call(old,'/versions'),401);
+      await expect(call(old,'',{source}),401);
+    }
+    await expect(call(a.token,'',{source:'{}'}),422);
+    await expect(call(a.token,'',{source,rounds:21}),422);
+    await expect(call(a.token,'',{source,opponent:{type:'leader'}}),404);
+    await expect(call(a.token,'',{source,opponent:{type:'self'}}),404);
+    assert.deepEqual(await expect(call(a.token,'/versions'),200),{currentVersionId:null,versions:[]});
+    const body={source,seeds:[45,45],swapSpawns:[false,true],requestId:randomUUID()};
+    const [first,retry]=await Promise.all([expect(call(a.token,'',body),202),expect(call(a.token,'',body),202)]);
+    assert.equal(retry.id,first.id);
+    assert.deepEqual(first.opponent,{type:'system',name:'doubao2.1',systemId:'doubao2.1-v1'});
+    await expect(call(a.token,'',{...body,swapSpawns:false}),409);
+    await expect(call(a.token,'',{source}),429);
+    await expect(call(a.token,'/'+first.id+'/replay'),409);
+    await expect(call(b.token,'/'+first.id),404);
+    await expect(call(b.token,'/'+first.id+'/replay'),404);
+    await expect(call(b.token,'',{source,compareTo:first.id}),404);
+    const pending=randomUUID();
+    await admin.query('INSERT INTO matches(id,season,engine_version,rule_version,seed) VALUES($1,$2,$3,$4,1)',
+      [pending,SEASON,ENGINE_VERSION,RULE_VERSION]);
+    assert.equal(await processSimulationRound(worker),false);
+    await admin.query('DELETE FROM matches WHERE id=$1',[pending]);
+    const startedRounds=await Promise.all([processSimulationRound(worker),processSimulationRound(worker)]);
+    assert.equal(startedRounds.filter(Boolean).length,1);
+    const halfway=await expect(call(a.token,'/'+first.id),200);
+    assert.deepEqual([halfway.status,halfway.rounds.length],['running',1]);
+    assert.equal(await processSimulationRound(worker),true);
+    const complete=await expect(call(a.token,'/'+first.id),200);
+    assert.equal(complete.status,'completed');
+    assert.equal(Object.values(complete.stats).reduce((sum,n)=>sum+n,0),2);
+    const full=await expect(call(a.token,'/'+first.id+'/replay'),200);
+    const single=await expect(call(a.token,'/'+first.id+'/replay?round=2'),200);
+    assert.deepEqual(single.replay.rounds,[full.replay.rounds[1]]);
+    assert.deepEqual(single.replay.review.rounds,[full.replay.review.rounds[1]]);
+    assert.equal(single.replay.review.slot,0);
+    assert.equal(single.replay.review.strategyId,null);
+    assert.equal(single.replay.review.digest,strategyData(source).hash);
+    assert.equal(single.replay.review.rounds[0].round,2);
+    assert.ok(single.replay.review.rounds[0].events.length);
+    const expected=simulateRound([{slot:0,strategy:EXAMPLE},{slot:1,strategy:doubao}],45,true);
+    assert.deepEqual(single.replay.review.rounds[0].events,expected.decisions[0]);
+    assert.notDeepEqual(single.replay.review.rounds[0].events,expected.decisions[1]);
+    assert.ok(complete.rounds.every(r=>['capture','elimination','timeout','mutual'].includes(r.outcome)));
+    assert.doesNotMatch(JSON.stringify(full),/"(?:decisions|candidate|opponent_strategy|fallback|rules|strategy)"\s*:/);
+    await expect(call(a.token,'/'+first.id+'/replay?round=3'),422);
+    // Diff equal inputs all the way down to frames and candidate decisions.
+    await admin.query("DELETE FROM limits WHERE bucket LIKE 'simulation-submit:%'");
+    const again=await expect(call(a.token,'',{source,compareTo:first.id}),202);
+    for (const _ of again.plan) assert.equal(await processSimulationRound(worker),true);
+    assert.deepEqual((await expect(call(a.token,'/'+again.id+'/replay'),200)).replay,full.replay);
+    await admin.query("UPDATE simulations SET engine_version='retired' WHERE id=$1",[again.id]);
+    await expect(call(a.token,'',{source,compareTo:again.id}),409);
+    assert.deepEqual(await countState(),initial);
+    await assert.rejects(apiPool.query("UPDATE simulations SET status='completed'"),{code:'42501'});
+    await assert.rejects(worker.query("UPDATE simulations SET candidate='{}'"),{code:'42501'});
+
+    const {submitStrategy}=await import('../src/garage.mjs');
+    const old=await submitStrategy(apiPool,b.id,{source});
+    const quiet=JSON.stringify({...EXAMPLE,rules:[],fallback:{move:'hold',shoot:'never'}});
+    const current=await submitStrategy(apiPool,b.id,{source:quiet});
+    await admin.query("UPDATE strategies SET rule_version='tank-ranked-v1' WHERE id=$1",[old.version.id]);
+    const versions=await expect(call(b.token,'/versions'),200);
+    assert.equal(versions.currentVersionId,current.version.id);
+    assert.equal(versions.versions.length,2);
+    await expect(call(a.token,'',{source,opponent:{type:'self',versionId:old.version.id}}),404);
+    const self=await expect(call(b.token,'',{source,seeds:[1],opponent:{type:'self'}}),202);
+    assert.equal(self.opponent.versionId,current.version.id);
+    await processSimulationRound(worker);
+    const oldSelf=await expect(call(b.token,'',{source,seeds:[1],opponent:{type:'self',versionId:old.version.id}}),202);
+    assert.equal(oldSelf.opponent.versionId,old.version.id);
+    await processSimulationRound(worker);
+    const match=randomUUID();
+    await admin.query(`INSERT INTO matches(id,season,engine_version,rule_version,seed,status,completed_at,winner_slot)
+      VALUES($1,$2,$3,$4,1,'completed',now(),0)`,[match,SEASON,ENGINE_VERSION,RULE_VERSION]);
+    await admin.query('INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name) VALUES($1,0,$2,$3,$4,$5)',
+      [match,b.id,old.tank.id,old.version.id,old.tank.name]);
+    const leader=await expect(call(a.token,'',{source,seeds:[1],opponent:{type:'leader'}}),202);
+    assert.deepEqual([leader.opponent.type,leader.opponent.name],['leader',old.tank.name]);
+    assert.match(leader.opponent.versionRef,/^[a-f0-9]{64}$/);
+    assert.notEqual(leader.opponent.versionRef,old.version.digest);
+    await admin.query('UPDATE entries SET strategy_id=$2 WHERE match_id=$1',[match,current.version.id]);
+    await processSimulationRound(worker);
+    const compare=await expect(call(a.token,'',{source,compareTo:leader.id}),202);
+    assert.deepEqual(compare.opponent,leader.opponent);
+    await processSimulationRound(worker);
+    const fromLeader=id=>expect(call(a.token,'/'+id+'/replay'),200);
+    assert.deepEqual((await fromLeader(leader.id)).replay,(await fromLeader(compare.id)).replay);
+    // Rolling workers may serve different engines. Keep an old batch while its worker is present.
+    const obsolete=await expect(call(a.token,'',{source,rounds:1}),202);
+    await admin.query("UPDATE simulations SET engine_version='obsolete',activity_at=now()-interval '20 minutes' WHERE id=$1",[obsolete.id]);
+    const olderWorker=await admin.connect();
+    try {
+      await olderWorker.query("SELECT set_config('application_name','arena-trial:obsolete',false)");
+      await processSimulationRound(worker);
+      assert.equal((await expect(call(a.token,'/'+obsolete.id),200)).status,'queued');
+    } finally { olderWorker.release(true); }
+    await processSimulationRound(worker);
+    assert.equal((await expect(call(a.token,'/'+obsolete.id),200)).status,'failed');
+    // A crashed attempt is resumed from storage; failure releases the account without publishing anything.
+    const before=await countState();
+    const failed=await expect(call(a.token,'',{source,rounds:1}),202);
+    await admin.query('UPDATE simulations SET attempts=3 WHERE id=$1',[failed.id]);
+    let stop=false;
+    const background=runSimulationQueue(worker,()=>stop);
+    try {
+      let status;
+      for (let i=0;i<40 && status!=='failed';i++) {
+        await delay(150);
+        status=(await expect(call(a.token,'/'+failed.id),200)).status;
+      }
+      assert.equal(status,'failed');
+      const next=await expect(call(a.token,'',{source,seeds:[5]}),202);
+      for (let i=0;i<120 && status!=='completed';i++) {
+        await delay(300);
+        status=(await expect(call(a.token,'/'+next.id),200)).status;
+      }
+      assert.equal(status,'completed');
+    } finally {
+      stop=true;
+      await background;
+    }
+    assert.deepEqual(await countState(),before);
+  } finally {
+    if (http) await new Promise(resolve=>http.close(resolve));
+    await Promise.all([worker?.end(),admin?.end(),apiPool?.end()]);
+    if (started) await pgServer.stop();
+    await rm(directory,{recursive:true,force:true,maxRetries:20,retryDelay:200});
+  }
+});

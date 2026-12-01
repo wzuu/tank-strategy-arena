@@ -145,7 +145,7 @@ th{color:var(--ink-2);font-size:12px}
 #guideGuest,#historyGuest{display:grid;justify-items:start;gap:8px}
 #guideMember{gap:12px}
 #garage{border-top:1px solid var(--line);padding-top:14px;margin-top:4px}
-@media(max-width:760px){
+@media(max-width:959px){
   .topbar{display:grid;grid-template-columns:1fr auto;gap:5px 10px;padding:6px 10px}
   #siteNav{grid-column:1/-1;grid-row:2;justify-content:space-between}
   #siteNav a{padding:6px 8px;font-size:13px}
@@ -159,4 +159,48 @@ th{color:var(--ink-2);font-size:12px}
   .replay-host{height:auto}
   .loadout,#rankResult{gap:5px;padding:12px}
   .arena:fullscreen{height:100%}
+}
+.scoreboard{padding:10px 14px;background:#fff;border:1px solid var(--line-2);border-radius:var(--r)}
+.scoreboard .match-hud{gap:9px;padding-bottom:6px}
+.teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:center}
+.team{min-width:0;display:grid;gap:2px;border-inline-start:4px solid var(--accent);padding-inline:9px}
+.team.away{text-align:right;border:0;border-inline-end:4px solid #6b539b}
+.scoreboard[data-first="1"] .team{border-color:#6b539b}
+.scoreboard[data-first="1"] .team.away{border-color:var(--accent)}
+.team strong{font-size:clamp(14px,1.5vw,20px);overflow-wrap:anywhere;line-height:1.2}
+.team small{color:var(--ink-2);font-size:11px}
+.team small:empty{display:none}
+.points{display:flex;align-items:center;gap:8px;font:700 clamp(23px,2.8vw,36px)/1 ui-monospace,monospace}
+.points span{font-size:.64em;color:var(--ink-3)}
+.capture-status{margin-top:6px;padding-top:5px;border-top:1px solid var(--line);color:#754700;font-size:12px}
+.replay-detail{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:12px}
+.replay-detail ol{max-height:9rem;overflow:auto}
+.route-page summary{cursor:pointer;font-weight:700}
+.route-page code,.route-page pre,.match-record h2{overflow-wrap:anywhere}
+.round-lines,.replay-detail ol,.match-record ol{margin:6px 0;padding-left:1.4rem;color:var(--ink-2);font-size:12px}
+.page-block>h2{margin:0 0 10px;font-size:18px}
+#guideMember{margin-bottom:8px}
+#currentVersionBody pre,.version-list pre{margin:6px 0 0;background:var(--bg);padding:8px;border-radius:6px;white-space:pre-wrap;max-height:22rem;overflow:auto}
+#currentVersionBody,.version-list details>div{color:var(--ink-2);font-size:12px;overflow-wrap:anywhere}
+.version-list details{padding:7px 0;border-top:1px solid var(--line)}
+.personal-standing{padding:9px 12px;margin:2px 0 8px;background:var(--bg);border-radius:8px;font-weight:700}
+.history-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:12px}
+.match-record{display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r)}
+.match-record header{width:100%;display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--ink-2);font-size:12px}
+.record-type{font-weight:800;color:#78513c}
+.match-record h2{font-size:16px;line-height:1.35}
+.record-score{display:flex;align-items:center;gap:10px}
+.record-score strong{font-size:19px;font-variant-numeric:tabular-nums}
+.match-record button{margin-top:auto}
+#siteNav a{display:flex;align-items:center;gap:5px}
+@media(max-width:959px){
+  .topbar{display:flex;justify-content:space-between;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px}
+  #siteNav{position:fixed;z-index:5;inset:auto 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:1px solid var(--line-2);background:var(--panel);padding:3px max(5px,env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom,0px)) max(5px,env(safe-area-inset-left))}
+  #siteNav a{flex-direction:column;justify-content:center;padding:4px 0;min-height:45px;gap:2px;font-size:11px}
+  #siteNav .ic{width:17px;height:17px}
+  main{padding-bottom:calc(65px + env(safe-area-inset-bottom,0px))}
+  html{scroll-padding-bottom:calc(65px + env(safe-area-inset-bottom,0px))}
+  .scoreboard{padding:7px 9px}
+  .teams{gap:6px}
+  .team{padding-inline:5px}
 }

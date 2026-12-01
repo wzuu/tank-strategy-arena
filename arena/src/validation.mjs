@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import validate from '../public/generated/validate.mjs';
+import {strategyError} from '../public/strategy-error.mjs';
 import {LIMITS} from './strategy-spec.mjs';
 
 export class HttpError extends Error {
@@ -16,18 +17,16 @@ export function parseStrategy(source) {
   let parsed;
   try { parsed = JSON.parse(source); } catch { throw new HttpError(422, '策略必须是有效的 JSON。'); }
   if (!validate(parsed)) {
-    const {instancePath, keyword, params} = validate.errors[0];
-    const location = instancePath + (keyword === 'required' ? '/' + params.missingProperty :
-      keyword === 'additionalProperties' ? '/' + params.additionalProperty : '');
-    throw new HttpError(422, `策略字段 ${location || '/'} 无效。`);
+    throw new HttpError(422,strategyError(validate.errors));
   }
   return parsed;
 }
 export function strategyData(source) {
-  const normalized = JSON.stringify(parseStrategy(source), (key, value) =>
+  const parsed=parseStrategy(source);
+  const normalized = JSON.stringify(parsed, (key, value) =>
     value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.keys(value).sort().map(name => [name, value[name]])) : value);
-  return {strategy: normalized, hash: digest(normalized)};
+  return {strategy: normalized, hash:digest(normalized), ruleVersion:parsed.version};
 }
 export function displayName(value) {
   if (typeof value !== 'string' || !value.trim() || Array.from(value.trim()).length > 32 ||

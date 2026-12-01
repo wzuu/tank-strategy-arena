@@ -1,0 +1,9 @@
+export function strategyError(errors) {
+  // Each condition has one schema per field. Ignore mismatched field names if the
+  // matching branch can identify a specific invalid operator or value instead.
+  const error=errors.find(e=>e.keyword!=='oneOf' && !(e.keyword==='const' && e.instancePath.endsWith('/field'))) ?? errors[0];
+  const {instancePath,keyword,params}=error;
+  const path=instancePath+(keyword==='required' ? '/'+params.missingProperty :
+    keyword==='additionalProperties' ? '/'+params.additionalProperty : '');
+  return '策略字段 '+(path || '/')+' 无效。';
+}

@@ -19,7 +19,7 @@ export async function copyAiPrompt(page,origin) {
   await page.waitForFunction(count=>window.arenaTestClipboard.length>count,before);
   const prompt=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
   for (const required of [origin+'/training-api','/api/rules','/api/v1/training/matches?type=all',
-    '/api/v1/strategies/validate','/api/v1/strategy-drafts','草稿 ID']) {
+    '/api/v1/strategies/validate','POST /api/v1/strategies','POST /api/v1/simulations','compareTo','最终提交']) {
     assert.ok(prompt.includes(required),'AI prompt should include '+required);
   }
   assert.ok(/没有历史[^。]*规则/.test(prompt),'AI prompt should cover first-time players');
@@ -31,8 +31,12 @@ export async function copyAiPrompt(page,origin) {
 export async function testAiPromptBrowser(page,origin) {
   await page.addInitScript(captureClipboard,true);
   let preparations=0;
+  const prepareBodies=[];
   const observe=request=>{
-    if(new URL(request.url()).pathname==='/api/ai-key/prepare' && request.method()==='POST') preparations++;
+    if(new URL(request.url()).pathname==='/api/ai-key/prepare' && request.method()==='POST') {
+      preparations++;
+      prepareBodies.push(request.postDataJSON());
+    }
   };
   const confirm=dialog=>dialog.accept();
   page.on('request',observe);
@@ -50,12 +54,13 @@ export async function testAiPromptBrowser(page,origin) {
     assert.equal(await page.locator('#openAiDocs').isVisible(),false);
     assert.equal(preparations,0);
     const first=await copyAiPrompt(page,origin);
+    assert.deepEqual(prepareBodies.at(-1),{enableSubmission:true});
     assert.ok(await page.evaluate(()=>typeof ClipboardItem!=='function' || window.arenaTestItemWrites>0));
     const exportPath='/api/v1/training/matches';
     const get=(path,token)=>fetch(origin+path,{headers:{Authorization:'Bearer '+token}});
-    const upload=token=>fetch(origin+'/api/v1/strategy-drafts',{method:'POST',headers:{
+    const upload=token=>fetch(origin+'/api/v1/strategies',{method:'POST',headers:{
       Authorization:'Bearer '+token,'Content-Type':'application/json'
-    },body:JSON.stringify({source:JSON.stringify({...EXAMPLE,rules:[]})})});
+    },body:JSON.stringify({source:JSON.stringify({...EXAMPLE,rules:[]}),requestId:crypto.randomUUID()})});
     const docs=await fetch(origin+'/training-api');
     assert.equal(docs.status,200);
     assert.ok(!(await docs.text()).includes(first));
@@ -67,10 +72,10 @@ export async function testAiPromptBrowser(page,origin) {
     assert.equal(replay.status,200);
     assert.equal((await replay.json()).match.id,matches[0].id);
     const uploaded=await upload(first);
-    assert.equal(uploaded.status,201);
-    const {draft}=await uploaded.json();
-    const personal=await page.request.get(origin+'/api/strategy-drafts');
-    assert.ok((await personal.json()).drafts.some(item=>item.id===draft.id));
+    assert.ok(uploaded.ok);
+    const {version}=await uploaded.json();
+    const personal=await page.request.get(origin+'/api/loadout');
+    assert.equal((await personal.json()).version.id,version.id);
     assert.ok(await page.evaluate(secret=>![location.href,document.documentElement.innerHTML,...Object.values(sessionStorage),
       ...Object.values(localStorage)].some(value=>value.includes(secret)),first));
 
@@ -91,17 +96,27 @@ export async function testAiPromptBrowser(page,origin) {
     assert.equal(await page.evaluate(()=>window.arenaTestClipboard.length),copies);
     assert.ok((await copyAiPrompt(page,origin))===first);
     await page.locator('#aiSettings summary').click();
+    const beforeKey=await page.evaluate(()=>window.arenaTestClipboard.length);
     await page.locator('#copyAiKey').click();
-    await page.waitForFunction(secret=>window.arenaTestClipboard.at(-1)===secret,first);
+    await page.waitForFunction(count=>window.arenaTestClipboard.length>count,beforeKey);
+    assert.ok(await page.evaluate(secret=>window.arenaTestClipboard.at(-1)===secret,first));
+    assert.deepEqual(prepareBodies.at(-1),{});
     const replaced=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/ai-key/rotate' && r.request().method()==='POST');
     await page.locator('#replaceAiKey').click();
     assert.equal((await replaced).status(),200);
     assert.equal((await get(exportPath,first)).status,401);
     assert.equal((await upload(first)).status,401);
+    const beforeRaw=await page.evaluate(()=>window.arenaTestClipboard.length);
+    await page.locator('#copyAiKey').click();
+    await page.waitForFunction(count=>window.arenaTestClipboard.length>count,beforeRaw);
+    const raw=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
+    assert.deepEqual(prepareBodies.at(-1),{});
+    assert.equal((await upload(raw)).status,403);
     const second=await copyAiPrompt(page,origin);
     assert.ok(second!==first);
+    assert.ok(second===raw);
     assert.equal((await get(exportPath,second)).status,200);
-    assert.equal((await upload(second)).status,201);
+    assert.ok((await upload(second)).ok);
     const revoked=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/ai-key' && r.request().method()==='DELETE');
     await page.locator('#revokeAiKey').click();
     assert.equal((await revoked).status(),200);

@@ -26,18 +26,28 @@ editFunction('evaluateActionSafety', 'evaluateDodgeReaction', text => text
   .replace('          if (dTime < minTimeClearance)', '          if (dTime <= 0) firstImpact = Math.min(firstImpact, tFuture);\n          if (dTime < minTimeClearance)')
   .replace('wallMargin, tti,', 'wallMargin, tti, firstImpact,'));
 editFunction('spawnPowerup', 'updateTankAI', text => text.replace('rot: (Math.random()', 'rot: (arenaRandom()'));
-const adapter = await readFile(new URL('./engine-adapter.js', import.meta.url), 'utf8');
+const readSource=name=>readFile(new URL(name,import.meta.url),'utf8');
+const adapter=(await Promise.all(['./arena-grid.js','./arena-decisions.js','./engine-adapter.js'].map(readSource))).join('\n');
+const legacy=await readSource('./engine-v1.js');
 const spec = await readFile(new URL('./strategy-spec.mjs', import.meta.url), 'utf8');
-const engine = "import * as arenaSpec from './strategy-spec.mjs';\nconst window = globalThis;\nlet arenaRandom = Math.random;\n" + core + '\n' + adapter + '\nexport {simulateRound};\n';
+const globals="const window = globalThis;\nlet arenaRandom = Math.random;\n";
+const prelude="import * as arenaSpec from './strategy-spec.mjs';\n"+globals;
+const frozenCore=globals+core+'\n';
+editFunction('evaluateActionSafety','evaluateDodgeReaction',text=>text
+  .replace('let firstImpact = Infinity;', 'let firstImpact = Infinity;\n  let enemyThreat = false;')
+  .replace('if (dTime < DODGE_SAFE_R) {','if (dTime < DODGE_SAFE_R) {\n            if (traj.ownerId !== tank.id) enemyThreat = true;')
+  .replace('tti, firstImpact,','tti, firstImpact, enemyThreat,'));
+const engine=prelude+core+'\n'+adapter+'\nexport {simulateRound,createArenaGrid,advanceObjective,selectAction};\n';
 const tournament = await readFile(new URL('./run-match.mjs', import.meta.url));
-const version = createHash('sha256').update(engine).update(spec).update(tournament).digest('hex').slice(0, 24);
+const version = createHash('sha256').update((engine+spec+tournament).replaceAll('\r\n','\n')).digest('hex').slice(0,24);
 const ajv = new Ajv2020({strict: true, allErrors: false, ownProperties: true, code: {source: true, esm: true}});
 const validator = standaloneCode(ajv, ajv.compile(SCHEMA));
 if (/\brequire\(/.test(validator)) throw new Error('Browser validator contains an external dependency');
 await mkdir(assets, {recursive: true});
 await Promise.all([
   writeFile(new URL('engine.mjs', assets), engine),
+  writeFile(new URL('engine-v1.mjs', assets), frozenCore+legacy+'\nexport {simulateRound};\n'),
   writeFile(new URL('strategy-spec.mjs', assets), spec),
   writeFile(new URL('validate.mjs', assets), validator),
-  writeFile(new URL('release.mjs', assets), `export const ENGINE_VERSION = '${version}';\nexport const SEASON = '${RULE_VERSION}-${version}';\n`)
+  writeFile(new URL('release.mjs', assets), `export const ENGINE_VERSION = '${version}';\nexport const SEASON = '${RULE_VERSION}-${version}';\nexport const PREVIOUS_ENGINE_VERSIONS=['925de089f6823ef19240a78b','a62cbeabeaf8531119f99d4e'];\n`)
 ]);

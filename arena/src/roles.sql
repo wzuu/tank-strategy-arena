@@ -3,11 +3,13 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO arena_api, arena_worker;
 GRANT SELECT, INSERT ON profiles, tanks, strategies TO arena_api;
 GRANT UPDATE (ranked_tank_id) ON profiles TO arena_api;
+GRANT UPDATE (active_strategy_id) ON tanks TO arena_api;
+GRANT SELECT, INSERT ON strategy_submissions TO arena_api;
 GRANT SELECT, UPDATE (used_by) ON invites TO arena_api;
 GRANT SELECT, INSERT, DELETE ON sessions, login_attempts TO arena_api;
 REVOKE INSERT, UPDATE (digest,created_at) ON history_api_keys, strategy_upload_keys FROM arena_api;
 GRANT SELECT, DELETE ON history_api_keys, strategy_upload_keys TO arena_api;
-GRANT SELECT, INSERT, DELETE, UPDATE (nonce,digest,created_at) ON ai_api_keys TO arena_api;
+GRANT SELECT, INSERT, DELETE, UPDATE (nonce,digest,created_at,can_submit) ON ai_api_keys TO arena_api;
 GRANT SELECT, INSERT, DELETE ON strategy_drafts TO arena_api;
 GRANT SELECT, INSERT ON practice_batches TO arena_api;
 REVOKE SELECT, INSERT, DELETE ON queue FROM arena_api;
@@ -19,9 +21,17 @@ GRANT INSERT (match_id,slot,user_id,tank_id,strategy_id,tank_name) ON entries TO
 GRANT SELECT ON profiles, tanks, strategies, settings TO arena_worker;
 REVOKE SELECT, DELETE ON queue FROM arena_worker;
 REVOKE INSERT ON entries, matches FROM arena_worker;
-GRANT SELECT, UPDATE (rank_before,rank_after,rating_before,rating_after) ON entries TO arena_worker;
+GRANT SELECT, UPDATE (rank_before,rank_after,rating_before,rating_after,decision_review) ON entries TO arena_worker;
 REVOKE UPDATE ON matches FROM arena_worker;
 GRANT SELECT, UPDATE (status,attempts,lease_token,lease_until,completed_at,winner_slot,rounds,replay) ON matches TO arena_worker;
 GRANT SELECT, INSERT, UPDATE ON ratings TO arena_worker;
 GRANT DELETE ON sessions, login_attempts, limits TO arena_worker;
 GRANT SELECT (expires_at) ON sessions, login_attempts, limits TO arena_worker;
+GRANT SELECT (id,user_id,request_id,request_digest,candidate_digest,opponent,opponent_strategy,engine_version,
+              rule_version,plan,status,queued_at,completed_at,summaries) ON simulations TO arena_api;
+GRANT SELECT ON simulation_rounds TO arena_api;
+GRANT INSERT (id,user_id,request_id,request_digest,candidate,candidate_digest,opponent,opponent_strategy,
+              engine_version,rule_version,plan) ON simulations TO arena_api;
+GRANT SELECT (id,candidate,opponent_strategy,engine_version,plan,status,queued_at,activity_at,attempts,summaries),
+      UPDATE (status,activity_at,completed_at,attempts,summaries) ON simulations TO arena_worker;
+GRANT INSERT ON simulation_rounds TO arena_worker;

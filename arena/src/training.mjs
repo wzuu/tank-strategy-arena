@@ -94,10 +94,10 @@ export async function listTrainingMatches(db,userId,params) {
 
 export async function downloadTrainingReplay(db,userId,matchId,res) {
   if (!uuid(matchId)) throw new HttpError(404,'找不到回放。');
-  const {rows:[row]} = await db.query(`SELECT ${metadataColumns},h.replay FROM ${historySource('all')}
+  const {rows:[row]} = await db.query(`SELECT ${metadataColumns},h.replay,h.decision_review FROM ${historySource('all')}
     WHERE ${hasReplay} AND h.id=$2`,[userId,matchId]);
   if (!row) throw new HttpError(404,'找不到回放。');
   return sendReplayEnvelope(res,{formatVersion:FORMAT_VERSION,match:metadata(row)},row.replay,{
     'Content-Disposition':`attachment; filename="tank-arena-${row.id}.json"`
-  });
+  },row.decision_review);
 }

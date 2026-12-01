@@ -37,7 +37,7 @@ async function clearLegacyKeys(client,user) {
   await client.query('DELETE FROM strategy_upload_keys WHERE user_id=$1',[user]);
 }
 
-export async function manageAiKey(db,user,operation) {
+export async function manageAiKey(db,user,operation,enableSubmission=false) {
   return transaction(db,async client=>{
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1),7)',[user]);
     if (operation==='revoke') {
@@ -54,6 +54,7 @@ export async function manageAiKey(db,user,operation) {
         const token=deriveToken(user,current.nonce);
         // Never silently return a different credential after restoring the wrong server secret.
         if (digest(token)!==current.digest) throw new HttpError(503,'AI 密钥暂时无法恢复，请联系站点管理员。');
+        if (enableSubmission) await client.query('UPDATE ai_api_keys SET can_submit=true WHERE user_id=$1 AND NOT can_submit',[user]);
         return {token,createdAt:current.created_at,expiresAt:access.expires_at};
       }
     } else if (operation==='rotate') {
@@ -64,9 +65,9 @@ export async function manageAiKey(db,user,operation) {
     const nonce=randomBytes(32);
     const token=deriveToken(user,nonce);
     const {rows:[key]} = await client.query(`
-      INSERT INTO ai_api_keys(user_id,nonce,digest) VALUES($1,$2,$3)
-      ON CONFLICT(user_id) DO UPDATE SET nonce=excluded.nonce,digest=excluded.digest,created_at=clock_timestamp()
-      RETURNING created_at`,[user,nonce,digest(token)]);
+      INSERT INTO ai_api_keys(user_id,nonce,digest,can_submit) VALUES($1,$2,$3,$4)
+      ON CONFLICT(user_id) DO UPDATE SET nonce=excluded.nonce,digest=excluded.digest,can_submit=excluded.can_submit,created_at=clock_timestamp()
+      RETURNING created_at`,[user,nonce,digest(token),enableSubmission]);
     return {token,createdAt:key.created_at,expiresAt:access.expires_at};
   });
 }
@@ -76,10 +77,13 @@ export async function identifyKey(db,header,scope='history') {
   if (!bearer) return null;
   const token=bearer[1];
   if (token.startsWith(aiPrefix) && token.length===aiPrefix.length+43) {
-    const {rows:[key]} = await db.query(`SELECT k.user_id,k.nonce ${accountAccess}
+    const {rows:[key]} = await db.query(`SELECT k.user_id,k.nonce,k.can_submit ${accountAccess}
       JOIN ai_api_keys k ON k.user_id=p.id WHERE k.digest=$1 AND ${allowed}`,[digest(token)]);
-    return key && deriveToken(key.user_id,key.nonce)===token ? key.user_id : null;
+    if (!key || deriveToken(key.user_id,key.nonce)!==token) return null;
+    if (scope==='submit' && !key.can_submit) throw new HttpError(403,'请由账号本人在工作台复制新版 AI 提示词，启用正式提交。');
+    return key.user_id;
   }
+  if (!Object.hasOwn(legacyScopes,scope)) return null;
   const {table,prefix}=legacyScopes[scope];
   if (!token.startsWith(prefix) || token.length!==prefix.length+43) return null;
   const {rows:[key]}=await db.query(`SELECT k.user_id ${accountAccess}

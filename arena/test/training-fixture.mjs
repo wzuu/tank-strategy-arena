@@ -117,10 +117,18 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
     assert.ok(!list.matches.some(row=>row.id===unavailable));
     assert.equal((await download(unavailable,reader.token)).status,404);
   }
-  const history=await (await request('/api/history',{cookie:a})).json();
-  for(const empty of [id(4),id(5),id(6)]) {
-    assert.equal(history.matches.find(row=>row.id===empty)?.has_replay,false);
-  }
+  const shown=[];
+  let after='';
+  do {
+    const {matches}=await (await request('/api/history'+after,{cookie:a})).json();
+    shown.push(...matches);
+    const last=matches.at(-1);
+    if (matches.length<25) break;
+    after='?'+new URLSearchParams({before:last.id,beforeTime:last.cursor_time});
+  } while (shown.length<200);
+  assert.equal(new Set(shown.map(row=>row.id)).size,shown.length);
+  for (let i=1;i<shown.length;i++) assert.ok(Date.parse(shown[i-1].cursor_time)>=Date.parse(shown[i].cursor_time));
+  for(const empty of [id(4),id(5),id(6)]) assert.equal(shown.find(row=>row.id===empty)?.has_replay,false);
   const placed=list.matches.find(row=>row.id===placement);
   assert.deepEqual([placed.kind,placed.systemOpponent,placed.viewerSlot,placed.players[1],placed.result],
     ['placement','builtin-example-v1',0,'系统示例','loss']);
@@ -145,8 +153,14 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
     const data=await result.json();
     assert.deepEqual(data,{formatVersion:1,match,replay:expected});
     const text=JSON.stringify(data);
-    assert.doesNotMatch(text,/enemyDistancePx|incomingImpactMs|"(?:strategy|source|fallback|digest|token)"/);
-    for(const secret of [reader.token,first.token,opponent.token,outsider.token,a.split('=')[1],av,bv]) assert.ok(!text.includes(secret));
+    assert.doesNotMatch(text,/enemyDistancePx|incomingImpactMs|"(?:strategy|source|token)"/);
+    assert.ok(!expected.rounds.some(round=>Object.hasOwn(round,'decisions')));
+    if (expected.review) {
+      assert.equal(expected.review.slot,match.viewerSlot);
+      assert.equal(expected.review.rounds.length,expected.rounds.length);
+      assert.ok(expected.review.rounds.every(round=>Array.isArray(round.events)));
+    }
+    for(const secret of [reader.token,first.token,opponent.token,outsider.token,a.split('=')[1],bv]) assert.ok(!text.includes(secret));
   }
   assert.equal((await request('/api/auth/logout',{cookie:b,method:'POST',body:{}})).status,200);
   assert.equal((await machine(api,opponent.token)).status,200);

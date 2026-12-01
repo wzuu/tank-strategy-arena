@@ -11,7 +11,7 @@ import {tmpdir} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
 import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
-import {EXAMPLE} from '../src/strategy-spec.mjs';
+import {EXAMPLE,LEGACY_EXAMPLE} from '../src/strategy-spec.mjs';
 
 async function availablePort() {
   const instance=createServer();
@@ -152,7 +152,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
     const board=async()=>(await (await request('/api/leaderboard?by=wins')).json()).rows;
     assert.deepEqual((await board()).map(({tank_name,wins,games})=>[tank_name,wins,games]),[['甲 <script>',0,1]]);
     const repeat=await challenge(a,at,quiet,'system');
-    await postgres.query('UPDATE matches SET seed=14 WHERE id=$1',[repeat]);
+    await postgres.query('UPDATE matches SET seed=68 WHERE id=$1',[repeat]);
     startWorker();
     const won=await completed(repeat,a);
     assert.equal(won.winner_slot,0);
@@ -180,6 +180,13 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
     assert.equal(response.headers.get('content-encoding'),'gzip');
     const rankedReplay=await response.json();
     assert.equal(rankedReplay.rounds.length,3);
+    const defenseReplay=await (await request(replay,{cookie:a})).json();
+    assert.deepEqual([rankedReplay.review.slot,rankedReplay.review.strategyId],[0,bv]);
+    assert.deepEqual([defenseReplay.review.slot,defenseReplay.review.strategyId],[1,quiet]);
+    assert.ok(!JSON.stringify(rankedReplay).includes(quiet));
+    assert.ok(!JSON.stringify(defenseReplay).includes(bv));
+    assert.ok(rankedReplay.review.rounds.every(r=>r.events.some(e=>e.fireReason && Object.hasOwn(e,'rule'))));
+    assert.deepEqual(rankedReplay.rounds,defenseReplay.rounds);
     assert.doesNotMatch(JSON.stringify(rankedReplay),/enemyDistancePx|tank-ranked-v1|"(?:strategy|source|rules|fallback)"/);
     const scores=await board();
     for (const [slot,name,games,priorWins] of [[0,'doubao2.1',1,0],[1,'甲 <script>',3,1]]) {
@@ -302,15 +309,10 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
         await second.locator('#sessionLink').click();
         await second.getByText('测试账号 B',{exact:true}).click();
         await openManualTools(second);
-        await second.locator('#tankName').waitFor();
-        await second.locator('#tankName').fill('浏览器对手');
-        await second.getByRole('button',{name:'创建坦克',exact:true}).click();
         await second.locator('#guideImport').click();
-        await second.locator('#saveVersion:enabled').waitFor();
         await second.locator('#fillExample').click();
-        await second.locator('#saveVersion').click();
-        await second.waitForFunction(()=>document.querySelector('#strategyStatus').textContent.includes('已保存策略版本'));
-        await second.locator('#close-workbench').click();
+        await second.locator('#submitStrategy').click();
+        await second.locator('#guideFeedback').getByText(/出战策略已更新/).waitFor();
         await second.close();
         await page.locator('nav a[href="/history"]').click();
         await page.getByRole('button',{name:'回放',exact:true}).first().click();
@@ -364,7 +366,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
       assert.equal(retry.id,placement);
       assert.equal(retry.attempts,2);
       assert.equal(retry.entries[1].tank_name,'系统示例');
-      assert.deepEqual(retry.entries[1].strategy,EXAMPLE);
+      assert.deepEqual(retry.entries[1].strategy,LEGACY_EXAMPLE);
       assert.equal(await settle(workerPool,retry,runMatch(retry)),true);
       const legacy=await completed(placement,a);
       assert.deepEqual([legacy.kind,legacy.system_opponent,legacy.opponent],['placement','builtin-example-v1','系统示例']);
@@ -389,6 +391,10 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
     await t.test('AI strategy imports, ten-round practice and ranked history',async()=>{
       const {testPlayerWorkflow}=await import('./player-workflow-fixture.mjs');
       await testPlayerWorkflow({postgres,workerPool,request,origin});
+    });
+    await t.test('official strategy publishing, upgraded consent and pinned loadouts',async()=>{
+      const {testSubmission}=await import('./strategy-submission-fixture.mjs');
+      await testSubmission({postgres,request,origin});
     });
     if(process.env.ARENA_BROWSER_TEST==='1') await t.test('ranked arena and strategy workbench in Chromium',async()=>{
       const {chromium}=await import('playwright');

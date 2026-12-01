@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+
+// A defender's replay exercises reversed slots and late capture without depending on a random matchup.
+export async function testReplayDisplay(page) {
+  const players=['先手坦克','我的坦克'];
+  const frame=(tick,capture=[0,0])=>({tick,capture,tanks:[
+    [0,120,100,0,true,0,'laser'],[1,600,360,1,true,1,'shotgun',0.5]
+  ],walls:[],powerups:[],lasers:[],bullets:[]});
+  function round(winner,outcome,durationTicks) {
+    return {width:836,height:532,walls:[],winner,outcome,durationTicks,
+      objective:{x:400,y:220,radius:35,activationTick:3600,requiredTicks:300},
+      frames:durationTicks<3600?[frame(0),frame(durationTicks)]:[frame(0),frame(3600,[120,42]),frame(durationTicks,[300,42])]};
+  }
+  const rounds=[round(1,'elimination',500),round(0,'capture',4100),round(null,'timeout',5400)];
+  const replay={version:1,players,rounds};
+  const historic={id:'old',kind:'legacy',slot:1,tank_name:players[1],opponent:players[0],winner_slot:null,status:'completed',
+    strategy_id:'locked-old',strategy_digest:'abc123abc123',has_replay:true,completed_at:'2026-05-01T12:00:00Z'};
+  const recent={...historic,id:'new',kind:'challenge',rounds};
+  const oldRound={width:836,height:532,walls:[],winner:null,durationTicks:180,frames:[frame(0),frame(180)]};
+  oldRound.frames.forEach(f=>{delete f.capture;f.tanks[1].pop();});
+  async function respondHistory(route) {
+    const type=new URL(route.request().url()).searchParams.get('type');
+    await route.fulfill({json:{matches:type==='practice'?[]:[recent,{...historic,rounds:[oldRound]}]}});
+  }
+  const getNew=route=>route.fulfill({json:replay});
+  const getOld=route=>route.fulfill({json:{version:1,players,rounds:[oldRound]}});
+  await page.route('**/api/history?*',respondHistory);
+  await page.route('**/api/matches/new/replay',getNew);
+  await page.route('**/api/matches/old/replay',getOld);
+  const seek=number=>page.locator('#seek').evaluate((control,value)=>{
+    control.value=value;
+    control.dispatchEvent(new Event('input',{bubbles:true}));
+  },String(number));
+  const center=()=>page.locator('#battle').evaluate(canvas=>Array.from(canvas.getContext('2d').getImageData(400,220,1,1).data));
+  try {
+    await page.locator('#siteNav a[href="/history"]').click();
+    await page.locator('#historyFilters [data-type=practice]').click();
+    await page.locator('#historyStatus').getByText('还没有练习记录。').waitFor();
+    await page.locator('#historyFilters [data-type=ranked]').click();
+    const card=page.locator('#history .match-record').first();
+    await card.locator('summary').click();
+    assert.match(await card.textContent(),/1 : 1/);
+    assert.match(await card.textContent(),/击毁获胜/);
+    assert.match(await card.textContent(),/占领获胜/);
+    assert.match(await card.textContent(),/超时平局/);
+    await card.getByRole('button',{name:'回放'}).click();
+    await page.waitForFunction(()=>document.getElementById('lockedId').textContent==='locked-old');
+    await page.locator('#round').selectOption('1');
+    await seek(0);
+    const unoccupied=await center();
+    assert.equal(await page.locator('#captureStatus').isVisible(),false);
+    assert.equal(await page.locator('#team0').textContent(),players[1]);
+    assert.equal(await page.locator('#points0').textContent(),'1');
+    assert.match(await page.locator('#status0').textContent(),/散弹.*护盾中/);
+    assert.match(await page.locator('#status1').textContent(),/激光.*无护盾/);
+    await seek(1);
+    assert.notDeepEqual(await center(),unoccupied);
+    assert.match(await page.locator('#captureStatus').textContent(),/我的坦克 0\.7 秒.*先手坦克 2\.0 秒/);
+    assert.equal(await page.locator('#clock').textContent(),'1:00.0');
+    await page.locator('#round').selectOption('2');
+    await seek(2);
+    assert.equal(await page.locator('#points0').textContent(),'1');
+    assert.equal(await page.locator('#points1').textContent(),'1');
+    assert.equal(await page.locator('#drawCount').textContent(),'1 平');
+    assert.equal(await page.locator('#clipEvents li').count(),3);
+    await page.locator('#history .match-record').last().getByRole('button',{name:'回放'}).click();
+    await page.waitForFunction(()=>document.querySelectorAll('#round option').length===1);
+    await seek(1);
+    assert.equal(await page.locator('#captureStatus').isVisible(),false);
+    assert.match(await page.locator('#clipEvents').textContent(),/平局/);
+    assert.doesNotMatch(await page.locator('#clipEvents').textContent(),/超时|击毁|占领/);
+  } finally {
+    await page.unroute('**/api/history?*',respondHistory);
+    await page.unroute('**/api/matches/new/replay',getNew);
+    await page.unroute('**/api/matches/old/replay',getOld);
+  }
+}

@@ -14,7 +14,7 @@ function inspectReplay(replay) {
   assert.equal(replay.version,1);
   assert.equal(replay.rounds.length,10);
   assert.ok(replay.rounds.every(round=>round.frames.length>0 && round.durationTicks>0));
-  const rounds=replay.rounds.map(({winner,durationTicks},i)=>({round:i+1,winner,durationTicks}));
+  const rounds=replay.rounds.map(({winner,durationTicks,outcome},i)=>({round:i+1,winner,durationTicks,outcome}));
   const score=[0,0];
   for(const round of rounds) if(round.winner!==null) score[round.winner]++;
   return {players:replay.players,rounds,score,digest:hash(JSON.stringify(replay))};

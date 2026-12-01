@@ -1,128 +1,160 @@
-export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrategy,loadTanks,startBatch}) {
+import validate from './generated/validate.mjs';
+
+export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrategy,loadLoadout,startBatch}) {
   const $=id=>document.getElementById(id);
   const feedback=message=>{ $('guideFeedback').textContent=message; };
-  let drafts=[],draftRead=0,binding=false;
-  let tankChoices='';
-  const pendingKey='arena-pending-strategy-draft';
-  function pendingSource() {
-    try { return sessionStorage.getItem(pendingKey); }
-    catch { return null; }
+  const pendingKey='arena-pending-strategy-submit';
+  let draftRead=0,garageRead=0,submitting=false,submission=null,displayed=null;
+  function pending() {
+    try {return JSON.parse(sessionStorage.getItem(pendingKey));} catch {return null;}
   }
   function selection() {
-    const version=state.versions.find(v=>v.id===$('versions').value && v.rule_version===state.rules?.version);
-    return version ? {tank:$('tanks').value,version:version.id} : null;
+    const {tank,version}=state.loadout ?? {};
+    return tank && version?{tank:tank.id,version:version.id}:null;
+  }
+  function versionBody(version) {
+    const body=document.createElement('div');
+    const metadata=document.createElement('p');
+    const source=version.strategy;
+    const checked=source?(validate(source)?'通过当前校验':'未通过当前校验'):'未提供策略原文';
+    const ruleCount=Array.isArray(source?.rules)?source.rules.length+' 条规则 · ':'';
+    metadata.textContent=ruleCount+checked+' · '+version.rule_version;
+    const identity=document.createElement('p');
+    identity.textContent='版本 ID '+version.id;
+    body.append(metadata,identity);
+    if (source) {
+      const rules=document.createElement('pre');
+      rules.textContent=JSON.stringify(source,null,2);
+      body.append(rules);
+    }
+    return body;
   }
   function render() {
     const member=Boolean(state.user);
     $('guideGuest').hidden=member;
     $('guideMember').hidden=!member;
-    $('saveDraft').textContent=member?'保存为待绑定草稿':'登录并保存草稿';
+    $('versionPanel').hidden=!member;
+    $('otherGarage').hidden=!member;
+    $('submitStrategy').textContent=member?'提交出战策略':'登录并提交出战策略';
+    $('submitStrategy').disabled=submitting;
+    $('submitDraft').disabled=submitting;
     if (!member) return;
-    const chosen=selection();
-    const tank=state.tanks.find(t=>t.id===chosen?.tank);
-    const selectedVersion=state.versions.find(v=>v.id===chosen?.version);
-    $('guideStep').textContent=tank?'坦克与练习':drafts.length?'为策略绑定坦克':'选择策略草稿';
-    $('draftEmpty').hidden=Boolean(drafts.length);
-    $('bindDraft').hidden=!drafts.length;
-    $('guideReady').hidden=!chosen;
+    const {tank,version,versions=[]}=state.loadout ?? {};
+    $('guideReady').hidden=!selection();
     $('guideBatch').disabled=Boolean(state.batchPending);
-    $('guideSelection').textContent=tank?'当前坦克 '+tank.name+' · 策略 '+selectedVersion.digest.slice(0,8):'';
-    const key=JSON.stringify(state.tanks.map(t=>[t.id,t.name]));
-    if (key!==tankChoices) {
-      tankChoices=key;
-      const previous=$('draftTarget').value;
-      $('draftTarget').replaceChildren(option('','新建坦克'),...state.tanks.map(t=>option(t.id,t.name)));
-      if (state.tanks.some(t=>t.id===previous)) $('draftTarget').value=previous;
-      nameField();
-    }
+    $('guideSelection').textContent=version?tank.name+' · '+version.digest.slice(0,8):state.loadout?'尚无出战策略。提交有效策略后即可出战。':'正在读取版本…';
+    const fingerprint=JSON.stringify([version?.id,versions.map(v=>v.id)]);
+    if (displayed===fingerprint) return;
+    displayed=fingerprint;
+    $('currentVersionDetail').hidden=!version;
+    $('currentVersionBody').replaceChildren(...(version?[versionBody(versions.find(v=>v.id===version.id) ?? version)]:[]));
+    const previous=versions.filter(v=>v.id!==version?.id);
+    $('versionEmpty').hidden=Boolean(previous.length);
+    $('versionList').replaceChildren(...previous.map(versionEntry));
   }
-  function nameField() {
-    const create=!$('draftTarget').value;
-    $('draftNameLabel').hidden=!create;
-    $('draftTankName').required=create;
+  function versionEntry(version) {
+    const entry=document.createElement('details'),summary=document.createElement('summary');
+    summary.textContent=version.digest.slice(0,8)+' · '+when(version.created_at);
+    entry.append(summary);
+    entry.addEventListener('toggle',()=>{if (entry.open && entry.children.length===1) entry.append(versionBody(version));});
+    return entry;
   }
-  async function refreshDrafts(preferred) {
+  async function otherVersions() {
+    const read=++garageRead,tank=$('otherTank').value;
+    $('otherVersions').replaceChildren();
+    if (!tank) return;
+    const {versions}=await api('/api/tanks/'+tank+'/strategies');
+    if (read!==garageRead || !$('otherGarage').open) return;
+    $('otherGarageStatus').textContent=versions.length?'':'这辆坦克还没有策略版本。';
+    $('otherVersions').replaceChildren(...versions.map(versionEntry));
+  }
+  bind('otherGarage','toggle',async()=>{
+    const read=++garageRead;
+    if (!$('otherGarage').open) return;
+    $('otherGarageStatus').textContent='正在读取其他坦克…';
+    const {tanks}=await api('/api/tanks');
+    if (read!==garageRead || !$('otherGarage').open) return;
+    const others=tanks.filter(tank=>tank.id!==state.loadout?.tank?.id);
+    $('otherTank').replaceChildren(...others.map(tank=>option(tank.id,tank.name)));
+    $('otherTankLabel').hidden=!others.length;
+    $('otherGarageStatus').textContent=others.length?'':'没有其他已有坦克。';
+    await otherVersions();
+  },'otherGarageStatus');
+  bind('otherTank','change',otherVersions,'otherGarageStatus');
+  async function refreshDrafts() {
     if (!state.user) return;
     const read=++draftRead;
-    const data=await api('/api/strategy-drafts');
+    const {drafts}=await api('/api/strategy-drafts');
     if (read!==draftRead) return;
-    drafts=data.drafts;
-    const previous=preferred ?? $('draftChoice').value;
+    const selected=$('draftChoice').value;
     $('draftChoice').replaceChildren(...drafts.map(d=>option(d.id,d.digest.slice(0,8)+' · '+when(d.created_at))));
-    if (drafts.some(d=>d.id===previous)) $('draftChoice').value=previous;
-    render();
+    if (drafts.some(d=>d.id===selected)) $('draftChoice').value=selected;
+    $('legacyDrafts').hidden=!drafts.length;
   }
-  async function saveDraft(source) {
+  async function submit(source,draft=null) {
+    if (submitting) return;
+    if (!submission || submission.source!==source || submission.draft!==draft) submission={source,draft,requestId:crypto.randomUUID()};
     if (!state.user) {
-      try { sessionStorage.setItem(pendingKey,source); }
-      catch { throw new Error('当前浏览器无法暂存策略。请先保留 JSON，再登录导入。'); }
+      try {sessionStorage.setItem(pendingKey,JSON.stringify(submission));}
+      catch {throw new Error('当前浏览器无法暂存策略，请先登录。');}
       showDialog('account');
-      $('accountFeedback').textContent='登录后会将这份策略保存为你的草稿。';
+      $('accountFeedback').textContent='登录后会将这份策略设为下一场的出战版本。';
       return;
     }
-    const {draft}=await api('/api/strategy-drafts','POST',{source});
-    if (pendingSource()!==null) sessionStorage.removeItem(pendingKey);
-    await refreshDrafts(draft.id);
-    $('workbench').close();
-    feedback('已保存草稿，选择坦克或输入新坦克名称后即可绑定。');
-    $('draftChoice').focus();
+    submitting=true;
+    render();
+    try {
+      const {requestId}=submission;
+      const path=draft?'/api/strategy-drafts/'+draft+'/submit':'/api/strategies';
+      const result=await api(path,'POST',draft?{requestId}:{source,requestId});
+      await loadLoadout();
+      submission=null;
+      if (pending()) sessionStorage.removeItem(pendingKey);
+      $('workbench').close();
+      feedback('出战策略已更新 · '+result.tank.name+' · '+result.version.digest.slice(0,8)+'。');
+      $('guideRank').focus();
+    } finally {
+      submitting=false;
+      render();
+    }
   }
   async function resumeDraft() {
-    const source=pendingSource();
-    if (!source || !state.user) return;
-    try { await saveDraft(source); }
+    const saved=pending();
+    if (!state.user || !saved?.source) return;
+    submission=saved;
+    try {await submit(saved.source);}
     catch(error) {
-      $('strategy').value=source;
+      $('strategy').value=saved.source;
       showDialog('workbench');
-      $('strategyStatus').textContent=error.message+' 可在工作台重试保存草稿。';
+      $('strategyStatus').textContent=error.message+' 可重试提交。';
     }
   }
   $('account').addEventListener('close',()=>{
     if (state.user || document.querySelector('dialog[open]')) return;
-    const source=pendingSource();
-    if (!source) return;
+    const saved=pending();
+    if (!saved) return;
     sessionStorage.removeItem(pendingKey);
-    $('strategy').value=source;
+    $('strategy').value=saved.source;
     showDialog('workbench');
     $('strategy').focus();
   });
   bind('guideImport','click',()=>{showDialog('workbench');$('strategy').focus();});
   bind('guideLogin','click',()=>showDialog('account'));
-  bind('refreshDrafts','click',async()=>{await refreshDrafts();feedback('已刷新策略草稿。');},'guideFeedback');
-  bind('draftTarget','change',nameField);
   bind('inspectDraft','click',async()=>{
     const {draft}=await api('/api/strategy-drafts/'+$('draftChoice').value);
-    setStrategy(draft.strategy);
-    showDialog('workbench');
+    setStrategy(draft.strategy);showDialog('workbench');
   },'guideFeedback');
   bind('deleteDraft','click',async()=>{
     const id=$('draftChoice').value;
-    if (!id || !window.confirm('移除所选草稿？已绑定的坦克仍可使用原策略版本。')) return;
+    if (!id || !window.confirm('移除所选草稿？已保存的正式版本仍可使用。')) return;
     await api('/api/strategy-drafts/'+id,'DELETE');
     await refreshDrafts();
     feedback('已移除所选草稿。');
   },'guideFeedback');
-  bind('bindDraft','submit',async event=>{
-    event.preventDefault();
-    if (binding) return;
-    const id=$('draftChoice').value;
-    const target=$('draftTarget').value;
-    const button=$('bindDraft').querySelector('[type=submit]');
-    binding=true;
-    button.disabled=true;
-    try {
-      const body=target?{tank:target}:{name:$('draftTankName').value.trim()};
-      const {tank,version}=await api('/api/strategy-drafts/'+id+'/bind','POST',body);
-      await loadTanks(tank.id,version.id);
-      $('draftTarget').value=tank.id;
-      nameField();
-      feedback('已将策略绑定到「'+tank.name+'」。');
-      $('guideRank').focus();
-    } finally {
-      binding=false;
-      button.disabled=false;
-    }
+  bind('submitDraft','click',()=>submit(null,$('draftChoice').value),'guideFeedback');
+  bind('guideBatch','click',async()=>{
+    await loadLoadout();
+    await startBatch(selection(),true);
   },'guideFeedback');
-  bind('guideBatch','click',()=>startBatch(selection()),'guideFeedback');
-  return {render,refreshDrafts,saveDraft,resumeDraft,selection};
+  return {render,refreshDrafts,submit,resumeDraft,selection};
 }

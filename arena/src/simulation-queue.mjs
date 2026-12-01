@@ -1,0 +1,69 @@
+import {setTimeout as delay} from 'node:timers/promises';
+import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS} from '../public/generated/release.mjs';
+import {simulate} from './simulation.mjs';
+
+// A session lock caps simulations across all worker processes. It disappears on process loss.
+// The ranked consumer uses another connection and can take a ranked match while a trial round runs.
+export async function processSimulationRound(db) {
+  const client=await db.connect();
+  let locked=false,discard=false;
+  try {
+    ({rows:[{locked}]}=await client.query("SELECT set_config('application_name',$1,false),pg_try_advisory_lock(812038) AS locked",
+      ['arena-trial:'+ENGINE_VERSION]));
+    if (!locked) return false;
+    const {rows:[job]}=await client.query(`
+      WITH retired AS (
+        UPDATE simulations s SET status='failed',completed_at=clock_timestamp()
+        WHERE s.status IN ('queued','running') AND s.engine_version<>$1 AND s.activity_at<now()-interval '15 minutes'
+          AND NOT EXISTS (SELECT 1 FROM pg_stat_activity w WHERE w.datname=current_database()
+            AND w.application_name='arena-trial:'||s.engine_version)
+      )
+      SELECT id,candidate,opponent_strategy,plan,jsonb_array_length(summaries) AS done,attempts FROM simulations
+      WHERE status IN ('queued','running') AND engine_version=$1
+        AND NOT EXISTS(SELECT 1 FROM matches WHERE engine_version=ANY($2) AND status IN ('queued','running'))
+      ORDER BY queued_at,id LIMIT 1`,[ENGINE_VERSION,[ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS]]);
+    if (!job) return false;
+    if (job.attempts>=3) {
+      await client.query("UPDATE simulations SET status='failed',completed_at=clock_timestamp() WHERE id=$1",[job.id]);
+      return true;
+    }
+    await client.query("UPDATE simulations SET status='running',attempts=attempts+1,activity_at=clock_timestamp() WHERE id=$1",[job.id]);
+    const {seed,swapSpawns}=job.plan[job.done];
+    const round=job.done+1;
+    const {replay,events,winner,durationTicks,outcome}=await simulate(new URL('./simulation-round.mjs',import.meta.url),{
+      candidate:job.candidate,opponent:job.opponent_strategy,seed,swapSpawns
+    });
+    const summary={round,seed,swapSpawns,winner,durationTicks,outcome};
+    // The public frames, candidate-only events and progress become visible together.
+    // After an interruption only the unfinished round is retried with its original seed.
+    await client.query('BEGIN');
+    try {
+      await client.query('INSERT INTO simulation_rounds(simulation_id,round,replay,events) VALUES($1,$2,$3,$4)',
+        [job.id,round,Buffer.from(replay),JSON.stringify(events)]);
+      await client.query(`UPDATE simulations SET summaries=summaries || $2::jsonb,attempts=0,activity_at=clock_timestamp(),
+        status=CASE WHEN $3 THEN 'completed' ELSE 'running' END,
+        completed_at=CASE WHEN $3 THEN clock_timestamp() END WHERE id=$1`,
+      [job.id,JSON.stringify([summary]),round===job.plan.length]);
+      await client.query('COMMIT');
+    } catch(error) {
+      await client.query('ROLLBACK');
+      throw error;
+    }
+    return true;
+  } finally {
+    try { if (locked) await client.query('SELECT pg_advisory_unlock(812038)'); }
+    catch { discard=true; }
+    client.release(discard);
+  }
+}
+
+export async function runSimulationQueue(db,stopping) {
+  while (!stopping()) {
+    try {
+      if (await processSimulationRound(db)) continue;
+    } catch {
+      console.error('simulation_round_failed');
+    }
+    await delay(800);
+  }
+}

@@ -3,15 +3,17 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {pool} from './db.mjs';
 import {leaseMatch,settle,failMatch} from './ranking.mjs';
 import {simulate} from './simulation.mjs';
+import {runSimulationQueue} from './simulation-queue.mjs';
 
 export function simulateJob(job) {
-  return simulate(new URL('./run-match.mjs',import.meta.url),{entries:job.entries,seed:job.seed});
+  return simulate(new URL('./run-match.mjs',import.meta.url),{entries:job.entries,seed:job.seed,engine_version:job.engine_version});
 }
 async function run() {
   let stopping = false;
   process.once('SIGTERM', () => { stopping = true; });
   process.once('SIGINT', () => { stopping = true; });
   let cleaned = 0;
+  const simulations=runSimulationQueue(pool,()=>stopping);
   while (!stopping) {
     try {
       if (Date.now() - cleaned >= 600_000) {
@@ -37,6 +39,7 @@ async function run() {
       await delay(2000);
     }
   }
+  await simulations;
   await pool.end();
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await run();

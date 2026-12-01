@@ -8,25 +8,27 @@ import {pool,transaction} from './db.mjs';
 import {createAuth} from './auth.mjs';
 import {aiKeyStatus,manageAiKey,identifyKey,legacyKeyStatus,revokeLegacyKey} from './history-key.mjs';
 import {listTrainingMatches,downloadTrainingReplay} from './training.mjs';
+import {createSimulation,readSimulation,downloadSimulation,simulationVersions} from './simulation-jobs.mjs';
 import {digest,HttpError,parseStrategy,strategyData,uuid} from './validation.mjs';
-import {ownedTank,createTank,saveVersion,listDrafts,saveDraft,bindDraft} from './garage.mjs';
+import {ownedTank,createTank,saveVersion,listDrafts,saveDraft,bindDraft,getLoadout,submitStrategy} from './garage.mjs';
 import {createChallenge,leaderboard,practiceOpponent} from './ranking.mjs';
 import {simulate} from './simulation.mjs';
 import {createPracticeBatch,sendPracticeBatch,withPracticeSlot} from './practice-batches.mjs';
 import {historyView,listPersonalHistory,sendPersonalReplay} from './personal-history.mjs';
-import {RULE_VERSION,AI_PROMPT,RULE_TEXT,EXAMPLE,SCHEMA} from './strategy-spec.mjs';
+import {COMPATIBLE_RULE_VERSIONS,LEGACY_EXAMPLE,RULE_VERSION,AI_PROMPT,RULE_TEXT,EXAMPLE,SCHEMA} from './strategy-spec.mjs';
 import {ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
 
 const assets = new Map([
   ...['/','/workbench','/leaderboard','/history'].map(path=>[path,'index.html']),
-  ['/style.css','style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],
+  ['/style.css','style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],['/match-view.mjs','match-view.mjs'],
+  ['/strategy-error.mjs','strategy-error.mjs'],
   ['/training-api','training-api.txt'],['/ai-workflow.mjs','ai-workflow.mjs'],['/player-guide.mjs','player-guide.mjs'],
   ...['engine','strategy-spec','validate','release'].map(name=>[`/generated/${name}.mjs`,`generated/${name}.mjs`])
 ]);
 const mime = {html:'text/html',css:'text/css',mjs:'text/javascript',txt:'text/plain'};
 const auth = createAuth(pool,config);
 const participantMatch=`
-  SELECT m.id,m.kind,m.season,m.status,m.queued_at,m.queued_at::text AS cursor_time,
+  SELECT m.id,m.kind,m.season,m.status,m.rule_version,m.queued_at,m.queued_at::text AS cursor_time,
     m.completed_at,m.rounds,m.winner_slot,COALESCE(octet_length(m.replay),0)>0 AS has_replay,e.slot,e.tank_name,
     e.tank_id,e.strategy_id,s.digest AS strategy_digest,m.system_opponent,other.tank_name AS opponent,
     e.rank_before,e.rank_after,e.rating_before,e.rating_after
@@ -106,13 +108,46 @@ async function route(req,res) {
     await pool.query('SELECT 1');
     return json(res,{ok:true,engine:ENGINE_VERSION});
   }
-  if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,season:SEASON,text:RULE_TEXT,prompt:AI_PROMPT,example:EXAMPLE,schema:SCHEMA});
-  if (method==='GET' && path==='/api/leaderboard') return json(res,{season:SEASON,rows:await leaderboard(pool,url.searchParams.get('by'))});
+  if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,text:RULE_TEXT,prompt:AI_PROMPT,example:EXAMPLE,schema:SCHEMA});
+  const simulation=path.match(/^\/api\/v1\/simulations(?:\/([^/]+)(\/replay)?)?$/);
+  if (simulation && ((method==='POST' && !simulation[1]) || (method==='GET' && simulation[1]))) {
+    const user=await identifyKey(pool,req.headers.authorization,'unified');
+    if (!user) {
+      res.setHeader('WWW-Authenticate','Bearer realm="simulations"');
+      throw new HttpError(401,'请提供有效的统一 AI 密钥。');
+    }
+    if (method==='POST') {
+      await throttle('simulation-submit:'+user,12);
+      return json(res,await createSimulation(pool,user,await requestJson(req)),202);
+    }
+    if (simulation[2]) {
+      await throttle('simulation-replay:'+user,30);
+      return downloadSimulation(pool,user,simulation[1],url.searchParams,res);
+    }
+    await throttle('simulation-status:'+user,120);
+    if (simulation[1]==='versions') return json(res,await simulationVersions(pool,user));
+    return json(res,await readSimulation(pool,user,simulation[1]));
+  }
+  if (method==='GET' && path==='/api/leaderboard') {
+    const by=url.searchParams.get('by');
+    const user=await auth.identify(req);
+    return json(res,{season:SEASON,...await leaderboard(pool,by,user?.id)});
+  }
+  if (method==='POST' && path==='/api/v1/strategies') {
+    const user=await identifyKey(pool,req.headers.authorization,'submit');
+    if (!user) {
+      res.setHeader('WWW-Authenticate','Bearer realm="strategy-submission"');
+      throw new HttpError(401,'请提供有效的统一 AI 密钥。');
+    }
+    await throttle('publish:'+user,30);
+    const {source,requestId}=await requestJson(req);
+    return json(res,await submitStrategy(pool,user,{source,requestId}),201);
+  }
   if (method==='POST' && path==='/api/v1/strategies/validate') {
     await throttle('validate:'+remoteKey(req),60);
     const {source}=await requestJson(req);
-    const {hash}=strategyData(source);
-    return json(res,{valid:true,ruleVersion:RULE_VERSION,digest:hash});
+    const {hash,ruleVersion}=strategyData(source);
+    return json(res,{valid:true,ruleVersion,digest:hash});
   }
   if (method==='POST' && path==='/api/v1/strategy-drafts') {
     const userId=await identifyKey(pool,req.headers.authorization,'upload');
@@ -170,8 +205,9 @@ async function route(req,res) {
     return withPracticeSlot(async()=>{
       const opponent=await practiceOpponent(pool);
       const round=await simulate(new URL('./practice-round.mjs',import.meta.url),{
-        strategies:[strategy,opponent?.strategy ?? EXAMPLE],seed:randomInt(1,2**32)
+        strategies:[strategy,opponent?.strategy ?? LEGACY_EXAMPLE],seed:randomInt(1,2**32)
       });
+      delete round.decisions;
       return json(res,{fallback:!opponent,replay:{
         version:1,players:['我的策略',opponent?.tank_name ?? '示例对手'],rounds:[round]
       }});
@@ -189,6 +225,7 @@ async function route(req,res) {
   const user=await auth.identify(req);
   if (method==='GET' && path==='/api/me') return json(res,{user,dev:config.dev});
   if (!user) throw new HttpError(401,'请先登录。');
+  if (path==='/api/loadout' && method==='GET') return json(res,await getLoadout(pool,user.id,url.searchParams.get('summary')==='1'));
   if (method==='POST' || method==='DELETE') await throttle('write:'+user.id,30);
   if (path==='/api/practice/batches' && method==='POST') {
     return sendPracticeBatch(res,await createPracticeBatch(pool,user.id,await requestJson(req)));
@@ -198,8 +235,9 @@ async function route(req,res) {
     if (method==='DELETE') return json(res,await manageAiKey(pool,user.id,'revoke'));
   }
   if ((path==='/api/ai-key/prepare' || path==='/api/ai-key/rotate') && method==='POST') {
-    await requestJson(req);
-    return json(res,await manageAiKey(pool,user.id,path.endsWith('/prepare') ? 'prepare' : 'rotate'));
+    const body=await requestJson(req);
+    const prepare=path.endsWith('/prepare');
+    return json(res,await manageAiKey(pool,user.id,prepare ? 'prepare' : 'rotate',prepare && body.enableSubmission===true));
   }
   if (path==='/api/history-key' || path==='/api/upload-key') {
     const scope=path==='/api/upload-key' ? 'upload' : 'history';
@@ -217,10 +255,18 @@ async function route(req,res) {
       return json(res,{draft:await saveDraft(pool,user.id,strategyData(source))},201);
     }
   }
-  const draftPath=path.match(/^\/api\/strategy-drafts\/([^/]+)(\/bind)?$/);
+  if (path==='/api/strategies' && method==='POST') {
+    const {source,requestId}=await requestJson(req);
+    return json(res,await submitStrategy(pool,user.id,{source,requestId}),201);
+  }
+  const draftPath=path.match(/^\/api\/strategy-drafts\/([^/]+)(\/bind|\/submit)?$/);
   if (draftPath) {
     const id=requiredId(draftPath[1]);
-    if (draftPath[2] && method==='POST') {
+    if (draftPath[2]==='/submit' && method==='POST') {
+      const {requestId}=await requestJson(req);
+      return json(res,await submitStrategy(pool,user.id,{draftId:id,requestId}),201);
+    }
+    if (draftPath[2]==='/bind' && method==='POST') {
       return json(res,await bindDraft(pool,user.id,id,await requestJson(req)),201);
     }
     if (!draftPath[2] && method==='GET') {
@@ -236,11 +282,11 @@ async function route(req,res) {
   }
   if (path==='/api/tanks' && method==='GET') {
     const {rows}=await pool.query(`SELECT t.id,t.name,t.id=p.ranked_tank_id AS ranked,
-      EXISTS(SELECT 1 FROM strategies s WHERE s.tank_id=t.id AND s.rule_version=$2) AS has_current_strategy,
+      EXISTS(SELECT 1 FROM strategies s WHERE s.tank_id=t.id AND s.rule_version=ANY($2)) AS has_current_strategy,
       count(m.id)::int AS games,count(*) FILTER(WHERE m.winner_slot=e.slot)::int AS wins
       FROM tanks t JOIN profiles p ON p.id=t.owner_id
       LEFT JOIN entries e ON e.tank_id=t.id LEFT JOIN matches m ON m.id=e.match_id AND m.status='completed'
-      WHERE t.owner_id=$1 GROUP BY t.id,p.ranked_tank_id ORDER BY t.created_at,t.id`,[user.id,RULE_VERSION]);
+      WHERE t.owner_id=$1 GROUP BY t.id,p.ranked_tank_id ORDER BY t.created_at,t.id`,[user.id,COMPATIBLE_RULE_VERSIONS]);
     return json(res,{tanks:rows});
   }
   if (path==='/api/tanks' && method==='POST') {
@@ -265,7 +311,8 @@ async function route(req,res) {
   const challenges=path==='/api/challenges' || path==='/api/queue';
   if (challenges && method==='POST') {
     const {tank,version}=await requestJson(req);
-    const match=await createChallenge(pool,user.id,requiredId(tank),requiredId(version));
+    const implicit=tank===undefined && version===undefined;
+    const match=await createChallenge(pool,user.id,implicit ? null : requiredId(tank),implicit ? null : requiredId(version));
     return json(res,{ok:true,match},202);
   }
   if (path==='/api/queue' && method==='DELETE') {

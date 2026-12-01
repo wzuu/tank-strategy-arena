@@ -1,11 +1,13 @@
 function trainingPrompt(origin,token) {
   return [
-    '请为我在坦克策略竞技场生成一份可以出战的策略，并上传为我的待选草稿。',
+    '请为我在坦克策略竞技场设计并试跑候选策略，比较结果，说明推荐的最终版本。',
     '先打开公开接口说明 '+origin+'/training-api，再从 '+origin+'/api/rules 获取当前规则、JSON Schema 和示例。',
-    '使用下面的请求头访问本站的个人接口。仅向 '+origin+' 发送此凭据，最终回复中请省略密钥。',
+    '仅向 '+origin+' 发送以下个人接口请求头，回复中请省略密钥。',
     'Authorization: Bearer '+token,
-    '查询 /api/v1/training/matches?type=all 获取我的练习及排位历史，按需翻页并下载有代表性的回放，结合局次和赛果改进策略。如果没有历史数据，就根据当前规则生成我的第一份策略。',
-    '按接口说明用 /api/v1/strategies/validate 校验策略 JSON，修正校验错误后提交到 /api/v1/strategy-drafts。返回成功响应中的草稿 ID，并简要说明策略思路，之后我会在工作台选择并绑定。'
+    '查询 /api/v1/training/matches?type=all 获取我的练习和排位历史，按需查看回放、己方关键决策与逐局结束原因。如果没有历史，就根据当前规则生成第一份候选策略。用 /api/v1/strategies/validate 校验候选 JSON。',
+    '用 POST /api/v1/simulations 异步试跑未保存的候选。先测 system，有榜首再测 leader，有本人历史版本再测 self。空榜或没有旧版时跳过相应比较。用 GET /api/v1/simulations/{id} 查询进度与逐局结果，按需读取 /api/v1/simulations/{id}/replay。',
+    '用 compareTo 锁定同一对手版本、地图种子和交换出生位设置，再测试修改后的候选。试跑不会改动战绩或正式出战版本，可按接口限额调整和复测。',
+    '只在玩家明确授权本次最终提交后，将选定的最终版用 POST /api/v1/strategies 提交。成功即更新下一场出战策略。中间版本只试跑。请返回实际测试结果、改进依据，以及正式提交后返回的版本 ID。'
   ].join('\n\n');
 }
 
@@ -16,7 +18,7 @@ export function initAiWorkflow(api,{getUser,login,ready=()=>true}) {
       <div class="row wrap">
         <button type="button" class="primary" id="copyAiPrompt" aria-describedby="aiDisclosure">复制 AI 提示词</button>
       </div>
-      <p class="hint" id="aiDisclosure">复制内容含你的个人 AI 密钥。交给 AI 后，它可读取你的练习和排位记录、下载回放并上传策略草稿。</p>
+      <p class="hint" id="aiDisclosure">复制内容含你的个人 AI 密钥。AI 可读取你的对战记录、下载回放、试跑候选。持有这把密钥的 AI 提交成功后，会直接更新下一场的出战策略。以前已拿到这把密钥的工具也会获得此权限。</p>
       <details id="aiSettings">
         <summary>AI 高级设置</summary>
         <div class="stack">
@@ -92,7 +94,7 @@ export function initAiWorkflow(api,{getUser,login,ready=()=>true}) {
       } else {
         const clipboard=navigator.clipboard;
         if (!clipboard?.writeText && !clipboard?.write) throw new Error('浏览器无法使用剪贴板，请在 HTTPS 或本机页面重试。');
-        const prepared=api('/api/ai-key/prepare','POST',{});
+        const prepared=api('/api/ai-key/prepare','POST',action==='prompt'?{enableSubmission:true}:{});
         const content=prepared.then(({token})=>{
           if (!current()) throw new Error('已离开工作台。');
           return action==='prompt' ? trainingPrompt(location.origin,token) : token;

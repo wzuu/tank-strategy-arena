@@ -20,101 +20,124 @@ function navigateTo(tank, point) {
 function rankedAction(tank, dt) {
   const enemy = gameState.tanks.find(other => other.alive && other !== tank);
   if (!enemy) return;
-  const distance = point => Math.hypot(point.x - tank.x, point.y - tank.y);
-  const item = gameState.powerups.reduce((best, point) => !best || distance(point) < distance(best) ? point : best, null);
-  const stationary = gameState.bulletTrajectories.length ? evaluateDodgeReaction(tank, 0, 0) : null;
-  const signals = {
-    enemyDistancePx: Math.round(distance(enemy)), powerupDistancePx: item ? Math.round(distance(item)) : null,
-    incomingImpactMs: stationary && Number.isFinite(stationary.firstImpact)
-      ? Math.min(420, Math.round(stationary.firstImpact * 1000)) : null,
-    shielded: tank.shieldTimer > 0, weapon: tank.gatlingLeft > 0 ? 'gatling' : tank.weapon ?? 'normal'
-  };
-  const strategy = rankedStrategies.get(tank.id);
-  const choice = strategy.rules.find(rule => rule.when.every(({field, op, value}) => {
-    const current = signals[field];
-    if (current === null) return false;
-    return op === 'eq' ? current === value : op === 'lte' ? current <= value : current >= value;
-  }))?.do ?? strategy.fallback;
-  let command = {move: 0, turn: aimAt(tank, enemy).turn};
-  if (choice.move === 'pursue') command = navigateTo(tank, enemy);
-  if (choice.move === 'retreat') command = aimAt(tank, enemy, true);
-  if (choice.move === 'collect' && item) command = navigateTo(tank, item);
-  if (choice.move === 'evade') {
-    const base = {move: 0, turn: 0};
-    const rate = action => {
-      const value = evaluateDodgeReaction(tank, action.move, action.turn);
-      return -value.threat * 200 - (value.hitsWall ? 35 : 0) -
-        (value.hitsTank ? 20 : 0) + Math.min(value.minTimeClearance, 50) +
-        Math.min(value.travel, 30) * 0.2;
+  const memory=roundMemory[tank.id],tick=gameState.physicsTickCount;
+  const stationary=gameState.bulletTrajectories.length?evaluateDodgeReaction(tank,0,0):null;
+  const {signals,nearest,context}=gameSignals(tank,enemy,memory,tick,stationary);
+  const {action,rule,reason}=selectAction(memory.strategy,memory,signals,tick);
+  const idleCapture=memory.legacy && tick-Math.max(memory.engaged,roundGrid.objective.activationTick)>=300;
+  const move=idleCapture?'capture':action.move,aim=action.aim ?? 'movement';
+  const {center,tile,distance,objective}=roundGrid;
+  memory.goal=move==='pursue' || move==='retreat'?enemy:null;
+  let command={move:0,turn:aimAt(tank,enemy).turn};
+  if(move==='pursue') command=navigateTo(tank,enemy);
+  if(move==='retreat') command=aimAt(tank,enemy,true);
+  if(move==='collect') {
+    const from=tile(tank);
+    const item=action.powerup?gameState.powerups.filter(p=>p.type===action.powerup)
+      .reduce((a,b)=>!a || distance[from][tile(b)]<distance[from][tile(a)]?b:a,null):nearest;
+    if(item){command=navigateTo(tank,item);memory.goal=item;}
+  }
+  if(move==='evade') {
+    const score=action=>{
+      const v=evaluateDodgeReaction(tank,action.move,action.turn);
+      return -v.threat*200-(v.hitsWall?35:0)-(v.hitsTank?20:0)+Math.min(v.minTimeClearance,50)+Math.min(v.travel,30)*.2;
     };
-    command = base;
-    let score = rate(base);
-    for (const action of CANDIDATE_ACTIONS) {
-      const candidate = rate(action);
-      if (candidate > score) {
-        command = action;
-        score = candidate;
-      }
+    command={move:0,turn:0};
+    let best=score(command);
+    for(const candidate of CANDIDATE_ACTIONS) {
+      const value=score(candidate);
+      if(value>best){command=candidate;best=value;}
     }
   }
-  let fire = false;
-  if (choice.shoot === 'safe' && tank.fireTimer <= 0 && tank.shieldTimer <= 0 && enemy.shieldTimer <= 0) {
-    const pose = {id: tank.id, x: tank.x, y: tank.y, angle: tank.angle, weapon: tank.weapon};
-    moveTank(pose, command.move, command.turn, dt);
-    const muzzle = TANK_RADIUS + BULLET_RADIUS + 4.5;
-    const ray = castRay(pose.x + Math.cos(pose.angle) * muzzle, pose.y + Math.sin(pose.angle) * muzzle,
-      pose.angle, tank.weapon === 'laser' ? 1600 : 520, 1, tank.id);
-    // For lasers, the actual shot continues beyond the first target.
-    const laser = tank.weapon === 'laser' && activeRules.allowSelfDamage
-      ? castRay(pose.x + Math.cos(pose.angle) * muzzle, pose.y + Math.sin(pose.angle) * muzzle, pose.angle, 1600, 1, tank.id, false)
-      : null;
-    const ownReflection = laser?.points.length > 2 && (() => {
-      const [a, b] = laser.points.slice(1);
-      const nearest = closestPointOnSegment(pose.x, pose.y, a.x, a.y, b.x, b.y);
-      return Math.hypot(pose.x - nearest.x, pose.y - nearest.y) < TANK_RADIUS + 2;
-    })();
-    fire = ray.hitTank === enemy && !ray.hitSelf && !ownReflection && !wouldShotHitSelfSoon(pose);
+  let target=null;
+  if(move==='flank') target=center(context.flank);
+  if(move==='cover' && context.cover!==null) target=center(context.cover);
+  if(move==='junction' && context.junction!==null) target=center(context.junction);
+  if(move==='seekBounce' && memory.bounce===null) target=center(memory.bounceTile ?? context.junction ?? context.flank);
+  if(['capture','guard','contest'].includes(move) && tick>=objective.activationTick) {
+    target=objective;
+    if(move==='guard' && Math.hypot(tank.x-objective.x,tank.y-objective.y)<=objective.radius*.8) target=tank;
+    if(move==='contest' && Math.hypot(enemy.x-objective.x,enemy.y-objective.y)<=objective.radius)
+      target={x:(objective.x+enemy.x)/2,y:(objective.y+enemy.y)/2};
   }
-  applyTankControls(tank, command.move, command.turn, fire, dt);
+  if(target){command=routeInMaze(tank,target);memory.goal=target;}
+  moveTank(tank,command.move,command.turn,dt);
+  const body=tank.angle;
+  let facing=body;
+  if(aim==='enemy') facing=bearing(tank,enemy);
+  if(aim==='junction' && context.junction!==null) facing=bearing(tank,center(context.junction));
+  if(aim==='bounce' && memory.bounce!==null) facing=memory.bounce;
+  tank.turretAngle=facing;
+  tank.angle=facing;
+  let fireReason='no-opportunity';
+  let shotType=null;
+  if(tank.gatlingLeft) fireReason='burst-wait';
+  else if(action.shoot==='never') fireReason='disabled';
+  else if(tank.shieldTimer>0) fireReason='shield';
+  else if(enemy.shieldTimer>0) fireReason='enemy-shield';
+  else if(tank.fireTimer>0) fireReason='cooldown';
+  else if(tank.weapon==null && !tank.gatlingLeft && getActiveNormalBulletCount(tank.id)>=activeRules.maxBullets) fireReason='no-ammo';
+  else {
+    const result=inspectGameShot(tank,enemy,facing);
+    if(result==='direct' || result==='bounce'){shotType=result;fireReason='fired';}
+    else fireReason=result;
+  }
+  const shots=tank.shotsFired;
+  const startingBurst=tank.weapon==='gatling' && fireReason==='fired';
+  applyTankControls(tank,0,0,fireReason==='fired',dt);
+  tank.angle=body;
+  if(tank.shotsFired>shots){memory.engaged=tick;fireReason='fired';}
+  else if(startingBurst) fireReason='burst-start';
+  saveDecision(memory,{tick,rule:rule<0?null:rule,move,aim,shoot:action.shoot,fireReason,shotType,
+    weapon:signals.weapon,shielded:signals.shielded,enemyShielded:enemy.shieldTimer>0,
+    noProgressMs:signals.noProgressMs,noEngagementMs:signals.noEngagementMs,
+    switchReason:idleCapture && memory.previousMove!=='capture'?'idle-objective':reason});
+  memory.previousMove=move;
 }
+let roundGrid,roundMemory,captureTicks;
+updateTankAI=rankedAction;
+queuePreviewHighlight=()=>{};
 
-let rankedStrategies;
-updateTankAI = rankedAction;
-queuePreviewHighlight = () => {};
-
-function simulateRound(entries, seed, swap) {
-  gameState = {roundNumber: 1, seasonStats: new Map(), playerTankId: null};
-  gameState.gameplaySeed = (seed >>> 0) || 1;
-  arenaRandom = gameplayRandom;
-  pendingRules = {...arenaSpec.GAME_RULES};
-  const ordered = swap ? [entries[1], entries[0]] : entries;
-  const colors = [['#165f68', '#103f48'], ['#b5472b', '#772f22']];
-  tankRoster = ordered.map(({slot}) => ({
-    id: slot, name: String(slot), enabled: true, color: colors[slot][0], darkColor: colors[slot][1],
-    preset: 'balanced', fireDesire: 55, dodgeWeight: 75, itemPriority: 55
-  }));
-  rankedStrategies = new Map(entries.map(({slot, strategy}) => [slot, strategy]));
+function simulateRound(entries,seed,swap) {
+  gameState={roundNumber:1,seasonStats:new Map(),playerTankId:null,gameplaySeed:(seed>>>0)||1};
+  arenaRandom=gameplayRandom;
+  pendingRules={...arenaSpec.GAME_RULES};
+  const ordered=swap?[entries[1],entries[0]]:entries;
+  const colors=[['#165f68','#103f48'],['#b5472b','#772f22']];
+  tankRoster=ordered.map(({slot})=>({id:slot,name:String(slot),enabled:true,color:colors[slot][0],darkColor:colors[slot][1],
+    preset:'balanced',fireDesire:55,dodgeWeight:75,itemPriority:55}));
   prepareRound();
-  gameState.phase = 'playing';
-  const frames = [];
-  const snapshot = () => ({
-    tick: gameState.physicsTickCount,
-    tanks: gameState.tanks.map(t => [t.id, t.x, t.y, t.angle, t.alive, t.shieldTimer, t.weapon]),
-    bullets: gameState.bullets.map(b => [b.x, b.y, b.radius, b.type]),
-    powerups: gameState.powerups.map(p => [p.x, p.y, p.type]),
-    lasers: gameState.lasers.map(l => l.points.map(p => [p.x, p.y]))
+  gameState.phase='playing';
+  roundGrid=createArenaGrid(gameState.grid,mazeDim.cellSize,gameState.tanks,seed);
+  captureTicks=[0,0];
+  roundMemory=entries.map(({slot,strategy})=>{
+    const fields=new Set(strategy.rules.flatMap(rule=>rule.when.map(c=>c.field)));
+    const actions=[...strategy.rules.map(r=>r.do),strategy.fallback];
+    const seekBounce=actions.some(a=>a.move==='seekBounce');
+    const needsBounce=seekBounce || actions.some(a=>a.aim==='bounce') || fields.has('bounceShot') || fields.has('shotOpportunity');
+    const tank=gameState.tanks.find(t=>t.id===slot);
+    return {strategy,legacy:strategy.version==='tank-ranked-v1',needsBounce,seekBounce,
+      typedItems:strategy.rules.some(r=>r.when.some(c=>c.powerup)),
+      shootingFields:fields.has('directShot') || fields.has('shotOpportunity'),
+      needsRisk:['forwardRisk','reverseRisk','holdRisk'].some(key=>fields.has(key)),
+      events:[],engaged:0,progress:0,anchor:{x:tank.x,y:tank.y},until:0};
   });
-  frames.push(snapshot());
-  for (let tick = 1; tick <= arenaSpec.LIMITS.roundSeconds * 60; tick++) {
+  const snapshot=()=>({
+    tick:gameState.physicsTickCount,capture:[...captureTicks],
+    tanks:gameState.tanks.map(t=>[t.id,t.x,t.y,t.angle,t.alive,t.shieldTimer,t.gatlingLeft?'gatling':t.weapon,t.turretAngle ?? t.angle]),
+    bullets:gameState.bullets.map(b=>[b.x,b.y,b.radius,b.type]),
+    powerups:gameState.powerups.map(p=>[p.x,p.y,p.type]),
+    lasers:gameState.lasers.map(l=>l.points.map(p=>[p.x,p.y]))
+  });
+  const frames=[snapshot()];
+  let result;
+  for(let tick=1;tick<=arenaSpec.LIMITS.roundSeconds*60;tick++) {
     stepPhysics(FIXED_DT);
-    const done = gameState.phase !== 'playing';
-    if (done || tick % (60 / arenaSpec.LIMITS.replayHz) === 0) frames.push(snapshot());
-    if (done) break;
+    result=advanceObjective(tick,roundGrid.objective,captureTicks,gameState.tanks);
+    if(result || tick%(60/arenaSpec.LIMITS.replayHz)===0) frames.push(snapshot());
+    if(result) break;
   }
-  const survivors = gameState.tanks.filter(t => t.alive);
-  return {
-    winner: survivors.length === 1 ? survivors[0].id : null,
-    durationTicks: gameState.physicsTickCount, width: mazeDim.virtualW, height: mazeDim.virtualH,
-    walls: gameState.walls.map(w => [w.x1, w.y1, w.x2, w.y2]), frames
-  };
+  return {...result,objective:roundGrid.objective,decisions:roundMemory.map(m=>m.events),
+    durationTicks:gameState.physicsTickCount,width:mazeDim.virtualW,height:mazeDim.virtualH,
+    walls:gameState.walls.map(w=>[w.x1,w.y1,w.x2,w.y2]),frames};
 }

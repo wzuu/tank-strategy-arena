@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <title>坦克策略竞技场</title>
   <link rel="stylesheet" href="/style.css">
@@ -33,10 +33,10 @@
   <header class="topbar">
     <a class="brand" data-route href="/"><svg class="tk brand-tank" aria-hidden="true"><use href="#i-tank"></use></svg><strong>TANK TROUBLE 2</strong></a>
     <nav id="siteNav" aria-label="主导航">
-      <a data-route href="/" aria-current="page">竞技场</a>
-      <a data-route href="/workbench">策略工作台</a>
-      <a data-route href="/leaderboard">排行榜</a>
-      <a data-route href="/history">对战历史</a>
+      <a data-route href="/" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg>竞技场</a>
+      <a data-route href="/workbench"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg>策略工作台</a>
+      <a data-route href="/history"><svg class="ic" aria-hidden="true"><use href="#i-history"></use></svg>对战历史</a>
+      <a data-route href="/leaderboard"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg>排行榜</a>
     </nav>
     <button type="button" class="btn" id="sessionLink"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg><span>登录</span></button>
   </header>
@@ -46,8 +46,15 @@
       <div class="layout">
         <div id="arenaPlayer" class="player-host">
           <section id="practice" class="arena" aria-label="战场">
-            <div class="match-hud"><span id="modeBadge" class="badge">待开始</span><span id="roundLabel">第 1 局</span>
-              <span id="mazeLabel" class="mono">迷宫 11×7</span><output id="clock" for="seek" class="mono">0:00.0</output></div>
+            <div class="scoreboard" aria-label="本场比分">
+              <div class="match-hud"><span id="modeBadge" class="badge">待开始</span><span id="roundLabel"></span><span id="drawCount"></span><output id="clock" for="seek" class="mono">0:00.0</output></div>
+              <div class="teams">
+                <div class="team"><strong id="team0">我方坦克</strong><small id="status0"></small></div>
+                <div class="points"><b id="points0">—</b><span>:</span><b id="points1">—</b></div>
+                <div class="team away"><strong id="team1">等待对手</strong><small id="status1"></small></div>
+              </div>
+              <p id="captureStatus" class="capture-status" hidden></p>
+            </div>
             <div class="stage" id="stage">
               <div class="canvas-wrap">
                 <canvas id="battle" width="836" height="532" aria-label="坦克对战画面"></canvas>
@@ -72,12 +79,16 @@
               <input id="seek" type="range" min="0" max="0" value="0" aria-label="回放进度" disabled>
               <button type="button" id="repeatSample">用示例开战</button>
             </div>
+            <details id="lockedStrategy" class="replay-detail" hidden><summary id="lockedDigest"></summary><p>版本 ID <code id="lockedId"></code></p></details>
+            <details id="roundEvents" class="replay-detail" hidden><summary id="latestRoundResult">已结束局次</summary><ol id="clipEvents"></ol></details>
           </section>
         </div>
         <aside class="side">
           <section class="card loadout">
             <h2 id="loadoutHeading">当前出战</h2>
             <strong id="arenaTank">正在读取出战信息…</strong><p id="arenaVersion" class="hint"></p>
+            <details id="arenaStrategyDetail" hidden><summary>版本详情</summary><code id="arenaStrategyId"></code></details>
+            <p id="arenaOpponent" class="hint"></p>
             <button id="queue" class="primary" type="button" disabled>开始排位</button>
             <a id="prepareStrategy" class="btn primary" data-route href="/workbench" hidden>准备出战策略</a>
             <p id="queueStatus" class="notice" role="status"></p>
@@ -86,6 +97,7 @@
             <h2>本场结算</h2>
             <strong id="rankScore"></strong>
             <p id="rankChange" class="hint"></p>
+            <ol id="rankRounds" class="round-lines"></ol>
             <p id="nextLoadout" class="hint"></p>
             <div class="row wrap"><button id="rankAgain" type="button" class="primary">再战一场</button><button id="rankReplay" type="button">重播本场</button></div>
           </section>
@@ -98,54 +110,36 @@
     </section>
     <section id="workbenchPage" class="route-page page-flow" aria-labelledby="guideTitle" hidden>
       <h1 id="guideTitle">策略工作台</h1>
-      <div id="aiWorkflow" class="card page-block"></div>
-      <div id="playerGuide" class="card page-block">
-        <div id="guideGuest"><p>登录后可绑定策略、保存坦克与十局练习记录。</p><button id="guideLogin" type="button">登录竞技场</button></div>
+      <section id="playerGuide" class="card page-block">
+        <h2>当前出战策略</h2>
+        <div id="guideGuest"><p>登录后可提交策略，保存为下一场排位与练习的出战版本。</p><button id="guideLogin" type="button">登录竞技场</button></div>
         <div id="guideMember" class="stack" hidden>
-          <div class="row wrap guide-heading">
-            <h3 id="guideStep">选择策略草稿</h3>
-            <button type="button" id="refreshDrafts">刷新草稿</button>
+          <p id="guideSelection"></p>
+          <div id="guideReady" class="row wrap" hidden>
+            <a id="guideRank" class="btn primary" data-route href="/">返回竞技场</a>
+            <button id="guideBatch" type="button">练习十局</button>
           </div>
-          <div id="guideReady" class="stack" hidden>
-            <p id="guideSelection" class="hint"></p>
-            <div class="row wrap">
-              <button id="guideBatch" class="primary" type="button">练习十局</button>
-              <a id="guideRank" class="btn" data-route href="/">带此策略返回竞技场</a>
-            </div>
-          </div>
-          <p id="draftEmpty" class="hint">在工作台保存草稿，或授权 AI 上传后刷新。</p>
-          <form id="bindDraft" class="stack" hidden>
-            <div class="selectors">
-              <label>待绑定草稿<select id="draftChoice" required></select></label>
-              <label>绑定到<select id="draftTarget"><option value="">新建坦克</option></select></label>
-            </div>
-            <label id="draftNameLabel" class="stack">新坦克名称<input id="draftTankName" maxlength="32" autocomplete="off" required></label>
-            <div class="row wrap"><button type="submit" class="primary">绑定策略</button><button id="inspectDraft" type="button">查看草稿</button><button id="deleteDraft" type="button">移除草稿</button></div>
-          </form>
+          <details id="currentVersionDetail" hidden><summary>查看当前规则与版本 ID</summary><div id="currentVersionBody"></div></details>
         </div>
+        <div class="row wrap"><button type="button" id="guideImport">粘贴或导入策略</button></div>
         <p id="guideFeedback" class="notice" role="status"></p>
-      </div>
+      </section>
+      <section id="versionPanel" class="card page-block" hidden><h2>历史版本</h2><p id="versionEmpty" class="hint">暂无旧版本。</p><div id="versionList" class="version-list"></div></section>
+      <div id="aiWorkflow" class="card page-block"></div>
       <details id="manualTools" class="card page-block">
-        <summary>手动导入与高级操作</summary>
+        <summary>更多策略工具</summary>
         <div class="stack">
-          <div class="row wrap"><button type="button" id="guideImport">导入或编辑策略</button><button type="button" id="showRules">固定规则</button><button type="button" id="samplePractice">用示例开战</button></div>
+          <div class="row wrap"><button type="button" id="showRules">固定规则</button><button type="button" id="samplePractice">用示例开战</button></div>
           <p class="hint">原文或示例可试玩一局，不保存。</p>
-          <div id="garage" class="stack" hidden>
-            <form id="newTank" class="row wrap">
-              <label for="tankName">坦克名称</label>
-              <input id="tankName" required maxlength="32" autocomplete="off">
-              <button type="submit">创建坦克</button>
-            </form>
-            <div class="selectors">
-              <label for="tanks">坦克<select id="tanks"></select></label>
-              <label for="versions">策略版本<select id="versions"></select></label>
-            </div>
-            <div class="row wrap">
-              <button id="editVersion" type="button" disabled>载入到工作台</button>
-            </div>
-            <p id="ownStats" class="hint"></p>
-            <p id="garageFeedback" class="notice" role="status"></p>
+          <div id="legacyDrafts" class="stack" hidden><h3>已有草稿</h3>
+            <label for="draftChoice">选择草稿</label><select id="draftChoice"></select>
+            <div class="row wrap"><button id="submitDraft" type="button">提交为出战策略</button><button id="inspectDraft" type="button">查看草稿</button><button id="deleteDraft" type="button">移除草稿</button></div>
           </div>
+          <details id="otherGarage" hidden>
+            <summary>查看其他已有坦克</summary>
+            <label id="otherTankLabel" class="stack" hidden>坦克<select id="otherTank"></select></label>
+            <p id="otherGarageStatus" class="hint" role="status"></p><div id="otherVersions" class="version-list"></div>
+          </details>
         </div>
       </details>
       <div id="workbenchPlayer" class="player-host replay-host" hidden></div>
@@ -158,6 +152,7 @@
           <button id="wins" class="btn" type="button" aria-pressed="true">胜场榜</button>
           <button id="rate" class="btn" type="button" aria-pressed="false">胜率榜</button>
         </div>
+        <p id="myStanding" class="personal-standing" role="status"></p>
         <ol id="board" class="score-list"></ol>
         <p id="boardStatus" class="empty" role="status"></p>
         <div class="legend"><span>平局计入场次</span><span>满 10 场参与胜率排名</span></div>
@@ -168,9 +163,10 @@
       <div id="historyGuest" class="card page-block"><p>登录后可查看个人排位和练习。</p><button id="historyLogin" type="button">登录账号</button></div>
       <div id="historyMember" class="card page-block" hidden>
         <p class="hint">回放仅参赛玩家可见。可前往<a data-route href="/workbench">策略工作台</a>授权 AI 复盘。</p>
-        <div class="table-wrap">
-          <table><thead><tr><th>开始时间</th><th>类型</th><th>我的坦克</th><th>对方坦克</th><th>比分</th><th>结果</th><th>排位变化</th><th>回放</th></tr></thead><tbody id="history"></tbody></table>
+        <div id="historyFilters" class="board-tabs" aria-label="记录类型">
+          <button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="ranked" aria-pressed="false">排位</button><button type="button" data-type="practice" aria-pressed="false">练习</button>
         </div>
+        <div id="history" class="history-list"></div>
         <p id="historyStatus" class="notice" role="status"></p>
         <button id="more" type="button" hidden>加载更早的比赛</button>
       </div>
@@ -190,9 +186,8 @@
           <p id="strategyError" class="error" role="alert" hidden></p>
           <label class="import">导入文件 <input id="upload" type="file" accept=".json,application/json"></label>
           <div class="row wrap">
-            <button id="strategyPractice" type="submit" class="primary">用这份策略练习</button>
-            <button id="saveDraft" type="submit">登录并保存草稿</button>
-            <button id="saveVersion" type="submit" disabled>保存策略版本</button>
+            <button id="submitStrategy" type="submit" class="primary">提交出战策略</button>
+            <button id="strategyPractice" type="submit">用这份策略练习</button>
           </div>
           <p id="strategyStatus" class="notice" role="status"></p>
         </form></div>
