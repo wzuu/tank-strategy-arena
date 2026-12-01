@@ -20,6 +20,38 @@ test('strict bounded strategies accept the public example and reject invalid inp
   assert.throws(()=>strategyData(JSON.stringify({...EXAMPLE,rules:Array(25).fill(EXAMPLE.rules[0])})),{status:422});
   assert.throws(()=>strategyData(text.replace('330','430')),{status:422});
 });
+test('mobility is optional, bounded and sums to 300',()=>{
+  const strategy=mobility=>JSON.stringify({...EXAMPLE,mobility});
+  assert.equal(strategyData(strategy({forward:115,reverse:90,turn:95})).ruleVersion,RULE_VERSION);
+  for(const mobility of [
+    {forward:116,reverse:90,turn:94},
+    {forward:89,reverse:115,turn:96},
+    {forward:115,reverse:91,turn:95},
+    {forward:114.5,reverse:90,turn:95.5},
+    {forward:105,reverse:95}
+  ]) assert.throws(()=>strategyData(strategy(mobility)),{status:422});
+  assert.doesNotThrow(()=>strategyData(JSON.stringify({
+    ...EXAMPLE,rules:[{when:[
+      {field:'enemyWeapon',op:'eq',value:'laser'},
+      {field:'powerupExpiresMs',powerup:'shotgun',op:'gte',value:1000}
+    ],do:{move:'collect',shoot:'safe',powerup:'shotgun'}}]
+  })));
+});
+
+test('uncollected items expire after ten seconds and historical v2 retains them',()=>{
+  const strategy={version:RULE_VERSION,rules:[],fallback:{move:'hold',shoot:'never'}};
+  const entries=[{slot:0,strategy},{slot:1,strategy}];
+  const current=simulateRound(entries,1729,false);
+  const old=simulateRound(entries,1729,false,{previousV2:true});
+  const first=current.frames.find(frame=>frame.powerups.length);
+  const [item]=first.powerups;
+  const hasItem=frame=>frame.powerups.some(other=>other.every((value,index)=>value===item[index]));
+  const expired=current.frames.find(frame=>frame.tick>first.tick && !hasItem(frame));
+  assert.ok(expired);
+  assert.ok(Math.abs(expired.tick-first.tick-600)<=3);
+  assert.ok(hasItem(old.frames.find(frame=>frame.tick===expired.tick)));
+});
+
 test('match replay and result are reproducible, swap the first two spawn slots, and cap durations',()=>{
   const job={entries:[{slot:0,tank_name:'甲',strategy:EXAMPLE},{slot:1,tank_name:'乙',strategy:EXAMPLE}],seed:1729};
   const first=runMatch(job);

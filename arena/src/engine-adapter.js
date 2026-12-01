@@ -1,4 +1,9 @@
 // Appended inside the trusted headless engine at build time.
+function tankTravelSpeed(tank,move) {
+  const scale=move>0 ? (tank.mobility?.forward ?? 100)/100 : (tank.mobility?.reverse ?? 100)/100;
+  const speed=move>0 ? activeRules.tankSpeed : activeRules.tankSpeed*0.72;
+  return speed*scale;
+}
 function aimAt(tank, point, reverse = false) {
   const angle = Math.atan2(point.y - tank.y, point.x - tank.x);
   const error = normalizeAngle(angle - tank.angle);
@@ -98,7 +103,7 @@ let roundGrid,roundMemory,captureTicks;
 updateTankAI=rankedAction;
 queuePreviewHighlight=()=>{};
 
-function simulateRound(entries,seed,swap) {
+function simulateRound(entries,seed,swap,{previousV2=false}={}) {
   gameState={roundNumber:1,seasonStats:new Map(),playerTankId:null,gameplaySeed:(seed>>>0)||1};
   arenaRandom=gameplayRandom;
   pendingRules={...arenaSpec.GAME_RULES};
@@ -108,6 +113,8 @@ function simulateRound(entries,seed,swap) {
     preset:'balanced',fireDesire:55,dodgeWeight:75,itemPriority:55}));
   prepareRound();
   gameState.phase='playing';
+  gameState.powerupExpiry=!previousV2;
+  for(const {slot,strategy} of entries) gameState.tanks.find(tank=>tank.id===slot).mobility=previousV2?null:strategy.mobility;
   roundGrid=createArenaGrid(gameState.grid,mazeDim.cellSize,gameState.tanks,seed);
   captureTicks=[0,0];
   roundMemory=entries.map(({slot,strategy})=>{

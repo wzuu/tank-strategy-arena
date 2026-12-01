@@ -1,5 +1,5 @@
 import {setTimeout as delay} from 'node:timers/promises';
-import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
 import {simulate} from './simulation.mjs';
 
 // A session lock caps simulations across all worker processes. It disappears on process loss.
@@ -21,7 +21,7 @@ export async function processSimulationRound(db) {
       SELECT id,candidate,opponent_strategy,plan,jsonb_array_length(summaries) AS done,attempts FROM simulations
       WHERE status IN ('queued','running') AND engine_version=$1
         AND NOT EXISTS(SELECT 1 FROM matches WHERE engine_version=ANY($2) AND status IN ('queued','running'))
-      ORDER BY queued_at,id LIMIT 1`,[ENGINE_VERSION,[ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS]]);
+      ORDER BY queued_at,id LIMIT 1`,[ENGINE_VERSION,[ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS]]);
     if (!job) return false;
     if (job.attempts>=3) {
       await client.query("UPDATE simulations SET status='failed',completed_at=clock_timestamp() WHERE id=$1",[job.id]);

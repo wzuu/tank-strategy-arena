@@ -3,18 +3,19 @@ import {gzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 import {simulateRound} from '../public/generated/engine.mjs';
 import {simulateRound as simulateLegacyRound} from '../public/generated/engine-v1.mjs';
-import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
 import validate from '../public/generated/validate.mjs';
 
 export function runMatch({entries,seed,engine_version=ENGINE_VERSION,round_count=3}) {
   const legacy=PREVIOUS_ENGINE_VERSIONS.includes(engine_version);
-  if (!legacy && engine_version!==ENGINE_VERSION) throw new Error('Unsupported pinned engine');
+  const previousV2=engine_version===PREVIOUS_V2_ENGINE_VERSION;
+  if (!legacy && !previousV2 && engine_version!==ENGINE_VERSION) throw new Error('Unsupported pinned engine');
   if (entries.length !== 2 || !entries.every((entry,index) => entry.slot === index && validate(entry.strategy))) {
     throw new Error('Invalid pinned match entries');
   }
   const firstSeed = Number(seed);
   const derive=label=>createHash('sha256').update(label+':'+firstSeed).digest().readUInt32LE(0) || 1;
-  const simulate=legacy?simulateLegacyRound:simulateRound;
+  const simulate=legacy?simulateLegacyRound:(entries,seed,swap)=>simulateRound(entries,seed,swap,{previousV2});
   let rounds;
   if (round_count===5 && !legacy) {
     const used=new Set([firstSeed]);

@@ -3,9 +3,10 @@ export const COMPATIBLE_RULE_VERSIONS = ['tank-ranked-v1', RULE_VERSION];
 export const LIMITS = Object.freeze({bytes:32768, rules:24, conditions:4, roundSeconds:90, replayHz:20});
 export const GAME_RULES = Object.freeze({
   mazeSize:'11x7', tankSpeed:105, bulletSpeed:175, fireCooldown:1.1, spawnShield:1.5,
-  bulletLife:8, maxBullets:4, powerupInterval:6.5, maxRounds:3, allowSelfDamage:true
+  bulletLife:8, maxBullets:4, powerupInterval:6.5, powerupLifeSeconds:10, maxRounds:3, allowSelfDamage:true
 });
 const integer = maximum => ({type:'integer', minimum:0, maximum});
+export const MOBILITY_POINTS = Object.freeze({minimum:90,maximum:115,total:300});
 const flag = {type:'boolean'};
 const weapons = ['shotgun','laser','missile','gatling'];
 const classicMoves = ['pursue','retreat','evade','collect','hold'];
@@ -16,11 +17,11 @@ const oldFields = {
 };
 export const FIELDS = {
   ...oldFields, enemyVisible:flag, enemyPathCells:integer(77), directShot:flag, bounceShot:flag,
-  shotOpportunity:{enum:['none','direct','bounce']}, cooldownMs:integer(90000), ammo:integer(64), enemyShielded:flag,
+  shotOpportunity:{enum:['none','direct','bounce']}, cooldownMs:integer(90000), ammo:integer(64), enemyShielded:flag, enemyWeapon:oldFields.weapon,
   noEngagementMs:integer(90000), noProgressMs:integer(90000), remainingMs:integer(90000),
   forwardRisk:integer(100), reverseRisk:integer(100), holdRisk:integer(100),
   exits:integer(4), deadEnd:flag, coverNearby:flag, junctionNearby:flag,
-  powerupType:{enum:weapons}, powerupEtaMs:integer(90000), enemyPowerupEtaMs:integer(90000),
+  powerupType:{enum:weapons}, powerupExpiresMs:integer(10000), powerupEtaMs:integer(90000), enemyPowerupEtaMs:integer(90000),
   objectiveActive:flag, objectiveState:{enum:['inactive','empty','own','enemy','contested']},
   ownCaptureMs:integer(5000), enemyCaptureMs:integer(5000), objectiveEtaMs:integer(90000), enemyObjectiveEtaMs:integer(90000)
 };
@@ -28,12 +29,18 @@ const object=(properties,required=Object.keys(properties))=>({type:'object',addi
 function declaration(version,fields,action) {
   const choice=Object.entries(fields).map(([field,value])=>{
     const properties={field:{const:field},op:{enum:value.type==='integer'?['eq','lte','gte']:['eq']},value};
-    if(version===RULE_VERSION && ['powerupType','powerupDistancePx','powerupEtaMs','enemyPowerupEtaMs'].includes(field))
+    if(version===RULE_VERSION && ['powerupType','powerupDistancePx','powerupEtaMs','enemyPowerupEtaMs','powerupExpiresMs'].includes(field))
       properties.powerup={enum:weapons};
     return object(properties,['field','op','value']);
   });
   const rule=object({when:{type:'array',minItems:1,maxItems:LIMITS.conditions,items:{oneOf:choice}},do:action});
-  return object({version:{const:version},rules:{type:'array',maxItems:LIMITS.rules,items:rule},fallback:action});
+  const properties={version:{const:version},rules:{type:'array',maxItems:LIMITS.rules,items:rule},fallback:action};
+  if(version===RULE_VERSION) {
+    const points={type:'integer',minimum:MOBILITY_POINTS.minimum,maximum:MOBILITY_POINTS.maximum};
+    properties.mobility={...object({forward:points,reverse:points,turn:points}),
+      description:'Optional mobility allocation. The three values must sum to 300. Omit for 100 each.'};
+  }
+  return object(properties,['version','rules','fallback']);
 }
 const shoot={enum:['safe','never']};
 const action=object({move:{enum:MOVEMENTS},shoot,aim:{enum:['movement','enemy','junction','bounce']},
@@ -67,8 +74,9 @@ export const EXAMPLE={
 };
 export const RULE_TEXT=`版本 ${RULE_VERSION}，兼容 tank-ranked-v1。11×7 格迷宫。积分排位每场五局，前四局使用两张地图各交换一次出生位，第五局使用独立地图。备用 Elo 排位每场三局，前两局交换出生位。每局最多 90 秒，每秒 60 tick。唯一存活者立即获胜，同帧双双出局为平。第 60 秒激活双方可达的据点，单方在圈内独占累计 5 秒获胜，空点或争夺暂停且保留时间。90 秒双方存活且未占成即平。
 策略按 rules 顺序匹配，when 全部满足，未命中执行 fallback。文件至多 32 KiB，24 条规则，每条最多 4 个条件。布尔、枚举仅 eq；数值用 eq、lte、gte。没有目标或道具时，其距离或预计时间等数值缺失，所有比较都为假。无可用射线时 directShot/bounceShot 为 false，shotOpportunity 为 none。可用不代表本帧一定开火。
-enemyDistancePx、powerupDistancePx 为画布像素直线距离；enemyPathCells 为从当前迷宫格到敌格的最短边数。enemyVisible 表示两精灵间无迷宫墙遮挡，directShot、bounceShot 是游戏引擎对直射、一次安全反弹提供的机会；同时有两种时 shotOpportunity 优先 direct。incomingImpactMs 为原地近期碰撞预计毫秒；若无碰撞则缺失。shielded、enemyShielded 指护盾，weapon 为当前道具（默认 normal），cooldownMs 为冷却剩余毫秒，ammo 为当前可用弹量（普通弹为空余场上名额，道具为可用次数）。
-forwardRisk、reverseRisk、holdRisk 为游戏碰撞风险，0 到 100，越高越危险。exits 为当前格的开放边数，deadEnd 表示至多一个出口，coverNearby 表示相邻格有掩体，junctionNearby 表示当前或相邻格有三岔路。powerupType、powerupEtaMs、enemyPowerupEtaMs 取路径最近的一个道具，预计时间按格距和游戏移动速度估算，不含转向；无道具时不匹配。道具条件可加 powerup 指定候选类型（同类型取路径最近者），例如 {"field":"powerupEtaMs","powerup":"laser","op":"lte","value":1800}。collect 动作也可用 powerup 指定道具类型。remainingMs 为本局剩余时间；objectiveState 为 inactive/empty/own/enemy/contested，ownCaptureMs、enemyCaptureMs 指累计毫秒；点激活后 objectiveEtaMs、enemyObjectiveEtaMs 为预计抵达时间。
+enemyDistancePx、powerupDistancePx 为画布像素直线距离；enemyPathCells 为从当前迷宫格到敌格的最短边数。enemyVisible 表示两精灵间无迷宫墙遮挡，directShot、bounceShot 是游戏引擎对直射、一次安全反弹提供的机会；同时有两种时 shotOpportunity 优先 direct。incomingImpactMs 为原地近期碰撞预计毫秒；若无碰撞则缺失。shielded、enemyShielded 指护盾，weapon 和 enemyWeapon 分别为己方和敌方当前武器（普通炮为 normal），cooldownMs 为冷却剩余毫秒，ammo 为当前可用弹量（普通弹为空余场上名额，道具为可用次数）。
+forwardRisk、reverseRisk、holdRisk 为游戏碰撞风险，0 到 100，越高越危险。exits 为当前格的开放边数，deadEnd 表示至多一个出口，coverNearby 表示相邻格有掩体，junctionNearby 表示当前或相邻格有三岔路。powerupType、powerupEtaMs、enemyPowerupEtaMs 取路径最近的一个道具，预计时间按格距和双方各自的前进速度估算，不含转向。道具直接出现，10 秒未拾取即消失；powerupExpiresMs 表示距过期的毫秒数。无道具时不匹配。道具条件可加 powerup 指定候选类型（同类型取路径最近者），例如 {"field":"powerupEtaMs","powerup":"laser","op":"lte","value":1800}。collect 动作也可用 powerup 指定道具类型。remainingMs 为本局剩余时间；objectiveState 为 inactive/empty/own/enemy/contested，ownCaptureMs、enemyCaptureMs 指累计毫秒；点激活后 objectiveEtaMs、enemyObjectiveEtaMs 为预计抵达时间。
+可选 mobility 配置 forward、reverse、turn，分别为前进、倒车和车身转向的百分比。各项必须为 90 至 115 的整数，合计 300；省略时各为 100。例：{"forward":115,"reverse":90,"turn":95}。配置在对战开始时锁定。
 pursue、retreat、evade、collect、hold 分别追近、后撤、规避、收集和停留。flank 走侧向岔路，cover 向附近遮挡格退开，junction 前往路口，seekBounce 移到可用的游戏反弹机会格，capture 进点，guard 到点后驻留，contest 阻止对方独占。aim 可选 movement（沿车身）、enemy、junction、bounce（游戏计算的反弹点），后三者与移动独立，无目标则沿移动方向。safe 仍需引擎校验，never 不主动发射。
 minDurationMs 为最短动作时长（0–5000，默认 0）；interruptOnThreat 默认为 true，近弹威胁可解除锁定并重新匹配。noEngagementMs 计算距离上次实际发射或出现近弹威胁的时间，noProgressMs 计算距上次有效位移的时间。旧策略在末段连续 5 秒没有接战时自动尝试进点。常见僵持是双方 hold、隔墙等待直射、长时间锁定；可按 noProgressMs 改走侧路，或在目标激活后进点。复盘事件的 rule 是从 0 开始的规则号，null 是 fallback，fireReason、switchReason 分别记录开火和换动作原因。回放附件只提供本人的决策详情。`;
 export const AI_PROMPT=`请生成符合规则和 JSON Schema 的迷宫游戏声明式策略，只输出 JSON。
