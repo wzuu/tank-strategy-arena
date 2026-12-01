@@ -115,8 +115,11 @@ jobs:
             sleep 1
           done
           test -n "$saved" && test "$(shasum -a 256 "$saved" | cut -d' ' -f1)" = "$expected"
-          echo "Native Safari saved $name with the expected SHA-256."
-          curl --fail --silent -X POST -H 'Origin: http://127.0.0.1:4174' http://127.0.0.1:4174/__ios/native
+          actual=$(shasum -a 256 "$saved" | cut -d' ' -f1)
+          bytes=$(stat -f '%z' "$saved")
+          echo "Native Safari saved $name ($bytes bytes, SHA-256 $actual)."
+          curl --fail --silent --show-error -X POST -H 'Origin: http://127.0.0.1:4174' \
+            -H "X-Saved-SHA256: $actual" -H "X-Saved-Bytes: $bytes" http://127.0.0.1:4174/__ios/native
           wait "$harness" || { cat "$RUNNER_TEMP/safari-ios.log"; exit 1; }
           cat "$RUNNER_TEMP/safari-ios.log"
       - name: Capture the simulator

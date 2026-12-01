@@ -117,6 +117,7 @@ async function verifyMp4() {
   });
   link.parentElement.before(player,play);
   play.scrollIntoView({block:'center'});
+  let keepPlaybackMarker=false;
   try {
     if (native) {
       const hash=await crypto.subtle.digest('SHA-256',await saved.arrayBuffer());
@@ -136,17 +137,15 @@ async function verifyMp4() {
     await report('verified',{savedBytes:saved.size,video:[player.videoWidth,player.videoHeight],duration:player.duration,
       playedTo:player.currentTime,canShare:true});
     if (native) {
+      keepPlaybackMarker=true;
+      player.hidden=true;
       play.textContent='已验证下载视频播放';
       link.scrollIntoView({block:'center'});
-      let complete=false;
-      for (let i=0;i<120 && !complete;i++) {
-        await sleep(1000);
-        complete=(await (await fetch('/__ios/native')).json()).saved;
-      }
-      check(complete,'Native Downloads file was not confirmed');
     }
+    return native;
   } finally {
-    player.pause();URL.revokeObjectURL(player.src);player.remove();play.remove();
+    player.pause();URL.revokeObjectURL(player.src);player.remove();
+    if (!keepPlaybackMarker) play.remove();
     indexedDB.deleteDatabase('arena-ios-video');
   }
 }
@@ -222,8 +221,9 @@ async function run() {
   await nav('/history');
   await tap('#history article button');
   await until(()=>visible('#historyPlayer #replayControls'),'historical replay for MP4 export');
-  await verifyMp4();
-  await report('passed',{score,rounds:5,viewport:[innerWidth,innerHeight]});
+  // On iPhone the runner completes the check after Safari's native Downloads
+  // directory contains the matching bytes. Safari may suspend this page there.
+  if (!await verifyMp4()) await report('passed',{score,rounds:5,viewport:[innerWidth,innerHeight]});
 }
 function reportFailure(error) {
   const viewport=window.visualViewport;

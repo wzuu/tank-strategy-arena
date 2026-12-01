@@ -10,7 +10,7 @@ const script=await readFile(new URL('./ios-safari-browser.mjs',import.meta.url))
 const [arenaRequest]=server.listeners('request');
 server.removeListener('request',arenaRequest);
 let done=false;
-let nativeFile=null,nativeSaved=false;
+let nativeFile=null,nativePlayback=false;
 function end(code,reason) {
   if (done) return;
   done=true;
@@ -61,11 +61,13 @@ server.on('request',(req,res)=>{
   if (path==='/__ios/ready') return res.end('ready');
   if (path==='/__ios/native') {
     if (req.method==='POST') {
-      if (req.headers.origin!==clientOrigin || !nativeFile) {res.writeHead(403);return res.end();}
-      nativeSaved=true;
+      if (req.headers.origin!==clientOrigin) {res.writeHead(403);return res.end();}
+      if (!nativePlayback || req.headers['x-saved-sha256']!==nativeFile?.sha256 ||
+          Number(req.headers['x-saved-bytes'])!==nativeFile?.savedBytes) {res.writeHead(409);return res.end();}
+      return res.end('confirmed',()=>end(0,'MobileSafari passed: verified playback and native Downloads bytes'));
     }
     res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
-    return res.end(JSON.stringify({enabled:Boolean(process.env.IOS_DEVICE),file:nativeFile,saved:nativeSaved}));
+    return res.end(JSON.stringify({enabled:Boolean(process.env.IOS_DEVICE),file:nativeFile}));
   }
   if (path==='/__ios/check.mjs') {
     res.writeHead(200,{'Content-Type':'application/javascript','Cache-Control':'no-store'});
@@ -79,10 +81,16 @@ server.on('request',(req,res)=>{
       let data;
       try { data=JSON.parse(body); } catch { res.writeHead(400); return res.end(); }
       if (data.status==='native-ready' && /^arena-[a-f0-9-]+-round-\d+\.mp4$/.test(data.detail?.name)
-          && /^[a-f0-9]{64}$/.test(data.detail?.sha256)) nativeFile=data.detail;
+          && /^[a-f0-9]{64}$/.test(data.detail?.sha256) && Number.isSafeInteger(data.detail.savedBytes)
+          && data.detail.savedBytes>1024) nativeFile=data.detail;
+      if (data.status==='verified' && data.stage==='save-and-decode-history-mp4' && nativeFile) {
+        const {savedBytes,video,duration,playedTo,canShare}=data.detail;
+        nativePlayback=savedBytes===nativeFile.savedBytes && video?.[0]===640 && video[1]===464 &&
+          duration>0 && playedTo>0 && canShare===true;
+      }
       console.log(JSON.stringify(data));
       res.end('ok',()=>{
-        if (data.status==='passed') end(0,'MobileSafari passed');
+        if (data.status==='passed' && !process.env.IOS_DEVICE) end(0,'MobileSafari passed');
         else if (data.status==='failed') end(1,'MobileSafari failed');
       });
     });
