@@ -144,5 +144,5 @@ export async function testChallenges({postgres,request}) {
   const {rows:top}=await (await request('/api/leaderboard?by=wins')).json();
   assert.equal(top.length,100);
   assert.ok(top.every(row=>row.wins===1 && row.tank_name!==outside.name));
-  await accepted(newcomer,'system');
+  await finish(await accepted(newcomer,'system'),'invalid');
 }

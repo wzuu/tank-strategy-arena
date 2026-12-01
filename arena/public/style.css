@@ -10,7 +10,19 @@ h1,h2,p{margin:0}
 .brand-tank{width:36px;height:18px}
 .tank-purple{color:#6b539b}.tank-blue{color:#2b59c3}.tank-green{color:#24735f}.tank-gray{color:#7d858c}
 .mono{font:700 .88rem ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums}
-#appShell{height:100vh;height:100dvh;display:flex;flex-direction:column}
+#appShell{min-height:100dvh}
+.player-guide{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,4vw,56px);margin:10px 10px 0;padding:clamp(16px,2.3vw,30px);background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:var(--r)}
+.guide-create,.guide-work{min-width:0}
+.guide-create{display:grid;gap:12px;align-content:start}
+.guide-create h2{font-size:clamp(22px,2.4vw,34px);line-height:1.15;letter-spacing:-.04em}
+.guide-work h3{margin:0;font-size:18px}
+.guide-work{border-left:1px solid var(--line);padding-left:clamp(16px,3vw,40px)}
+.guide-work .stack{margin-bottom:0}
+.guide-heading{justify-content:space-between}
+.guide-create>p,.guide-work p{color:var(--ink-2)}
+.guide-create a{color:#225786}
+#guideGuest>button{justify-self:start}
+main>.layout{height:clamp(520px,78dvh,830px)}
 .topbar{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px;background:var(--panel);border-bottom:1px solid var(--line)}
 .brand,.meta{display:flex;align-items:center;gap:8px;min-width:0}
 .brand{flex:1}
@@ -39,7 +51,11 @@ h1,h2,p{margin:0}
 .ready .btn{width:100%}
 .pill{position:absolute;top:10px;left:10px;max-width:calc(100% - 20px);padding:4px 8px;border-radius:999px;background:#fff;color:var(--ink-2);font-size:11px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .battle-status{top:auto;bottom:10px;color:#92400e;background:#fffbeb}
-#nextPractice{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 3px 12px #0003;white-space:nowrap}
+#nextPractice,.batch-next{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 3px 12px #0003;white-space:nowrap}
+.batch-results{padding:9px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
+.batch-results strong{display:block;margin-bottom:5px}
+#batchRounds{gap:4px}
+#batchRounds button{min-height:31px;padding-inline:8px;font-size:12px}
 .btn,button:not(.btn){display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid var(--line-2);border-radius:10px;background:#fafafa;color:var(--ink);font-size:13px;font-weight:700;cursor:pointer;transition:background .14s,border-color .14s}
 button:hover:not(:disabled){background:#f0f0f3;border-color:#a1a1aa}
 button:disabled{opacity:.42;cursor:not-allowed}
@@ -97,16 +113,19 @@ textarea:user-invalid,textarea[aria-invalid=true]{border-color:#b91c1c}
 .selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .selectors label{display:grid;gap:4px;min-width:0}
 .selectors select{width:100%;min-width:0}
-#historyAccess{margin-block:10px;border-block:1px solid var(--line)}
-#historyAccess summary{padding:9px 0;cursor:pointer;font-weight:700}
-#historyAccess a{display:inline-block}
-#historyToken{width:100%;font-family:ui-monospace,monospace}
+.key-access{margin-block:10px;border-block:1px solid var(--line)}
+.key-access summary{padding:9px 0;cursor:pointer;font-weight:700}
+.key-access a{display:inline-block}
+.key-access input[readonly]{width:100%;font-family:ui-monospace,monospace}
 .table-wrap{overflow:auto;margin-block:8px}
 table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}
 td,th{padding:7px 8px;border-bottom:1px solid var(--line)}
 th{color:var(--ink-2);font-size:12px}
 @media(min-width:1200px){.layout{grid-template-columns:minmax(0,1fr) 340px}}
 @media(max-width:760px) and (orientation:portrait){
+  .player-guide{grid-template-columns:1fr;gap:12px;margin:8px 8px 0;padding:14px}
+  .guide-work{border-left:0;border-top:1px solid var(--line);padding:12px 0 0}
+  main>.layout{height:auto}
   #appShell{height:auto;min-height:100dvh}
   .layout{display:flex;flex-direction:column;gap:8px;padding:8px}
   .stage{flex:none;aspect-ratio:836/532;min-height:180px}

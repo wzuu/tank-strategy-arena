@@ -100,6 +100,10 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
   assert.deepEqual(next.matches.map(row=>row.id),[archive.boundary[50],id(1)]);
   assert.equal(next.nextCursor,null);
   assert.deepEqual(await page(reader.token,{cursor:batch.nextCursor,from,to,limit:'100'}),next);
+  const last=batch.matches.at(-1);
+  const oldCursor=Buffer.from(JSON.stringify([1,from,to,last.completedAt,last.id])).toString('base64url');
+  assert.deepEqual(await page(reader.token,{cursor:oldCursor}),next);
+  assert.equal((await query(reader.token,{cursor:oldCursor,type:'all'})).status,422);
   assert.deepEqual((await page(reader.token,{from:timestamp('123457'),to})).matches.map(row=>row.id),[id(1)]);
   for(const params of [{limit:'0'},{limit:'101'},{from:'2002-02-30T00:00:00Z'},
     {from:'2002-03-04T01:02:03'},{from:timestamp('1234567')},{from:to,to:from},{cursor:'invalid'},
@@ -126,9 +130,9 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
   assert.equal(passive.players[0],system.players[1]);
   const archived=batch.matches[0];
   assert.deepEqual(archived,{
-    id:archive.boundary[0],season:'archived-training',kind:'legacy',systemOpponent:null,ruleVersion:'archived-rules',engineVersion:'archived-engine',
+    id:archive.boundary[0],type:'ranked',season:'archived-training',kind:'legacy',systemOpponent:null,ruleVersion:'archived-rules',engineVersion:'archived-engine',
     queuedAt:'2002-03-04T01:02:02.123456Z',completedAt:from,players:archive.replay.players,viewerSlot:1,
-    score:[1,2],winnerSlot:1,result:'win'
+    score:[1,2],winnerSlot:1,result:'win',rankBefore:null,rankAfter:null,ratingBefore:null,ratingAfter:null
   });
   const otherView=(await page(opponent.token,{from,to,limit:'1'})).matches[0];
   assert.deepEqual(otherView,{...archived,viewerSlot:0,result:'loss'});

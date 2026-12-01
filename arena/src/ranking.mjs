@@ -111,26 +111,46 @@ export async function leaseMatch(db) {
   });
 }
 
+async function rankState(client,season,users) {
+  const {rows}=await client.query(`
+    WITH board AS (${standingsQuery('wins','id')} LIMIT 100)
+    SELECT p.id,board.rank,COALESCE(r.value,1000) AS rating FROM unnest($2::uuid[]) p(id)
+    LEFT JOIN board ON board.id=p.id LEFT JOIN ratings r ON r.season=$1 AND r.user_id=p.id`,[season,users]);
+  return new Map(rows.map(row=>[row.id,row]));
+}
+
 export async function settle(db, job, result) {
   return transaction(db, async client => {
+    // Challenge creation can change the designated tank. Serialize both operations so
+    // the two leaderboard snapshots describe only this settlement.
+    await client.query('SELECT pg_advisory_xact_lock(812036)');
+    const {rows:[match]}=await client.query(`
+      SELECT season,kind FROM matches WHERE id=$1 AND lease_token=$2 AND status='running'
+        AND lease_until>=clock_timestamp() FOR UPDATE`,[job.id,job.lease_token]);
+    if (!match) return false;
+    const users=job.entries.map(entry=>entry.user_id).filter(Boolean);
+    const before=await rankState(client,match.season,users);
     const changed = await client.query(`
       UPDATE matches SET status='completed',winner_slot=$3,rounds=$4::jsonb,replay=$5,
-        completed_at=now(),lease_token=NULL,lease_until=NULL
-      WHERE id=$1 AND lease_token=$2 AND status='running' AND lease_until >= now() RETURNING kind`,
+        completed_at=clock_timestamp(),lease_token=NULL,lease_until=NULL
+      WHERE id=$1 AND lease_token=$2 AND status='running' AND lease_until >= clock_timestamp()`,
     [job.id,job.lease_token,result.winner,JSON.stringify(result.summary),Buffer.from(result.replay)]);
     if (!changed.rowCount) return false;
-    if (['placement','system'].includes(changed.rows[0].kind)) return true;
-    const users = job.entries.map(entry => entry.user_id);
-    for (const user of [...users].sort()) {
-      await client.query('INSERT INTO ratings VALUES($1,$2,1000) ON CONFLICT DO NOTHING', [job.season,user]);
+    if (match.kind==='legacy' || match.kind==='challenge') {
+      const [a,b]=users.map(user=>before.get(user).rating);
+      const expected=1/(1+10**((b-a)/400));
+      const actual=result.winner===null ? 0.5 : Number(result.winner===0);
+      const delta=Math.round(24*(actual-expected));
+      await client.query(`INSERT INTO ratings(season,user_id,value) VALUES($1,$2,$3),($1,$4,$5)
+        ON CONFLICT(season,user_id) DO UPDATE SET value=excluded.value`,
+      [match.season,users[0],a+delta,users[1],b-delta]);
     }
-    const {rows} = await client.query(`
-      SELECT user_id,value FROM ratings WHERE season=$1 AND user_id=ANY($2::uuid[]) ORDER BY user_id FOR UPDATE`, [job.season,users]);
-    const [a,b] = users.map(user => rows.find(row => row.user_id === user).value);
-    const expected = 1/(1+10**((b-a)/400));
-    const delta = Math.round(24*((result.winner === null ? 0.5 : result.winner === 0 ? 1 : 0)-expected));
-    await client.query('UPDATE ratings SET value=value+$3 WHERE season=$1 AND user_id=$2', [job.season,users[0],delta]);
-    await client.query('UPDATE ratings SET value=value-$3 WHERE season=$1 AND user_id=$2', [job.season,users[1],delta]);
+    const after=await rankState(client,match.season,users);
+    for (const user of users) {
+      const previous=before.get(user),current=after.get(user);
+      await client.query(`UPDATE entries SET rank_before=$3,rank_after=$4,rating_before=$5,rating_after=$6
+        WHERE match_id=$1 AND user_id=$2`,[job.id,user,previous.rank,current.rank,previous.rating,current.rating]);
+    }
     return true;
   });
 }
@@ -166,7 +186,7 @@ export async function practiceOpponent(db) {
   // Use one snapshot for both the leader and the version they last played.
   const {rows:[opponent]} = await db.query(`
     WITH leader AS (${standingsQuery('wins','tank_id,tank_name')} LIMIT 1)
-    SELECT leader.tank_name,s.strategy FROM leader
+    SELECT leader.tank_name,s.id AS strategy_id,s.strategy FROM leader
     JOIN entries e ON e.tank_id=leader.tank_id JOIN matches m ON m.id=e.match_id
     JOIN strategies s ON s.id=e.strategy_id
     WHERE m.season=$1 AND m.status='completed'

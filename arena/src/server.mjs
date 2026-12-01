@@ -1,39 +1,36 @@
 import {createServer} from 'node:http';
 import {createReadStream} from 'node:fs';
-import {randomInt,randomUUID} from 'node:crypto';
+import {randomInt} from 'node:crypto';
 import {isIP} from 'node:net';
 import {pathToFileURL} from 'node:url';
 import {config} from './config.mjs';
 import {pool,transaction} from './db.mjs';
 import {createAuth} from './auth.mjs';
-import {historyKeyStatus,issueHistoryKey,identifyHistoryKey} from './history-key.mjs';
+import {keyStatus,issueKey,identifyKey,revokeKey} from './history-key.mjs';
 import {listTrainingMatches,downloadTrainingReplay} from './training.mjs';
-import {digest,HttpError,displayName,parseStrategy,strategyData,uuid} from './validation.mjs';
-import {createChallenge,leaderboard,practiceOpponent,systemOpponentInfo} from './ranking.mjs';
+import {digest,HttpError,parseStrategy,strategyData,uuid} from './validation.mjs';
+import {ownedTank,createTank,saveVersion,listDrafts,saveDraft,bindDraft} from './garage.mjs';
+import {createChallenge,leaderboard,practiceOpponent} from './ranking.mjs';
 import {simulate} from './simulation.mjs';
+import {createPracticeBatch,sendPracticeBatch,withPracticeSlot} from './practice-batches.mjs';
+import {historyView,listPersonalHistory,sendPersonalReplay} from './personal-history.mjs';
 import {RULE_VERSION,AI_PROMPT,RULE_TEXT,EXAMPLE,SCHEMA} from './strategy-spec.mjs';
 import {ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
 
 const assets = new Map([
   ['/','index.html'],['/style.css','style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],
-  ['/training-api','training-api.txt'],['/history-access.mjs','history-access.mjs'],
+  ['/training-api','training-api.txt'],['/history-access.mjs','history-access.mjs'],['/player-guide.mjs','player-guide.mjs'],
   ...['engine','strategy-spec','validate','release'].map(name=>[`/generated/${name}.mjs`,`generated/${name}.mjs`])
 ]);
 const mime = {html:'text/html',css:'text/css',mjs:'text/javascript',txt:'text/plain'};
 const auth = createAuth(pool,config);
-let activePractices=0;
 const participantMatch=`
   SELECT m.id,m.kind,m.season,m.status,m.queued_at,m.queued_at::text AS cursor_time,
     m.completed_at,m.rounds,m.winner_slot,COALESCE(octet_length(m.replay),0)>0 AS has_replay,e.slot,e.tank_name,
-    m.system_opponent,other.tank_name AS opponent
+    m.system_opponent,other.tank_name AS opponent,e.rank_before,e.rank_after,e.rating_before,e.rating_after
   FROM entries e JOIN matches m ON m.id=e.match_id
   LEFT JOIN entries other ON other.match_id=m.id AND other.slot<>e.slot
   WHERE e.user_id=$1`;
-
-function matchView(row) {
-  const system=systemOpponentInfo(row.kind,row.system_opponent);
-  return system ? {...row,system_opponent:system.id,opponent:system.name} : row;
-}
 
 function json(res,value,status=200) {
   res.statusCode=status;
@@ -74,11 +71,6 @@ function remoteKey(req) {
   const ip=req.headers['x-real-ip'];
   return digest(config.trustedProxy && typeof ip==='string' && isIP(ip) ? ip : req.socket.remoteAddress || 'unknown');
 }
-async function ownedTank(db,id,user) {
-  const {rows:[tank]}=await db.query('SELECT id,name FROM tanks WHERE id=$1 AND owner_id=$2',[id,user]);
-  if (!tank) throw new HttpError(404,'找不到坦克。');
-  return tank;
-}
 function requiredId(id) {
   if (!uuid(id)) throw new HttpError(404,'找不到资源。');
   return id;
@@ -113,9 +105,26 @@ async function route(req,res) {
   }
   if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,season:SEASON,text:RULE_TEXT,prompt:AI_PROMPT,example:EXAMPLE,schema:SCHEMA});
   if (method==='GET' && path==='/api/leaderboard') return json(res,{season:SEASON,rows:await leaderboard(pool,url.searchParams.get('by'))});
+  if (method==='POST' && path==='/api/v1/strategies/validate') {
+    await throttle('validate:'+remoteKey(req),60);
+    const {source}=await requestJson(req);
+    const {hash}=strategyData(source);
+    return json(res,{valid:true,ruleVersion:RULE_VERSION,digest:hash});
+  }
+  if (method==='POST' && path==='/api/v1/strategy-drafts') {
+    const userId=await identifyKey(pool,req.headers.authorization,'upload');
+    if (!userId) {
+      res.setHeader('WWW-Authenticate','Bearer realm="strategy-upload"');
+      throw new HttpError(401,'请提供有效的策略上传密钥。');
+    }
+    await throttle('upload:'+userId,30);
+    const {source}=await requestJson(req);
+    const draft=await saveDraft(pool,userId,strategyData(source));
+    return json(res,{draft},201);
+  }
   const training=path.match(/^\/api\/v1\/training\/matches(?:\/([^/]+)\/replay)?$/);
   if (method==='GET' && training) {
-    const user=await identifyHistoryKey(pool,req.headers.authorization);
+    const user=await identifyKey(pool,req.headers.authorization);
     if (!user) {
       res.setHeader('WWW-Authenticate','Bearer realm="training-history"');
       throw new HttpError(401,'请提供有效的历史 API 密钥。');
@@ -155,9 +164,7 @@ async function route(req,res) {
     await throttle('practice:'+remoteKey(req),30);
     const {source}=await requestJson(req);
     const strategy=parseStrategy(source);
-    if (activePractices>=2) throw new HttpError(503,'练习场正忙，请稍后重试。');
-    activePractices++;
-    try {
+    return withPracticeSlot(async()=>{
       const opponent=await practiceOpponent(pool);
       const round=await simulate(new URL('./practice-round.mjs',import.meta.url),{
         strategies:[strategy,opponent?.strategy ?? EXAMPLE],seed:randomInt(1,2**32)
@@ -165,9 +172,7 @@ async function route(req,res) {
       return json(res,{fallback:!opponent,replay:{
         version:1,players:['我的策略',opponent?.tank_name ?? '示例对手'],rounds:[round]
       }});
-    } finally {
-      activePractices--;
-    }
+    });
   }
   if (method==='POST' && path==='/api/dev-session') {
     const {choice}=await requestJson(req);
@@ -182,35 +187,57 @@ async function route(req,res) {
   if (method==='GET' && path==='/api/me') return json(res,{user,dev:config.dev});
   if (!user) throw new HttpError(401,'请先登录。');
   if (method==='POST' || method==='DELETE') await throttle('write:'+user.id,30);
-  if (path==='/api/history-key') {
-    if (method==='GET') return json(res,await historyKeyStatus(pool,user.id));
+  if (path==='/api/practice/batches' && method==='POST') {
+    return sendPracticeBatch(res,await createPracticeBatch(pool,user.id,await requestJson(req)));
+  }
+  if (path==='/api/history-key' || path==='/api/upload-key') {
+    const scope=path==='/api/upload-key' ? 'upload' : 'history';
+    if (method==='GET') return json(res,await keyStatus(pool,user.id,scope));
     if (method==='POST') {
       await requestJson(req);
-      return json(res,await issueHistoryKey(pool,user.id),201);
+      return json(res,await issueKey(pool,user.id,scope),201);
     }
     if (method==='DELETE') {
-      await pool.query('DELETE FROM history_api_keys WHERE user_id=$1',[user.id]);
+      await revokeKey(pool,user.id,scope);
+      return json(res,{ok:true});
+    }
+  }
+  if (path==='/api/strategy-drafts') {
+    if (method==='GET') return json(res,{drafts:await listDrafts(pool,user.id)});
+    if (method==='POST') {
+      const {source}=await requestJson(req);
+      return json(res,{draft:await saveDraft(pool,user.id,strategyData(source))},201);
+    }
+  }
+  const draftPath=path.match(/^\/api\/strategy-drafts\/([^/]+)(\/bind)?$/);
+  if (draftPath) {
+    const id=requiredId(draftPath[1]);
+    if (draftPath[2] && method==='POST') {
+      return json(res,await bindDraft(pool,user.id,id,await requestJson(req)),201);
+    }
+    if (!draftPath[2] && method==='GET') {
+      const {rows:[draft]}=await pool.query('SELECT id,digest,rule_version,created_at,strategy FROM strategy_drafts WHERE user_id=$1 AND id=$2',[user.id,id]);
+      if (!draft) throw new HttpError(404,'找不到该策略草稿。');
+      return json(res,{draft});
+    }
+    if (!draftPath[2] && method==='DELETE') {
+      const deleted=await pool.query('DELETE FROM strategy_drafts WHERE user_id=$1 AND id=$2',[user.id,id]);
+      if (!deleted.rowCount) throw new HttpError(404,'找不到该策略草稿。');
       return json(res,{ok:true});
     }
   }
   if (path==='/api/tanks' && method==='GET') {
     const {rows}=await pool.query(`SELECT t.id,t.name,t.id=p.ranked_tank_id AS ranked,
+      EXISTS(SELECT 1 FROM strategies s WHERE s.tank_id=t.id AND s.rule_version=$2) AS has_current_strategy,
       count(m.id)::int AS games,count(*) FILTER(WHERE m.winner_slot=e.slot)::int AS wins
       FROM tanks t JOIN profiles p ON p.id=t.owner_id
       LEFT JOIN entries e ON e.tank_id=t.id LEFT JOIN matches m ON m.id=e.match_id AND m.status='completed'
-      WHERE t.owner_id=$1 GROUP BY t.id,p.ranked_tank_id ORDER BY t.created_at,t.id`,[user.id]);
+      WHERE t.owner_id=$1 GROUP BY t.id,p.ranked_tank_id ORDER BY t.created_at,t.id`,[user.id,RULE_VERSION]);
     return json(res,{tanks:rows});
   }
   if (path==='/api/tanks' && method==='POST') {
     const {name}=await requestJson(req);
-    const tank=await transaction(pool,async client=>{
-      await client.query('SELECT pg_advisory_xact_lock(hashtext($1),2)',[user.id]);
-      if ((await client.query('SELECT count(*)::int AS count FROM tanks WHERE owner_id=$1',[user.id])).rows[0].count>=20) {
-        throw new HttpError(409,'每个账号最多创建 20 辆坦克。');
-      }
-      return (await client.query('INSERT INTO tanks(id,owner_id,name) VALUES($1,$2,$3) RETURNING id,name',
-        [randomUUID(),user.id,displayName(name)])).rows[0];
-    });
+    const tank=await transaction(pool,client=>createTank(client,user.id,name));
     return json(res,{tank},201);
   }
   const tankRoute=path.match(/^\/api\/tanks\/([^/]+)\/strategies$/);
@@ -223,18 +250,8 @@ async function route(req,res) {
       return json(res,{versions:rows});
     }
     const {source}=await requestJson(req);
-    const {strategy,hash}=strategyData(source);
-    const version=await transaction(pool,async client=>{
-      await client.query('SELECT pg_advisory_xact_lock(hashtext($1),3)',[id]);
-      const existing=(await client.query('SELECT id,digest FROM strategies WHERE tank_id=$1 AND digest=$2',[id,hash])).rows[0];
-      if (existing) return existing;
-      if ((await client.query('SELECT count(*)::int AS count FROM strategies WHERE tank_id=$1',[id])).rows[0].count>=100) {
-        throw new HttpError(409,'该坦克已经保存 100 个策略版本。');
-      }
-      return (await client.query(
-        'INSERT INTO strategies(id,tank_id,rule_version,digest,strategy) VALUES($1,$2,$3,$4,$5::jsonb) RETURNING id,digest',
-        [randomUUID(),id,RULE_VERSION,hash,strategy])).rows[0];
-    });
+    const data=strategyData(source);
+    const version=await transaction(pool,client=>saveVersion(client,id,data));
     return json(res,{version},201);
   }
   const challenges=path==='/api/challenges' || path==='/api/queue';
@@ -250,7 +267,7 @@ async function route(req,res) {
   if (challenges && method==='GET') {
     const {rows:[match]}=await pool.query(`SELECT m.id,m.status,m.kind,m.system_opponent FROM entries e JOIN matches m ON m.id=e.match_id
       WHERE e.user_id=$1 AND (e.slot=0 OR m.kind='legacy') AND m.status IN ('queued','running') LIMIT 1`,[user.id]);
-    const result={match:match ? matchView(match) : null,season:SEASON};
+    const result={match:match ? historyView(match) : null,season:SEASON};
     if (path==='/api/queue') result.queue=null;
     return json(res,result);
   }
@@ -258,28 +275,15 @@ async function route(req,res) {
   if (challenge && method==='GET') {
     const {rows:[match]}=await pool.query(participantMatch+' AND m.id=$2',[user.id,requiredId(challenge[1])]);
     if (!match) throw new HttpError(404,'找不到该场排位。');
-    return json(res,{match:matchView(match)});
+    return json(res,{match:historyView(match)});
   }
   if (path==='/api/history' && method==='GET') {
-    const before=url.searchParams.get('before');
-    const beforeTime=url.searchParams.get('beforeTime');
-    if ((before || beforeTime) && (!uuid(before) || !beforeTime || !Number.isFinite(Date.parse(beforeTime)))) {
-      throw new HttpError(422,'记录游标无效。');
-    }
-    const {rows}=await pool.query(participantMatch+` AND ($2::timestamptz IS NULL OR (m.queued_at,m.id)<($2,$3::uuid))
-      ORDER BY m.queued_at DESC,m.id DESC LIMIT 25`,[user.id,beforeTime,before]);
-    return json(res,{matches:rows.map(matchView)});
+    return json(res,await listPersonalHistory(pool,user.id,url.searchParams));
   }
   const replay=path.match(/^\/api\/matches\/([^/]+)\/replay$/);
   if (replay && method==='GET') {
     await throttle('replay:'+user.id,30);
-    const {rows:[row]}=await pool.query(`SELECT m.replay FROM matches m JOIN entries e ON e.match_id=m.id
-      WHERE m.id=$1 AND e.user_id=$2 AND m.status='completed'`,[requiredId(replay[1]),user.id]);
-    if (!row?.replay?.length) throw new HttpError(404,'找不到回放。');
-    res.writeHead(200,{'Content-Type':'application/json','Content-Encoding':'gzip','Cache-Control':'private, no-store',
-      'Content-Length':row.replay.length});
-    res.end(row.replay);
-    return;
+    return sendPersonalReplay(pool,user.id,requiredId(replay[1]),res);
   }
   throw new HttpError(404,'找不到该入口。');
 }

@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {once} from 'node:events';
 import {setTimeout as delay} from 'node:timers/promises';
 import assert from 'node:assert/strict';
+import {EXAMPLE} from '../src/strategy-spec.mjs';
 
 export async function testOidc({dir,databaseUrl,postgres,port}) {
   const cert=join(dir,'issuer.pem'),key=join(dir,'issuer-key.pem');
@@ -199,10 +200,19 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     const invitedReader=await rotatedKey.json();
     assert.equal(Date.parse(invitedReader.expiresAt),nearExpiry.getTime());
     assert.equal((await training(invitedReader.token)).status,200);
+    const issuedUpload=await post('/api/upload-key',{},lastSession);
+    assert.equal(issuedUpload.status,201);
+    const invitedUpload=await issuedUpload.json();
+    assert.equal(Date.parse(invitedUpload.expiresAt),nearExpiry.getTime());
+    const upload=()=>fetch(base+'/api/v1/strategy-drafts',{method:'POST',
+      headers:{Authorization:'Bearer '+invitedUpload.token,'Content-Type':'application/json'},body:JSON.stringify({source:JSON.stringify(EXAMPLE)})});
+    assert.equal((await upload()).status,201);
     await delay(Math.max(0,nearExpiry.getTime()-Date.now()+25));
     await denied(valid);
     assert.deepEqual(await account(lastSession),invited);
     assert.equal((await training(invitedReader.token)).status,401);
+    assert.equal((await upload()).status,401);
+    assert.equal((await post('/api/upload-key',{},lastSession)).status,403);
     assert.equal((await fetch(base+'/api/history',{headers:{cookie:lastSession}})).status,200);
     assert.equal((await historyKey(lastSession)).status,403);
     const keyStatus=()=>fetch(base+'/api/history-key',{headers:{cookie:lastSession}}).then(response=>response.json());

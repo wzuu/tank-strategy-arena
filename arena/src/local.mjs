@@ -20,7 +20,8 @@ await new Promise(resolve=>reservation.close(resolve));
 const port=process.env.PORT || '4173';
 const password=randomBytes(24).toString('hex');
 const url=role=>`postgres://${role}:${password}@127.0.0.1:${dbPort}/postgres`;
-const database=new EmbeddedPostgres({databaseDir:join(dir,'pg'),port:dbPort,user:'postgres',password,persistent:false,
+// The parent owns the entire temporary tree. On Windows, handles may outlive postgres briefly.
+const database=new EmbeddedPostgres({databaseDir:join(dir,'pg'),port:dbPort,user:'postgres',password,persistent:true,
   postgresFlags:['-h','127.0.0.1'],onLog:()=>{},onError:()=>{}});
 let started=false;
 let admin;
@@ -63,5 +64,5 @@ try {
   }));
   await admin?.end();
   if (started) await database.stop();
-  await rm(dir,{recursive:true,force:true});
+  await rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:150});
 }

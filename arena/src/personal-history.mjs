@@ -1,0 +1,59 @@
+import {HttpError,uuid} from './validation.mjs';
+import {systemOpponentInfo} from './ranking.mjs';
+
+// Both branches filter ownership before pagination. A practice opponent does not receive a history entry.
+const ranked = `
+  SELECT 'ranked'::text AS type,m.id,m.kind,m.season,m.engine_version,m.rule_version,m.status,
+    m.queued_at,m.completed_at,m.rounds,m.winner_slot,m.replay,m.system_opponent,
+    e.slot,e.tank_id,e.strategy_id,e.tank_name,other.tank_name AS opponent,
+    e.rank_before,e.rank_after,e.rating_before,e.rating_after
+  FROM entries e JOIN matches m ON m.id=e.match_id
+  LEFT JOIN entries other ON other.match_id=m.id AND other.slot<>e.slot
+  WHERE e.user_id=$1`;
+const practice = `
+  SELECT 'practice'::text AS type,p.id,'practice'::text AS kind,p.season,p.engine_version,p.rule_version,'completed'::text AS status,
+    p.queued_at,p.completed_at,p.rounds,p.winner_slot,p.replay,
+    CASE WHEN p.opponent_strategy_id IS NULL THEN 'builtin-example-v1' END AS system_opponent,
+    0 AS slot,p.tank_id,p.strategy_id,p.tank_name,p.opponent_name AS opponent,
+    NULL::integer AS rank_before,NULL::integer AS rank_after,NULL::integer AS rating_before,NULL::integer AS rating_after
+  FROM practice_batches p WHERE p.user_id=$1`;
+
+export function historySource(type) {
+  if (type==='ranked') return '('+ranked+') h';
+  if (type==='practice') return '('+practice+') h';
+  if (type==='all') return '('+ranked+' UNION ALL '+practice+') h';
+  throw new HttpError(422,'type 应为 ranked、practice 或 all。');
+}
+
+export function historyView(row) {
+  const system=systemOpponentInfo(row.kind,row.system_opponent);
+  if (system) return {...row,system_opponent:system.id,opponent:system.name};
+  return row;
+}
+
+export const hasReplay = "h.status='completed' AND h.completed_at IS NOT NULL AND octet_length(h.replay)>0";
+
+export async function listPersonalHistory(db,userId,params) {
+  const type=params.get('type') ?? 'all';
+  const before=params.get('before');
+  const time=params.get('beforeTime');
+  if (params.getAll('type').length>1 || ((before!==null || time!==null) &&
+      (!uuid(before) || !time || !Number.isFinite(Date.parse(time))))) throw new HttpError(422,'记录游标或类型无效。');
+  const {rows}=await db.query(`
+    SELECT h.id,h.type,h.kind,h.season,h.status,h.queued_at,h.queued_at::text AS cursor_time,h.completed_at,
+      h.rounds,h.winner_slot,COALESCE(octet_length(h.replay),0)>0 AS has_replay,h.slot,h.tank_id,h.strategy_id,h.tank_name,h.system_opponent,h.opponent,
+      h.rank_before,h.rank_after,h.rating_before,h.rating_after
+    FROM ${historySource(type)} WHERE ($2::timestamptz IS NULL OR (h.queued_at,h.id)<($2,$3::uuid))
+    ORDER BY h.queued_at DESC,h.id DESC LIMIT 25`,[userId,time,before]);
+  return {matches:rows.map(historyView)};
+}
+
+export async function sendPersonalReplay(db,userId,id,res) {
+  if (!uuid(id)) throw new HttpError(404,'找不到回放。');
+  const {rows:[row]}=await db.query(`SELECT h.replay FROM ${historySource('all')}
+    WHERE h.id=$2 AND h.status='completed' AND octet_length(h.replay)>0`,[userId,id]);
+  if (!row) throw new HttpError(404,'找不到回放。');
+  res.writeHead(200,{'Content-Type':'application/json','Content-Encoding':'gzip','Cache-Control':'private, no-store',
+    'Content-Length':row.replay.length});
+  res.end(row.replay);
+}

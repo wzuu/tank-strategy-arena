@@ -29,7 +29,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
   const origin='http://127.0.0.1:'+httpPort;
   const password=randomBytes(18).toString('hex');
   const pgUrl=(role,database='postgres')=>`postgres://${role}:${password}@127.0.0.1:${port}/${database}`;
-  const pgServer=new EmbeddedPostgres({databaseDir:join(dir,'pg'),port,user:'postgres',password,persistent:false,
+  const pgServer=new EmbeddedPostgres({databaseDir:join(dir,'pg'),port,user:'postgres',password,persistent:true,
     postgresFlags:['-h','127.0.0.1'],onLog:()=>{},onError:()=>{}});
   let postgres,worker,http,apiPool,workerPool,workerOutput='';
   try {
@@ -53,6 +53,11 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
     ({server:http}=await import('../src/server.mjs'));
     ({pool:apiPool}=await import('../src/db.mjs'));
     workerPool=new pg.Pool({connectionString:pgUrl('arena_worker_test')});
+    function startWorker() {
+      worker=spawn(process.execPath,['src/worker.mjs'],{env:{...process.env,DATABASE_URL:pgUrl('arena_worker_test')},stdio:['ignore','pipe','pipe']});
+      worker.stdout.on('data',data=>{workerOutput+=data;});
+      worker.stderr.on('data',data=>{workerOutput+=data;});
+    }
     http.listen(httpPort,'127.0.0.1');
     await once(http,'listening');
     async function request(path,{method='GET',body,cookie,source=origin}={}) {
@@ -148,9 +153,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
     assert.deepEqual((await board()).map(({tank_name,wins,games})=>[tank_name,wins,games]),[['甲 <script>',0,1]]);
     const repeat=await challenge(a,at,quiet,'system');
     await postgres.query('UPDATE matches SET seed=14 WHERE id=$1',[repeat]);
-    worker=spawn(process.execPath,['src/worker.mjs'],{env:{...process.env,DATABASE_URL:pgUrl('arena_worker_test')},stdio:['ignore','pipe','pipe']});
-    worker.stdout.on('data',data=>{workerOutput+=data;});
-    worker.stderr.on('data',data=>{workerOutput+=data;});
+    startWorker();
     const won=await completed(repeat,a);
     assert.equal(won.winner_slot,0);
     assert.deepEqual((await board()).map(({tank_name,wins,games})=>[tank_name,wins,games]),[['甲 <script>',1,2]]);
@@ -382,12 +385,23 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
       const {testTraining}=await import('./training-fixture.mjs');
       await testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,placement,systemMatch,challengeId});
     });
+    await t.test('AI strategy imports, ten-round practice and ranked history',async()=>{
+      const {testPlayerWorkflow}=await import('./player-workflow-fixture.mjs');
+      await testPlayerWorkflow({postgres,workerPool,request,origin});
+    });
+    if(process.env.ARENA_BROWSER_TEST==='1') await t.test('player guide in Chromium',async()=>{
+      const {chromium}=await import('playwright');
+      const {testPlayerGuide}=await import('./player-guide-browser.mjs');
+      startWorker();
+      const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+      try {await testPlayerGuide(browser,origin);} finally {await browser.close();}
+    });
   } finally {
     if (worker && worker.exitCode===null && worker.signalCode===null) {worker.kill('SIGTERM');await once(worker,'exit');}
     if (http?.listening) await new Promise(resolve=>http.close(resolve));
     await Promise.all([apiPool?.end(),workerPool?.end(),postgres?.end()]);
     if (postgres) await pgServer.stop();
-    await rm(dir,{recursive:true,force:true});
+    await rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:150});
   }
 });
 function randomUUIDForTest() { return '00000000-0000-4000-8000-000000000001'; }
