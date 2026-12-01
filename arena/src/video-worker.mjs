@@ -19,22 +19,26 @@ export async function processVideo(db,shutdown) {
     if (!job) return false;
     const ctrl=new AbortController();
     const signal=shutdown?AbortSignal.any([ctrl.signal,shutdown,AbortSignal.timeout(150000)]):AbortSignal.any([ctrl.signal,AbortSignal.timeout(150000)]);
-    let checking=false;
-    const monitor=setInterval(async()=>{
+    let checking;
+    const monitor=setInterval(()=>{
       if (checking) return;
-      checking=true;
-      try {
-        const current=await db.query("SELECT 1 FROM video_exports WHERE id=$1 AND status='encoding' AND reserved_until>clock_timestamp()",[job.id]);
-        if (!current.rowCount) ctrl.abort();
-      } catch {ctrl.abort();}
-      finally {checking=false;}
+      // This session already holds the worker lock. A transient database error
+      // is not a cancellation; the deadline and the guarded result write still apply.
+      checking=client.query("SELECT 1 FROM video_exports WHERE id=$1 AND status='encoding' AND reserved_until>clock_timestamp()",[job.id])
+        .then(current=>{if (!current.rowCount) ctrl.abort();})
+        .catch(()=>{}).finally(()=>{checking=null;});
     },1000);
+    async function stopMonitor() {
+      clearInterval(monitor);
+      if (checking) await checking;
+    }
     try {
       const source=job.kind==='practice'?'SELECT replay,0 AS slot FROM practice_batches WHERE id=$1 AND user_id=$2':
         "SELECT m.replay,e.slot FROM matches m JOIN entries e ON e.match_id=m.id WHERE m.id=$1 AND e.user_id=$2 AND m.status='completed'";
       const {rows:[record]}=await client.query(source,[job.match_id,job.user_id]);
       if (!record?.replay) throw new Error('Unavailable personal replay');
       const file=await encodeVideo(record.replay,job.round,signal,record.slot);
+      await stopMonitor();
       signal.throwIfAborted();
       await client.query(`UPDATE video_exports SET status='ready',file=$2,file_at=clock_timestamp(),digest=$3,
         covered=CASE WHEN digest=$3 THEN covered ELSE '{}'::int8multirange END
@@ -43,10 +47,11 @@ export async function processVideo(db,shutdown) {
       // Record only bounded diagnostic values; FFmpeg and SQL errors may include private data.
       const known=['FFMPEG_EXIT','FFMPEG_UNAVAILABLE','VIDEO_SIZE','ENOENT','EACCES','EPIPE','ENOSPC','ERR_STREAM_PREMATURE_CLOSE'];
       const failure=known.includes(error?.code)?error.code:'other';
+      const stopReason=shutdown?.aborted?'shutdown':ctrl.signal.aborted?'reservation':signal.aborted?'deadline':null;
       console.error(JSON.stringify({event:'video_export_failed',failure,exitCode:Number.isInteger(error?.exitCode)?error.exitCode:null,
-        timedOut:signal.reason?.name==='TimeoutError',aborted:signal.aborted}));
+        timedOut:signal.reason?.name==='TimeoutError',aborted:signal.aborted,stopReason}));
       await client.query("UPDATE video_exports SET status='failed',reserved_until=NULL WHERE id=$1 AND status='encoding'",[job.id]);
-    } finally {clearInterval(monitor);}
+    } finally {await stopMonitor();}
     return true;
   } finally {
     try { if (locked) await client.query('SELECT pg_advisory_unlock(812038)'); } catch {discard=true;}

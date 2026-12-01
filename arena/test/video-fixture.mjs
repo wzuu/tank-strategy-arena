@@ -10,6 +10,38 @@ import {processVideo} from '../src/video-worker.mjs';
 import {digest} from '../src/validation.mjs';
 import {RULE_VERSION,EXAMPLE} from '../src/strategy-spec.mjs';
 
+async function generateWithOneConnection(workerPool) {
+  const pool=new pg.Pool({...workerPool.options,max:1,connectionTimeoutMillis:100});
+  const getClient=pool.connect.bind(pool);
+  const recovered=Promise.withResolvers();
+  let checks=0;
+  // Hold the replay result until we have observed a failed lease check and its retry.
+  // The actual Postgres session stays idle between these three commands.
+  const timer=new AbortController();
+  const limit=delay(5500,null,{signal:timer.signal}).then(()=>{throw new Error('Video lease check did not recover');});
+  try {
+    await processVideo({query:(...args)=>pool.query(...args),connect:async()=>{
+      const client=await getClient();
+      return {release:discard=>client.release(discard),query:async(sql,params)=>{
+        if (sql.startsWith('SELECT 1 FROM video_exports')) {
+          if (++checks===1) return client.query('SELECT 1 / 0');
+          const result=await client.query(sql,params);
+          recovered.resolve();
+          return result;
+        }
+        const result=await client.query(sql,params);
+        if (sql.startsWith('SELECT m.replay,e.slot')) await Promise.race([recovered.promise,limit]);
+        return result;
+      }};
+    }});
+    assert.ok(checks>=2,'encoding should continue after a transient lease check failure');
+  } finally {
+    timer.abort();
+    await limit.catch(()=>{});
+    await pool.end();
+  }
+}
+
 export async function testVideos({postgres,workerPool,origin}) {
   async function account() {
     const id=randomUUID(),secret=randomBytes(32).toString('base64url');
@@ -65,7 +97,9 @@ export async function testVideos({postgres,workerPool,origin}) {
   assert.deepEqual([(await quota()).remaining,(await quota()).pending],[0,3]);
   await cancel(second.job);await cancel(third.job);
   assert.equal((await quota()).remaining,2);
-  jobOne=await generate(jobOne);
+  await generateWithOneConnection(workerPool);
+  jobOne=await state(jobOne);
+  assert.equal(jobOne.status,'ready');
   await expect(web(jobOne.file,{who:other}),404);
   await expect(web('/api/videos/'+jobOne.id,{who:other}),404);
   await expect(web(jobOne.file,{method:'HEAD'}),200);
