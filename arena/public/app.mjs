@@ -3,7 +3,31 @@ import {LIMITS} from './generated/strategy-spec.mjs';
 
 const $ = id => document.getElementById(id);
 const state={user:null,dev:false,rules:null,tanks:[],versions:[],board:'wins',historyCursor:null,historyKey:'',clip:null,frame:0,round:0};
-const text=(id,value)=>{ $(id).textContent=value; };
+const text=(id,value)=>{
+  $(id).textContent=value;
+  if (id==='battleStatus') $(id).hidden=!value;
+};
+const SVG_NS='http://www.w3.org/2000/svg';
+function tankIcon(color='') {
+  const icon=document.createElementNS(SVG_NS,'svg');
+  icon.setAttribute('class','tk '+color);
+  icon.setAttribute('aria-hidden','true');
+  const use=document.createElementNS(SVG_NS,'use');
+  use.setAttribute('href','#i-tank');
+  icon.append(use);
+  return icon;
+}
+function buttonLabel(id,label,icon) {
+  const button=$(id);
+  button.querySelector('span').textContent=label;
+  if (icon) button.querySelector('use').setAttribute('href','#i-'+icon);
+}
+function showDialog(id) {
+  for (const dialog of document.querySelectorAll('dialog[open]')) {
+    if (dialog.id!==id) dialog.close();
+  }
+  if (!$(id).open) $(id).showModal();
+}
 async function api(path, method='GET', value) {
   const response=await fetch(path,{method,headers:value===undefined ? {} : {'Content-Type':'application/json'},
     body:value===undefined ? undefined : JSON.stringify(value)});
@@ -82,9 +106,30 @@ async function refreshBoard() {
   const tab=state.board;
   const data=await api('/api/leaderboard?by='+tab);
   if (tab!==state.board) return;
-  $('board').replaceChildren(...data.rows.map(item=>{
-    const row=document.createElement('tr');
-    row.append(...[item.rank,item.nickname,item.tank_name,item.wins,item.games,percent(item.wins,item.games)].map(cell));
+  const colors=['','tank-purple','tank-blue','tank-green','tank-gray'];
+  $('board').replaceChildren(...data.rows.map((item,index)=>{
+    const row=document.createElement('li');
+    row.className='score-row';
+    const rank=document.createElement('span');
+    rank.className='rank'+(item.rank===1?' first':'');
+    rank.textContent=item.rank;
+    const details=document.createElement('div');
+    const name=document.createElement('strong');
+    name.className='score-name';
+    name.textContent=item.tank_name;
+    name.title=item.tank_name;
+    const owner=document.createElement('small');
+    owner.className='score-name';
+    owner.textContent=item.nickname;
+    details.append(name,owner);
+    const results=document.createElement('div');
+    results.className='wins';
+    results.textContent=item.wins+' 胜';
+    const rate=document.createElement('small');
+    rate.className='score-name';
+    rate.textContent=item.games+' 场 · '+percent(item.wins,item.games);
+    results.append(rate);
+    row.append(rank,tankIcon(colors[index%colors.length]),details,results);
     return row;
   }));
   text('boardStatus',data.rows.length?'':'本榜暂时没有符合条件的战绩。');
@@ -112,11 +157,13 @@ function addMatch(item) {
   if (complete) {
     const button=document.createElement('button');
     button.type='button';
+    button.className='btn';
     button.textContent='回放';
     button.addEventListener('click',async ()=>{
       try {
         loadClip(await api('/api/matches/'+item.id+'/replay'),'排位回放');
-        $('practice').scrollIntoView();
+        $('historyPanel').close();
+        $('play').focus();
       } catch(error) { text('historyStatus',error.message); }
     });
     action.append(button);
@@ -146,98 +193,150 @@ async function initAccount() {
   state.dev=dev;
   $('devLogin').hidden=Boolean(user) || !dev;
   $('loginForm').hidden=Boolean(user) || dev;
-  for (const id of ['logout','garage','historyPanel']) $(id).hidden=!user;
-  text('sessionLink',user?user.nickname:'登录');
+  for (const id of ['logout','garage']) $(id).hidden=!user;
+  buttonLabel('sessionLink',user?user.nickname:'登录');
   text('accountStatus',user?'为坦克保存策略后即可排位。':'登录后保存策略和参加排位。');
   if (user) await Promise.all([loadTanks(),refreshHistory()]);
 }
 const canvas=$('battle');
 const ctx=canvas.getContext('2d');
-const tankColors=['#288996','#e57a52'];
+const tankColors=[['#b85d3b','#7a3a22'],['#6b539b','#423163']];
+const weaponLabels={shotgun:'散弹',laser:'激光',missile:'导弹',gatling:'加特林'};
+const speeds=[1,1.5,2,3];
+let speedIndex=0;
 let animation=0;
+let sampleClip;
+let battleState='';
 function draw() {
-  const round=state.clip?.rounds[state.round];
+  const clip=state.clip ?? sampleClip;
+  const round=clip?.rounds[state.round];
   const frame=round?.frames[state.frame];
-  ctx.fillStyle='#111819';
+  ctx.fillStyle='#e6e6e6';
   ctx.fillRect(0,0,canvas.width,canvas.height);
-  if (!frame) {
-    ctx.fillStyle='#bcc7c4';
-    ctx.font='18px system-ui';
-    ctx.textAlign='center';
-    ctx.fillText('运行示例或导入策略开始练习',canvas.width/2,canvas.height/2);
-    return;
-  }
+  if (!frame) return;
   ctx.save();
   ctx.scale(canvas.width/round.width,canvas.height/round.height);
-  const grid=76;
-  ctx.lineWidth=1;
-  ctx.strokeStyle='#253031';
-  ctx.beginPath();
-  for(let x=0;x<round.width;x+=grid) {ctx.moveTo(x,0);ctx.lineTo(x,round.height);}
-  for(let y=0;y<round.height;y+=grid) {ctx.moveTo(0,y);ctx.lineTo(round.width,y);}
-  ctx.stroke();
-  ctx.strokeStyle='#647672';
-  ctx.lineWidth=5;
-  ctx.beginPath();
-  for(const [x1,y1,x2,y2] of round.walls) {ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);}
-  ctx.stroke();
-  ctx.fillStyle='#d2bd62';
-  for(const [x,y] of frame.powerups) ctx.fillRect(x-6,y-6,12,12);
-  for(const [id,x,y,angle,alive,shield] of frame.tanks) {
+  for(const [x,y,type] of frame.powerups) {
+    ctx.fillStyle='#a1a1aa';
+    ctx.strokeStyle='#27272a';
+    ctx.lineWidth=1.8;
+    ctx.fillRect(x-10.5,y-10.5,21,21);
+    ctx.strokeRect(x-10.5,y-10.5,21,21);
+    ctx.fillStyle='#18181b';
+    ctx.font='700 11px system-ui';
+    ctx.textAlign='center';
+    ctx.fillText(weaponLabels[type]?.[0] ?? '',x,y+4);
+  }
+  for(const [id,x,y,angle,alive,shield,weapon] of frame.tanks) {
     if (!alive) continue;
+    const [color,dark]=tankColors[id];
     ctx.save();
     ctx.translate(x,y);
+    if(shield>0){
+      ctx.strokeStyle='#0ea5e9d9';
+      ctx.fillStyle='#0ea5e924';
+      ctx.lineWidth=2;
+      ctx.setLineDash([4,3]);
+      ctx.beginPath();
+      ctx.arc(0,0,19,0,Math.PI*2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     ctx.rotate(angle);
-    ctx.fillStyle=tankColors[id];
-    ctx.fillRect(-13,-10,24,20);
-    ctx.fillStyle='#111d1d';
-    ctx.fillRect(-12,-12,23,4);
-    ctx.fillRect(-12,8,23,4);
-    ctx.fillStyle='#dce7dc';
-    ctx.fillRect(-2,-2,20,4);
-    if(shield>0){ctx.strokeStyle=tankColors[id];ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,19,0,Math.PI*2);ctx.stroke();}
+    ctx.fillStyle='#27272a';
+    ctx.fillRect(-12.5,-12,25,4.8);
+    ctx.fillRect(-12.5,7.2,25,4.8);
+    ctx.strokeStyle='#111';
+    ctx.lineWidth=1.6;
+    ctx.fillStyle=color;
+    ctx.fillRect(-10.5,-8.2,21,16.4);
+    ctx.strokeRect(-10.5,-8.2,21,16.4);
+    ctx.fillStyle=weapon?'#f59e0b':dark;
+    ctx.fillRect(2,-2.4,15.5,4.8);
+    ctx.strokeRect(2,-2.4,15.5,4.8);
+    ctx.fillStyle=color;
+    ctx.beginPath();
+    ctx.arc(-1,0,6,0,Math.PI*2);
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
-    ctx.font='13px system-ui';
+    ctx.font='700 11px system-ui';
     ctx.textAlign='center';
-    ctx.fillStyle='#f0eee3';
-    ctx.fillText(state.clip.players[id],x,Math.max(14,y-20),140);
+    ctx.strokeStyle='#fffffff0';
+    ctx.lineWidth=3;
+    ctx.fillStyle=color;
+    const label=clip.players[id]+(weaponLabels[weapon]?' ['+weaponLabels[weapon]+']':'');
+    ctx.strokeText(label,x,Math.max(14,y-21),140);
+    ctx.fillText(label,x,Math.max(14,y-21),140);
   }
-  for(const [x,y,r] of frame.bullets) {
-    ctx.fillStyle='#f2b080';ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+  for(const [x,y,r,type] of frame.bullets) {
+    ctx.fillStyle=type==='missile'?'#dc2626':'#111';
+    ctx.beginPath();
+    ctx.arc(x,y,r,0,Math.PI*2);
+    ctx.fill();
   }
-  ctx.strokeStyle='#f37c5f';
+  ctx.strokeStyle='#ef4444';
   ctx.lineWidth=3;
   for(const [first,...rest] of frame.lasers) {
     ctx.beginPath();ctx.moveTo(...first);for(const point of rest)ctx.lineTo(...point);ctx.stroke();
   }
+  ctx.strokeStyle='#1a1a1a';
+  ctx.lineWidth=6;
+  ctx.lineCap='square';
+  ctx.beginPath();
+  for(const [x1,y1,x2,y2] of round.walls) {
+    ctx.moveTo(x1,y1);
+    ctx.lineTo(x2,y2);
+  }
+  ctx.stroke();
   ctx.restore();
   $('seek').value=state.frame;
-  text('clock',(frame.tick/60).toFixed(1)+' 秒');
+  const seconds=frame.tick/60;
+  text('clock',Math.floor(seconds/60)+':'+(seconds%60).toFixed(1).padStart(4,'0'));
+  if (!state.clip) return;
+  const status=frame.tanks.map(tank=>tank[0]+':'+tank[4]).join('|');
+  if (status===battleState) return;
+  battleState=status;
+  $('battleNames').replaceChildren(...[...frame.tanks].sort((a,b)=>a[0]-b[0]).map(([id,,,,alive])=>{
+    const row=document.createElement('li');
+    row.className='score-row';
+    const name=document.createElement('strong');
+    name.className='score-name';
+    name.textContent=clip.players[id];
+    const label=document.createElement('small');
+    label.textContent=alive?'存活':'出局';
+    row.append(tankIcon(id?'tank-purple':''),name,label);
+    return row;
+  }));
 }
 function stop() {
   cancelAnimationFrame(animation);
   animation=0;
-  text('play','播放');
+  buttonLabel('play',state.clip?'播放':'开始','play');
 }
 function start() {
   if (!state.clip || animation) return;
   const round=state.clip.rounds[state.round];
   if (state.frame===round.frames.length-1) state.frame=0;
-  const startTime=performance.now()-round.frames[state.frame].tick*1000/60;
+  const speed=speeds[speedIndex];
+  const startTime=performance.now()-round.frames[state.frame].tick*1000/(60*speed);
   const render=now=>{
-    const tick=(now-startTime)*60/1000;
+    const tick=(now-startTime)*60*speed/1000;
     while(state.frame+1<round.frames.length && round.frames[state.frame+1].tick<=tick) state.frame++;
     draw();
     if(state.frame<round.frames.length-1) animation=requestAnimationFrame(render);
     else stop();
   };
-  text('play','暂停');
+  buttonLabel('play','暂停','pause');
   animation=requestAnimationFrame(render);
 }
 function pickRound(index) {
   stop();
   state.round=index;
   state.frame=0;
+  battleState='';
+  text('roundLabel','第 '+(index+1)+' / '+state.clip.rounds.length+' 局');
   const round=state.clip.rounds[index];
   $('seek').max=round.frames.length-1;
   draw();
@@ -248,6 +347,12 @@ function loadClip(clip,label) {
   clearTimeout(practiceTimer);
   text('battleStatus','');
   state.clip=clip;
+  $('readyOverlay').hidden=true;
+  $('replayLabel').hidden=false;
+  $('replayControls').hidden=false;
+  $('currentBattle').hidden=false;
+  $('modeBadge').dataset.mode=label==='排位回放'?'replay':'playing';
+  text('modeBadge',label==='排位回放'?'回放中':'练习');
   $('round').replaceChildren(...clip.rounds.map((_,index)=>option(index,'第 '+(index+1)+' 局')));
   for(const id of ['round','seek','play']) $(id).disabled=false;
   pickRound(0);
@@ -256,17 +361,21 @@ function loadClip(clip,label) {
 }
 let practiceWorker;
 let practiceTimer;
-function practice(value) {
+function practice(value,preview=false) {
   practiceWorker?.terminate();
   clearTimeout(practiceTimer);
   const worker=new Worker('/practice.mjs',{type:'module'});
   practiceWorker=worker;
-  text('battleStatus','正在模拟练习。');
+  if (!preview) text('battleStatus','正在模拟练习。');
   function finish(data) {
     if (worker!==practiceWorker) return;
     clearTimeout(practiceTimer);
     worker.terminate();
     practiceWorker=null;
+    if (preview) {
+      if (!data.error) {sampleClip=data;draw();}
+      return;
+    }
     text('battleStatus',data.error || '');
     if (!data.error) loadClip(data,'浏览器练习');
   }
@@ -276,13 +385,48 @@ function practice(value) {
   worker.postMessage(value);
 }
 
-bind('copyRules','click',async()=>{
-  try { await navigator.clipboard.writeText(state.rules.prompt); text('strategyStatus','已复制固定规则和 AI 提示词。'); }
-  catch { $('rules').open=true; $('prompt').focus(); $('prompt').select(); text('strategyStatus','请选择复制提示词。'); }
-},'strategyStatus');
+async function copyRules(notice) {
+  try {
+    await navigator.clipboard.writeText(state.rules.prompt);
+    text(notice,'已复制固定规则和 AI 提示词。');
+  } catch {
+    showDialog('rules');
+    $('prompt').focus();
+    $('prompt').select();
+    text('rulesStatus','请选择复制提示词。');
+  }
+}
+function samplePractice() {
+  if (sampleClip) loadClip(sampleClip,'浏览器练习');
+  else practice(state.rules.example);
+}
+bind('copyRules','click',()=>copyRules('strategyStatus'),'strategyStatus');
+bind('copyRulesFromRules','click',()=>copyRules('rulesStatus'),'rulesStatus');
 bind('fillExample','click',()=>setStrategy(state.rules.example),'strategyStatus');
-bind('samplePractice','click',()=>practice(state.rules.example),'battleStatus');
-bind('play','click',()=>animation?stop():start(),'battleStatus');
+bind('samplePractice','click',samplePractice,'battleStatus');
+bind('play','click',()=>state.clip?(animation?stop():start()):samplePractice(),'battleStatus');
+bind('speed','click',()=>{
+  const playing=Boolean(animation);
+  if (playing) stop();
+  speedIndex=(speedIndex+1)%speeds.length;
+  buttonLabel('speed',speeds[speedIndex]+'x');
+  $('speed').title='当前倍速 '+speeds[speedIndex]+'x';
+  if (playing) start();
+},'battleStatus');
+for (const [button,dialog] of [['showRules','rules'],['showStrategy','workbench'],['showGarage','account'],
+  ['sessionLink','account'],['showHistory','historyPanel']]) {
+  bind(button,'click',()=>showDialog(dialog==='historyPanel' && !state.user?'account':dialog));
+}
+bind('fullscreen','click',async ()=>{
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else if ($('practice').requestFullscreen) await $('practice').requestFullscreen();
+  else text('battleStatus','当前浏览器无法进入全屏。');
+},'battleStatus');
+document.addEventListener('fullscreenchange',()=>{
+  const active=Boolean(document.fullscreenElement);
+  buttonLabel('fullscreen',active?'退出全屏':'全屏',active?'shrink':'expand');
+  $('fullscreen').setAttribute('aria-label',active?'退出全屏':'全屏');
+});
 bind('round','change',e=>pickRound(Number(e.target.value)),'battleStatus');
 bind('seek','input',e=>{stop();state.frame=Number(e.target.value);draw();},'battleStatus');
 bind('strategy','input',()=>{strategyError();text('strategyStatus','');},'strategyStatus');
@@ -304,7 +448,11 @@ bind('strategyForm','submit',async e=>{
   let value;
   try {value=readStrategy();strategyError();}
   catch(error){strategyError(error.message);$('strategy').focus();return;}
-  if (e.submitter?.id!=='saveVersion') return practice(value);
+  if (e.submitter?.id!=='saveVersion') {
+    $('workbench').close();
+    practice(value);
+    return;
+  }
   const tank=$('tanks').value;
   const {version}=await api('/api/tanks/'+tank+'/strategies','POST',{source:$('strategy').value});
   if (tank===$('tanks').value) await loadVersions(version.id);
@@ -331,7 +479,7 @@ bind('tanks','change',()=>loadVersions());
 bind('versions','change',refreshQueue);
 bind('editVersion','click',()=>{
   const version=state.versions.find(v=>v.id===$('versions').value);
-  if (version) {setStrategy(version.strategy);$('workbench').scrollIntoView();$('strategy').focus();}
+  if (version) {setStrategy(version.strategy);showDialog('workbench');$('strategy').focus();}
 });
 bind('queue','click',async()=>{
   await api('/api/queue','POST',{tank:$('tanks').value,version:$('versions').value});
@@ -350,8 +498,10 @@ try {
   state.rules=await api('/api/rules');
   text('rulesText',state.rules.text);
   $('prompt').value=state.rules.prompt;
+  practice(state.rules.example,true);
   await Promise.all([initAccount(),refreshBoard()]);
   const loginError=new URL(location.href).searchParams.get('login');
+  if (loginError) showDialog('account');
   if (loginError==='invite') text('accountFeedback','新账号需要有效邀请码。');
   if (loginError==='failed') text('accountFeedback','登录未完成，请重试。');
 } catch(error) {text('accountFeedback',error.message);}

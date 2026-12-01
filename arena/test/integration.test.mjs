@@ -151,34 +151,50 @@ test('PostgreSQL permissions and online match workflow', {timeout:60_000}, async
         const pageErrors=[];
         page.on('pageerror',error=>pageErrors.push(error.message));
         await page.goto(origin);
+        await page.locator('#sessionLink').click();
         await page.getByText('测试账号 A',{exact:true}).click();
-        await page.locator('#tanks').waitFor();
+        await page.locator('#showStrategy').click();
         await page.locator('#upload').setInputFiles({name:'strategy.json',mimeType:'application/json',
           buffer:Buffer.from(JSON.stringify(EXAMPLE))});
         await page.waitForFunction(()=>document.querySelector('#strategyStatus').textContent==='文件已导入。');
         await page.getByText('用这份策略练习',{exact:true}).click();
         await page.waitForFunction(()=>document.querySelector('#play').disabled===false);
+        await page.locator('#showHistory').click();
         await page.getByRole('button',{name:'回放',exact:true}).click();
         await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3);
         assert.equal(await page.locator('#board script').count(),0);
+        await page.locator('#showStrategy').click();
         await page.locator('#strategy').fill('bad json');
         await page.getByText('用这份策略练习',{exact:true}).click();
         assert.equal(await page.locator('#strategy').getAttribute('aria-invalid'),'true');
+        await page.keyboard.press('Escape');
+        await page.locator('#speed').click();
+        assert.equal(await page.locator('#speed span').textContent(),'1.5x');
         await page.screenshot({path:join(tmpdir(),'tank-arena-desktop.png'),fullPage:true});
         assert.deepEqual(pageErrors,[]);
         const second=await browser.newPage();
         await second.goto(origin);
+        await second.locator('#sessionLink').click();
         await second.getByText('测试账号 B',{exact:true}).click();
+        await second.locator('#showGarage').click();
         await second.locator('#tankName').waitFor();
         await second.locator('#tankName').fill('浏览器对手');
         await second.getByRole('button',{name:'创建坦克',exact:true}).click();
+        await second.locator('#close-account').click();
+        await second.locator('#showStrategy').click();
         await second.locator('#saveVersion:enabled').waitFor();
         await second.locator('#fillExample').click();
         await second.locator('#saveVersion').click();
+        await second.waitForFunction(()=>document.querySelector('#strategyStatus').textContent.includes('已保存策略版本'));
+        await second.locator('#close-workbench').click();
+        await second.locator('#showGarage').click();
         await second.locator('#queue:enabled').waitFor();
+        await page.locator('#showGarage').click();
         await page.locator('#queue:enabled').waitFor();
         await page.locator('#queue').click();
         await second.locator('#queue').click();
+        await page.locator('#close-account').click();
+        await page.locator('#showHistory').click();
         await page.waitForFunction(()=>[...document.querySelectorAll('#history tr')].filter(row=>row.querySelector('button')).length===2);
         await second.waitForFunction(()=>document.querySelector('#history tr')?.textContent.includes('浏览器对手') &&
           document.querySelector('#history tr button'));
@@ -186,6 +202,11 @@ test('PostgreSQL permissions and online match workflow', {timeout:60_000}, async
         const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
         await mobile.goto(origin);
         assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth===window.innerWidth),true);
+        assert.equal(await mobile.evaluate(()=>document.querySelector('.side').getBoundingClientRect().top>
+          document.querySelector('.arena').getBoundingClientRect().top),true);
+        await mobile.locator('#showRules').click();
+        await mobile.locator('#rules[open] #prompt').waitFor();
+        await mobile.locator('#close-rules').click();
         await mobile.screenshot({path:join(tmpdir(),'tank-arena-mobile.png'),fullPage:true});
       } finally {await browser.close();}
     });

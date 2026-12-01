@@ -3,49 +3,97 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light">
   <title>坦克策略竞技场</title>
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.mjs"></script>
 </head>
 <body>
-  <header class="top">
-    <a class="brand" href="/">坦克策略竞技场</a>
-    <nav aria-label="页面导航">
-      <a href="#practice">试玩</a>
-      <a href="#workbench">策略</a>
-      <a href="#standings">榜单</a>
-    </nav>
-    <a id="sessionLink" href="#account">登录</a>
+<svg class="sprite" width="0" height="0" aria-hidden="true"><symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17" cy="18" r="2.2"/></symbol>
+<symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13v1.5M15 13v1.5M2 13v3M22 13v3"/><circle cx="12" cy="3.2" r="1"/></symbol>
+<symbol id="i-ff" viewBox="0 0 24 24"><path d="M4 6l8 6-8 6zM12 6l8 6-8 6z"/></symbol>
+<symbol id="i-gamepad" viewBox="0 0 24 24"><rect x="2.5" y="7.5" width="19" height="10" rx="5"/><path d="M7 10.5v4M5 12.5h4"/><circle cx="15.5" cy="11.5" r=".9"/><circle cx="18" cy="13.5" r=".9"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 8v4l3 2"/></symbol>
+<symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+<symbol id="i-shrink" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7.5 11l4.5 4.5 4.5-4.5M5 20h14"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
+<symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 0 1-8 0z"/><path d="M8 6H4v2a3 3 0 0 0 4 3M16 6h4v2a3 3 0 0 1-4 3M12 14v4M8 20h8"/></symbol>
+<symbol id="i-tank" viewBox="0 0 42 21">
+<rect x="2" y="2" width="31" height="4" rx="1.5" fill="#27272a"/><rect x="2" y="15" width="31" height="4" rx="1.5" fill="#27272a"/>
+<rect x="4" y="5" width="27" height="11" rx="3" fill="currentColor" stroke="#111" stroke-width="1.2"/>
+<rect x="18" y="8.5" width="22" height="4" rx="1.2" fill="#27272a" stroke="#111" stroke-width="1"/>
+<circle cx="17" cy="10.5" r="4.6" fill="currentColor" stroke="#111" stroke-width="1.5"/></symbol></svg>
+<div id="appShell">
+  <header class="topbar">
+    <div class="brand">
+      <svg class="tk brand-tank" aria-hidden="true"><use href="#i-tank"></use></svg>
+      <h1>TANK TROUBLE 2</h1>
+      <span id="modeBadge" class="badge">待开始</span>
+    </div>
+    <div class="meta">
+      <span id="roundLabel">第 1 局</span>
+      <span id="mazeLabel" class="mono">迷宫 11×7</span>
+      <div class="timer"><span>TIME</span><output id="clock" for="seek" class="mono">0:00.0</output></div>
+      <button type="button" class="btn " id="sessionLink" ><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg><span>登录</span></button>
+    </div>
   </header>
-  <main>
-    <section class="intro">
-      <h1>坦克策略竞技场</h1>
-      <p>编写坦克策略，在迷宫中训练，再加入一对一排位。</p>
+  <main class="layout">
+    <section id="practice" class="arena" aria-label="战场">
+      <div class="stage" id="stage">
+        <div class="canvas-wrap">
+          <canvas id="battle" width="836" height="532" aria-label="坦克对战画面"></canvas>
+          <div class="overlay" id="readyOverlay">
+            <div class="ready">
+              <strong>战场已就绪</strong>
+              <p>运行示例，或导入自己的策略开始练习。</p>
+              <button type="button" class="btn primary" id="samplePractice" ><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始练习</span></button>
+            </div>
+          </div>
+          <span id="replayLabel" class="pill" hidden></span>
+          <p id="battleStatus" class="pill battle-status" role="status" hidden></p>
+        </div>
+      </div>
+      <nav class="toolbar" aria-label="战场工具栏">
+        <button type="button" class="btn active keep" id="play" ><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始</span></button>
+        <button type="button" class="btn keep" id="speed" aria-label="切换回放倍速"><svg class="ic" aria-hidden="true"><use href="#i-ff"></use></svg><span>1x</span></button>
+        <button type="button" class="btn " id="showRules" aria-label="规则"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg><span>规则</span></button>
+        <button type="button" class="btn " id="showStrategy" aria-label="策略"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg><span>策略</span></button>
+        <button type="button" class="btn " id="showGarage" aria-label="坦克"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg><span>坦克</span></button>
+        <button type="button" class="btn " id="showHistory" aria-label="对战记录"><svg class="ic" aria-hidden="true"><use href="#i-history"></use></svg><span>回放</span></button>
+        <button type="button" class="btn " id="fullscreen" aria-label="全屏"><svg class="ic" aria-hidden="true"><use href="#i-expand"></use></svg><span>全屏</span></button>
+      </nav>
+      <div class="replaybar" id="replayControls" hidden>
+        <label for="round">局次</label><select id="round" disabled></select>
+        <input id="seek" type="range" min="0" max="0" value="0" aria-label="回放进度" disabled>
+      </div>
     </section>
-
-    <div class="grid">
-      <section id="practice" class="surface practice" aria-labelledby="practiceTitle">
-        <div class="section-head">
-          <div><h2 id="practiceTitle">战场</h2><p id="replayLabel">浏览器练习不计入排名。</p></div>
-          <button id="samplePractice" type="button">观摩示例</button>
+    <aside class="side" aria-label="战绩侧栏">
+      <section class="card score" id="standings" aria-labelledby="boardTitle">
+        <div class="card-hd"><h2 id="boardTitle"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg> 赛季榜单</h2><span>一对一排位</span></div>
+        <div class="board-tabs">
+          <button id="wins" class="btn" type="button" aria-pressed="true">胜场榜</button>
+          <button id="rate" class="btn" type="button" aria-pressed="false">胜率榜</button>
         </div>
-        <canvas id="battle" width="836" height="532" aria-label="坦克对战画面"></canvas>
-        <div class="replay-controls">
-          <button id="play" type="button" disabled>播放</button>
-          <label><span>局次</span><select id="round" disabled aria-label="选择回放局次"></select></label>
-          <label class="scrub" for="seek"><span>进度</span><input id="seek" type="range" min="0" max="0" value="0" disabled></label>
-          <output id="clock" for="seek">0.0 秒</output>
-        </div>
-        <p id="battleStatus" class="notice" role="status"></p>
+        <ol id="board" class="score-list"></ol>
+        <p id="boardStatus" class="empty" role="status"></p>
+        <div class="legend"><span>平局计入场次</span><span>满 10 场参与胜率排名</span></div>
       </section>
-
-      <section id="workbench" class="surface bench" aria-labelledby="strategyTitle">
-        <div class="section-head">
-          <div><h2 id="strategyTitle">策略工作台</h2><p>先校验 JSON，再练习或保存版本。</p></div>
-        </div>
-        <div class="row wrap">
-          <button type="button" id="copyRules" class="secondary">复制规则给 AI</button>
+      <section class="card battle-card" id="currentBattle" hidden aria-labelledby="battleNamesTitle">
+        <div class="card-hd"><h2 id="battleNamesTitle"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg> 本场坦克</h2></div>
+        <ul id="battleNames" class="score-list"></ul>
+      </section>
+    </aside>
+  </main>
+</div>
+<dialog id="workbench" class="modal " aria-labelledby="workbenchTitle">
+  <header class="m-hd"><h2 id="workbenchTitle"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg>策略工作台</h2><form method="dialog"><button  class="btn sq" id="close-workbench" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
+  <div class="m-bd"><div class="row wrap"><button type="button" class="btn primary" id="copyRules" ><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg><span>复制规则给 AI</span></button>
           <button type="button" id="fillExample">填入示例</button>
         </div>
         <form id="strategyForm" class="stack">
@@ -59,24 +107,17 @@
             <button id="saveVersion" type="submit" disabled>保存策略版本</button>
           </div>
           <p id="strategyStatus" class="notice" role="status"></p>
-        </form>
-        <details id="rules">
-          <summary>查看固定规则和 AI 提示词</summary>
-          <p id="rulesText" class="rule-text"></p>
-          <label class="stack" for="prompt">可复制的完整提示词
-            <textarea id="prompt" rows="7" readonly></textarea>
-          </label>
-        </details>
-      </section>
-    </div>
-
-    <div class="grid bottom-grid">
-      <section class="surface" id="account" aria-labelledby="accountTitle">
-        <div class="section-head">
-          <div><h2 id="accountTitle">我的坦克</h2><p id="accountStatus">登录后保存策略和参加排位。</p></div>
-          <button type="button" id="logout" hidden>退出</button>
-        </div>
-        <form id="loginForm" class="stack" hidden>
+        </form></div>
+</dialog>
+<dialog id="rules" class="modal " aria-labelledby="rulesTitle">
+  <header class="m-hd"><h2 id="rulesTitle"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg>固定规则</h2><form method="dialog"><button  class="btn sq" id="close-rules" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
+  <div class="m-bd"><p id="rulesText" class="rule-text"></p><button type="button" class="btn primary" id="copyRulesFromRules" ><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg><span>复制规则给 AI</span></button>
+<label class="stack" for="prompt">完整提示词<textarea id="prompt" rows="8" readonly></textarea></label>
+<p id="rulesStatus" class="notice" role="status"></p></div>
+</dialog>
+<dialog id="account" class="modal " aria-labelledby="accountTitle">
+  <header class="m-hd"><h2 id="accountTitle"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg>我的坦克</h2><form method="dialog"><button  class="btn sq" id="close-account" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
+  <div class="m-bd"><div class="row wrap account-head"><p id="accountStatus">登录后保存策略和参加排位。</p><button type="button" class="btn " id="logout" hidden><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span>退出</span></button></div><form id="loginForm" class="stack" hidden>
           <label for="invite">邀请码</label>
           <input id="invite" type="text" autocomplete="off" placeholder="已有账号可以留空">
           <button type="submit" class="primary">登录或凭邀请码注册</button>
@@ -104,29 +145,16 @@
           <p id="ownStats" class="hint"></p>
           <p id="queueStatus" class="notice" role="status"></p>
         </div>
-        <p id="accountFeedback" class="notice" role="status"></p>
-      </section>
-
-      <section class="surface" id="standings" aria-labelledby="boardTitle">
-        <div class="section-head"><div><h2 id="boardTitle">赛季榜单</h2><p>胜率包含平局，至少 10 场可进入胜率榜。</p></div></div>
-        <div class="row">
-          <button id="wins" type="button" aria-pressed="true">胜场榜</button>
-          <button id="rate" type="button" aria-pressed="false">胜率榜</button>
-        </div>
-        <div class="table-wrap">
-          <table><thead><tr><th>排名</th><th>玩家</th><th>坦克</th><th>胜场</th><th>场次</th><th>胜率</th></tr></thead><tbody id="board"></tbody></table>
-        </div>
-        <p id="boardStatus" class="notice" role="status"></p>
-      </section>
-    </div>
-    <section id="historyPanel" class="surface" aria-labelledby="historyTitle" hidden>
-      <div class="section-head"><div><h2 id="historyTitle">我的对战记录</h2><p>回放仅参赛双方可见。</p></div></div>
-      <div class="table-wrap">
+        <p id="accountFeedback" class="notice" role="status"></p></div>
+</dialog>
+<dialog id="historyPanel" class="modal m-lg" aria-labelledby="historyPanelTitle">
+  <header class="m-hd"><h2 id="historyPanelTitle"><svg class="ic" aria-hidden="true"><use href="#i-history"></use></svg>我的对战记录</h2><form method="dialog"><button  class="btn sq" id="close-historyPanel" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
+  <div class="m-bd"><p class="hint">回放仅参赛双方可见。</p><div class="table-wrap">
         <table><thead><tr><th>开始时间</th><th>我的坦克</th><th>对方坦克</th><th>比分</th><th>结果</th><th>回放</th></tr></thead><tbody id="history"></tbody></table>
       </div>
       <p id="historyStatus" class="notice" role="status"></p>
       <button id="more" type="button" hidden>加载更早的比赛</button>
-    </section>
-  </main>
+    </div>
+</dialog>
 </body>
 </html>
