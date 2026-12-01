@@ -1,0 +1,25 @@
+{
+  "version": "tank-ranked-v2",
+  "mobility": {"forward": 110, "reverse": 95, "turn": 95},
+  "rules": [
+    {"when": [{"field": "incomingImpactMs", "op": "lte", "value": 300}], "do": {"move": "evade", "shoot": "safe", "aim": "enemy"}},
+    {"when": [{"field": "objectiveActive", "op": "eq", "value": true}, {"field": "objectiveState", "op": "eq", "value": "enemy"}], "do": {"move": "contest", "aim": "enemy", "shoot": "safe"}},
+    {"when": [{"field": "objectiveActive", "op": "eq", "value": true}, {"field": "ownCaptureMs", "op": "gte", "value": 1200}], "do": {"move": "guard", "aim": "enemy", "shoot": "safe"}},
+    {"when": [{"field": "objectiveActive", "op": "eq", "value": true}, {"field": "remainingMs", "op": "lte", "value": 35000}], "do": {"move": "capture", "aim": "enemy", "shoot": "safe"}},
+    {"when": [{"field": "objectiveActive", "op": "eq", "value": true}], "do": {"move": "capture", "aim": "enemy", "shoot": "safe"}},
+    {"when": [{"field": "powerupExpiresMs", "op": "gte", "value": 1000, "powerup": "laser"}, {"field": "powerupEtaMs", "op": "lte", "value": 2000, "powerup": "laser"}], "do": {"move": "collect", "shoot": "safe", "powerup": "laser"}},
+    {"when": [{"field": "powerupExpiresMs", "op": "gte", "value": 1000, "powerup": "missile"}, {"field": "powerupEtaMs", "op": "lte", "value": 2000, "powerup": "missile"}], "do": {"move": "collect", "shoot": "safe", "powerup": "missile"}},
+    {"when": [{"field": "powerupDistancePx", "op": "lte", "value": 160}, {"field": "enemyDistancePx", "op": "gte", "value": 100}], "do": {"move": "collect", "shoot": "safe"}},
+    {"when": [{"field": "enemyWeapon", "op": "eq", "value": "laser"}, {"field": "enemyDistancePx", "op": "lte", "value": 220}], "do": {"move": "cover", "aim": "enemy", "shoot": "safe"}},
+    {"when": [{"field": "enemyWeapon", "op": "eq", "value": "shotgun"}, {"field": "enemyDistancePx", "op": "lte", "value": 130}], "do": {"move": "retreat", "aim": "enemy", "shoot": "safe"}},
+    {"when": [{"field": "enemyDistancePx", "op": "lte", "value": 65}], "do": {"move": "retreat", "aim": "enemy", "shoot": "safe"}},
+    {"when": [{"field": "shotOpportunity", "op": "eq", "value": "direct"}, {"field": "enemyDistancePx", "op": "lte", "value": 280}], "do": {"move": "hold", "aim": "enemy", "shoot": "safe", "minDurationMs": 120}},
+    {"when": [{"field": "bounceShot", "op": "eq", "value": true}, {"field": "enemyVisible", "op": "eq", "value": false}], "do": {"move": "seekBounce", "aim": "bounce", "shoot": "safe"}},
+    {"when": [{"field": "deadEnd", "op": "eq", "value": true}, {"field": "enemyDistancePx", "op": "lte", "value": 220}], "do": {"move": "retreat", "aim": "enemy", "shoot": "safe"}},
+    {"when": [{"field": "noEngagementMs", "op": "gte", "value": 1800}, {"field": "noProgressMs", "op": "gte", "value": 600}], "do": {"move": "pursue", "aim": "enemy", "shoot": "safe", "minDurationMs": 300}},
+    {"when": [{"field": "enemyVisible", "op": "eq", "value": false}, {"field": "noProgressMs", "op": "gte", "value": 900}], "do": {"move": "flank", "aim": "junction", "shoot": "safe", "minDurationMs": 400, "interruptOnThreat": true}},
+    {"when": [{"field": "noEngagementMs", "op": "gte", "value": 2500}, {"field": "junctionNearby", "op": "eq", "value": true}], "do": {"move": "junction", "aim": "junction", "shoot": "safe", "minDurationMs": 300}},
+    {"when": [{"field": "coverNearby", "op": "eq", "value": true}, {"field": "forwardRisk", "op": "gte", "value": 40}], "do": {"move": "cover", "aim": "enemy", "shoot": "safe"}}
+  ],
+  "fallback": {"move": "pursue", "aim": "enemy", "shoot": "safe"}
+}

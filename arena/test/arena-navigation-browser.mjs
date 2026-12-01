@@ -74,6 +74,8 @@ export async function testArenaNavigation(browser,origin,device={}) {
     assert.deepEqual(posts,[]);
     await page.locator('#prepareStrategy').click();
     assert.equal(new URL(page.url()).pathname,'/workbench');
+    assert.match(await page.locator('#guideSelection').textContent(),/尚无出战策略可复制或导出/);
+    assert.equal(await page.locator('#currentVersionActions').isVisible(),false);
     await page.locator('#guideImport').click();
     await page.locator('#strategy').fill(JSON.stringify(EXAMPLE));
     const submitting=responseAt('/api/strategies');

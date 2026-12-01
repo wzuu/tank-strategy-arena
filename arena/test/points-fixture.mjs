@@ -8,10 +8,13 @@ import {migrate} from '../src/migrate.mjs';
 import {strategyData} from '../src/validation.mjs';
 import {EXAMPLE,LEGACY_EXAMPLE} from '../src/strategy-spec.mjs';
 import {createChallenge,leaderboard,leaseMatch,practiceOpponent,settle} from '../src/ranking.mjs';
-import {RANKED_MODE,POINTS_SEASON} from '../src/ranking-mode.mjs';
+import {INITIAL_POINTS,RANKED_MODE,POINTS_SEASON} from '../src/ranking-mode.mjs';
+import {rankedSystemOpponents} from '../src/system-opponents.mjs';
+import {pointsDefender} from '../src/points.mjs';
 import {submitStrategy} from '../src/garage.mjs';
 import {runMatch} from '../src/run-match.mjs';
 import {listPersonalHistory} from '../src/personal-history.mjs';
+import {testBotLeaderTraining} from './bot-leader-training.mjs';
 
 const admin=new pg.Pool({connectionString:process.env.TEST_ADMIN_URL});
 const worker=new pg.Pool({connectionString:process.env.TEST_WORKER_URL});
@@ -41,7 +44,15 @@ try {
   assert.equal(RANKED_MODE,'points');
   await migrate(admin);
   await admin.query(await readFile(new URL('../src/roles.sql',import.meta.url),'utf8'));
+  const initialBoard=await leaderboard(api,'points');
+  const orderedBots=[...rankedSystemOpponents].sort((a,b)=>a.key<b.key?-1:1);
+  assert.deepEqual(initialBoard.rows.map(r=>[r.type,r.bot_key,r.tank_name,r.points,r.rank,r.games,r.wins]),
+    orderedBots.map(bot=>['system',bot.key,bot.name,INITIAL_POINTS,1,0,0]));
+  const initialLeader=await practiceOpponent(api);
+  assert.equal(initialLeader.bot_version,orderedBots[0].id);
+  assert.deepEqual(initialLeader.strategy,orderedBots[0].strategy);
   const a=await player('低分'),b=await player('同分甲'),c=await player('同分乙'),d=await player('较高');
+  await testBotLeaderTraining(api,a,b,orderedBots[0]);
   const retryAfterQualification=randomUUID();
   for (const [p,winners] of [[a,[1,1,1,1,1]],[b,[0,1,null,null,null]],[c,[null,null,null,null,null]],[d,[0,0,0,1,null]]]) {
     const placement=await start(p);
@@ -61,16 +72,20 @@ try {
         assert.deepEqual(spawn(rounds[i],0),spawn(rounds[i+1],1));
         assert.deepEqual(spawn(rounds[i],1),spawn(rounds[i+1],0));
       }
-      await assert.rejects(start(a,retryAfterQualification),noOpponent);
+      assert.deepEqual([job.entries[1].bot_key,job.entries[1].bot_version],['doubao2.1','doubao2.1-v1']);
+      assert.equal((await pointsDefender(api,a.id,90)).bot_key,orderedBots[0].key);
     }
   }
   const board=await leaderboard(api,'points',a.id);
-  assert.deepEqual(board.rows.map(r=>[r.points,r.rank]),[[104,1],[100,2],[100,2],[90,4]]);
-  assert.deepEqual(board.standing,{rank:4,points:90});
-  await assert.rejects(start(d),noOpponent);
+  assert.deepEqual(board.rows.map(r=>[r.points,r.rank]),[[106,1],[104,2],...Array.from({length:5},()=>[100,3]),[90,8]]);
+  assert.deepEqual(board.standing,{rank:8,points:90});
+  const openingBot=board.rows.find(r=>r.bot_key==='doubao2.1');
+  assert.deepEqual([openingBot.games,openingBot.wins],[4,1]);
+  await admin.query('UPDATE season_bots SET points=$1 WHERE season=$2',[INITIAL_POINTS,POINTS_SEASON]);
+  await assert.rejects(start(d,retryAfterQualification),noOpponent);
   const stable=b.id<c.id ? b : c,other=stable===b?c:b;
   const predicted=await submitStrategy(api,stable.id,{source:JSON.stringify(EXAMPLE)});
-  const picked=await start(a,retryAfterQualification);
+  const picked=await start(a);
   assert.equal(picked.opponent,stable.tank.name);
   const latest=await submitStrategy(api,stable.id,{source:JSON.stringify({...EXAMPLE,rules:[]})});
   const first=await finish(picked,[null,null,null,null,null]);
@@ -100,7 +115,7 @@ try {
       [id,slot,p.id,p.tank.id,p.version.id,p.tank.name]);
   }
   const skipped=await start(a);
-  assert.equal(skipped.opponent,stable.tank.name);
+  assert.equal(skipped.opponent,orderedBots[0].name);
   await finish(skipped,[null,null,null,null,null]);
   await admin.query('UPDATE season_points SET points=104 WHERE user_id=$1 AND season=$2',[stable.id,POINTS_SEASON]);
   await assert.rejects(start(stable),noOpponent);
@@ -115,7 +130,15 @@ try {
     INSERT INTO season_points(season,user_id,points,games,wins) SELECT $1,id,900,1,0 FROM inserted`,[POINTS_SEASON]);
   assert.equal((await leaderboard(api,'points',a.id)).rows.length,100);
   const outside=await start(a);
-  assert.ok([stable.tank.name,d.tank.name].includes(outside.opponent));
+  assert.ok(orderedBots.some(bot=>bot.name===outside.opponent));
+  assert.ok(!(await leaderboard(api,'points')).rows.some(r=>r.tank_name===outside.opponent));
+  await finish(outside,[null,null,null,null,null]);
+  await admin.query('UPDATE season_bots SET points=105 WHERE season=$1 AND bot_key=$2',[POINTS_SEASON,orderedBots[0].key]);
+  assert.equal((await finish(await start(d,retryAfterQualification),[null,null,null,null,null])).entries[1].bot_key,orderedBots[0].key);
+  const {testMixedPoints}=await import('./mixed-points-cases.mjs');
+  await testMixedPoints({admin,api,worker,player,start,finish});
+  const {testBotSchedule}=await import('./bot-schedule-fixture.mjs');
+  await testBotSchedule({admin,worker,api});
   await assert.rejects(worker.query('UPDATE strategies SET digest=$1',[strategyData(JSON.stringify(EXAMPLE)).hash]),{code:'42501'});
 } finally {
   await Promise.all([admin.end(),api.end(),worker.end()]);

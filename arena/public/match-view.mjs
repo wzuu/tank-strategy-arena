@@ -24,6 +24,7 @@ export function rankedLabel(match) {
   if (match.kind==='qualification') return '积分定级赛';
   if (match.kind==='placement') return 'Elo 定级赛';
   if (match.kind==='system') return 'Elo 系统排位';
+  if (match.ranking_mode==='points' && match.system_opponent) return match.slot===1?'积分排位 · 防守系统人机':'积分排位 · 挑战系统人机';
   return match.ranking_mode==='points'?'积分排位':'Elo 排位';
 }
 const rankName=value=>value==null?'未上榜':'第 '+value+' 名';
@@ -37,7 +38,7 @@ export function rankingChange(match) {
   if (match.status!=='completed') return '—';
   if (match.ranking_mode==='points' || match.kind==='qualification') {
     const lines=[pointsLine('我方',match.points_before,match.points_after,match.rank_before,match.rank_after)];
-    if (match.kind!=='qualification') lines.push(pointsLine('对方',match.opponent_points_before,match.opponent_points_after,
+    if (match.kind!=='qualification' || match.opponent_points_after!=null) lines.push(pointsLine('对方',match.opponent_points_before,match.opponent_points_after,
       match.opponent_rank_before,match.opponent_rank_after));
     return lines.join('\n');
   }
@@ -94,6 +95,7 @@ export function initScoreboard() {
   function clear(own,opponent) {
     previousClip=null;
     completedCount=-1;
+    $('team0').closest('.scoreboard').dataset.first=0;
     set('team0',own || '我方坦克');set('team1',opponent || '等待对手');
     set('points0','—');set('points1','—');set('drawCount','');
     set('status0','');set('status1','');

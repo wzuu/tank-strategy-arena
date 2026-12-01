@@ -1,4 +1,5 @@
 import validate from './generated/validate.mjs';
+import {LIMITS} from './generated/strategy-spec.mjs';
 
 export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrategy,loadLoadout,startBatch}) {
   const $=id=>document.getElementById(id);
@@ -15,6 +16,59 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
   function selection() {
     const {tank,version}=state.loadout ?? {};
     return tank && version?{tank:tank.id,version:version.id}:null;
+  }
+  function versionActions(version) {
+    const group=document.createElement('div'),controls=document.createElement('div'),status=document.createElement('p');
+    controls.className='row wrap';
+    status.className='notice';
+    status.setAttribute('role','status');
+    const label=version.digest.slice(0,12);
+    group.setAttribute('role','group');
+    group.setAttribute('aria-label','策略版本 '+label);
+    group.append(controls,status);
+    if (!version.strategy) {
+      status.textContent='该版本缺少策略原文，无法复制或导出。';
+      return group;
+    }
+    // Preserve array order and keep exported files within the existing import size limit.
+    const formatted=JSON.stringify(version.strategy,null,2);
+    const source=new TextEncoder().encode(formatted).length<=LIMITS.bytes?formatted:JSON.stringify(version.strategy);
+    const copy=document.createElement('button'),download=document.createElement('button');
+    copy.type=download.type='button';
+    copy.textContent='复制策略 JSON';download.textContent='导出 JSON';
+    controls.append(copy,download);
+    copy.addEventListener('click',async()=>{
+      try {
+        if (!navigator.clipboard?.writeText) {
+          status.textContent='当前浏览器无法使用剪贴板，可导出 JSON 或从版本详情中复制。';
+          return;
+        }
+        await navigator.clipboard.writeText(source);
+        status.textContent='已复制策略版本 '+label+'。';
+      } catch {
+        status.textContent='复制失败，请允许本站访问剪贴板，或使用导出 JSON。';
+      }
+    });
+    download.addEventListener('click',()=>{
+      let url;
+      const link=document.createElement('a');
+      try {
+        if (!('download' in link)) throw new Error();
+        url=URL.createObjectURL(new Blob([source],{type:'application/json'}));
+        link.href=url;
+        link.download='strategy-'+label+'-'+version.id.slice(0,8)+'.json';
+        link.hidden=true;
+        group.append(link);
+        link.click();
+        status.textContent='已请求下载 '+link.download+'。';
+      } catch {
+        status.textContent='无法开始下载，请重试或复制策略 JSON。';
+      } finally {
+        link.remove();
+        if (url) setTimeout(()=>URL.revokeObjectURL(url),60000);
+      }
+    });
+    return group;
   }
   function versionBody(version) {
     const body=document.createElement('div');
@@ -37,21 +91,26 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
     const member=Boolean(state.user);
     $('guideGuest').hidden=member;
     $('guideMember').hidden=!member;
-    $('versionPanel').hidden=!member;
+    $('versionPanel').hidden=!member || Boolean(state.loadoutError);
     $('otherGarage').hidden=!member;
     $('submitStrategy').textContent=member?'提交出战策略':'登录并提交出战策略';
     $('submitStrategy').disabled=submitting;
     $('submitDraft').disabled=submitting;
     if (!member) return;
-    const {tank,version,versions=[]}=state.loadout ?? {};
+    const {tank,version,versions=[]}=state.loadoutError?{}:state.loadout ?? {};
     $('guideReady').hidden=!selection();
     $('guideBatch').disabled=Boolean(state.batchPending);
-    $('guideSelection').textContent=version?tank.name+' · '+version.digest.slice(0,8):state.loadout?'尚无出战策略。提交有效策略后即可出战。':'正在读取版本…';
-    const fingerprint=JSON.stringify([version?.id,versions.map(v=>v.id)]);
+    $('retryVersions').hidden=!state.loadoutError;
+    $('guideSelection').textContent=state.loadoutError?'读取策略版本失败，请重新读取。':
+      version?tank.name+' · '+version.digest.slice(0,8):state.loadout?'尚无出战策略可复制或导出。提交有效策略后即可出战。':'正在读取版本…';
+    const fingerprint=JSON.stringify([version?.id,versions.map(v=>v.id),Boolean(state.loadoutError)]);
     if (displayed===fingerprint) return;
     displayed=fingerprint;
     $('currentVersionDetail').hidden=!version;
-    $('currentVersionBody').replaceChildren(...(version?[versionBody(versions.find(v=>v.id===version.id) ?? version)]:[]));
+    const current=versions.find(v=>v.id===version?.id) ?? version;
+    $('currentVersionActions').hidden=!current;
+    $('currentVersionActions').replaceChildren(...(current?[versionActions(current)]:[]));
+    $('currentVersionBody').replaceChildren(...(current?[versionBody(current)]:[]));
     const previous=versions.filter(v=>v.id!==version?.id);
     $('versionEmpty').hidden=Boolean(previous.length);
     $('versionList').replaceChildren(...previous.map(versionEntry));
@@ -60,7 +119,9 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
     const entry=document.createElement('details'),summary=document.createElement('summary');
     summary.textContent=version.digest.slice(0,8)+' · '+when(version.created_at);
     entry.append(summary);
-    entry.addEventListener('toggle',()=>{if (entry.open && entry.children.length===1) entry.append(versionBody(version));});
+    entry.addEventListener('toggle',()=>{
+      if (entry.open && entry.children.length===1) entry.append(versionActions(version),versionBody(version));
+    });
     return entry;
   }
   async function otherVersions() {
@@ -74,6 +135,9 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
   }
   bind('otherGarage','toggle',async()=>{
     const read=++garageRead;
+    $('otherVersions').replaceChildren();
+    $('otherTank').replaceChildren();
+    $('otherTankLabel').hidden=true;
     if (!$('otherGarage').open) return;
     $('otherGarageStatus').textContent='正在读取其他坦克…';
     const {tanks}=await api('/api/tanks');
@@ -142,6 +206,7 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
     openEditor(true);
   });
   bind('guideImport','click',()=>openEditor(true));
+  bind('retryVersions','click',()=>loadLoadout(),'guideFeedback');
   bind('guideLogin','click',()=>showDialog('account'));
   bind('inspectDraft','click',async()=>{
     const {draft}=await api('/api/strategy-drafts/'+$('draftChoice').value);

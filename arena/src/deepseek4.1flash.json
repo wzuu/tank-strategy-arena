@@ -1,0 +1,19 @@
+{
+  "version": "tank-ranked-v2",
+  "mobility": {"forward": 100, "reverse": 100, "turn": 100},
+  "rules": [
+    {"when": [{"field": "incomingImpactMs", "op": "lte", "value": 320}], "do": {"move": "evade", "shoot": "safe", "aim": "enemy", "minDurationMs": 220, "interruptOnThreat": true}},
+    {"when": [{"field": "objectiveActive", "op": "eq", "value": true}, {"field": "objectiveState", "op": "eq", "value": "enemy"}], "do": {"move": "contest", "aim": "enemy", "shoot": "safe", "minDurationMs": 400}},
+    {"when": [{"field": "objectiveActive", "op": "eq", "value": true}, {"field": "objectiveEtaMs", "op": "lte", "value": 4000}], "do": {"move": "capture", "aim": "enemy", "shoot": "safe", "minDurationMs": 350}},
+    {"when": [{"field": "objectiveActive", "op": "eq", "value": true}], "do": {"move": "capture", "aim": "enemy", "shoot": "safe", "minDurationMs": 300}},
+    {"when": [{"field": "directShot", "op": "eq", "value": true}, {"field": "enemyDistancePx", "op": "lte", "value": 240}], "do": {"move": "hold", "aim": "enemy", "shoot": "safe", "minDurationMs": 120, "interruptOnThreat": true}},
+    {"when": [{"field": "powerupExpiresMs", "op": "gte", "value": 2000}, {"field": "powerupEtaMs", "op": "lte", "value": 1500}], "do": {"move": "collect", "aim": "movement", "shoot": "safe", "minDurationMs": 250}},
+    {"when": [{"field": "powerupDistancePx", "op": "lte", "value": 130}], "do": {"move": "collect", "aim": "movement", "shoot": "safe", "minDurationMs": 250}},
+    {"when": [{"field": "enemyVisible", "op": "eq", "value": false}, {"field": "noProgressMs", "op": "gte", "value": 1400}], "do": {"move": "flank", "aim": "junction", "shoot": "safe", "minDurationMs": 450, "interruptOnThreat": true}},
+    {"when": [{"field": "enemyVisible", "op": "eq", "value": false}, {"field": "enemyPathCells", "op": "lte", "value": 2}], "do": {"move": "junction", "aim": "junction", "shoot": "safe", "minDurationMs": 400, "interruptOnThreat": true}},
+    {"when": [{"field": "enemyDistancePx", "op": "lte", "value": 70}, {"field": "weapon", "op": "eq", "value": "normal"}], "do": {"move": "retreat", "aim": "enemy", "shoot": "safe", "minDurationMs": 260}},
+    {"when": [{"field": "enemyDistancePx", "op": "lte", "value": 70}], "do": {"move": "hold", "aim": "enemy", "shoot": "safe", "minDurationMs": 200}},
+    {"when": [{"field": "noEngagementMs", "op": "gte", "value": 5000}], "do": {"move": "pursue", "aim": "enemy", "shoot": "safe", "minDurationMs": 300}}
+  ],
+  "fallback": {"move": "pursue", "aim": "enemy", "shoot": "safe"}
+}

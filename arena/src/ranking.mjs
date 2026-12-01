@@ -4,7 +4,7 @@ import {COMPATIBLE_RULE_VERSIONS,RULE_VERSION} from './strategy-spec.mjs';
 import {getLoadout} from './garage.mjs';
 import {RANKED_MODE,RANKED_ROUNDS,ACTIVE_SEASON} from './ranking-mode.mjs';
 import {pointsStanding,pointsDefender,pointsLeaderboard,pointsPracticeOpponent,settlePoints} from './points.mjs';
-import {selectSystemOpponent,systemOpponentInfo} from './system-opponents.mjs';
+import {findSystemOpponent,selectSystemOpponent,systemOpponentInfo} from './system-opponents.mjs';
 import {transaction} from './db.mjs';
 import {HttpError,uuid} from './validation.mjs';
 
@@ -47,6 +47,44 @@ function rankedRequestId(user,key) {
   const hex=bytes.subarray(0,16).toString('hex');
   return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
 }
+const dailyChallengeLimit=20;
+
+async function activeUsage(client,user,botKey=null) {
+  const {rows:[usage]}=await client.query(`
+    SELECT count(*) FILTER (WHERE m.status IN ('queued','running'))>0 AS busy,
+      count(*) FILTER (WHERE m.queued_at>=now()-interval '24 hours')::int AS daily
+    FROM entries e JOIN matches m ON m.id=e.match_id
+    WHERE (e.user_id=$1 OR (e.bot_key=$2 AND m.season=$3))
+      AND (e.slot=0 OR m.kind='legacy') AND m.status<>'invalid'`,[user,botKey,ACTIVE_SEASON]);
+  return usage;
+}
+
+async function insertRankedMatch(client,id,kind,participants,systemId=null) {
+  await client.query(`
+    INSERT INTO matches(id,kind,season,engine_version,rule_version,seed,system_opponent,ranking_mode,mixed_points)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[id,kind,ACTIVE_SEASON,ENGINE_VERSION,RULE_VERSION,randomInt(1,2**32),systemId,RANKED_MODE,RANKED_MODE==='points']);
+  for (const [slot,e] of participants.entries()) {
+    await client.query(`INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name,bot_key,bot_version)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[id,slot,e.user_id,e.tank_id,e.strategy_id,e.tank_name,e.bot_key,e.bot_version]);
+  }
+}
+
+// Called inside the scheduler's transaction, after taking the same lock as player challenges.
+export async function createScheduledBotMatch(client,botKey) {
+  if (RANKED_MODE!=='points') return null;
+  const {rows:[bot]}=await client.query(`SELECT b.bot_key,b.version_id AS bot_version,b.name AS tank_name,b.points
+    FROM season_bots b JOIN settings ON settings.id AND settings.ranked_enabled
+    WHERE b.season=$1 AND b.bot_key=$2`,[ACTIVE_SEASON,botKey]);
+  if (!bot) return null;
+  const usage=await activeUsage(client,null,botKey);
+  if (usage.busy || usage.daily>=dailyChallengeLimit) return null;
+  const opponent=await pointsDefender(client,null,bot.points,botKey);
+  if (!opponent) return null;
+  const id=randomUUID();
+  await insertRankedMatch(client,id,'challenge',[bot,opponent]);
+  return id;
+}
+
 export async function createChallenge(db, user, tank, version, key) {
   const id=key===undefined?randomUUID():rankedRequestId(user,key);
   return transaction(db, async client => {
@@ -74,14 +112,9 @@ export async function createChallenge(db, user, tank, version, key) {
       FROM strategies s JOIN tanks t ON t.id=s.tank_id
       WHERE s.id=$1 AND t.id=$2 AND t.owner_id=$3 AND s.rule_version=ANY($4)`,[version,tank,user,COMPATIBLE_RULE_VERSIONS]);
     if (!challenger) throw new HttpError(404,'找不到适用于当前规则的策略。');
-    const {rows:[usage]} = await client.query(`
-      SELECT
-        count(*) FILTER (WHERE (e.slot=0 OR m.kind='legacy') AND m.status IN ('queued','running'))>0 AS busy,
-        count(*) FILTER (WHERE (e.slot=0 OR m.kind='legacy') AND m.status<>'invalid'
-          AND m.queued_at>=now()-interval '24 hours')::int AS daily
-      FROM entries e JOIN matches m ON m.id=e.match_id WHERE e.user_id=$1`,[user]);
+    const usage=await activeUsage(client,user);
     if (usage.busy) throw new HttpError(409,'本账号已有一场待结算的主动排位。');
-    if (usage.daily >= 20) throw new HttpError(429,'已达到 24 小时内主动发起 20 场的排位上限。');
+    if (usage.daily>=dailyChallengeLimit) throw new HttpError(429,'已达到 24 小时内主动发起 20 场的排位上限。');
     let defender,kind;
     if (RANKED_MODE==='points') {
       const {points}=await pointsStanding(client,user);
@@ -96,19 +129,12 @@ export async function createChallenge(db, user, tank, version, key) {
       kind=defender ? 'challenge' : 'system';
     }
     const system=selectSystemOpponent(kind);
-    await client.query(`
-      INSERT INTO matches(id,kind,season,engine_version,rule_version,seed,system_opponent,ranking_mode)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[id,kind,ACTIVE_SEASON,ENGINE_VERSION,RULE_VERSION,randomInt(1,2**32),system?.id ?? null,RANKED_MODE]);
-    const participants = defender ? [challenger,defender] : [challenger];
-    for (const [slot,entry] of participants.entries()) {
-      await client.query(`
-        INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name) VALUES($1,$2,$3,$4,$5,$6)`,
-      [id,slot,entry.user_id,entry.tank_id,entry.strategy_id,entry.tank_name]);
-    }
+    if (kind==='qualification') defender={bot_key:system.key,bot_version:system.id,tank_name:system.name};
+    await insertRankedMatch(client,id,kind,defender ? [challenger,defender] : [challenger],system?.id);
     await client.query('UPDATE profiles SET ranked_tank_id=$1 WHERE id=$2',[tank,user]);
     return {
       id,status:'queued',kind,ranking_mode:RANKED_MODE,round_count:RANKED_ROUNDS,tank_id:tank,tank_name:challenger.tank_name,strategy_id:version,
-      strategy_digest:challenger.digest,system_opponent:system?.id ?? null,opponent:defender?.tank_name ?? system.name
+      strategy_digest:challenger.digest,system_opponent:defender?.bot_version ?? system?.id ?? null,opponent:defender?.tank_name ?? system.name
     };
   });
 }
@@ -130,11 +156,18 @@ export async function leaseMatch(db) {
     [[ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS],randomUUID()]);
     if (!job) return null;
     const {rows} = await client.query(`
-      SELECT e.slot,e.user_id,e.tank_name,e.strategy_id,s.digest,s.strategy
-      FROM entries e JOIN strategies s ON s.id=e.strategy_id
+      SELECT e.slot,e.user_id,e.tank_name,e.strategy_id,s.digest,s.strategy,e.bot_key,e.bot_version
+      FROM entries e LEFT JOIN strategies s ON s.id=e.strategy_id
       WHERE e.match_id=$1 ORDER BY e.slot`, [job.id]);
+    for (const entry of rows) {
+      if (entry.bot_version) {
+        const bot=findSystemOpponent(entry.bot_version);
+        if (!bot || bot.key!==entry.bot_key) throw new Error('Unknown pinned bot participant');
+        entry.strategy=bot.strategy;
+      }
+    }
     const systemOpponent = systemOpponentInfo(job.kind,job.system_opponent);
-    if (systemOpponent) {
+    if (systemOpponent && rows.length===1) {
       rows.push({slot:1,tank_name:systemOpponent.name,strategy:systemOpponent.strategy});
     }
     return {...job,entries:rows};
@@ -155,7 +188,7 @@ export async function settle(db, job, result) {
     // the two leaderboard snapshots describe only this settlement.
     await client.query('SELECT pg_advisory_xact_lock(812036)');
     const {rows:[match]}=await client.query(`
-      SELECT season,kind,ranking_mode FROM matches WHERE id=$1 AND lease_token=$2 AND status='running'
+      SELECT season,kind,ranking_mode,mixed_points FROM matches WHERE id=$1 AND lease_token=$2 AND status='running'
         AND lease_until>=clock_timestamp() FOR UPDATE`,[job.id,job.lease_token]);
     if (!match) return false;
     const users=job.entries.map(entry=>entry.user_id).filter(Boolean);
@@ -167,7 +200,7 @@ export async function settle(db, job, result) {
       WHERE id=$1 AND lease_token=$2 AND status='running' AND lease_until >= clock_timestamp()`,
     [job.id,job.lease_token,result.winner,JSON.stringify(result.summary),Buffer.from(result.replay)]);
     if (!changed.rowCount) return false;
-    if (points) await settlePoints(client,job.id,match.season,job.entries,result);
+    if (points) await settlePoints(client,job.id,match.season,job.entries,result,match.mixed_points);
     else if (match.kind==='legacy' || match.kind==='challenge') {
       const [a,b]=users.map(user=>before.get(user).rating);
       const expected=1/(1+10**((b-a)/400));

@@ -93,12 +93,22 @@ let loadRead=0,loadoutChanged=false;
 async function loadLoadout(checkOnly=false) {
   if (!state.user) return;
   const read=++loadRead;
-  if (checkOnly && state.loadout) {
-    const latest=await api('/api/loadout?summary=1');
-    if (read!==loadRead || replacingAccount || latest.version?.id===state.loadout.version?.id) return;
+  let data;
+  try {
+    if (checkOnly && state.loadout && !state.loadoutError) {
+      const latest=await api('/api/loadout?summary=1');
+      if (read!==loadRead || replacingAccount || latest.version?.id===state.loadout.version?.id) return;
+    }
+    data=await api('/api/loadout');
+  } catch(error) {
+    if (read===loadRead && !replacingAccount) {
+      state.loadoutError=true;
+      guide.render();
+    }
+    throw error;
   }
-  const data=await api('/api/loadout');
   if (read!==loadRead || replacingAccount) return;
+  state.loadoutError=false;
   if (state.loadout && data.version && data.version.id!==state.loadout.version?.id) {
     loadoutChanged=true;
     text('guideFeedback','出战策略已更新 · '+data.tank.name+' · '+data.version.digest.slice(0,8)+'。');
@@ -116,8 +126,8 @@ function showRankingMode(data) {
   text('arenaMode',caption);
   text('boardMode',caption);
   $('modeRules').hidden=false;
-  text('modeRulesText',points?'先与 doubao2.1 进行五局定级，从 100 分起算。之后挑战积分严格高于自己且分差最小的可用对手。每局胜方加 2 分、负方扣 2 分，平局不计分。同分并列，榜首仍可接受挑战。':
-    '每场三局，优先匹配真人。没有合格真人时，从 doubao2.1 和 muse1.3 中等概率选择本场对手。赛季榜分为胜场榜和胜率榜。');
+  text('modeRulesText',points?'先与 doubao2.1 进行五局定级。之后挑战积分更高、分差最小的玩家或系统人机。每局胜加 2 分、负扣 2 分、平局不计分。'+(Number.isInteger(data.initialPoints)?'人机积分最低为 '+data.initialPoints+' 分。':''):
+    '每场三局，优先匹配真人。没有合格真人时，从四名系统人机中等概率选择本场对手。赛季榜分为胜场榜和胜率榜。');
 }
 let boardRead=0;
 async function refreshBoard() {
@@ -131,7 +141,7 @@ async function refreshBoard() {
   state.board=points?'points':tab==='rate'?'rate':'wins';
   $('eloTabs').hidden=points;
   text('rankingTitle',points?'赛季积分榜':'赛季榜单');
-  text('boardLegend',points?'按赛季积分从高到低排列，同分并列。':'平局计入场次，满 10 场参与胜率排名。');
+  text('boardLegend',points?'玩家与系统人机按赛季积分排名，同分并列。':'平局计入场次，满 10 场参与胜率排名。');
   let personal=state.user?'暂无排名':'登录后可查看个人排名。';
   if (standing) {
     const rank=standing.rank==null?(points?'尚未定级':'暂无排名'):'本榜第 '+standing.rank+' 名';
@@ -153,7 +163,7 @@ async function refreshBoard() {
     name.title=item.tank_name;
     const owner=document.createElement('small');
     owner.className='score-name';
-    owner.textContent=item.nickname;
+    owner.textContent=item.type==='system'?'系统人机':points?'玩家 · '+item.nickname:item.nickname;
     details.append(name,owner);
     const results=document.createElement('div');
     results.className='wins';
@@ -175,7 +185,7 @@ function showHomeStanding() {
   $('arenaStanding').hidden=!state.user || state.rankingMode!=='points' || !standing || awaitingResult;
   if ($('arenaStanding').hidden) return;
   const info=standing.rank==null?'尚未定级，首场将对阵 doubao2.1。':
-    '赛季积分 '+standing.points+' · 第 '+standing.rank+' 名'+(standing.rank===1?'（榜首，可接受其他玩家挑战）':'');
+    '赛季积分 '+standing.points+' · 第 '+standing.rank+' 名'+(standing.rank===1?'（榜首，可接受挑战）':'');
   text('arenaStanding',info);
 }
 function matchResult(item) {
@@ -235,7 +245,7 @@ function unfinished(match) {
   return match && match.status!=='completed' && match.status!=='invalid';
 }
 function systemMatchLabel(match) {
-  if (!['qualification','placement','system'].includes(match?.kind)) return '';
+  if (!match?.system_opponent && !['qualification','placement','system'].includes(match?.kind)) return '';
   return rankedLabel(match)+' · '+match.opponent;
 }
 function showRankWaiting(match) {
@@ -611,17 +621,18 @@ function draw() {
   $('seek').value=state.frame;
   text('clock',clockTime(frame.tick));
   if (!state.clip) return;
-  const caption=clipLabel+'  '+clip.players.join(' 对 ')+(effect?' · '+(effect.type==='dodge'?'极限闪避':effect.impact?'击毁':'击杀慢放'):'');
+  const first=clipMatch?.slot===1?1:0;
+  const caption=clipLabel+'  '+clip.players[first]+' 对 '+clip.players[1-first]+(effect?' · '+(effect.type==='dodge'?'极限闪避':effect.impact?'击毁':'击杀慢放'):'');
   if($('replayLabel').textContent!==caption) text('replayLabel',caption);
   const finished=state.frame===round.frames.length-1 && replayMs>=replayTime.durationMs;
-  scoreboard.frame(clip,state.round,state.frame,clipMatch?.slot===1?1:0,finished);
+  scoreboard.frame(clip,state.round,state.frame,first,finished);
   $('nextPractice').hidden=practiceSource===null || !finished;
   $('nextBatchRound').hidden=!activeBatch || !finished || state.round===clip.rounds.length-1;
   $('repeatBatch').hidden=!activeBatch || !finished || state.round!==clip.rounds.length-1;
   const status=frame.tanks.map(tank=>tank[0]+':'+tank[4]).join('|');
   if (status===battleState) return;
   battleState=status;
-  $('battleNames').replaceChildren(...[...frame.tanks].sort((a,b)=>a[0]-b[0]).map(([id,,,,alive])=>{
+  $('battleNames').replaceChildren(...[...frame.tanks].sort((a,b)=>first===1?b[0]-a[0]:a[0]-b[0]).map(([id,,,,alive])=>{
     const row=document.createElement('li');
     row.className='score-row';
     const name=document.createElement('strong');

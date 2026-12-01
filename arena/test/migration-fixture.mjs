@@ -25,17 +25,18 @@ export async function testLegacyUpgrade(admin,connectionString,migrate) {
     const entries=await db.query('SELECT * FROM entries ORDER BY slot');
     await migrate(db);
     await migrate(db);
-    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows.map(row=>row.version),[1,2,3,4,5,6,7,8,9,10,11]);
+    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows.map(row=>row.version),[1,2,3,4,5,6,7,8,9,10,11,12,13]);
     assert.equal((await db.query('SELECT 1 FROM queue')).rowCount,0);
     assert.deepEqual((await db.query('SELECT id,status,kind FROM matches')).rows,[{id:match,status:'queued',kind:'legacy'}]);
-    const unknown={rank_before:null,rank_after:null,rating_before:null,rating_after:null,decision_review:null,points_before:null,points_after:null};
+    const unknown={bot_key:null,bot_version:null,rank_before:null,rank_after:null,rating_before:null,rating_after:null,decision_review:null,points_before:null,points_after:null};
     assert.deepEqual((await db.query('SELECT * FROM entries ORDER BY slot')).rows,entries.rows.map(entry=>({...entry,...unknown})));
     const insert=(mode,kind,system)=>db.query(`INSERT INTO matches(id,season,engine_version,rule_version,seed,ranking_mode,kind,system_opponent)
       VALUES($1,'fixture','test','test',1,$2,$3,$4)`,[randomUUID(),mode,kind,system]);
-    for(const opponent of ['doubao2.1-v1','muse1.3-v1']) await insert('elo','system',opponent);
+    for(const opponent of ['doubao2.1-v1','muse1.3-v1','grok4.7-v1','deepseek4.1flash-v1']) await insert('elo','system',opponent);
     await insert('points','qualification','doubao2.1-v1');
     for(const [mode,kind,opponent] of [['elo','system',null],['elo','system','muse1.3-v2'],
       ['points','qualification',null],['points','qualification','muse1.3-v1'],['elo','challenge','muse1.3-v1'],
+      ['points','qualification','grok4.7-v1'],['points','qualification','deepseek4.1flash-v1'],
       ['points','system','muse1.3-v1']]) await assert.rejects(insert(mode,kind,opponent),{code:'23514'});
     // Upgrade an actual v3 schema with both an in-flight and a completed placement.
     await db.query('CREATE SCHEMA upgrade_v3');
@@ -75,7 +76,7 @@ export async function testLegacyUpgrade(admin,connectionString,migrate) {
       [randomUUID(),randomUUID(),Buffer.from('prior data')]);
       const before=await v10.query('SELECT * FROM matches ORDER BY id');
       await migrate(v10);
-      assert.deepEqual((await v10.query('SELECT * FROM matches ORDER BY id')).rows,before.rows);
+      assert.deepEqual((await v10.query('SELECT * FROM matches ORDER BY id')).rows,before.rows.map(row=>({...row,mixed_points:false})));
     } finally {await v10.end();}
   } finally {
     await db.end();

@@ -54,7 +54,7 @@ async function simulateBatch(players,strategies,strategyId,digest) {
 
 async function savedBatch(db,userId,requestId,tank,version) {
   const {rows:[row]} = await db.query(`
-    SELECT id,tank_id,strategy_id,opponent_strategy_id IS NULL AS fallback,replay
+    SELECT id,tank_id,strategy_id,(opponent_strategy_id IS NULL AND opponent_bot_version IS NULL) AS fallback,replay
     FROM practice_batches WHERE user_id=$1 AND request_id=$2`,[userId,requestId]);
   if (!row) return null;
   if (tank && (row.tank_id!==tank || row.strategy_id!==version)) throw new HttpError(409,'该练习请求已用于另一份坦克策略。');
@@ -84,11 +84,11 @@ async function runBatch(db,userId,requestId,tank,version) {
     const inserted = await db.query(`
       INSERT INTO practice_batches
         (id,user_id,request_id,tank_id,strategy_id,tank_name,opponent_name,opponent_strategy_id,
-         season,engine_version,rule_version,queued_at,rounds,winner_slot,replay)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15)
+         season,engine_version,rule_version,queued_at,rounds,winner_slot,replay,opponent_bot_version)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16)
       ON CONFLICT (user_id,request_id) DO NOTHING`,
     [id,userId,requestId,tank,version,...names,opponent?.strategy_id ?? null,
-      SEASON,ENGINE_VERSION,RULE_VERSION,player.started,JSON.stringify(result.rounds),result.winnerSlot,result.replayGzip]);
+      SEASON,ENGINE_VERSION,RULE_VERSION,player.started,JSON.stringify(result.rounds),result.winnerSlot,result.replayGzip,opponent?.bot_version]);
     // Another instance can finish the same request first. Only return the committed replay.
     if (!inserted.rowCount) return savedBatch(db,userId,requestId,requestedTank,requestedVersion);
     return {id,tank_id:tank,strategy_id:version,fallback:!opponent,replayGzip:result.replayGzip};

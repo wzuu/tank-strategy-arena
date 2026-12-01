@@ -6,6 +6,7 @@ import {EXAMPLE} from '../src/strategy-spec.mjs';
 import {captureClipboard,copyAiPrompt} from './ai-prompt-browser.mjs';
 import {openManualTools} from './next-practice-browser.mjs';
 import {testReplayDisplay} from './replay-display-browser.mjs';
+import {checkExportFailures,checkVersionExport} from './strategy-export-browser.mjs';
 
 export async function testPlayerGuide(browser,origin) {
   const context=await browser.newContext({viewport:{width:1280,height:800}});
@@ -59,6 +60,14 @@ export async function testPlayerGuide(browser,origin) {
     await old.locator('summary').click();
     await old.locator('pre').waitFor();
     assert.ok((await old.textContent()).includes(baseline.version.id));
+    const snapshot=async()=>JSON.stringify(await (await page.request.get(origin+'/api/loadout')).json());
+    const beforeExport=await snapshot();
+    await page.setViewportSize({width:1280,height:800});
+    await checkVersionExport(page,page.locator('#currentVersionActions'),version,trained);
+    await page.setViewportSize({width:390,height:663});
+    await checkVersionExport(page,old.locator('[role=group]'),baseline.version,EXAMPLE);
+    await checkExportFailures(page);
+    assert.equal(await snapshot(),beforeExport);
     await page.route('**/api/practice/batches',r=>r.fulfill({status:503,json:{error:'测试练习重试。'}}),{times:1});
     await page.locator('#guideBatch').click();
     await page.locator('#guideFeedback').getByText(/测试练习重试/).waitFor();
@@ -105,6 +114,7 @@ export async function testPlayerGuide(browser,origin) {
     await page.locator('#otherVersions summary').first().click();
     await page.locator('#otherVersions pre').first().waitFor();
     assert.ok((await page.locator('#otherVersions').textContent()).includes(archived.version.id));
+    await checkVersionExport(page,page.locator('#otherVersions [role=group]').first(),archived.version,EXAMPLE);
     assert.ok((await page.locator('#guideSelection').textContent()).includes(newer.digest.slice(0,8)));
     await page.locator('nav a[href="/history"]').click();
     await page.locator('#historyFilters [data-type=practice]').click();

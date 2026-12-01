@@ -54,8 +54,8 @@ async function resolveOpponent(db,user,{type,versionId}) {
     const leader=await practiceOpponent(db);
     if (!leader) throw new HttpError(404,'没有可试跑的兼容榜首版本，可跳过榜首测试。');
     // The player can recognize a repeated opponent version without receiving its database ID or strategy digest.
-    const versionRef=digest('arena:simulation:leader:'+user+':'+leader.strategy_id);
-    return {opponent:{type,name:leader.tank_name,versionRef},strategy:leader.strategy};
+    const versionRef=digest('arena:simulation:leader:'+user+':'+(leader.bot_version ?? leader.strategy_id));
+    return {opponent:{type,name:leader.tank_name,versionRef,...(leader.bot_version?{systemId:leader.bot_version}:{})},strategy:leader.strategy};
   }
   if (!versionId) versionId=(await getLoadout(db,user,true)).version?.id;
   if (!versionId) throw new HttpError(404,'没有可试跑的本人出战版本，可跳过个人测试。');

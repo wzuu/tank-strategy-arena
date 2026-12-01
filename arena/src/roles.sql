@@ -31,6 +31,13 @@ GRANT SELECT, UPDATE (status,attempts,lease_token,lease_until,completed_at,winne
 GRANT SELECT, INSERT, UPDATE ON ratings TO arena_worker;
 GRANT DELETE ON sessions, login_attempts, limits TO arena_worker;
 GRANT SELECT (expires_at) ON sessions, login_attempts, limits TO arena_worker;
+GRANT SELECT ON season_bots TO arena_api, arena_worker;
+GRANT UPDATE (points,games,wins) ON season_bots TO arena_worker;
+GRANT INSERT (bot_key,bot_version) ON entries TO arena_api;
+GRANT INSERT (mixed_points) ON matches TO arena_api, arena_worker;
+GRANT INSERT (match_id,slot,user_id,tank_id,strategy_id,tank_name,bot_key,bot_version) ON entries TO arena_worker;
+GRANT INSERT (id,kind,season,engine_version,rule_version,seed,system_opponent,ranking_mode) ON matches TO arena_worker;
+GRANT SELECT, INSERT (season,slot_at,bot_key), UPDATE (match_id) ON bot_challenge_slots TO arena_worker;
 GRANT SELECT (id,user_id,request_id,request_digest,candidate_digest,opponent,opponent_strategy,engine_version,
               rule_version,plan,status,queued_at,completed_at,summaries) ON simulations TO arena_api;
 GRANT SELECT ON simulation_rounds TO arena_api;

@@ -54,12 +54,12 @@ X-Real-IP，且无法绕过代理访问应用时，才在 API 环境设置 TRUST
 状态查询、备份与邀请码生成从受控管理员环境执行。
 
 从旧版升级
-1. 用管理员连接执行 npm run admin -- pause，再从 arena 目录运行 docker compose stop web。
-   保留旧 worker，
-   直至 npm run admin -- status 中 pending（待模拟）和 running（运行中）同时为 0。
-   旧版的 waiting 是尚未配成比赛的排队记录，升级时会清空。
-2. 备份数据库，在 arena 目录运行 docker compose build web，然后停止旧 worker。
-     docker compose stop worker
+1. 用管理员连接执行 npm run admin -- pause。停止所有部署实例中的旧 Web 和排位 worker，
+   确认旧排位进程均已退出，再迁移或启用新版服务。使用 Compose 时从 arena 目录执行：
+     docker compose stop web worker
+   新版 worker 会按开赛时锁定的版本处理已排队的旧比赛，并在原租约到期后接手未结算的运行中比赛。
+   从早期版本升级时，waiting 代表尚未建赛的旧排队记录，v2 迁移会清空这些记录。
+2. 备份数据库，在 arena 目录运行 docker compose build web 构建新版共用镜像。
 3. 将当前终端的 DATABASE_URL 设为迁移管理员连接，使用新镜像执行迁移和角色授权。
      docker compose run --rm --no-deps -e DATABASE_URL web npm run migrate -- --roles
    v2 迁移标记已有比赛为 legacy，并清除旧队列。已结算比赛保留原有策略版本、成绩和私有回放。
@@ -70,7 +70,9 @@ X-Real-IP，且无法绕过代理访问应用时，才在 API 环境设置 TRUST
    v8 新增私有 AI 试跑批次和逐局回放，worker 会在排位空闲时领取试跑。
    v9 增加独立的积分榜、五局模式和逐场积分变动快照，保留已有 Elo 排位记录。
    v10 新增个人视频任务、北京时间下载收据和交付字节范围。
-   v11 允许备用 Elo 系统赛记录 muse1.3-v1，沿用原赛季。先迁移数据库并替换全部旧排位 worker，确认原进程已退出，再开放新版 Web 建赛。新版 worker 可继续处理已锁定的旧对手。
+   v11 和 v12 为备用 Elo 系统赛新增 muse1.3、grok4.7、DeepSeek 4.1Flash 的固定版本。
+   v13 让四名系统人机进入当前积分赛季，记录双方的参赛身份、积分快照和自动挑战时段。
+   升级前已锁定的积分比赛沿用原结算规则，已有快照与回放继续可读。
    升级前在 Web 服务的密钥存储预先配置 AI_KEY_SECRET。已有旧版的站点
    同样需要在更新服务前执行迁移和角色授权。
    角色授权同时更新 API 创建挑战和 worker 结算比赛所需的权限。
@@ -83,8 +85,11 @@ X-Real-IP，且无法绕过代理访问应用时，才在 API 环境设置 TRUST
 玩家主动替换或撤销时，旧统一密钥及该账号所有旧版凭据立即失效。
 Google 账号的统一密钥无固定期限，纯邀请码账号的密钥到原邀请码截止时间即失效。
 
-积分排位默认开启（RANKED_MODE=points）。在所有 API 实例使用相同设置，设置为 elo 可切换到三局备用模式。
+积分排位默认开启（RANKED_MODE=points）。在所有 API 与排位 worker 实例使用相同设置，设置为 elo 可切换到三局备用模式。
 模式切换后，worker 继续按已建赛时锁定的局数和计分规则结算。相同规则和物理引擎下切回原模式会延续该赛季成绩。
+积分模式由排位 worker 按数据库时钟自动发起人机挑战。每小时 :00、:10、:20、:30 依次为 doubao2.1、
+muse1.3、grok4.7、DeepSeek 4.1Flash；增加第五、第六名时使用 :40、:50。超过六名时顺序跨小时轮转，
+每十分钟至多一场。多个 worker 共用赛季时段记录。停机后从下一时段开始，暂停、限额或无合适对手时跳过当次。
 可用两个账号分别完成五局定级，再由较低分的一方挑战较高分的离线对手，检查两边的积分、榜单与回放。
 使用托管数据库备份，并在隔离数据库定期演练恢复。公开前分别用 Google 账号和新生成的
 邀请码验证线上登录，再用这两个账号检查正式提交、十局练习、异步排位及私有回放。

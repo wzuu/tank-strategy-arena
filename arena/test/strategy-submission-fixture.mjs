@@ -49,6 +49,13 @@ export async function testSubmission({postgres,request,origin}) {
   const after=await current();
   assert.equal(after.version.id,second.version.id);
   assert.equal(after.versions.length,2);
+  assert.deepEqual(after.version.strategy,EXAMPLE);
+  const versionList='/api/tanks/'+first.tank.id+'/strategies';
+  const {versions}=await read(web(versionList));
+  assert.deepEqual(versions.find(v=>v.id===first.version.id).strategy,LEGACY_EXAMPLE);
+  assert.deepEqual(versions.find(v=>v.id===second.version.id).strategy,EXAMPLE);
+  assert.equal((await request(versionList)).status,401);
+  assert.equal((await request('/api/loadout')).status,401);
   const restored=await read(web('/api/strategy-drafts/'+draft.id+'/submit',{requestId:randomUUID()}),201);
   assert.deepEqual(restored,first);
   assert.equal((await current()).version.id,first.version.id);
@@ -62,6 +69,10 @@ export async function testSubmission({postgres,request,origin}) {
     const id=randomUUID(),token=randomBytes(32).toString('base64url');
     await postgres.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',[id,'garage:'+id,'玩家昵称']);
     await postgres.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 hour')",[digest(token),id]);
+    const otherCookie='arena_session='+token;
+    assert.deepEqual(await read(request('/api/loadout',{cookie:otherCookie})),{tank:null,version:null,versions:[]});
+    const denied=await read(request(versionList,{cookie:otherCookie}),404);
+    assert.deepEqual(Object.keys(denied),['error']);
     const {rows:tanks}=await postgres.query(`INSERT INTO tanks(id,owner_id,name)
       SELECT gen_random_uuid(),$1,'旧车 '||n FROM generate_series(1,$2) n RETURNING id,name`,[id,count]);
     const original=tanks.sort((a,b)=>a.id.localeCompare(b.id))[0];

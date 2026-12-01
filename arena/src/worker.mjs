@@ -1,7 +1,8 @@
 import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {pool} from './db.mjs';
-import {leaseMatch,settle,failMatch} from './ranking.mjs';
+import {leaseMatch,settle,failMatch,createScheduledBotMatch} from './ranking.mjs';
+import {runBotSchedule} from './bot-schedule.mjs';
 import {simulate} from './simulation.mjs';
 import {runSimulationQueue} from './simulation-queue.mjs';
 
@@ -9,12 +10,13 @@ export function simulateJob(job) {
   return simulate(new URL('./run-match.mjs',import.meta.url),{entries:job.entries,seed:job.seed,engine_version:job.engine_version,round_count:job.round_count});
 }
 async function run() {
-  let stopping = false;
-  process.once('SIGTERM', () => { stopping = true; });
-  process.once('SIGINT', () => { stopping = true; });
+  const stop=new AbortController();
+  process.once('SIGTERM',()=>stop.abort());
+  process.once('SIGINT',()=>stop.abort());
   let cleaned = 0;
-  const simulations=runSimulationQueue(pool,()=>stopping);
-  while (!stopping) {
+  const simulations=runSimulationQueue(pool,()=>stop.signal.aborted);
+  const botSchedule=runBotSchedule(pool,stop.signal,createScheduledBotMatch);
+  while (!stop.signal.aborted) {
     try {
       if (Date.now() - cleaned >= 600_000) {
         for (const table of ['sessions','login_attempts','limits']) await pool.query(`DELETE FROM ${table} WHERE expires_at < now()`);
@@ -39,7 +41,7 @@ async function run() {
       await delay(2000);
     }
   }
-  await simulations;
+  await Promise.all([simulations,botSchedule]);
   await pool.end();
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await run();

@@ -53,6 +53,10 @@ test('PostgreSQL permissions and online match workflow', {timeout:180_000}, asyn
       await postgres.query(`CREATE ROLE arena_${role} NOLOGIN; CREATE ROLE arena_${role}_test LOGIN PASSWORD '${password}' IN ROLE arena_${role}`);
     }
     await postgres.query(await readFile(new URL('../src/roles.sql',import.meta.url),'utf8'));
+    await t.test('four Elo system opponents pin published strategies, names and replays',async t=>{
+      const {testEloSystemRoster}=await import('./elo-system-roster.mjs');
+      await testEloSystemRoster(t,postgres,pgUrl);
+    });
     await t.test('default points ranking, five pinned rounds and cross-mode limits',async()=>{
       await postgres.query('CREATE DATABASE points_acceptance');
       const env={...process.env,DATABASE_URL:pgUrl('arena_api_test','points_acceptance'),
@@ -118,7 +122,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:180_000}, asyn
       return match.id;
     }
     async function systemChallenge(choice,name) {
-      const draw=t.mock.method(crypto,'randomInt',max=>{assert.equal(max,2);return choice;});
+      const draw=t.mock.method(crypto,'randomInt',max=>{assert.equal(max,4);return choice;});
       const options={method:'POST',body:{tank:at,version:quiet},cookie:a,headers:{'Idempotency-Key':randomUUID()}};
       try {
         const response=await request('/api/challenges',options);
@@ -449,6 +453,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:180_000}, asyn
       try {
         await (await import('./replay-effects-browser.mjs')).testReplayEffectsBrowser(browser,origin);
         await (await import('./rank-wait-browser.mjs')).testRankWaitBrowser(browser,origin);
+        await (await import('./points-display-browser.mjs')).testPointsDisplay(browser,origin);
         await testArenaNavigation(browser,origin);
         await testPlayerGuide(browser,origin);
       } finally {await browser.close();}

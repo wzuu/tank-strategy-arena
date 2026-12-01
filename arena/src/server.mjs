@@ -19,7 +19,7 @@ import {historyView,listPersonalHistory,sendPersonalReplay} from './personal-his
 import {COMPATIBLE_RULE_VERSIONS,LEGACY_EXAMPLE,RULE_VERSION,AI_PROMPT,RULE_TEXT,EXAMPLE} from './strategy-spec.mjs';
 import {publishedSchema} from './published-schema.mjs';
 import {ENGINE_VERSION} from '../public/generated/release.mjs';
-import {ACTIVE_SEASON as SEASON,RANKED_MODE,RANKED_ROUNDS} from './ranking-mode.mjs';
+import {ACTIVE_SEASON as SEASON,RANKED_MODE,RANKED_ROUNDS,INITIAL_POINTS} from './ranking-mode.mjs';
 
 const assets = new Map([
   ...['/','/workbench','/leaderboard','/history'].map(path=>[path,'index.html']),
@@ -36,7 +36,7 @@ const participantMatch=`
     CASE WHEN m.status='invalid' AND m.attempts>=3 THEN '服务端多次尝试后仍未能完成本场模拟。'
       WHEN m.status='invalid' THEN '服务端未能完成本场模拟。' END AS failure_reason,
     m.completed_at,m.rounds,m.winner_slot,COALESCE(octet_length(m.replay),0)>0 AS has_replay,e.slot,e.tank_name,
-    e.tank_id,e.strategy_id,s.digest AS strategy_digest,m.system_opponent,other.tank_name AS opponent,
+    e.tank_id,e.strategy_id,s.digest AS strategy_digest,COALESCE(other.bot_version,m.system_opponent) AS system_opponent,other.tank_name AS opponent,
     e.rank_before,e.rank_after,e.rating_before,e.rating_after,e.points_before,e.points_after,
     other.points_before AS opponent_points_before,other.points_after AS opponent_points_after,
     other.rank_before AS opponent_rank_before,other.rank_after AS opponent_rank_after
@@ -116,7 +116,7 @@ async function route(req,res) {
     await pool.query('SELECT 1');
     return json(res,{ok:true,engine:ENGINE_VERSION});
   }
-  if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,text:RULE_TEXT,prompt:AI_PROMPT,example:EXAMPLE,schema:publishedSchema});
+  if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,text:RULE_TEXT,prompt:AI_PROMPT,example:EXAMPLE,schema:publishedSchema});
   const simulation=path.match(/^\/api\/v1\/simulations(?:\/([^/]+)(\/replay)?)?$/);
   if (simulation && ((method==='POST' && !simulation[1]) || (method==='GET' && simulation[1]))) {
     const user=await identifyKey(pool,req.headers.authorization,'unified');
@@ -139,7 +139,7 @@ async function route(req,res) {
   if (method==='GET' && path==='/api/leaderboard') {
     const by=url.searchParams.get('by');
     const user=await auth.identify(req);
-    return json(res,{season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,...await leaderboard(pool,by,user?.id)});
+    return json(res,{season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,...await leaderboard(pool,by,user?.id)});
   }
   if (method==='POST' && path==='/api/v1/strategies') {
     const user=await identifyKey(pool,req.headers.authorization,'submit');

@@ -5,7 +5,7 @@ import {sendReplay} from './replay-response.mjs';
 // Both branches filter ownership before pagination. A practice opponent does not receive a history entry.
 const ranked = `
   SELECT 'ranked'::text AS type,m.id,m.kind,m.season,m.engine_version,m.rule_version,m.status,
-    m.queued_at,m.completed_at,m.rounds,m.winner_slot,m.replay,m.system_opponent,
+    m.queued_at,m.completed_at,m.rounds,m.winner_slot,m.replay,COALESCE(other.bot_version,m.system_opponent) AS system_opponent,
     e.slot,e.tank_id,e.strategy_id,s.digest AS strategy_digest,e.decision_review,e.tank_name,other.tank_name AS opponent,
     e.rank_before,e.rank_after,e.rating_before,e.rating_after,m.ranking_mode,m.round_count,e.points_before,e.points_after,
     other.points_before AS opponent_points_before,other.points_after AS opponent_points_after,
@@ -17,7 +17,7 @@ const ranked = `
 const practice = `
   SELECT 'practice'::text AS type,p.id,'practice'::text AS kind,p.season,p.engine_version,p.rule_version,'completed'::text AS status,
     p.queued_at,p.completed_at,p.rounds,p.winner_slot,p.replay,
-    CASE WHEN p.opponent_strategy_id IS NULL THEN 'builtin-example-v1' END AS system_opponent,
+    COALESCE(p.opponent_bot_version,CASE WHEN p.opponent_strategy_id IS NULL THEN 'builtin-example-v1' END) AS system_opponent,
     0 AS slot,p.tank_id,p.strategy_id,s.digest AS strategy_digest,NULL::jsonb AS decision_review,p.tank_name,p.opponent_name AS opponent,
     NULL::integer AS rank_before,NULL::integer AS rank_after,NULL::integer AS rating_before,NULL::integer AS rating_after,
     NULL::text AS ranking_mode,10 AS round_count,NULL::integer AS points_before,NULL::integer AS points_after,
