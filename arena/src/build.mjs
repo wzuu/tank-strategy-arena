@@ -38,6 +38,16 @@ editFunction('evaluateActionSafety','evaluateDodgeReaction',text=>text
   .replace('let firstImpact = Infinity;', 'let firstImpact = Infinity;\n  let enemyThreat = false;')
   .replace('if (dTime < DODGE_SAFE_R) {','if (dTime < DODGE_SAFE_R) {\n            if (traj.ownerId !== tank.id) enemyThreat = true;')
   .replace('tti, firstImpact,','tti, firstImpact, enemyThreat,'));
+// Only extend the current engine. engine-v1 retains its original movement and items.
+const rotation='Math.min(1.3, 0.65 + (activeRules.tankSpeed / 105) * 0.35)';
+const speed='moveCmd > 0 ? activeRules.tankSpeed : activeRules.tankSpeed * 0.72';
+core=core.replaceAll(rotation,'('+rotation+') * ((tank.mobility?.turn ?? 100) / 100)')
+  .replaceAll(speed,'tankTravelSpeed(tank,moveCmd)')
+  .replace('const vx = Math.cos(tank.angle) * activeRules.tankSpeed;', 'const vx = Math.cos(tank.angle) * tankTravelSpeed(tank,1);')
+  .replace('const vy = Math.sin(tank.angle) * activeRules.tankSpeed;', 'const vy = Math.sin(tank.angle) * tankTravelSpeed(tank,1);')
+  .replace('      x: px, y: py, r, c, type,','      x: px, y: py, r, c, type,\n      expiresAt: gameState.powerupExpiry ? gameState.physicsTickCount + arenaSpec.GAME_RULES.powerupLifeSeconds * 60 : null,')
+  .replace('    gameState.powerupSpawnTimer -= dt;',
+    '    if (gameState.powerupExpiry) gameState.powerups = gameState.powerups.filter(item => item.expiresAt > gameState.physicsTickCount);\n    gameState.powerupSpawnTimer -= dt;');
 const engine=prelude+core+'\n'+adapter+'\nexport {simulateRound,createArenaGrid,advanceObjective,selectAction};\n';
 // Match formats and visual effects have their own metadata. Keep the existing v2
 // season when its game physics and strategy rules are byte-for-byte identical.
@@ -52,6 +62,21 @@ await Promise.all([
   writeFile(new URL('engine.mjs', assets), addReplayEventCapture(engine,await readSource('./replay-event-capture.js'))),
   writeFile(new URL('engine-v1.mjs', assets), frozenCore+legacy+'\nexport {simulateRound};\n'),
   writeFile(new URL('strategy-spec.mjs', assets), spec),
-  writeFile(new URL('validate.mjs', assets), validator),
-  writeFile(new URL('release.mjs', assets), `export const ENGINE_VERSION = '${version}';\nexport const SEASON = '${RULE_VERSION}-${version}';\nexport const PREVIOUS_ENGINE_VERSIONS=['925de089f6823ef19240a78b','a62cbeabeaf8531119f99d4e'];\n`)
+  writeFile(new URL('validate-schema.mjs', assets), validator),
+  writeFile(new URL('validate.mjs', assets), `import validateSchema from './validate-schema.mjs';
+import {MOBILITY_POINTS} from './strategy-spec.mjs';
+export function validate(data) {
+  const valid=validateSchema(data);
+  validate.errors=validateSchema.errors;
+  if (!valid) return false;
+  const mobility=data.mobility;
+  if (mobility && mobility.forward+mobility.reverse+mobility.turn!==MOBILITY_POINTS.total) {
+    validate.errors=[{instancePath:'/mobility',keyword:'mobilityTotal',params:{}}];
+    return false;
+  }
+  return true;
+}
+export default validate;
+`),
+  writeFile(new URL('release.mjs', assets), `export const ENGINE_VERSION = '${version}';\nexport const SEASON = '${RULE_VERSION}-${version}';\nexport const PREVIOUS_V2_ENGINE_VERSION='63f038a4ce248490caaab827';\nexport const PREVIOUS_ENGINE_VERSIONS=['925de089f6823ef19240a78b','a62cbeabeaf8531119f99d4e'];\n`)
 ]);

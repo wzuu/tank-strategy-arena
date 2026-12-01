@@ -137,14 +137,15 @@ function gameSignals(tank,enemy,memory,tick,stationary) {
   const aim=bearing(tank,enemy);
   const active=tick>=objective.activationTick;
   const within=p=>Math.hypot(p.x-objective.x,p.y-objective.y)<=objective.radius;
-  const eta=(a,b)=>Math.min(90000,Math.round(distance[a][b]*size/activeRules.tankSpeed*1000));
+  const eta=(actor,a,b)=>Math.min(90000,Math.round(distance[a][b]*size/tankTravelSpeed(actor,1)*1000));
+  const expires=item=>item?.expiresAt==null?null:elapsedMs(item.expiresAt-tick);
   if(memory.typedItems) {
     signals.items={};
     for(const item of items) {
       const id=tile(item),prior=signals.items[item.type];
-      const time=eta(from,id);
+      const time=eta(tank,from,id);
       if(!prior || time<prior.powerupEtaMs) signals.items[item.type]={powerupType:item.type,
-        powerupDistancePx:Math.round(range(item)),powerupEtaMs:time,enemyPowerupEtaMs:eta(to,id)};
+        powerupDistancePx:Math.round(range(item)),powerupEtaMs:time,enemyPowerupEtaMs:eta(enemy,to,id),powerupExpiresMs:expires(item)};
     }
   }
   if(memory.lookTick===undefined || tick-memory.lookTick>=12) {
@@ -166,13 +167,13 @@ function gameSignals(tank,enemy,memory,tick,stationary) {
     enemyPathCells:distance[from][to],directShot:memory.direct,bounceShot:memory.bounce!==null,
     shotOpportunity:memory.direct?'direct':memory.bounce!==null?'bounce':'none',
     cooldownMs:Math.max(0,Math.ceil((tank.gatlingLeft?tank.gatlingTimer:tank.fireTimer)*1000)),ammo:tank.gatlingLeft || (tank.weapon?1:activeRules.maxBullets-getActiveNormalBulletCount(tank.id)),
-    enemyShielded:enemy.shieldTimer>0,remainingMs:elapsedMs(5400-tick),
+    enemyShielded:enemy.shieldTimer>0,enemyWeapon:enemy.gatlingLeft?'gatling':enemy.weapon ?? 'normal',remainingMs:elapsedMs(5400-tick),
     forwardRisk:risk(1),reverseRisk:risk(-1),holdRisk:risk(0),exits:adjacent[from].length,deadEnd:adjacent[from].length<=1,
     coverNearby:cover!==null && distance[from][cover]<=1,junctionNearby:junction!==null && distance[from][junction]<=1,
-    powerupType:nearest?.type,powerupEtaMs:nearest?eta(from,tile(nearest)):null,enemyPowerupEtaMs:nearest?eta(to,tile(nearest)):null,
+    powerupType:nearest?.type,powerupExpiresMs:expires(nearest),powerupEtaMs:nearest?eta(tank,from,tile(nearest)):null,enemyPowerupEtaMs:nearest?eta(enemy,to,tile(nearest)):null,
     objectiveActive:active,objectiveState:!active?'inactive':within(tank)?(within(enemy)?'contested':'own'):(within(enemy)?'enemy':'empty'),
     ownCaptureMs:elapsedMs(captureTicks[tank.id]),enemyCaptureMs:elapsedMs(captureTicks[enemy.id]),
-    objectiveEtaMs:active?eta(from,objectiveId):null,enemyObjectiveEtaMs:active?eta(to,objectiveId):null
+    objectiveEtaMs:active?eta(tank,from,objectiveId):null,enemyObjectiveEtaMs:active?eta(enemy,to,objectiveId):null
   });
   return {signals,nearest,context};
 }

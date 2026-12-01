@@ -2,6 +2,7 @@ function trainingPrompt(origin,token) {
   return [
     '请为我在坦克策略竞技场设计并试跑候选策略，比较结果，说明推荐的最终版本。',
     '先打开公开接口说明 '+origin+'/training-api，再从 '+origin+'/api/rules 获取当前规则、JSON Schema 和示例。按 rankingMode 和 rankedRounds 确认本赛季赛制，积分模式比较候选策略的净胜局数。',
+    '尝试机动配点时，mobility 的 forward、reverse、turn 各为 90–115 的整数，合计 300。可用 enemyWeapon 针对对手当前武器选动作，用带 powerup 类型的 powerupExpiresMs 判断指定道具还剩多少毫秒。',
     '仅向 '+origin+' 发送以下个人接口请求头，回复中请省略密钥。',
     'Authorization: Bearer '+token,
     '查询 /api/v1/training/matches?type=all 获取我的练习和排位历史，按需查看回放、己方关键决策与逐局结束原因。如果没有历史，就根据当前规则生成第一份候选策略。用 /api/v1/strategies/validate 校验候选 JSON。',

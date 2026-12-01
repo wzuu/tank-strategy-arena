@@ -2,7 +2,7 @@ import {randomInt,randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {createGunzip} from 'node:zlib';
-import {ENGINE_VERSION} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
 import {COMPATIBLE_RULE_VERSIONS,RULE_VERSION} from './strategy-spec.mjs';
 import doubao from './doubao2.1.json' with {type:'json'};
 import {transaction} from './db.mjs';
@@ -91,15 +91,21 @@ export async function createSimulation(db,user,body) {
     const {rows:[usage]}=await client.query('SELECT count(*)::int AS total,count(*) FILTER (WHERE user_id=$1)::int AS own FROM simulations WHERE '+active,[user]);
     if (usage.own) throw new HttpError(429,'本账号已有一批试跑排队或执行中。');
     if (usage.total>=16) throw new HttpError(503,'试跑队列已满，请稍后重试。');
-    let opponent,strategy,plan;
+    let opponent,strategy,plan,engineVersion=ENGINE_VERSION;
     if (config.compareTo) {
       const {rows:[previous]}=await client.query(`SELECT opponent,opponent_strategy,plan,engine_version,rule_version FROM simulations
         WHERE id=$1 AND user_id=$2`,[config.compareTo,user]);
       if (!previous) throw recordMissing();
-      if (previous.engine_version!==ENGINE_VERSION || previous.rule_version!==RULE_VERSION) {
+      if (![ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION].includes(previous.engine_version) || previous.rule_version!==RULE_VERSION) {
         throw new HttpError(409,'旧批次使用不同规则或引擎，不能直接对照。');
       }
-      ({opponent,opponent_strategy:strategy,plan}=previous);
+      if (previous.engine_version===PREVIOUS_V2_ENGINE_VERSION) {
+        const proposed=JSON.parse(candidate.strategy);
+        if (proposed.mobility || proposed.rules.some(r=>r.when.some(c=>['enemyWeapon','powerupExpiresMs'].includes(c.field)))) {
+          throw new HttpError(409,'旧批次的引擎不支持候选策略使用的新机动配点或感知条件。');
+        }
+      }
+      ({opponent,opponent_strategy:strategy,plan,engine_version:engineVersion}=previous);
     } else {
       ({opponent,strategy}=await resolveOpponent(client,user,config));
       plan=config.swaps.map((swapSpawns,i)=>({seed:config.seeds?.[i] ?? randomInt(1,2**32),swapSpawns}));
@@ -107,7 +113,7 @@ export async function createSimulation(db,user,body) {
     const {rows:[job]}=await client.query(`INSERT INTO simulations
       (id,user_id,request_id,request_digest,candidate,candidate_digest,opponent,opponent_strategy,engine_version,rule_version,plan)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb) RETURNING `+columns,
-    [randomUUID(),user,requestId,fingerprint,candidate.strategy,candidate.hash,opponent,strategy,ENGINE_VERSION,RULE_VERSION,JSON.stringify(plan)]);
+    [randomUUID(),user,requestId,fingerprint,candidate.strategy,candidate.hash,opponent,strategy,engineVersion,RULE_VERSION,JSON.stringify(plan)]);
     return metadata(job);
   });
 }

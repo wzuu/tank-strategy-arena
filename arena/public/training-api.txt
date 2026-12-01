@@ -12,6 +12,10 @@
 
 GET 返回 version、text、schema、example 和完整创建提示词 prompt。生成符合当前 schema 的 JSON 后，可以匿名校验。两个 POST 均使用 Content-Type: application/json，请求体为 {"source":"序列化后的策略 JSON 字符串"}。单份策略原文最大 32 KiB。校验成功返回 200 和 valid、ruleVersion、digest。校验失败会返回 422 和字段位置，超长返回 413。
 
+tank-ranked-v2 支持可选的 mobility，例如 {"forward":115,"reverse":90,"turn":95}。这三个整数分别表示前进、倒车、转向速度的百分比，范围都是 90–115，合计须为 300。省略整个字段时各为 100。练习、试跑和正式对战均使用所选版本的配点，双方前进速度也会影响抵达时间估计。
+
+enemyWeapon 用 eq 读取对手当前武器，取值为 normal、shotgun、laser、missile 或 gatling。powerupExpiresMs 支持 eq、lte、gte。道具出现 10 秒后消失，可用 {"field":"powerupExpiresMs","powerup":"laser","op":"gte","value":1500} 检查路径最近的激光道具是否还剩至少 1.5 秒。省略 powerup 取路径最近的任意道具，没有匹配道具时条件为假。
+
 训练数据、试跑和正式提交使用统一 AI 密钥。将站点地址和凭据放入客户端环境变量 TSA_ORIGIN 与 TSA_AI_TOKEN，请求头使用 Authorization: Bearer <AI 密钥>。只有主动复制并取得正式提交权限的密钥可将策略设为出战版本。旧版统一密钥首次正式提交收到 403 时，请玩家在新版工作台重新复制。正式提交可带 requestId（UUID），网络重试保留同一 requestId。以下 Python 示例先读取候选文件并校验。
 
   import json, os, uuid

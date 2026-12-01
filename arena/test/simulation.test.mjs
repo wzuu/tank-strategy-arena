@@ -9,13 +9,15 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import EmbeddedPostgres from 'embedded-postgres';
+import {stopLocalDatabase} from '../src/stop-local-database.mjs';
 import pg from 'pg';
-import {ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
 import {simulateRound} from '../public/generated/engine.mjs';
 import doubao from '../src/doubao2.1.json' with {type:'json'};
 import {EXAMPLE,RULE_VERSION} from '../src/strategy-spec.mjs';
 import {digest,strategyData} from '../src/validation.mjs';
 import {processSimulationRound,runSimulationQueue} from '../src/simulation-queue.mjs';
+import {verifyMobilityApi} from './mobility-api-fixture.mjs';
 
 async function freePort() {
   const socket=createServer().listen(0,'127.0.0.1');
@@ -25,7 +27,7 @@ async function freePort() {
   return port;
 }
 
-test('private background trials pin opponents, seeds, spawns and candidate-only reviews', {timeout:120000},async()=>{
+test('private background trials pin opponents, seeds, spawns and candidate-only reviews', {timeout:120000},async t=>{
   const directory=await mkdtemp(join(tmpdir(),'tank-trial-'));
   const port=await freePort(),httpPort=await freePort(),origin='http://127.0.0.1:'+httpPort;
   const password=randomBytes(15).toString('hex');
@@ -130,6 +132,23 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     const again=await expect(call(a.token,'',{source,compareTo:first.id}),202);
     for (const _ of again.plan) assert.equal(await processSimulationRound(worker),true);
     assert.deepEqual((await expect(call(a.token,'/'+again.id+'/replay'),200)).replay,full.replay);
+    // A trial queued before the mobility upgrade finishes with its locked physics.
+    const stationary={...EXAMPLE,rules:[],fallback:{move:'hold',shoot:'never'}};
+    const oldSource=JSON.stringify(stationary);
+    const oldTrial=await expect(call(a.token,'',{source:oldSource,seeds:[1729]}),202);
+    await admin.query('UPDATE simulations SET engine_version=$2,opponent_strategy=$3 WHERE id=$1',
+      [oldTrial.id,PREVIOUS_V2_ENGINE_VERSION,stationary]);
+    assert.equal(await processSimulationRound(worker),true);
+    const oldReplay=await expect(call(a.token,'/'+oldTrial.id+'/replay'),200);
+    const previousRound=simulateRound([0,1].map(slot=>({slot,strategy:stationary})),1729,false,{previousV2:true});
+    assert.deepEqual(oldReplay.replay.rounds[0].frames,previousRound.frames);
+    const oldCompare=await expect(call(a.token,'',{source:oldSource,compareTo:oldTrial.id}),202);
+    assert.equal(oldCompare.engineVersion,PREVIOUS_V2_ENGINE_VERSION);
+    assert.equal(await processSimulationRound(worker),true);
+    assert.deepEqual((await expect(call(a.token,'/'+oldCompare.id+'/replay'),200)).replay,oldReplay.replay);
+    await admin.query("DELETE FROM limits WHERE bucket LIKE 'simulation-submit:%'");
+    await expect(call(a.token,'',{source:JSON.stringify({...stationary,mobility:{forward:115,reverse:90,turn:95}}),
+      compareTo:oldTrial.id}),409);
     await admin.query("UPDATE simulations SET engine_version='retired' WHERE id=$1",[again.id]);
     await expect(call(a.token,'',{source,compareTo:again.id}),409);
     assert.deepEqual(await countState(),initial);
@@ -202,10 +221,13 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
       await background;
     }
     assert.deepEqual(await countState(),before);
+    await t.test('published schema, anonymous validation, trial and submission agree on mobility and sensors',()=>
+      verifyMobilityApi({origin,account,admin,authorize:id=>manageAiKey(apiPool,id,'prepare',true),
+        work:()=>processSimulationRound(worker)}));
   } finally {
     if (http) await new Promise(resolve=>http.close(resolve));
     await Promise.all([worker?.end(),admin?.end(),apiPool?.end()]);
-    if (started) await pgServer.stop();
+    if (started) await stopLocalDatabase(pgServer);
     await rm(directory,{recursive:true,force:true,maxRetries:20,retryDelay:200});
   }
 });

@@ -16,7 +16,8 @@ import {createChallenge,leaderboard,practiceOpponent} from './ranking.mjs';
 import {simulate} from './simulation.mjs';
 import {createPracticeBatch,sendPracticeBatch,withPracticeSlot} from './practice-batches.mjs';
 import {historyView,listPersonalHistory,sendPersonalReplay} from './personal-history.mjs';
-import {COMPATIBLE_RULE_VERSIONS,LEGACY_EXAMPLE,RULE_VERSION,AI_PROMPT,RULE_TEXT,EXAMPLE,SCHEMA} from './strategy-spec.mjs';
+import {COMPATIBLE_RULE_VERSIONS,LEGACY_EXAMPLE,RULE_VERSION,AI_PROMPT,RULE_TEXT,EXAMPLE} from './strategy-spec.mjs';
+import {publishedSchema} from './published-schema.mjs';
 import {ENGINE_VERSION} from '../public/generated/release.mjs';
 import {ACTIVE_SEASON as SEASON,RANKED_MODE,RANKED_ROUNDS} from './ranking-mode.mjs';
 
@@ -26,7 +27,7 @@ const assets = new Map([
   ['/strategy-error.mjs','strategy-error.mjs'],['/replay-effects.mjs','replay-effects.mjs'],['/replay-render.mjs','replay-render.mjs'],
   ['/video-download.mjs','video-download.mjs'],
   ['/training-api','training-api.txt'],['/ai-workflow.mjs','ai-workflow.mjs'],['/player-guide.mjs','player-guide.mjs'],
-  ...['engine','strategy-spec','validate','release'].map(name=>[`/generated/${name}.mjs`,`generated/${name}.mjs`])
+  ...['engine','strategy-spec','validate','validate-schema','release'].map(name=>[`/generated/${name}.mjs`,`generated/${name}.mjs`])
 ]);
 const mime = {html:'text/html',css:'text/css',mjs:'text/javascript',txt:'text/plain'};
 const auth = createAuth(pool,config);
@@ -115,7 +116,7 @@ async function route(req,res) {
     await pool.query('SELECT 1');
     return json(res,{ok:true,engine:ENGINE_VERSION});
   }
-  if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,text:RULE_TEXT,prompt:AI_PROMPT,example:EXAMPLE,schema:SCHEMA});
+  if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,text:RULE_TEXT,prompt:AI_PROMPT,example:EXAMPLE,schema:publishedSchema});
   const simulation=path.match(/^\/api\/v1\/simulations(?:\/([^/]+)(\/replay)?)?$/);
   if (simulation && ((method==='POST' && !simulation[1]) || (method==='GET' && simulation[1]))) {
     const user=await identifyKey(pool,req.headers.authorization,'unified');

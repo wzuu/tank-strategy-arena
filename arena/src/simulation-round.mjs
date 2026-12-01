@@ -2,8 +2,12 @@ import {parentPort,workerData} from 'node:worker_threads';
 import {gzipSync} from 'node:zlib';
 import {simulateRound} from '../public/generated/engine.mjs';
 
-const {candidate,opponent,seed,swapSpawns}=workerData;
-const {decisions,...round}=simulateRound([{slot:0,strategy:candidate},{slot:1,strategy:opponent}],seed,swapSpawns);
+import {ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
+
+const {candidate,opponent,seed,swapSpawns,engineVersion=ENGINE_VERSION}=workerData;
+if (![ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION].includes(engineVersion)) throw new Error('Unsupported pinned trial engine');
+const {decisions,...round}=simulateRound([{slot:0,strategy:candidate},{slot:1,strategy:opponent}],seed,swapSpawns,
+  {previousV2:engineVersion===PREVIOUS_V2_ENGINE_VERSION});
 const replay=gzipSync(JSON.stringify(round));
 if (replay.length>4*1024*1024) throw new Error('Round replay exceeds storage limit');
 parentPort.postMessage({replay,events:decisions[0],winner:round.winner,durationTicks:round.durationTicks,outcome:round.outcome});

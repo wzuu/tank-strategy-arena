@@ -1,5 +1,5 @@
 import {createHash,randomUUID,randomInt} from 'node:crypto';
-import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,SEASON} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,PREVIOUS_V2_ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
 import {COMPATIBLE_RULE_VERSIONS,LEGACY_EXAMPLE,RULE_VERSION} from './strategy-spec.mjs';
 import {getLoadout} from './garage.mjs';
 import {RANKED_MODE,RANKED_ROUNDS,ACTIVE_SEASON} from './ranking-mode.mjs';
@@ -125,7 +125,7 @@ export async function leaseMatch(db) {
   return transaction(db, async client => {
     await client.query(`
       UPDATE matches SET status='invalid',completed_at=now(),lease_token=NULL,lease_until=NULL
-      WHERE engine_version=ANY($1) AND status='running' AND lease_until < now() AND attempts>=3`, [[ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS]]);
+      WHERE engine_version=ANY($1) AND status='running' AND lease_until < now() AND attempts>=3`, [[ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS]]);
     const {rows:[job]} = await client.query(`
       WITH pending AS (
         SELECT id FROM matches WHERE engine_version=ANY($1) AND attempts<3 AND
@@ -135,7 +135,7 @@ export async function leaseMatch(db) {
       UPDATE matches m SET status='running',attempts=m.attempts+1,lease_token=$2,
         lease_until=now()+interval '60 seconds'
       FROM pending WHERE m.id=pending.id RETURNING m.id,m.kind,m.system_opponent,m.seed,m.season,m.engine_version,m.ranking_mode,m.round_count,m.lease_token,m.attempts`,
-    [[ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS],randomUUID()]);
+    [[ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS],randomUUID()]);
     if (!job) return null;
     const {rows} = await client.query(`
       SELECT e.slot,e.user_id,e.tank_name,e.strategy_id,s.digest,s.strategy

@@ -19,7 +19,8 @@ export async function copyAiPrompt(page,origin) {
   await page.waitForFunction(count=>window.arenaTestClipboard.length>count,before);
   const prompt=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
   for (const required of [origin+'/training-api','/api/rules','/api/v1/training/matches?type=all',
-    '/api/v1/strategies/validate','POST /api/v1/strategies','POST /api/v1/simulations','compareTo','最终提交']) {
+    '/api/v1/strategies/validate','POST /api/v1/strategies','POST /api/v1/simulations','compareTo','最终提交',
+    'mobility','enemyWeapon','powerupExpiresMs']) {
     assert.ok(prompt.includes(required),'AI prompt should include '+required);
   }
   assert.ok(/没有历史[^。]*规则/.test(prompt),'AI prompt should cover first-time players');

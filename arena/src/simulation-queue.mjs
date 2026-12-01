@@ -1,5 +1,5 @@
 import {setTimeout as delay} from 'node:timers/promises';
-import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
 import {simulate} from './simulation.mjs';
 
 // A session lock caps simulations across all worker processes. It disappears on process loss.
@@ -14,14 +14,14 @@ export async function processSimulationRound(db) {
     const {rows:[job]}=await client.query(`
       WITH retired AS (
         UPDATE simulations s SET status='failed',completed_at=clock_timestamp()
-        WHERE s.status IN ('queued','running') AND s.engine_version<>$1 AND s.activity_at<now()-interval '15 minutes'
+        WHERE s.status IN ('queued','running') AND s.engine_version<>ALL($1) AND s.activity_at<now()-interval '15 minutes'
           AND NOT EXISTS (SELECT 1 FROM pg_stat_activity w WHERE w.datname=current_database()
             AND w.application_name='arena-trial:'||s.engine_version)
       )
-      SELECT id,candidate,opponent_strategy,plan,jsonb_array_length(summaries) AS done,attempts FROM simulations
-      WHERE status IN ('queued','running') AND engine_version=$1
+      SELECT id,engine_version,candidate,opponent_strategy,plan,jsonb_array_length(summaries) AS done,attempts FROM simulations
+      WHERE status IN ('queued','running') AND engine_version=ANY($1)
         AND NOT EXISTS(SELECT 1 FROM matches WHERE engine_version=ANY($2) AND status IN ('queued','running'))
-      ORDER BY queued_at,id LIMIT 1`,[ENGINE_VERSION,[ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS]]);
+      ORDER BY queued_at,id LIMIT 1`,[[ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION],[ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS]]);
     if (!job) return false;
     if (job.attempts>=3) {
       await client.query("UPDATE simulations SET status='failed',completed_at=clock_timestamp() WHERE id=$1",[job.id]);
@@ -31,7 +31,7 @@ export async function processSimulationRound(db) {
     const {seed,swapSpawns}=job.plan[job.done];
     const round=job.done+1;
     const {replay,events,winner,durationTicks,outcome}=await simulate(new URL('./simulation-round.mjs',import.meta.url),{
-      candidate:job.candidate,opponent:job.opponent_strategy,seed,swapSpawns
+      candidate:job.candidate,opponent:job.opponent_strategy,seed,swapSpawns,engineVersion:job.engine_version
     });
     const summary={round,seed,swapSpawns,winner,durationTicks,outcome};
     // The public frames, candidate-only events and progress become visible together.

@@ -8,6 +8,7 @@ import {createInterface} from 'node:readline';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import EmbeddedPostgres from 'embedded-postgres';
+import {stopLocalDatabase} from './stop-local-database.mjs';
 import {migrate} from './migrate.mjs';
 import pg from 'pg';
 
@@ -63,6 +64,6 @@ try {
     await stopped;
   }));
   await admin?.end();
-  if (started) await database.stop();
+  if (started) await stopLocalDatabase(database);
   await rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:150});
 }

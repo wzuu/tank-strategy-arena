@@ -17,7 +17,7 @@ export function createReplayEventCapture(moveGhost,radius,clearance=8) {
     if(!tank.alive || tank.shieldTimer>0) return;
     const shots=new Map();
     for(const bullet of bullets) if(bullet.ownerId!==tank.id && !memory.used.has(bullet)) shots.set(bullet,{closest:Infinity});
-    if(shots.size) memory.checks.push({tick,previous,ghost:{x:tank.x,y:tank.y,angle:tank.angle,id:tank.id},shots});
+    if(shots.size) memory.checks.push({tick,previous,ghost:{x:tank.x,y:tank.y,angle:tank.angle,id:tank.id,mobility:tank.mobility},shots});
   }
   function advance(tanks,tick,dt) {
     for(const tank of tanks) {

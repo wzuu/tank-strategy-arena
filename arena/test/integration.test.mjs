@@ -10,6 +10,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
 import EmbeddedPostgres from 'embedded-postgres';
+import {stopLocalDatabase} from '../src/stop-local-database.mjs';
 import pg from 'pg';
 import {EXAMPLE,LEGACY_EXAMPLE} from '../src/strategy-spec.mjs';
 
@@ -434,7 +435,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:180_000}, asyn
     if (worker && worker.exitCode===null && worker.signalCode===null) {worker.kill('SIGTERM');await once(worker,'exit');}
     if (http?.listening) await new Promise(resolve=>http.close(resolve));
     await Promise.all([apiPool?.end(),workerPool?.end(),postgres?.end()]);
-    if (postgres) await pgServer.stop();
+    if (postgres) await stopLocalDatabase(pgServer);
     await rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:150});
   }
 });

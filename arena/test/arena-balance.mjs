@@ -16,7 +16,7 @@ for(let i=1;i<=count;i++) {
   for(const pair of pairs) {
     const entries=pair.map((strategy,slot)=>({slot,strategy}));
     for(const swap of [false,true]) for(const [index,run] of [simulateV1,simulateRound].entries()) {
-      const {winner}=run(entries,seed,swap);
+      const {winner}=run(entries,seed,swap,{previousV2:true});
       const side=winner===null?'draw':winner===Number(swap)?'a':'b';
       results[index][side]++;
     }
