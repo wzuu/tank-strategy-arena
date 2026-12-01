@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {randomBytes,randomUUID} from 'node:crypto';
+import crypto,{randomBytes,randomUUID} from 'node:crypto';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import {spawn,execFile} from 'node:child_process';
@@ -25,9 +25,10 @@ async function availablePort() {
 
 test('PostgreSQL permissions and online match workflow', {timeout:180_000}, async t=>{
   const dir=await mkdtemp(join(tmpdir(),'tank-arena-'));
+  const httpSocket=createServer().listen(0,'127.0.0.1');
+  await once(httpSocket,'listening');
   const port=await availablePort();
-  const httpPort=await availablePort();
-  const origin='http://127.0.0.1:'+httpPort;
+  const origin='http://127.0.0.1:'+httpSocket.address().port;
   const password=randomBytes(18).toString('hex');
   const pgUrl=(role,database='postgres')=>`postgres://${role}:${password}@127.0.0.1:${port}/${database}`;
   const pgServer=new EmbeddedPostgres({databaseDir:join(dir,'pg'),port,user:'postgres',password,persistent:true,
@@ -67,10 +68,10 @@ test('PostgreSQL permissions and online match workflow', {timeout:180_000}, asyn
       worker.stdout.on('data',data=>{workerOutput+=data;});
       worker.stderr.on('data',data=>{workerOutput+=data;});
     }
-    http.listen(httpPort,'127.0.0.1');
+    http.listen(httpSocket);
     await once(http,'listening');
-    async function request(path,{method='GET',body,cookie,source=origin}={}) {
-      return fetch(origin+path,{method,headers:{...(cookie?{cookie}:{}),...(method==='GET'?{}:{Origin:source}),
+    async function request(path,{method='GET',body,cookie,source=origin,headers={}}={}) {
+      return fetch(origin+path,{method,headers:{...headers,...(cookie?{cookie}:{}),...(method==='GET'?{}:{Origin:source}),
         ...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
     }
     async function login(choice) {
@@ -114,8 +115,22 @@ test('PostgreSQL permissions and online match workflow', {timeout:180_000}, asyn
       assert.equal(ok,true);
       assert.equal(match.status,'queued');
       assert.equal(match.kind,kind);
-      if (kind==='system') assert.equal(match.system_opponent,'doubao2.1-v1');
       return match.id;
+    }
+    async function systemChallenge(choice,name) {
+      const draw=t.mock.method(crypto,'randomInt',max=>{assert.equal(max,2);return choice;});
+      const options={method:'POST',body:{tank:at,version:quiet},cookie:a,headers:{'Idempotency-Key':randomUUID()}};
+      try {
+        const response=await request('/api/challenges',options);
+        const {match}=await response.json();
+        assert.equal(response.status,202);
+        assert.deepEqual([match.kind,match.opponent,match.system_opponent],['system',name,name+'-v1']);
+        const repeat=await request('/api/challenges',options);
+        assert.equal(repeat.status,202);
+        assert.equal((await repeat.json()).match.id,match.id);
+        assert.equal(draw.mock.callCount(),1);
+        return match.id;
+      } finally {draw.mock.restore();}
     }
     async function completed(id,cookie) {
       for(let i=0;i<100;i++) {
@@ -134,14 +149,14 @@ test('PostgreSQL permissions and online match workflow', {timeout:180_000}, asyn
     await postgres.query('UPDATE settings SET ranked_enabled=false');
     assert.equal((await enroll(a,at,av)).status,503);
     await postgres.query('UPDATE settings SET ranked_enabled=true');
-    const systemMatch=await challenge(a,at,quiet,'system');
+    const systemMatch=await systemChallenge(0,'doubao2.1');
     assert.equal((await enroll(a,at,quiet)).status,409);
     const {rows:realEntries}=await postgres.query('SELECT slot,tank_id,strategy_id FROM entries WHERE match_id=$1',[systemMatch]);
     assert.deepEqual(realEntries,[{slot:0,tank_id:at,strategy_id:quiet}]);
     const pending=(await (await request('/api/challenges',{cookie:a})).json()).match;
     assert.deepEqual([pending.id,pending.system_opponent],[systemMatch,'doubao2.1-v1']);
     assert.equal((await request('/api/challenges/'+systemMatch,{cookie:c})).status,404);
-    // Fixed seeds exercise a loss and a win against the strategy specified in issue #6.
+    // Fixed seeds exercise a loss to doubao and a win against muse.
     await postgres.query('UPDATE matches SET seed=3 WHERE id=$1',[systemMatch]);
     const {leaseMatch,settle}=await import('../src/ranking.mjs');
     const {runMatch}=await import('../src/run-match.mjs');
@@ -160,10 +175,22 @@ test('PostgreSQL permissions and online match workflow', {timeout:180_000}, asyn
     assert.equal(systemReplay.rounds.length,3);
     const board=async()=>(await (await request('/api/leaderboard?by=wins')).json()).rows;
     assert.deepEqual((await board()).map(({tank_name,wins,games})=>[tank_name,wins,games]),[['甲 <script>',0,1]]);
-    const repeat=await challenge(a,at,quiet,'system');
+    const repeat=await systemChallenge(1,'muse1.3');
     await postgres.query('UPDATE matches SET seed=68 WHERE id=$1',[repeat]);
+    const museJob=await leaseMatch(workerPool);
+    assert.deepEqual([museJob.id,museJob.system_opponent,museJob.entries[1].tank_name],[repeat,'muse1.3-v1','muse1.3']);
+    const muse=museJob.entries[1].strategy;
+    assert.deepEqual([muse.version,muse.rules.length,muse.mobility],['tank-ranked-v2',21,{forward:115,reverse:90,turn:95}]);
+    assert.equal(strategyData(JSON.stringify(muse)).hash,'f5331cd1ac651387536f12e101ef04b5615937b1588299fe7761c837c6573a37');
+    const expectedMuse=runMatch(museJob).summary;
+    await postgres.query("UPDATE matches SET lease_until=now()-interval '1 second' WHERE id=$1",[repeat]);
     startWorker();
     const won=await completed(repeat,a);
+    assert.deepEqual([won.kind,won.opponent,won.system_opponent,won.rounds],['system','muse1.3','muse1.3-v1',expectedMuse]);
+    assert.equal((await postgres.query('SELECT attempts FROM matches WHERE id=$1',[repeat])).rows[0].attempts,2);
+    const museReplay=await (await request('/api/matches/'+repeat+'/replay',{cookie:a})).json();
+    assert.deepEqual(museReplay.players,['甲 <script>','muse1.3']);
+    assert.deepEqual(museReplay.rounds.map(r=>r.winner),expectedMuse.map(r=>r.winner));
     assert.equal(won.winner_slot,0);
     assert.deepEqual((await board()).map(({tank_name,wins,games})=>[tank_name,wins,games]),[['甲 <script>',1,2]]);
     assert.equal((await postgres.query('SELECT * FROM ratings')).rowCount,0);
@@ -180,7 +207,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:180_000}, asyn
     a=await login('a');
     const history=await (await request('/api/history',{cookie:a})).json();
     assert.deepEqual(history.matches.map(({id,kind,slot,opponent,system_opponent})=>[id,kind,slot,opponent,system_opponent]),
-      [[match.id,'challenge',1,'doubao2.1',null],[repeat,'system',0,'doubao2.1','doubao2.1-v1'],[systemMatch,'system',0,'doubao2.1','doubao2.1-v1']]);
+      [[match.id,'challenge',1,'doubao2.1',null],[repeat,'system',0,'muse1.3','muse1.3-v1'],[systemMatch,'system',0,'doubao2.1','doubao2.1-v1']]);
     const replay='/api/matches/'+match.id+'/replay';
     assert.equal((await request(replay)).status,401);
     assert.equal((await request(replay,{cookie:c})).status,404);
@@ -392,7 +419,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:180_000}, asyn
     });
     await t.test('personal training history, replay downloads and AI keys',async()=>{
       const {testTraining}=await import('./training-fixture.mjs');
-      await testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,placement,systemMatch,challengeId});
+      await testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,placement,systemMatch,museMatch:repeat,challengeId});
     });
     await t.test('unified AI keys and legacy credential migration',async()=>{
       const {testAiKeyUpgrade}=await import('./ai-key-upgrade.mjs');
@@ -434,6 +461,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:180_000}, asyn
   } finally {
     if (worker && worker.exitCode===null && worker.signalCode===null) {worker.kill('SIGTERM');await once(worker,'exit');}
     if (http?.listening) await new Promise(resolve=>http.close(resolve));
+    await new Promise(resolve=>httpSocket.close(resolve));
     await Promise.all([apiPool?.end(),workerPool?.end(),postgres?.end()]);
     if (postgres) await stopLocalDatabase(pgServer);
     await rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:150});

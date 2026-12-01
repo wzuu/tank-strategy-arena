@@ -117,7 +117,7 @@ function showRankingMode(data) {
   text('boardMode',caption);
   $('modeRules').hidden=false;
   text('modeRulesText',points?'先与 doubao2.1 进行五局定级，从 100 分起算。之后挑战积分严格高于自己且分差最小的可用对手。每局胜方加 2 分、负方扣 2 分，平局不计分。同分并列，榜首仍可接受挑战。':
-    '每场完整模拟三局，服务端按 Elo 匹配对手。赛季榜分为胜场榜和胜率榜。');
+    '每场三局，优先匹配真人。没有合格真人时，从 doubao2.1 和 muse1.3 中等概率选择本场对手。赛季榜分为胜场榜和胜率榜。');
 }
 let boardRead=0;
 async function refreshBoard() {
@@ -235,9 +235,8 @@ function unfinished(match) {
   return match && match.status!=='completed' && match.status!=='invalid';
 }
 function systemMatchLabel(match) {
-  if (match?.kind==='qualification') return '积分定级赛 · '+match.opponent;
-  if (match?.kind==='placement') return '定级赛 · 系统示例';
-  return match?.kind==='system' ? '系统排位 · '+match.opponent : '';
+  if (!['qualification','placement','system'].includes(match?.kind)) return '';
+  return rankedLabel(match)+' · '+match.opponent;
 }
 function showRankWaiting(match) {
   const layer=$('rankWaiting');
@@ -315,6 +314,7 @@ function showChallenge() {
   }
   if(finished && !submittingChallenge) {
     const {score,result}=matchResult(match);
+    text('rankMatchup',rankedLabel(match)+' · '+match.tank_name+' 对 '+match.opponent);
     text('rankScore',result+'（'+score+'）');
     text('rankChange',rankingChange(match));
     if ($('rankRounds').dataset.match!==match.id) {
@@ -323,7 +323,7 @@ function showChallenge() {
       $('rankRounds').dataset.match=match.id;
     }
   } else if($('rankScore').textContent) {
-    text('rankScore','');text('rankChange','');$('rankRounds').replaceChildren();delete $('rankRounds').dataset.match;
+    text('rankMatchup','');text('rankScore','');text('rankChange','');$('rankRounds').replaceChildren();delete $('rankRounds').dataset.match;
   }
   text('queueStatus',challengeError || message);
   showRankWaiting(match);

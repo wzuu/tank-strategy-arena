@@ -41,7 +41,10 @@ async function archivedMatches(postgres,{at,bt,av,bv},sample) {
   return {boundary,replay};
 }
 
-export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,placement,systemMatch,challengeId}) {
+export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,placement,systemMatch,museMatch,challengeId}) {
+  // This shared account already made real game and replay requests in the preceding scenarios.
+  await postgres.query(`DELETE FROM limits USING tanks t WHERE t.id=$1
+    AND limits.bucket IN ('write:' || t.owner_id::text,'replay:' || t.owner_id::text)`,[at]);
   const machine=(path,token,options={})=>fetch(origin+path,{...options,headers:{
     ...(token?{Authorization:'Bearer '+token}:{}),...options.headers
   }});
@@ -134,6 +137,8 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
     ['placement','builtin-example-v1',0,'系统示例','loss']);
   const system=list.matches.find(row=>row.id===systemMatch);
   assert.deepEqual([system.kind,system.systemOpponent,system.players[1],system.result],['system','doubao2.1-v1','doubao2.1','loss']);
+  const muse=list.matches.find(row=>row.id===museMatch);
+  assert.deepEqual([muse.kind,muse.systemOpponent,muse.players[1],muse.result],['system','muse1.3-v1','muse1.3','win']);
   const passive=list.matches.find(row=>row.id===challengeId);
   assert.deepEqual([passive.kind,passive.systemOpponent,passive.viewerSlot,passive.players],['challenge',null,1,actual.players]);
   assert.equal(passive.players[0],system.players[1]);
@@ -145,7 +150,8 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
   });
   const otherView=(await page(opponent.token,{from,to,limit:'1'})).matches[0];
   assert.deepEqual(otherView,{...archived,viewerSlot:0,result:'loss'});
-  for(const [match,expected] of [[archived,archive.replay],[passive,actual],[placed,await replayFor(placement,a)],[system,await replayFor(systemMatch,a)]]) {
+  for(const [match,expected] of [[archived,archive.replay],[passive,actual],[placed,await replayFor(placement,a)],
+    [system,await replayFor(systemMatch,a)],[muse,await replayFor(museMatch,a)]]) {
     const result=await download(match.id,reader.token);
     assert.equal(result.status,200);
     assert.match(result.headers.get('content-disposition'),/^attachment;/i);

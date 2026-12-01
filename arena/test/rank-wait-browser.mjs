@@ -3,15 +3,17 @@ import assert from 'node:assert/strict';
 const frame=tick=>({tick,tanks:[[0,100,100,0,true,0,null],[1,400,250,2,true,0,null]],powerups:[],bullets:[],lasers:[]});
 const rounds=Array.from({length:5},(_,i)=>({width:836,height:532,winner:i<4?0:1,outcome:'elimination',
   durationTicks:90,walls:[],frames:[frame(0),frame(45),frame(90)]}));
-const names=['云杉','白桦'],clip={version:1,players:names,rounds};
+const names=['云杉','白桦'];
 const version={id:'wait-version',digest:'abcdef0123456789'};
 const tank={id:'wait-tank',name:names[0]};
 const gate=()=>{let release;const ready=new Promise(resolve=>{release=resolve;});return {ready,release};};
 
 export async function testRankWaitBrowser(browser,origin) {
-  async function scenario(mode,viewport,reducedMotion,work) {
+  async function scenario(mode,viewport,reducedMotion,work,{rankingMode='points',kind='challenge',opponent=names[1],systemOpponent=null}={}) {
     const context=await browser.newContext({viewport,reducedMotion});
     const page=await context.newPage(),errors=[];
+    const roundCount=rankingMode==='points'?5:3;
+    const clip={version:1,players:[tank.name,opponent],rounds:rounds.slice(0,roundCount)};
     page.on('pageerror',e=>errors.push(e.message));
     const accepting=gate(),replaying=gate();
     let posts=0,status='queued',match=null;
@@ -21,7 +23,7 @@ export async function testRankWaitBrowser(browser,origin) {
       const complete=status==='completed';
       return {...match,status,has_replay:complete,
         failure_reason:status==='invalid'?'服务端多次尝试后仍未能完成本场模拟。':null,
-        ...(complete?{completed_at:new Date().toISOString(),rounds:rounds.map(({winner,outcome,durationTicks})=>({winner,outcome,durationTicks})),
+        ...(complete?{completed_at:new Date().toISOString(),rounds:clip.rounds.map(({winner,outcome,durationTicks})=>({winner,outcome,durationTicks})),
           winner_slot:0,points_after:106,rank_after:2,opponent_points_before:111,opponent_points_after:105,
           opponent_rank_before:1,opponent_rank_after:3}:{})};
     }
@@ -31,7 +33,8 @@ export async function testRankWaitBrowser(browser,origin) {
       if(path==='/api/me') return send({user:{id:'wait-user',nickname:'等待验收'},dev:true});
       if(path==='/api/loadout') return send({tank,version,versions:[version]});
       if(path==='/api/strategy-drafts') return send({drafts:[]});
-      if(path==='/api/leaderboard') return send({rankingMode:'points',rankedRounds:5,standing:{points:status==='completed'?106:100,rank:2},rows:[]});
+      if(path==='/api/rules') return send({rankingMode,rankedRounds:roundCount,text:''});
+      if(path==='/api/leaderboard') return send({rankingMode,rankedRounds:roundCount,standing:{points:status==='completed'?106:100,rating:1000,rank:2},rows:[]});
       if(path==='/api/history') return send({matches:current()?[current()]:[]});
       if(path==='/api/challenges' && route.request().method()==='GET') return send({match:['queued','running'].includes(status)?current():null});
       if(path==='/api/challenges') {
@@ -44,8 +47,8 @@ export async function testRankWaitBrowser(browser,origin) {
           return send({ok:true,match:current()},202);
         }
         status='queued';
-        match={id:'wait-match-'+posts,ranking_mode:'points',kind:'challenge',round_count:5,slot:0,
-          tank_name:names[0],opponent:names[1],tank_id:tank.id,strategy_id:version.id,strategy_digest:version.digest,
+        match={id:'wait-match-'+posts,ranking_mode:rankingMode,kind,round_count:roundCount,slot:0,
+          tank_name:tank.name,opponent,system_opponent:systemOpponent,tank_id:tank.id,strategy_id:version.id,strategy_digest:version.digest,
           points_before:100,rank_before:3,queued_at:new Date(Date.now()-(mode==='slow'?20000:0)).toISOString()};
         const accepted=current();
         if(mode==='quick' || mode==='retry' || mode==='lost' || posts>1) status='completed';
@@ -146,4 +149,34 @@ export async function testRankWaitBrowser(browser,origin) {
     assert.equal(posts(),2);
     assert.ok(keys[0] && keys[1] && keys[0]!==keys[1]);
   });
+  for (const [rankingMode,kind,opponent,systemOpponent,label] of [
+    ['elo','system','muse1.3','muse1.3-v1','Elo 系统排位'],
+    ['elo','system','doubao2.1','doubao2.1-v1','Elo 系统排位'],
+    ['elo','challenge','muse1.3',null,'Elo 排位'],
+    ['points','qualification','doubao2.1','doubao2.1-v1','积分定级赛']
+  ]) {
+    await scenario('quick',{width:390,height:663},'reduce',async({page,releaseReplay})=>{
+      await page.locator('#waitTeams').waitFor();
+      assert.equal(await page.locator('#waitOpponent').textContent(),opponent);
+      releaseReplay();
+      await page.locator('#arenaPlayer #replayControls').waitFor();
+      assert.equal(await page.locator('#team1').textContent(),opponent);
+      const finalRound=rankingMode==='elo'?2:4;
+      await page.locator('#round').selectOption(String(finalRound));
+      await page.locator('#seek').evaluate(input=>{
+        input.value=input.max;
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+      });
+      await page.locator('#rankResult').waitFor();
+      assert.equal(await page.locator('#rankMatchup').textContent(),label+' · '+tank.name+' 对 '+opponent);
+      await page.locator('#siteNav a[href="/history"]').click();
+      const card=page.locator('#history article').first();
+      await card.waitFor();
+      assert.equal(await card.locator('.record-type').textContent(),label);
+      assert.equal(await card.locator('h2').textContent(),tank.name+' 对 '+opponent);
+      await card.getByRole('button',{name:'回放'}).click();
+      await page.locator('#historyPlayer #replayControls').waitFor();
+      assert.equal(await page.locator('#team1').textContent(),opponent);
+    },{rankingMode,kind,opponent,systemOpponent});
+  }
 }

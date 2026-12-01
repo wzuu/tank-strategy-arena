@@ -1,0 +1,112 @@
+{
+  "version": "tank-ranked-v2",
+  "mobility": {"forward": 115, "reverse": 90, "turn": 95},
+  "rules": [
+    {
+      "when": [{"field": "incomingImpactMs", "op": "lte", "value": 150}],
+      "do": {"move": "evade", "shoot": "never"}
+    },
+    {
+      "when": [{"field": "incomingImpactMs", "op": "lte", "value": 420}],
+      "do": {"move": "evade", "shoot": "safe"}
+    },
+    {
+      "when": [{"field": "objectiveState", "op": "eq", "value": "enemy"}],
+      "do": {"move": "contest", "shoot": "safe", "aim": "enemy"}
+    },
+    {
+      "when": [{"field": "objectiveState", "op": "eq", "value": "own"}],
+      "do": {"move": "guard", "shoot": "safe", "aim": "enemy"}
+    },
+    {
+      "when": [
+        {"field": "objectiveState", "op": "eq", "value": "empty"},
+        {"field": "objectiveEtaMs", "op": "lte", "value": 6000}
+      ],
+      "do": {"move": "capture", "shoot": "safe", "aim": "enemy"}
+    },
+    {
+      "when": [
+        {"field": "enemyWeapon", "op": "eq", "value": "laser"},
+        {"field": "enemyDistancePx", "op": "lte", "value": 300}
+      ],
+      "do": {"move": "retreat", "shoot": "safe", "aim": "enemy", "minDurationMs": 400}
+    },
+    {
+      "when": [
+        {"field": "enemyWeapon", "op": "eq", "value": "missile"},
+        {"field": "enemyDistancePx", "op": "lte", "value": 300}
+      ],
+      "do": {"move": "retreat", "shoot": "safe", "aim": "enemy", "minDurationMs": 400}
+    },
+    {
+      "when": [{"field": "weapon", "op": "eq", "value": "laser"}],
+      "do": {"move": "pursue", "shoot": "safe", "aim": "enemy"}
+    },
+    {
+      "when": [{"field": "weapon", "op": "eq", "value": "missile"}],
+      "do": {"move": "pursue", "shoot": "safe", "aim": "enemy"}
+    },
+    {
+      "when": [{"field": "weapon", "op": "eq", "value": "shotgun"}],
+      "do": {"move": "pursue", "shoot": "safe", "aim": "enemy"}
+    },
+    {
+      "when": [{"field": "weapon", "op": "eq", "value": "gatling"}],
+      "do": {"move": "pursue", "shoot": "safe", "aim": "enemy"}
+    },
+    {
+      "when": [
+        {"field": "powerupExpiresMs", "op": "lte", "value": 2500},
+        {"field": "powerupDistancePx", "op": "lte", "value": 320}
+      ],
+      "do": {"move": "collect", "shoot": "safe"}
+    },
+    {
+      "when": [{"field": "powerupEtaMs", "op": "lte", "value": 1800}],
+      "do": {"move": "collect", "shoot": "safe", "powerup": "laser"}
+    },
+    {
+      "when": [{"field": "powerupDistancePx", "op": "lte", "value": 180}],
+      "do": {"move": "collect", "shoot": "safe"}
+    },
+    {
+      "when": [
+        {"field": "powerupDistancePx", "op": "lte", "value": 320},
+        {"field": "enemyDistancePx", "op": "gte", "value": 300}
+      ],
+      "do": {"move": "collect", "shoot": "safe"}
+    },
+    {
+      "when": [{"field": "directShot", "op": "eq", "value": true}],
+      "do": {"move": "pursue", "shoot": "safe", "aim": "enemy", "minDurationMs": 300}
+    },
+    {
+      "when": [{"field": "bounceShot", "op": "eq", "value": true}],
+      "do": {"move": "seekBounce", "shoot": "safe", "aim": "bounce", "minDurationMs": 300}
+    },
+    {
+      "when": [
+        {"field": "enemyVisible", "op": "eq", "value": false},
+        {"field": "noProgressMs", "op": "gte", "value": 900}
+      ],
+      "do": {"move": "flank", "shoot": "safe", "aim": "junction", "minDurationMs": 600}
+    },
+    {
+      "when": [{"field": "enemyDistancePx", "op": "lte", "value": 260}],
+      "do": {"move": "retreat", "shoot": "safe", "aim": "enemy", "minDurationMs": 400}
+    },
+    {
+      "when": [
+        {"field": "shielded", "op": "eq", "value": true},
+        {"field": "enemyDistancePx", "op": "gte", "value": 350}
+      ],
+      "do": {"move": "pursue", "shoot": "safe", "aim": "enemy"}
+    },
+    {
+      "when": [{"field": "enemyDistancePx", "op": "gte", "value": 500}],
+      "do": {"move": "pursue", "shoot": "safe", "aim": "enemy"}
+    }
+  ],
+  "fallback": {"move": "pursue", "shoot": "safe", "aim": "enemy"}
+}

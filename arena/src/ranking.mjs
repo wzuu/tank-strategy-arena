@@ -1,21 +1,12 @@
 import {createHash,randomUUID,randomInt} from 'node:crypto';
 import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,PREVIOUS_V2_ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
-import {COMPATIBLE_RULE_VERSIONS,LEGACY_EXAMPLE,RULE_VERSION} from './strategy-spec.mjs';
+import {COMPATIBLE_RULE_VERSIONS,RULE_VERSION} from './strategy-spec.mjs';
 import {getLoadout} from './garage.mjs';
 import {RANKED_MODE,RANKED_ROUNDS,ACTIVE_SEASON} from './ranking-mode.mjs';
 import {pointsStanding,pointsDefender,pointsLeaderboard,pointsPracticeOpponent,settlePoints} from './points.mjs';
-import doubaoStrategy from './doubao2.1.json' with {type:'json'};
+import {selectSystemOpponent,systemOpponentInfo} from './system-opponents.mjs';
 import {transaction} from './db.mjs';
 import {HttpError,uuid} from './validation.mjs';
-
-const originalExample = Object.freeze({id:'builtin-example-v1',name:'系统示例'});
-const doubao = Object.freeze({id:'doubao2.1-v1',name:'doubao2.1'});
-
-export function systemOpponentInfo(kind, systemOpponentId) {
-  if (kind==='placement') return originalExample;
-  if ((kind==='system' || kind==='qualification') && systemOpponentId===doubao.id) return doubao;
-  return null;
-}
 
 async function selectDefender(client, user) {
   const {rows:[defender]} = await client.query(`
@@ -104,9 +95,10 @@ export async function createChallenge(db, user, tank, version, key) {
       defender=await selectDefender(client,user);
       kind=defender ? 'challenge' : 'system';
     }
+    const system=selectSystemOpponent(kind);
     await client.query(`
       INSERT INTO matches(id,kind,season,engine_version,rule_version,seed,system_opponent,ranking_mode)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[id,kind,ACTIVE_SEASON,ENGINE_VERSION,RULE_VERSION,randomInt(1,2**32),defender ? null : doubao.id,RANKED_MODE]);
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[id,kind,ACTIVE_SEASON,ENGINE_VERSION,RULE_VERSION,randomInt(1,2**32),system?.id ?? null,RANKED_MODE]);
     const participants = defender ? [challenger,defender] : [challenger];
     for (const [slot,entry] of participants.entries()) {
       await client.query(`
@@ -116,7 +108,7 @@ export async function createChallenge(db, user, tank, version, key) {
     await client.query('UPDATE profiles SET ranked_tank_id=$1 WHERE id=$2',[tank,user]);
     return {
       id,status:'queued',kind,ranking_mode:RANKED_MODE,round_count:RANKED_ROUNDS,tank_id:tank,tank_name:challenger.tank_name,strategy_id:version,
-      strategy_digest:challenger.digest,system_opponent:defender ? null : doubao.id,opponent:defender?.tank_name ?? doubao.name
+      strategy_digest:challenger.digest,system_opponent:system?.id ?? null,opponent:defender?.tank_name ?? system.name
     };
   });
 }
@@ -143,7 +135,7 @@ export async function leaseMatch(db) {
       WHERE e.match_id=$1 ORDER BY e.slot`, [job.id]);
     const systemOpponent = systemOpponentInfo(job.kind,job.system_opponent);
     if (systemOpponent) {
-      rows.push({slot:1,tank_name:systemOpponent.name,strategy:job.kind==='placement' ? LEGACY_EXAMPLE : doubaoStrategy});
+      rows.push({slot:1,tank_name:systemOpponent.name,strategy:systemOpponent.strategy});
     }
     return {...job,entries:rows};
   });

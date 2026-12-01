@@ -23,6 +23,7 @@ export function roundLines(rounds,players) {
 export function rankedLabel(match) {
   if (match.kind==='qualification') return '积分定级赛';
   if (match.kind==='placement') return 'Elo 定级赛';
+  if (match.kind==='system') return 'Elo 系统排位';
   return match.ranking_mode==='points'?'积分排位':'Elo 排位';
 }
 const rankName=value=>value==null?'未上榜':'第 '+value+' 名';

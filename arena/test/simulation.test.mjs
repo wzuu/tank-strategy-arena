@@ -29,7 +29,10 @@ async function freePort() {
 
 test('private background trials pin opponents, seeds, spawns and candidate-only reviews', {timeout:120000},async t=>{
   const directory=await mkdtemp(join(tmpdir(),'tank-trial-'));
-  const port=await freePort(),httpPort=await freePort(),origin='http://127.0.0.1:'+httpPort;
+  const httpSocket=createServer().listen(0,'127.0.0.1');
+  await once(httpSocket,'listening');
+  const port=await freePort();
+  const origin='http://127.0.0.1:'+httpSocket.address().port;
   const password=randomBytes(15).toString('hex');
   const url=role=>'postgres://'+role+':'+password+'@127.0.0.1:'+port+'/postgres';
   const pgServer=new EmbeddedPostgres({databaseDir:join(directory,'pg'),port,user:'postgres',password,persistent:true,
@@ -51,7 +54,7 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     worker=new pg.Pool({connectionString:url('arena_worker_test')});
     ({pool:apiPool}=await import('../src/db.mjs'));
     ({server:http}=await import('../src/server.mjs'));
-    http.listen(httpPort,'127.0.0.1');
+    http.listen(httpSocket);
     await once(http,'listening');
     const path='/api/v1/simulations';
     const {manageAiKey}=await import('../src/history-key.mjs');
@@ -226,6 +229,7 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
         work:()=>processSimulationRound(worker)}));
   } finally {
     if (http) await new Promise(resolve=>http.close(resolve));
+    await new Promise(resolve=>httpSocket.close(resolve));
     await Promise.all([worker?.end(),admin?.end(),apiPool?.end()]);
     if (started) await stopLocalDatabase(pgServer);
     await rm(directory,{recursive:true,force:true,maxRetries:20,retryDelay:200});

@@ -115,7 +115,8 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
     return (await json(web(p,'/api/challenges','POST',{tank:binding.tank.id,version:binding.version.id}),202)).match.id;
   }
   const opening=await challenge(leader,defending);
-  await postgres.query('UPDATE matches SET seed=3 WHERE id=$1',[opening]);
+  // The defender loses this map against either system opponent, starting the standings with zero wins.
+  await postgres.query('UPDATE matches SET seed=4 WHERE id=$1',[opening]);
   const initial=await leaseMatch(workerPool);
   assert.equal(initial.id,opening);
   assert.equal(await settle(workerPool,initial,runMatch(initial)),true);

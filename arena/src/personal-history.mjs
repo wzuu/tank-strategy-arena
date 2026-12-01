@@ -1,5 +1,5 @@
 import {HttpError,uuid} from './validation.mjs';
-import {systemOpponentInfo} from './ranking.mjs';
+import {systemOpponentInfo} from './system-opponents.mjs';
 import {sendReplay} from './replay-response.mjs';
 
 // Both branches filter ownership before pagination. A practice opponent does not receive a history entry.

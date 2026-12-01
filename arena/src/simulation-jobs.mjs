@@ -4,10 +4,10 @@ import {pipeline} from 'node:stream/promises';
 import {createGunzip} from 'node:zlib';
 import {ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
 import {COMPATIBLE_RULE_VERSIONS,RULE_VERSION} from './strategy-spec.mjs';
-import doubao from './doubao2.1.json' with {type:'json'};
+import {doubaoOpponent} from './system-opponents.mjs';
 import {transaction} from './db.mjs';
 import {getLoadout} from './garage.mjs';
-import {practiceOpponent,systemOpponentInfo} from './ranking.mjs';
+import {practiceOpponent} from './ranking.mjs';
 import {digest,HttpError,strategyData,uuid} from './validation.mjs';
 
 const columns='id,status,candidate_digest,opponent,rule_version,engine_version,plan,summaries,queued_at,completed_at';
@@ -48,8 +48,7 @@ function parseInput(body) {
 
 async function resolveOpponent(db,user,{type,versionId}) {
   if (type==='system') {
-    const info=systemOpponentInfo('system','doubao2.1-v1');
-    return {opponent:{type,name:info.name,systemId:info.id},strategy:doubao};
+    return {opponent:{type,name:doubaoOpponent.name,systemId:doubaoOpponent.id},strategy:doubaoOpponent.strategy};
   }
   if (type==='leader') {
     const leader=await practiceOpponent(db);
