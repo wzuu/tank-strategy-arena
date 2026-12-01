@@ -43,7 +43,7 @@ test('live pickups and discharge are captured for all four special weapons',()=>
   const idle={version:RULE_VERSION,rules:[],fallback:{move:'hold',shoot:'never'}};
   const collector={version:RULE_VERSION,rules:[{when:[{field:'weapon',op:'eq',value:'normal'}],do:{move:'collect',shoot:'never'}}],
     fallback:{move:'pursue',shoot:'safe'}};
-  for (const [seed,weapon] of [[1,'shotgun'],[2,'missile'],[5,'laser'],[8,'gatling']]) {
+  for (const [seed,weapon] of [[1,'shotgun'],[4,'missile'],[6,'laser'],[2,'gatling']]) {
     const round=simulateRound([collector,idle].map((strategy,slot)=>({slot,strategy})),seed,false);
     const pickup=round.sounds.find(s=>s.type==='pickup' && s.weapon===weapon);
     const shots=round.sounds.filter(s=>s.type==='fire' && s.weapon===weapon);

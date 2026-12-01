@@ -140,14 +140,15 @@ test('interior opposing collision faces, partial projections, route exits and ob
     const starts=spawns.map(graph.tile);
     assert.equal(new Set(starts).size,3);
     const cells=grid.flat(),walkable=cells.map((cell,id)=>cell.walkable?id:-1).filter(id=>id>=0);
-    for(const start of starts) assert.ok(walkable.every(id=>graph.distance[start][id]<255));
+    assert.equal(walkable.length,cells.length);
+    for(const start of starts) assert.ok(cells.every((_,id)=>graph.distance[start][id]<255));
     const costs=walkable.map(id=>{
       const ds=starts.map(start=>graph.distance[start][id]);
       return [Math.max(...ds)-Math.min(...ds),ds.reduce((a,b)=>a+b,0),id];
     }).sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
     assert.deepEqual(costs.find(c=>c[2]===graph.objectiveId).slice(0,2),costs[0].slice(0,2));
     assert.deepEqual(graph.objective,createArenaGrid(grid,size,[spawns[2],spawns[0],spawns[1]],seed).objective);
-    shapes.add(JSON.stringify(walkable));
+    shapes.add(JSON.stringify(cells.map(cell=>cell.walls)));
     // Split on every wall endpoint. Within each positive projection span inspect all
     // consecutive parallel interior faces, without assuming the segments' lengths align.
     for(const [axis,cross] of [['x','y'],['y','x']]) {

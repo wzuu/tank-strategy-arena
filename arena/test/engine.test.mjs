@@ -60,7 +60,7 @@ test('enemy weapon signals track a pickup and return to normal after the opponen
   const cover={version:RULE_VERSION,rules:[{when:[{field:'enemyWeapon',op:'eq',value:'laser'}],
     do:{move:'cover',shoot:'never'}}],fallback:hold};
   const collect={version:RULE_VERSION,rules:[],fallback:{move:'collect',shoot:'safe',aim:'enemy'}};
-  const round=simulateRound([cover,collect].map((strategy,slot)=>({slot,strategy})),4,false);
+  const round=simulateRound([cover,collect].map((strategy,slot)=>({slot,strategy})),45,false);
   const weaponAt=tick=>round.frames.find(f=>f.tick>=tick).tanks.find(t=>t[0]===1)[6];
   const reacts=round.decisions[0].find(event=>event.rule===0 && event.move==='cover');
   assert.ok(reacts);
