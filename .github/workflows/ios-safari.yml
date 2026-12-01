@@ -37,6 +37,7 @@ jobs:
           )
           echo "IOS_DEVICE=$udid" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$udid" -b
+          xcrun simctl launch "$udid" com.apple.mobilesafari || true
       - run: npm ci
       - run: npm run build
       - name: Exercise the arena in MobileSafari
@@ -49,7 +50,12 @@ jobs:
           node test/ios-safari-host.mjs > "$RUNNER_TEMP/safari-ios.log" 2>&1 &
           harness=$!
           curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/__ios/ready
-          xcrun simctl openurl "$IOS_DEVICE" 'http://127.0.0.1:4174/'
+          for attempt in 1 2 3 4; do
+            if xcrun simctl openurl "$IOS_DEVICE" 'http://127.0.0.1:4174/'; then break; fi
+            if grep -q '"stage"' "$RUNNER_TEMP/safari-ios.log"; then break; fi
+            if [ "$attempt" = 4 ]; then exit 1; fi
+            sleep 3
+          done
           wait "$harness" || { cat "$RUNNER_TEMP/safari-ios.log"; exit 1; }
           cat "$RUNNER_TEMP/safari-ios.log"
       - name: Capture the simulator
