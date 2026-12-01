@@ -2,7 +2,8 @@ import {createHash} from 'node:crypto';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import Ajv2020 from 'ajv/dist/2020.js';
 import standaloneCode from 'ajv/dist/standalone/index.js';
-import {SCHEMA, RULE_VERSION} from './strategy-spec.mjs';
+import {addReplayEventCapture} from './build-replay-events.mjs';
+import {GAME_RULES,LIMITS,SCHEMA,RULE_VERSION} from './strategy-spec.mjs';
 
 const root = new URL('../public/', import.meta.url);
 const assets = new URL('generated/', root);
@@ -38,14 +39,17 @@ editFunction('evaluateActionSafety','evaluateDodgeReaction',text=>text
   .replace('if (dTime < DODGE_SAFE_R) {','if (dTime < DODGE_SAFE_R) {\n            if (traj.ownerId !== tank.id) enemyThreat = true;')
   .replace('tti, firstImpact,','tti, firstImpact, enemyThreat,'));
 const engine=prelude+core+'\n'+adapter+'\nexport {simulateRound,createArenaGrid,advanceObjective,selectAction};\n';
-const tournament = await readFile(new URL('./run-match.mjs', import.meta.url));
-const version = createHash('sha256').update((engine+spec+tournament).replaceAll('\r\n','\n')).digest('hex').slice(0,24);
+// Match formats and visual effects have their own metadata. Keep the existing v2
+// season when its game physics and strategy rules are byte-for-byte identical.
+const physicsHash=createHash('sha256').update(engine.replaceAll('\r\n','\n')).update(JSON.stringify([GAME_RULES,LIMITS,SCHEMA])).digest('hex');
+const version=physicsHash==='7e519880edadd062f982e6e75841cef35c57bb60b422cdc13ea8ba2bf9118886'
+  ? '63f038a4ce248490caaab827' : physicsHash.slice(0,24);
 const ajv = new Ajv2020({strict: true, allErrors: false, ownProperties: true, code: {source: true, esm: true}});
 const validator = standaloneCode(ajv, ajv.compile(SCHEMA));
 if (/\brequire\(/.test(validator)) throw new Error('Browser validator contains an external dependency');
 await mkdir(assets, {recursive: true});
 await Promise.all([
-  writeFile(new URL('engine.mjs', assets), engine),
+  writeFile(new URL('engine.mjs', assets), addReplayEventCapture(engine,await readSource('./replay-event-capture.js'))),
   writeFile(new URL('engine-v1.mjs', assets), frozenCore+legacy+'\nexport {simulateRound};\n'),
   writeFile(new URL('strategy-spec.mjs', assets), spec),
   writeFile(new URL('validate.mjs', assets), validator),

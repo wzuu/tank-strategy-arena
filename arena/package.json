@@ -22,12 +22,14 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
     "ajv": "^8.20.0",
     "openid-client": "^6.9.1",
     "pg": "^8.23.1"
   },
   "private": true,
   "devDependencies": {
+    "@ffmpeg-installer/ffmpeg": "1.1.0",
     "embedded-postgres": "18.7.0-beta.19",
     "playwright": "^1.65.1"
   }

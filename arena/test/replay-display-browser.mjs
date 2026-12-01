@@ -16,11 +16,14 @@ export async function testReplayDisplay(page) {
   const historic={id:'old',kind:'legacy',slot:1,tank_name:players[1],opponent:players[0],winner_slot:null,status:'completed',
     strategy_id:'locked-old',strategy_digest:'abc123abc123',has_replay:true,completed_at:'2026-05-01T12:00:00Z'};
   const recent={...historic,id:'new',kind:'challenge',rounds};
+  const ladder={...historic,id:'points',kind:'challenge',ranking_mode:'points',round_count:5,winner_slot:1,has_replay:false,
+    points_before:-4,points_after:0,rank_before:5,rank_after:2,opponent_points_before:7,opponent_points_after:3,
+    opponent_rank_before:1,opponent_rank_after:1,rounds:[rounds[0],rounds[1],rounds[2],rounds[0],rounds[0]]};
   const oldRound={width:836,height:532,walls:[],winner:null,durationTicks:180,frames:[frame(0),frame(180)]};
   oldRound.frames.forEach(f=>{delete f.capture;f.tanks[1].pop();});
   async function respondHistory(route) {
     const type=new URL(route.request().url()).searchParams.get('type');
-    await route.fulfill({json:{matches:type==='practice'?[]:[recent,{...historic,rounds:[oldRound]}]}});
+    await route.fulfill({json:{matches:type==='practice'?[]:[recent,ladder,{...historic,rounds:[oldRound]}]}});
   }
   const getNew=route=>route.fulfill({json:replay});
   const getOld=route=>route.fulfill({json:{version:1,players,rounds:[oldRound]}});
@@ -38,6 +41,12 @@ export async function testReplayDisplay(page) {
     await page.locator('#historyStatus').getByText('还没有练习记录。').waitFor();
     await page.locator('#historyFilters [data-type=ranked]').click();
     const card=page.locator('#history .match-record').first();
+    const ladderCard=page.locator('#history .match-record').filter({hasText:'积分排位'});
+    assert.match(await ladderCard.textContent(),/我方积分 -4 → 0（\+4），排名 第 5 名 → 第 2 名/);
+    assert.match(await ladderCard.textContent(),/对方积分 7 → 3（-4），排名 第 1 名 → 第 1 名/);
+    await ladderCard.locator('summary').click();
+    assert.equal(await ladderCard.locator('li').count(),5);
+    assert.equal(await ladderCard.locator('.record-score strong').textContent(),'3 : 1');
     await card.locator('summary').click();
     assert.match(await card.textContent(),/1 : 1/);
     assert.match(await card.textContent(),/击毁获胜/);

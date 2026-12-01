@@ -8,7 +8,8 @@ const metadataColumns = `
   h.id,h.type,h.season,h.kind,h.system_opponent,h.rule_version,h.engine_version,
   to_char(h.queued_at AT TIME ZONE 'UTC','${utcFormat}') AS queued_at,
   to_char(h.completed_at AT TIME ZONE 'UTC','${utcFormat}') AS completed_at,
-  h.rounds,h.winner_slot,h.slot,h.tank_name,h.opponent,h.rank_before,h.rank_after,h.rating_before,h.rating_after`;
+  h.rounds,h.winner_slot,h.slot,h.tank_name,h.opponent,h.rank_before,h.rank_after,h.rating_before,h.rating_after,
+  h.ranking_mode,h.points_before,h.points_after,h.opponent_points_before,h.opponent_points_after,h.opponent_rank_before,h.opponent_rank_after`;
 
 function metadata(row) {
   const score = [0,0];
@@ -24,6 +25,9 @@ function metadata(row) {
     viewerSlot:row.slot, score, winnerSlot:row.winner_slot,
     result:row.winner_slot===null ? 'draw' : row.slot===row.winner_slot ? 'win' : 'loss',
     rankBefore:row.rank_before, rankAfter:row.rank_after, ratingBefore:row.rating_before, ratingAfter:row.rating_after,
+    ...(row.ranking_mode==='points' ? {rankingMode:'points',rounds:row.rounds,pointsBefore:row.points_before,pointsAfter:row.points_after,
+      opponentPointsBefore:row.opponent_points_before,opponentPointsAfter:row.opponent_points_after,
+      opponentRankBefore:row.opponent_rank_before,opponentRankAfter:row.opponent_rank_after} : {}),
     ...(row.type==='practice' ? {rounds:row.rounds} : {})
   };
 }

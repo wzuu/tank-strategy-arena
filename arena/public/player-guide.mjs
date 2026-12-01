@@ -8,6 +8,10 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
   function pending() {
     try {return JSON.parse(sessionStorage.getItem(pendingKey));} catch {return null;}
   }
+  function openEditor(edit=false) {
+    showDialog('workbench');
+    if (edit && !matchMedia('(pointer: coarse)').matches) $('strategy').focus();
+  }
   function selection() {
     const {tank,version}=state.loadout ?? {};
     return tank && version?{tank:tank.id,version:version.id}:null;
@@ -125,7 +129,7 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
     try {await submit(saved.source);}
     catch(error) {
       $('strategy').value=saved.source;
-      showDialog('workbench');
+      openEditor(true);
       $('strategyStatus').textContent=error.message+' 可重试提交。';
     }
   }
@@ -135,17 +139,13 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
     if (!saved) return;
     sessionStorage.removeItem(pendingKey);
     $('strategy').value=saved.source;
-    showDialog('workbench');
-    $('strategy').focus();
+    openEditor(true);
   });
-  bind('guideImport','click',()=>{
-    showDialog('workbench');
-    if (!matchMedia('(pointer: coarse)').matches) $('strategy').focus();
-  });
+  bind('guideImport','click',()=>openEditor(true));
   bind('guideLogin','click',()=>showDialog('account'));
   bind('inspectDraft','click',async()=>{
     const {draft}=await api('/api/strategy-drafts/'+$('draftChoice').value);
-    setStrategy(draft.strategy);showDialog('workbench');
+    setStrategy(draft.strategy);openEditor();
   },'guideFeedback');
   bind('deleteDraft','click',async()=>{
     const id=$('draftChoice').value;

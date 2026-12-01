@@ -25,10 +25,10 @@ export async function testLegacyUpgrade(admin,connectionString,migrate) {
     const entries=await db.query('SELECT * FROM entries ORDER BY slot');
     await migrate(db);
     await migrate(db);
-    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows.map(row=>row.version),[1,2,3,4,5,6,7,8]);
+    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows.map(row=>row.version),[1,2,3,4,5,6,7,8,9,10]);
     assert.equal((await db.query('SELECT 1 FROM queue')).rowCount,0);
     assert.deepEqual((await db.query('SELECT id,status,kind FROM matches')).rows,[{id:match,status:'queued',kind:'legacy'}]);
-    const unknown={rank_before:null,rank_after:null,rating_before:null,rating_after:null,decision_review:null};
+    const unknown={rank_before:null,rank_after:null,rating_before:null,rating_after:null,decision_review:null,points_before:null,points_after:null};
     assert.deepEqual((await db.query('SELECT * FROM entries ORDER BY slot')).rows,entries.rows.map(entry=>({...entry,...unknown})));
     // Upgrade an actual v3 schema with both an in-flight and a completed placement.
     await db.query('CREATE SCHEMA upgrade_v3');

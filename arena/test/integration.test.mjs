@@ -22,7 +22,7 @@ async function availablePort() {
   return port;
 }
 
-test('PostgreSQL permissions and online match workflow', {timeout:120_000}, async t=>{
+test('PostgreSQL permissions and online match workflow', {timeout:180_000}, async t=>{
   const dir=await mkdtemp(join(tmpdir(),'tank-arena-'));
   const port=await availablePort();
   const httpPort=await availablePort();
@@ -37,6 +37,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
     await pgServer.start();
     postgres=new pg.Pool({connectionString:pgUrl('postgres')});
     process.env.ARENA_DEV='1';
+    process.env.RANKED_MODE='elo';
     process.env.PUBLIC_ORIGIN=origin;
     process.env.DATABASE_URL=pgUrl('arena_api_test');
     const {migrate}=await import('../src/migrate.mjs');
@@ -50,6 +51,13 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
       await postgres.query(`CREATE ROLE arena_${role} NOLOGIN; CREATE ROLE arena_${role}_test LOGIN PASSWORD '${password}' IN ROLE arena_${role}`);
     }
     await postgres.query(await readFile(new URL('../src/roles.sql',import.meta.url),'utf8'));
+    await t.test('default points ranking, five pinned rounds and cross-mode limits',async()=>{
+      await postgres.query('CREATE DATABASE points_acceptance');
+      const env={...process.env,DATABASE_URL:pgUrl('arena_api_test','points_acceptance'),
+        TEST_ADMIN_URL:pgUrl('postgres','points_acceptance'),TEST_WORKER_URL:pgUrl('arena_worker_test','points_acceptance')};
+      delete env.RANKED_MODE;
+      await promisify(execFile)(process.execPath,['test/points-fixture.mjs'],{env});
+    });
     ({server:http}=await import('../src/server.mjs'));
     ({pool:apiPool}=await import('../src/db.mjs'));
     workerPool=new pg.Pool({connectionString:pgUrl('arena_worker_test')});
@@ -308,6 +316,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
         await second.goto(origin+'/workbench');
         await second.locator('#sessionLink').click();
         await second.getByText('测试账号 B',{exact:true}).click();
+        await second.getByRole('button',{name:'测试玩家 B',exact:true}).waitFor();
         await openManualTools(second);
         await second.locator('#guideImport').click();
         await second.locator('#fillExample').click();
@@ -396,6 +405,13 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
       const {testSubmission}=await import('./strategy-submission-fixture.mjs');
       await testSubmission({postgres,request,origin});
     });
+    await t.test('private replay MP4, quota, ranges and retries',async()=>{
+      await postgres.query('CREATE DATABASE video_acceptance');
+      const env={...process.env,DATABASE_URL:pgUrl('arena_api_test','video_acceptance'),
+        PUBLIC_ORIGIN:'http://127.0.0.1:'+await availablePort(),
+        TEST_ADMIN_URL:pgUrl('postgres','video_acceptance'),TEST_WORKER_URL:pgUrl('arena_worker_test','video_acceptance')};
+      await promisify(execFile)(process.execPath,['test/video-fixture.mjs'],{env});
+    });
     if(process.env.ARENA_BROWSER_TEST==='1') await t.test('ranked arena and strategy workbench in Chromium',async()=>{
       const {chromium}=await import('playwright');
       const {testPlayerGuide}=await import('./player-guide-browser.mjs');
@@ -403,6 +419,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
       startWorker();
       const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
       try {
+        await (await import('./replay-effects-browser.mjs')).testReplayEffectsBrowser(browser,origin);
         await testArenaNavigation(browser,origin);
         await testPlayerGuide(browser,origin);
       } finally {await browser.close();}

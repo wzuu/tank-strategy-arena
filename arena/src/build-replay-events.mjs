@@ -1,0 +1,23 @@
+// Attach the observer after the gameplay hash is computed. Recording presentation events
+// must not invalidate queued simulations, start a season or change any gameplay state.
+export function addReplayEventCapture(engine,source) {
+  function replace(before,after) {
+    if(engine.split(before).length!==2) throw new Error('Replay observer hook drifted: '+before);
+    engine=engine.replace(before,()=>after);
+  }
+  replace('function simulateRound(entries,seed,swap) {',
+    'let replayObserver;\nfunction simulateRound(entries,seed,swap) {\n  replayObserver=createReplayEventCapture(moveTank,TANK_RADIUS);');
+  replace('  moveTank(tank,command.move,command.turn,dt);',
+    '  replayObserver.movement(tank,command.move,command.turn,tick,gameState.bullets);\n  moveTank(tank,command.move,command.turn,dt);');
+  replace('  const dodgeObservers = prepareDodgeObservers(dt);',
+    '  const dodgeObservers = prepareDodgeObservers(dt);\n  replayObserver.advance(gameState.tanks,gameState.physicsTickCount,dt);');
+  replace('if (!destroyed) observeDodgePasses(dodgeObservers, b, reflected);',
+    'if (!destroyed) { observeDodgePasses(dodgeObservers,b,reflected); replayObserver.sample(b,gameState.tanks,gameState.physicsTickCount,reflected); }');
+  replace('  finishDodgePasses(dodgeObservers);','  finishDodgePasses(dodgeObservers);\n  replayObserver.finish(gameState.tanks);');
+  replace("killTank(target, tank.id, '激光');",
+    "replayObserver.kill(target,tank.id,'laser',i>0,gameState.physicsTickCount);\n          killTank(target,tank.id,'激光');");
+  replace('killTank(tank, b.ownerId);',
+    'replayObserver.kill(tank,b.ownerId,b.type,b.dodgeLeg>0 || reflected,gameState.physicsTickCount);\n          killTank(tank,b.ownerId);');
+  replace('return {...result,objective:roundGrid.objective,','return {...result,events:replayObserver.events(),objective:roundGrid.objective,');
+  return engine+'\n'+source.replace('export function createReplayEventCapture','function createReplayEventCapture');
+}

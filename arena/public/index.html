@@ -42,7 +42,7 @@
   </header>
   <main>
     <section id="arenaPage" class="route-page" aria-labelledby="arenaTitle">
-      <h1 id="arenaTitle">排位竞技场</h1>
+      <div class="arena-title"><h1 id="arenaTitle">排位竞技场</h1><span id="arenaMode" class="hint"></span></div>
       <div class="layout">
         <div id="arenaPlayer" class="player-host">
           <section id="practice" class="arena" aria-label="战场">
@@ -80,6 +80,17 @@
               <button type="button" id="repeatSample">用示例开战</button>
             </div>
             <details id="lockedStrategy" class="replay-detail" hidden><summary id="lockedDigest"></summary><p>版本 ID <code id="lockedId"></code></p></details>
+            <section id="videoTools" class="replay-detail" hidden aria-label="本局视频">
+              <p id="videoQuota" class="hint"></p>
+              <div class="row wrap">
+                <button id="videoStart" type="button">下载本局视频</button>
+                <a id="videoSave" class="btn primary" hidden>保存 MP4</a>
+                <button id="videoShare" type="button" hidden>分享视频</button>
+                <button id="videoCancel" type="button" hidden>取消导出</button>
+                <button id="videoNew" type="button" hidden>重新下载（另计一次）</button>
+              </div>
+              <p id="videoStatus" class="hint" role="status"></p>
+            </section>
             <details id="roundEvents" class="replay-detail" hidden><summary id="latestRoundResult">已结束局次</summary><ol id="clipEvents"></ol></details>
           </section>
         </div>
@@ -89,14 +100,16 @@
             <strong id="arenaTank">正在读取出战信息…</strong><p id="arenaVersion" class="hint"></p>
             <details id="arenaStrategyDetail" hidden><summary>版本详情</summary><code id="arenaStrategyId"></code></details>
             <p id="arenaOpponent" class="hint"></p>
+            <p id="arenaStanding" class="hint" hidden></p>
             <button id="queue" class="primary" type="button" disabled>开始排位</button>
             <a id="prepareStrategy" class="btn primary" data-route href="/workbench" hidden>准备出战策略</a>
             <p id="queueStatus" class="notice" role="status"></p>
+            <details id="modeRules" hidden><summary>本赛季排位规则</summary><p id="modeRulesText" class="hint"></p></details>
           </section>
           <section id="rankResult" class="card" hidden>
             <h2>本场结算</h2>
             <strong id="rankScore"></strong>
-            <p id="rankChange" class="hint"></p>
+            <p id="rankChange" class="hint rating-change"></p>
             <ol id="rankRounds" class="round-lines"></ol>
             <p id="nextLoadout" class="hint"></p>
             <div class="row wrap"><button id="rankAgain" type="button" class="primary">再战一场</button><button id="rankReplay" type="button">重播本场</button></div>
@@ -147,15 +160,15 @@
     <section id="leaderboardPage" class="route-page page-flow" aria-labelledby="leaderTitle" hidden>
       <h1 id="leaderTitle">排行榜</h1>
       <section class="card score" id="standings" aria-labelledby="boardTitle">
-        <div class="card-hd"><h2 id="boardTitle"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg> 赛季榜单</h2><span>一对一排位</span></div>
-        <div class="board-tabs">
+        <div class="card-hd"><h2 id="boardTitle"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg> <span id="rankingTitle">赛季榜单</span></h2><span id="boardMode"></span></div>
+        <div class="board-tabs" id="eloTabs" hidden>
           <button id="wins" class="btn" type="button" aria-pressed="true">胜场榜</button>
           <button id="rate" class="btn" type="button" aria-pressed="false">胜率榜</button>
         </div>
         <p id="myStanding" class="personal-standing" role="status"></p>
         <ol id="board" class="score-list"></ol>
         <p id="boardStatus" class="empty" role="status"></p>
-        <div class="legend"><span>平局计入场次</span><span>满 10 场参与胜率排名</span></div>
+        <p class="legend" id="boardLegend"></p>
       </section>
     </section>
     <section id="historyPanel" class="route-page page-flow" aria-labelledby="historyPanelTitle" hidden>

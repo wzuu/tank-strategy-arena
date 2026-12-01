@@ -37,7 +37,7 @@ try {
     await admin.query(`CREATE ROLE arena_${role} NOLOGIN; CREATE ROLE demo_${role} LOGIN PASSWORD '${password}' IN ROLE arena_${role}`);
   }
   await admin.query(await readFile(new URL('./roles.sql',import.meta.url),'utf8'));
-  for (const [file,role] of [['server','api'],['worker','worker']]) {
+  for (const [file,role] of [['server','api'],['worker','worker'],['video-worker','worker']]) {
     processes.push(spawn(process.execPath,[fileURLToPath(new URL(`./${file}.mjs`,import.meta.url))],
       {stdio:'inherit',env:{...process.env,ARENA_DEV:'1',PUBLIC_ORIGIN:'http://127.0.0.1:'+port,PORT:port,DATABASE_URL:url('demo_'+role)}}));
   }

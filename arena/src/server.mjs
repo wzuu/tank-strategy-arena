@@ -9,6 +9,7 @@ import {createAuth} from './auth.mjs';
 import {aiKeyStatus,manageAiKey,identifyKey,legacyKeyStatus,revokeLegacyKey} from './history-key.mjs';
 import {listTrainingMatches,downloadTrainingReplay} from './training.mjs';
 import {createSimulation,readSimulation,downloadSimulation,simulationVersions} from './simulation-jobs.mjs';
+import {videoQuota,videoInfo,reserveVideo,cancelVideo,deliverVideo} from './video-exports.mjs';
 import {digest,HttpError,parseStrategy,strategyData,uuid} from './validation.mjs';
 import {ownedTank,createTank,saveVersion,listDrafts,saveDraft,bindDraft,getLoadout,submitStrategy} from './garage.mjs';
 import {createChallenge,leaderboard,practiceOpponent} from './ranking.mjs';
@@ -16,22 +17,26 @@ import {simulate} from './simulation.mjs';
 import {createPracticeBatch,sendPracticeBatch,withPracticeSlot} from './practice-batches.mjs';
 import {historyView,listPersonalHistory,sendPersonalReplay} from './personal-history.mjs';
 import {COMPATIBLE_RULE_VERSIONS,LEGACY_EXAMPLE,RULE_VERSION,AI_PROMPT,RULE_TEXT,EXAMPLE,SCHEMA} from './strategy-spec.mjs';
-import {ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
+import {ENGINE_VERSION} from '../public/generated/release.mjs';
+import {ACTIVE_SEASON as SEASON,RANKED_MODE,RANKED_ROUNDS} from './ranking-mode.mjs';
 
 const assets = new Map([
   ...['/','/workbench','/leaderboard','/history'].map(path=>[path,'index.html']),
   ['/style.css','style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],['/match-view.mjs','match-view.mjs'],
-  ['/strategy-error.mjs','strategy-error.mjs'],
+  ['/strategy-error.mjs','strategy-error.mjs'],['/replay-effects.mjs','replay-effects.mjs'],['/replay-render.mjs','replay-render.mjs'],
+  ['/video-download.mjs','video-download.mjs'],
   ['/training-api','training-api.txt'],['/ai-workflow.mjs','ai-workflow.mjs'],['/player-guide.mjs','player-guide.mjs'],
   ...['engine','strategy-spec','validate','release'].map(name=>[`/generated/${name}.mjs`,`generated/${name}.mjs`])
 ]);
 const mime = {html:'text/html',css:'text/css',mjs:'text/javascript',txt:'text/plain'};
 const auth = createAuth(pool,config);
 const participantMatch=`
-  SELECT m.id,m.kind,m.season,m.status,m.rule_version,m.queued_at,m.queued_at::text AS cursor_time,
+  SELECT m.id,m.kind,m.season,m.status,m.ranking_mode,m.round_count,m.rule_version,m.queued_at,m.queued_at::text AS cursor_time,
     m.completed_at,m.rounds,m.winner_slot,COALESCE(octet_length(m.replay),0)>0 AS has_replay,e.slot,e.tank_name,
     e.tank_id,e.strategy_id,s.digest AS strategy_digest,m.system_opponent,other.tank_name AS opponent,
-    e.rank_before,e.rank_after,e.rating_before,e.rating_after
+    e.rank_before,e.rank_after,e.rating_before,e.rating_after,e.points_before,e.points_after,
+    other.points_before AS opponent_points_before,other.points_after AS opponent_points_after,
+    other.rank_before AS opponent_rank_before,other.rank_after AS opponent_rank_after
   FROM entries e JOIN matches m ON m.id=e.match_id
   JOIN strategies s ON s.id=e.strategy_id
   LEFT JOIN entries other ON other.match_id=m.id AND other.slot<>e.slot
@@ -81,7 +86,7 @@ function requiredId(id) {
   return id;
 }
 function secureHeaders(res) {
-  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self' blob:; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('Cross-Origin-Resource-Policy','same-origin');
@@ -108,7 +113,7 @@ async function route(req,res) {
     await pool.query('SELECT 1');
     return json(res,{ok:true,engine:ENGINE_VERSION});
   }
-  if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,text:RULE_TEXT,prompt:AI_PROMPT,example:EXAMPLE,schema:SCHEMA});
+  if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,text:RULE_TEXT,prompt:AI_PROMPT,example:EXAMPLE,schema:SCHEMA});
   const simulation=path.match(/^\/api\/v1\/simulations(?:\/([^/]+)(\/replay)?)?$/);
   if (simulation && ((method==='POST' && !simulation[1]) || (method==='GET' && simulation[1]))) {
     const user=await identifyKey(pool,req.headers.authorization,'unified');
@@ -131,7 +136,7 @@ async function route(req,res) {
   if (method==='GET' && path==='/api/leaderboard') {
     const by=url.searchParams.get('by');
     const user=await auth.identify(req);
-    return json(res,{season:SEASON,...await leaderboard(pool,by,user?.id)});
+    return json(res,{season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,...await leaderboard(pool,by,user?.id)});
   }
   if (method==='POST' && path==='/api/v1/strategies') {
     const user=await identifyKey(pool,req.headers.authorization,'submit');
@@ -225,6 +230,19 @@ async function route(req,res) {
   const user=await auth.identify(req);
   if (method==='GET' && path==='/api/me') return json(res,{user,dev:config.dev});
   if (!user) throw new HttpError(401,'请先登录。');
+  if (path==='/api/videos/quota' && method==='GET') return json(res,await videoQuota(pool,user.id));
+  if (path==='/api/videos' && method==='POST') {
+    await throttle('video-reserve:'+user.id,30);
+    return json(res,await reserveVideo(pool,user.id,await requestJson(req)),202);
+  }
+  const videoPath=path.match(/^\/api\/videos\/([^/]+)(\/file)?$/);
+  if (videoPath) {
+    if (videoPath[2] && (method==='GET' || method==='HEAD')) {
+      return deliverVideo(pool,user.id,videoPath[1],url.searchParams.get('ticket'),req,res);
+    }
+    if (!videoPath[2] && method==='GET') return json(res,await videoInfo(pool,user.id,videoPath[1]));
+    if (!videoPath[2] && method==='DELETE') return json(res,await cancelVideo(pool,user.id,videoPath[1]));
+  }
   if (path==='/api/loadout' && method==='GET') return json(res,await getLoadout(pool,user.id,url.searchParams.get('summary')==='1'));
   if (method==='POST' || method==='DELETE') await throttle('write:'+user.id,30);
   if (path==='/api/practice/batches' && method==='POST') {

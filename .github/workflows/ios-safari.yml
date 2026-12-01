@@ -5,7 +5,7 @@ permissions:
 jobs:
   safari:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: arena
@@ -40,8 +40,16 @@ jobs:
           xcrun simctl launch "$udid" com.apple.mobilesafari || true
       - run: npm ci
       - run: npm run build
+      - name: Build the native Safari download test
+        timeout-minutes: 6
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          cd test/ios-download
+          xcodegen generate
+          xcodebuild build-for-testing -quiet -project ArenaDownload.xcodeproj -scheme ArenaDownload \
+            -destination "platform=iOS Simulator,id=$IOS_DEVICE" -derivedDataPath "$RUNNER_TEMP/download-build"
       - name: Exercise the arena in MobileSafari
-        timeout-minutes: 7
+        timeout-minutes: 10
         run: |
           node src/local.mjs > "$RUNNER_TEMP/arena-ios.log" 2>&1 &
           arena_pid=$!
@@ -56,6 +64,26 @@ jobs:
             if [ "$attempt" = 4 ]; then exit 1; fi
             sleep 3
           done
+          for i in {1..210}; do
+            if ! kill -0 "$harness" 2>/dev/null; then cat "$RUNNER_TEMP/safari-ios.log"; exit 1; fi
+            native=$(curl --fail --silent http://127.0.0.1:4174/__ios/native)
+            if jq -e '.file.name' <<< "$native" >/dev/null; then break; fi
+            sleep 1
+          done
+          name=$(jq -er '.file.name' <<< "$native")
+          expected=$(jq -er '.file.sha256' <<< "$native")
+          xcodebuild test-without-building -quiet -project test/ios-download/ArenaDownload.xcodeproj -scheme ArenaDownload \
+            -destination "platform=iOS Simulator,id=$IOS_DEVICE" -derivedDataPath "$RUNNER_TEMP/download-build" \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/NativeDownload.xcresult"
+          # This is Safari's actual user download directory, outside the page's IndexedDB and HTTP cache.
+          for i in {1..20}; do
+            saved=$(find "$HOME/Library/Developer/CoreSimulator/Devices/$IOS_DEVICE/data" -type f -path '*/Downloads/*' -name "$name" -print -quit 2>/dev/null || true)
+            if [ -n "$saved" ] && [ "$(shasum -a 256 "$saved" | cut -d' ' -f1)" = "$expected" ]; then break; fi
+            sleep 1
+          done
+          test -n "$saved" && test "$(shasum -a 256 "$saved" | cut -d' ' -f1)" = "$expected"
+          echo "Native Safari saved $name with the expected SHA-256."
+          curl --fail --silent -X POST -H 'Origin: http://127.0.0.1:4174' http://127.0.0.1:4174/__ios/native
           wait "$harness" || { cat "$RUNNER_TEMP/safari-ios.log"; exit 1; }
           cat "$RUNNER_TEMP/safari-ios.log"
       - name: Capture the simulator
@@ -69,4 +97,5 @@ jobs:
             ${{ runner.temp }}/safari-ios.log
             ${{ runner.temp }}/arena-ios.log
             ${{ runner.temp }}/iphone-safari.png
+            ${{ runner.temp }}/NativeDownload.xcresult
           if-no-files-found: warn

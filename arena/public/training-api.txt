@@ -46,7 +46,7 @@ GET 返回 version、text、schema、example 和完整创建提示词 prompt。�
 
 对手按以下顺序测试，每项使用一批：
   {"type":"system"}   固定基准 doubao2.1（doubao2.1-v1），也是省略 opponent 时的默认选择。
-  {"type":"leader"}   服务器在创建时锁定本赛季胜场榜首最近实际参赛的策略。返回该坦克名称与 versionRef，可在本人不同批次中辨别是否遇到同一版本。没有兼容的榜首版本返回 404，可跳过。
+  {"type":"leader"}   积分模式取当前积分榜首最近一次已结算的实际参赛版本，备用 Elo 模式取胜场榜首最近实际参赛的版本。创建时锁定该版本，返回坦克名称与 versionRef，可以核对不同批次的对手。没有兼容的榜首版本时返回 404，可跳过。
   {"type":"self"}     当前出战版本。指定本人旧版本用 {"type":"self","versionId":"…"}。GET /simulations/versions（完整路径见上）返回 currentVersionId 和本人的兼容版本列表 versions；无个人版本时可跳过。别人的版本和不存在的版本均返回 404。
 
 可设 rounds（1–20，默认 10）、seeds（按局给出 1–4294967295 的整数，省略即随机）和 swapSpawns（布尔值或逐局布尔数组）。给定 seeds 而省略局数时，种子数就是局数。默认奇数局不交换、偶数局交换出生位；交换后候选策略仍为槽位 0。比较新的候选策略时，提交 {"source":"…","compareTo":"本人上一批的 id"}，不再传 opponent、rounds、seeds 或 swapSpawns。服务器将沿用原批次保存的对手策略、种子和出生位，即使榜首、个人出战版本已更换。旧批次引擎或规则不能原样复跑时返回 409。
@@ -99,14 +99,15 @@ GET 状态返回 id、status（queued / running / completed / failed）、candid
 响应为 JSON 对象，含 formatVersion（当前为 1）、matches 数组和 nextCursor。比赛按 (completedAt, id) 升序排列，旧双人排位、主动挑战、被动防守和定级赛均可获取。
 
 每条比赛记录的字段：
-  id、season、type、kind       比赛或批次 ID、赛季、类型及细分类别。排位 kind 为 legacy / challenge / placement / system，练习为 practice。
+  id、season、type、kind       比赛或批次 ID、赛季、类型及细分类别。积分定级赛为 qualification，积分真人赛为 challenge。旧排位类型为 legacy / challenge / placement / system，练习为 practice。
   systemOpponent               真人对手为 null，包括挑战榜首的练习。练习空榜时为 builtin-example-v1，名称为「示例对手」。旧定级赛也使用 builtin-example-v1，名称为「系统示例」。新系统排位为 doubao2.1-v1，名称为 doubao2.1。请结合 type、kind 与此标识识别对手，真人坦克可同名。
   queuedAt、completedAt        建赛、结算时间，以 UTC 表示，保留 PostgreSQL 微秒精度。
   ruleVersion、engineVersion   该场实际使用的规则和引擎版本。
   players、viewerSlot          两辆坦克按槽位 0、1 排列的名称，以及本人的槽位。系统对手总在槽位 1，以比赛创建时锁定的名称显示。
   score、winnerSlot、result    按槽位排列的局胜数，整场胜方槽位（平局为 null），以及从本人角度看的 win / loss / draw。
-  rankBefore、rankAfter        本场结算前后，本人在公开胜场榜前 100 的名次。未上榜的一侧为 null。旧场没有快照时两者均为 null。
-  ratingBefore、ratingAfter    本场结算前后的赛季 Elo。旧场没有快照时两者均为 null。练习的四个排位字段全部为 null。
+  rankBefore、rankAfter        本场结算前后，积分排位使用本赛季实际积分排名，备用 Elo 排位使用胜场榜前 100 名次。未上榜或没有快照为 null。
+  ratingBefore、ratingAfter    备用模式本场结算前后的赛季 Elo。积分排位、练习、没有快照的旧场返回 null。
+  rankingMode                 积分赛返回 points，并附五条 rounds、本人 pointsBefore/pointsAfter 和对手 opponentPointsBefore/opponentPointsAfter、opponentRankBefore/opponentRankAfter。定级前的计算基数为 100，系统对手的积分快照与名次为 null。
   rounds                      练习元数据另含十条局次摘要。round 从 1 到 10，winner 为胜方槽位 0 或 1（平局为 null），durationTicks 为模拟步数，每秒 60 步。练习者总在槽位 0。附件 replay.rounds[round - 1] 是该局的完整回放。只有发起者能读取此批。
 
 2. 下载一场回放

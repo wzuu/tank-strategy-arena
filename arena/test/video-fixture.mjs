@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {gzipSync} from 'node:zlib';
+import {setTimeout as delay} from 'node:timers/promises';
+import {once} from 'node:events';
+import {readFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import pg from 'pg';
+import {processVideo} from '../src/video-worker.mjs';
+import {digest} from '../src/validation.mjs';
+import {RULE_VERSION,EXAMPLE} from '../src/strategy-spec.mjs';
+
+export async function testVideos({postgres,workerPool,origin}) {
+  async function account() {
+    const id=randomUUID(),secret=randomBytes(32).toString('base64url');
+    await postgres.query("INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,'视频玩家')",[id,'video-'+id]);
+    await postgres.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 hour')",[digest(secret),id]);
+    return {id,secret};
+  }
+  const owner=await account(),other=await account(),match=randomUUID(),tank=randomUUID(),version=randomUUID();
+  const frame={tick:0,tanks:[[0,15,20,0,true,0,null],[1,80,60,0,true,0,null]],bullets:[],powerups:[],lasers:[]};
+  const sample={width:100,height:80,winner:0,durationTicks:60,walls:[],frames:[frame,{...frame,tick:60}],
+    events:[{type:'kill',tick:60,killer:0,victim:1,x:80,y:60,weapon:'normal'}]};
+  const rounds=[sample,sample,sample],replay=gzipSync(JSON.stringify({version:1,players:['视频玩家','Video B'],rounds}));
+  const summaries=JSON.stringify(rounds.map(({winner,durationTicks})=>({winner,durationTicks})));
+  await postgres.query("INSERT INTO tanks(id,owner_id,name) VALUES($1,$2,'视频玩家')",[tank,owner.id]);
+  await postgres.query('INSERT INTO strategies(id,tank_id,rule_version,digest,strategy) VALUES($1,$2,$3,$4,$5)',[version,tank,RULE_VERSION,digest('video'),EXAMPLE]);
+  await postgres.query(`INSERT INTO matches(id,season,engine_version,rule_version,seed,status,completed_at,rounds,replay,winner_slot)
+    VALUES($1,'archive-video','archive',$2,1,'completed',now(),$3,$4,0)`,[match,RULE_VERSION,summaries,replay]);
+  await postgres.query("INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name) VALUES($1,0,$2,$3,$4,'视频玩家')",[match,owner.id,tank,version]);
+  function web(path,{method='GET',body,who=owner,headers={},signal}={}) {
+    return fetch(origin+path,{method,signal,headers:{...(who?{Cookie:'arena_session='+who.secret}:{}),...headers,
+      ...(body?{'Content-Type':'application/json'}:{}),...(!['GET','HEAD'].includes(method)?{Origin:origin}:{})},
+    body:body?JSON.stringify(body):undefined});
+  }
+  const reserve=(requestId,round=1,who=owner)=>web('/api/videos',{method:'POST',who,body:{matchId:match,round,requestId}});
+  const quota=async()=>(await web('/api/videos/quota')).json();
+  const state=async job=>(await (await web('/api/videos/'+job.id)).json()).video;
+  const cancel=job=>web('/api/videos/'+job.id,{method:'DELETE'});
+  async function expect(reply,status) {
+    const response=await reply;
+    if(response.status!==status) assert.fail('Expected '+status+' but got '+response.status+' '+(await response.text()).slice(0,150));
+    return response;
+  }
+  async function generate(job,end='ready') {
+    for(let i=0;i<20;i++) {
+      await processVideo(workerPool);
+      const current=await state(job);
+      if(current.status===end)return current;
+      await delay(90);
+    }
+    throw new Error('Video job did not reach '+end);
+  }
+  assert.equal((await web('/api/videos/quota',{who:null})).status,401);
+  assert.equal((await reserve(randomUUID(),1,other)).status,404);
+  assert.equal((await reserve(randomUUID(),4)).status,404);
+  const ids=Array.from({length:4},()=>randomUUID());
+  const reservations=await Promise.all(ids.map(id=>reserve(id)));
+  assert.deepEqual(reservations.map(r=>r.status).sort(),[202,202,202,429]);
+  const jobList=[];
+  for (const [i,response] of reservations.entries()) if(response.status===202) jobList.push({id:ids[i],job:(await response.json()).video});
+  let [{id,job:jobOne},second,third]=jobList;
+  await postgres.query("UPDATE video_exports SET created_at=now()-interval '1 day' WHERE id=$1",[jobOne.id]);
+  await expect(reserve(id),202);await expect(reserve(id,2),409);
+  assert.deepEqual([(await quota()).remaining,(await quota()).pending],[0,3]);
+  await cancel(second.job);await cancel(third.job);
+  assert.equal((await quota()).remaining,2);
+  jobOne=await generate(jobOne);
+  await expect(web(jobOne.file,{who:other}),404);
+  await expect(web('/api/videos/'+jobOne.id,{who:other}),404);
+  await expect(web(jobOne.file,{method:'HEAD'}),200);
+  await expect(web(jobOne.file,{headers:{Range:'bytes=999999999-'}}),416);
+  assert.equal((await quota()).completed,0);
+  const part=async (a,b)=>(await expect(web(jobOne.file,{headers:{Range:'bytes='+a+'-'+b}}),206)).arrayBuffer();
+  const half=Math.floor(jobOne.bytes/2);
+  const a=await part(0,half-1);
+  await part(0,half-1);
+  assert.equal((await quota()).completed,0);
+  await cancel(jobOne);
+  assert.equal((await quota()).pending,0);
+  jobOne=(await (await reserve(id)).json()).video;
+  const b=await part(half,jobOne.bytes-1);
+  for(let i=0;i<20 && !(await state(jobOne)).completed;i++) await delay(40);
+  const mp4=Buffer.concat([Buffer.from(a),Buffer.from(b)]);
+  assert.equal(mp4.subarray(4,8).toString(),'ftyp');assert.ok(mp4.includes(Buffer.from('avc1')));
+  assert.ok(!mp4.includes(Buffer.from(owner.secret)));
+  assert.ok(!mp4.includes(Buffer.from('fallback')));
+  assert.equal((await quota()).completed,1);
+  const response=await expect(web(jobOne.file),200);assert.equal(response.headers.get('content-type'),'video/mp4');
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),mp4);
+  const fill=async key=>{
+    let {video}=await (await expect(reserve(key),202)).json();
+    video=await generate(video);
+    await (await expect(web(video.file),200)).arrayBuffer();
+    for(let i=0;i<20 && !(await state(video)).completed;i++) await delay(40);
+    return video;
+  };
+  await fill(second.id);await fill(third.id);
+  assert.deepEqual([(await quota()).remaining,(await quota()).completed],[0,3]);
+  await expect(reserve(randomUUID()),429);
+  await (await expect(web('/api/matches/'+match+'/replay'),200)).arrayBuffer();
+  const day=(await quota()).day;
+  assert.equal(day,(await postgres.query("SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date::text AS day")).rows[0].day);
+  await postgres.query('UPDATE video_exports SET charged_day=charged_day-1 WHERE user_id=$1',[owner.id]);
+  assert.equal((await quota()).remaining,3);
+  await (await expect(web(jobOne.file),200)).arrayBuffer();
+  assert.equal((await quota()).completed,0);
+  await postgres.query("UPDATE video_exports SET file=NULL,digest='former-encoder',covered='{[0,100)}' WHERE id=$1",[jobOne.id]);
+  jobOne=(await (await reserve(id)).json()).video;
+  jobOne=await generate(jobOne);
+  assert.equal(jobOne.completed,true);
+  assert.equal((await postgres.query('SELECT isempty(covered) AS empty FROM video_exports WHERE id=$1',[jobOne.id])).rows[0].empty,true);
+  await postgres.query("UPDATE video_exports SET ticket_until=now()-interval '1 minute' WHERE id=$1",[jobOne.id]);
+  await expect(web(jobOne.file),410);
+  jobOne=(await (await reserve(id)).json()).video;
+  const failId=randomUUID(),broken=(await (await reserve(failId)).json()).video;
+  await postgres.query("UPDATE matches SET replay='broken'::bytea WHERE id=$1",[match]);
+  await generate(broken,'failed');assert.equal((await quota()).pending,0);
+  await postgres.query('UPDATE matches SET replay=$2 WHERE id=$1',[match,replay]);
+  await fill(failId);
+  // A disconnect before response completion has no charge and releases the hold.
+  const cut=(await (await reserve(randomUUID())).json()).video;
+  await postgres.query("UPDATE video_exports SET status='ready',file=$2,digest=$3 WHERE id=$1",[cut.id,Buffer.alloc(20*1024*1024),digest('large')]);
+  const before=(await quota()).completed,ctrl=new AbortController();
+  const stream=await web((await state(cut)).file,{signal:ctrl.signal});
+  const reader=stream.body.getReader();await reader.read();ctrl.abort();await reader.cancel().catch(()=>{});
+  for(let i=0;i<30 && (await quota()).pending;i++)await delay(50);
+  assert.deepEqual([(await quota()).completed,(await quota()).pending],[before,0]);
+  if(process.env.ARENA_BROWSER_TEST==='1') {
+    const {chromium}=await import('playwright');
+    const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+    const context=await browser.newContext({acceptDownloads:true,viewport:{width:1280,height:900}});
+    try {
+      await context.addCookies([{name:'arena_session',value:owner.secret,url:origin}]);
+      const page=await context.newPage();
+      await page.goto(origin+'/history');
+      await page.locator('#history article button').first().click();
+      await page.locator('#round').selectOption('1');
+      const created=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/videos' && r.request().method()==='POST');
+      await page.locator('#videoStart').click();
+      await generate((await (await created).json()).video);
+      await page.locator('#videoSave').waitFor();
+      const download=page.waitForEvent('download');await page.locator('#videoSave').click();
+      const file=await download;
+      assert.equal(await file.failure(),null);
+      assert.ok(file.suggestedFilename().endsWith('round-2.mp4'));
+      const decoded=await page.evaluate(async()=>{
+        const video=document.createElement('video');video.muted=true;video.src=document.getElementById('videoSave').href;
+        await new Promise((resolve,reject)=>{video.onloadeddata=resolve;video.onerror=()=>reject(Error('MP4 decode failed'));});
+        await video.play();video.pause();return [video.videoWidth,video.videoHeight,video.duration];
+      });
+      assert.deepEqual(decoded.slice(0,2),[640,464]);assert.ok(decoded[2]>1);
+      await postgres.query("UPDATE video_exports SET charged_day=(now() AT TIME ZONE 'Asia/Shanghai')::date WHERE id=$1",[jobOne.id]);
+      const href=await page.locator('#videoSave').getAttribute('href');
+      await page.locator('#videoNew').click();
+      await page.waitForFunction(()=>document.getElementById('videoStatus').textContent.includes('三个视频下载名额'));
+      assert.ok(await page.locator('#videoSave').isVisible());
+      assert.equal(await page.locator('#videoSave').getAttribute('href'),href);
+    } finally {await browser.close();}
+  }
+}
+
+if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+  const postgres=new pg.Pool({connectionString:process.env.TEST_ADMIN_URL});
+  const workerPool=new pg.Pool({connectionString:process.env.TEST_WORKER_URL});
+  const {pool}=await import('../src/db.mjs');
+  const {server}=await import('../src/server.mjs');
+  const {migrate}=await import('../src/migrate.mjs');
+  try {
+    await migrate(postgres);
+    await postgres.query(await readFile(new URL('../src/roles.sql',import.meta.url),'utf8'));
+    const origin=new URL(process.env.PUBLIC_ORIGIN);
+    server.listen(Number(origin.port),'127.0.0.1');
+    await once(server,'listening');
+    await testVideos({postgres,workerPool,origin:origin.origin});
+  } finally {
+    if (server.listening) await new Promise(resolve=>server.close(resolve));
+    await Promise.all([postgres.end(),workerPool.end(),pool.end()]);
+  }
+}

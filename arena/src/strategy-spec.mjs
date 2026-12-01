@@ -65,7 +65,7 @@ export const EXAMPLE={
   ],
   fallback:{move:'pursue',shoot:'safe'}
 };
-export const RULE_TEXT=`版本 ${RULE_VERSION}，兼容 tank-ranked-v1。11×7 格迷宫，每场三局，前两局交换出生位。每局最多 90 秒，每秒 60 tick。唯一存活者立即获胜，同帧双双出局为平。第 60 秒激活双方可达的据点，单方在圈内独占累计 5 秒获胜，空点或争夺暂停且保留时间。90 秒双方存活且未占成即平。
+export const RULE_TEXT=`版本 ${RULE_VERSION}，兼容 tank-ranked-v1。11×7 格迷宫。积分排位每场五局，前四局使用两张地图各交换一次出生位，第五局使用独立地图。备用 Elo 排位每场三局，前两局交换出生位。每局最多 90 秒，每秒 60 tick。唯一存活者立即获胜，同帧双双出局为平。第 60 秒激活双方可达的据点，单方在圈内独占累计 5 秒获胜，空点或争夺暂停且保留时间。90 秒双方存活且未占成即平。
 策略按 rules 顺序匹配，when 全部满足，未命中执行 fallback。文件至多 32 KiB，24 条规则，每条最多 4 个条件。布尔、枚举仅 eq；数值用 eq、lte、gte。没有目标或道具时，其距离或预计时间等数值缺失，所有比较都为假。无可用射线时 directShot/bounceShot 为 false，shotOpportunity 为 none。可用不代表本帧一定开火。
 enemyDistancePx、powerupDistancePx 为画布像素直线距离；enemyPathCells 为从当前迷宫格到敌格的最短边数。enemyVisible 表示两精灵间无迷宫墙遮挡，directShot、bounceShot 是游戏引擎对直射、一次安全反弹提供的机会；同时有两种时 shotOpportunity 优先 direct。incomingImpactMs 为原地近期碰撞预计毫秒；若无碰撞则缺失。shielded、enemyShielded 指护盾，weapon 为当前道具（默认 normal），cooldownMs 为冷却剩余毫秒，ammo 为当前可用弹量（普通弹为空余场上名额，道具为可用次数）。
 forwardRisk、reverseRisk、holdRisk 为游戏碰撞风险，0 到 100，越高越危险。exits 为当前格的开放边数，deadEnd 表示至多一个出口，coverNearby 表示相邻格有掩体，junctionNearby 表示当前或相邻格有三岔路。powerupType、powerupEtaMs、enemyPowerupEtaMs 取路径最近的一个道具，预计时间按格距和游戏移动速度估算，不含转向；无道具时不匹配。道具条件可加 powerup 指定候选类型（同类型取路径最近者），例如 {"field":"powerupEtaMs","powerup":"laser","op":"lte","value":1800}。collect 动作也可用 powerup 指定道具类型。remainingMs 为本局剩余时间；objectiveState 为 inactive/empty/own/enemy/contested，ownCaptureMs、enemyCaptureMs 指累计毫秒；点激活后 objectiveEtaMs、enemyObjectiveEtaMs 为预计抵达时间。

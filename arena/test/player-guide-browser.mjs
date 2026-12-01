@@ -129,14 +129,21 @@ export async function testPlayerGuide(browser,origin) {
     await page.locator('#guideRank').click();
     const submitted=responseAt('/api/challenges');
     await page.locator('#queue').click();
-    const ranked=(await (await submitted).json()).match;
-    await page.waitForFunction(async id=>{
-      const response=await fetch('/api/challenges/'+id);
-      return response.ok && (await response.json()).match?.status==='completed';
-    },ranked.id,{polling:250});
+    const result=await submitted;
+    const {rankingMode}=await (await page.request.get(origin+'/api/rules')).json();
+    if (result.status()===409 && rankingMode==='points') {
+      assert.match((await result.json()).error,/暂无可挑战的更高积分对手/);
+    } else {
+      assert.equal(result.status(),202);
+      const {match}=await result.json();
+      await page.waitForFunction(async id=>{
+        const response=await fetch('/api/challenges/'+id);
+        return response.ok && (await response.json()).match?.status==='completed';
+      },match.id,{polling:250});
+    }
     await page.locator('nav a[href="/history"]').click();
     await page.locator('#historyFilters [data-type=ranked]').click();
-    await page.locator('#history article').filter({hasText:name}).getByText(/Elo.*胜场榜/).first().waitFor();
+    await page.locator('#history article').filter({hasText:name}).getByText(rankingMode==='points'?/我方积分.*排名/:/Elo.*胜场榜/).first().waitFor();
     await testReplayDisplay(page);
     assert.deepEqual(errors,[]);
   } finally {

@@ -7,7 +7,9 @@ const ranked = `
   SELECT 'ranked'::text AS type,m.id,m.kind,m.season,m.engine_version,m.rule_version,m.status,
     m.queued_at,m.completed_at,m.rounds,m.winner_slot,m.replay,m.system_opponent,
     e.slot,e.tank_id,e.strategy_id,s.digest AS strategy_digest,e.decision_review,e.tank_name,other.tank_name AS opponent,
-    e.rank_before,e.rank_after,e.rating_before,e.rating_after
+    e.rank_before,e.rank_after,e.rating_before,e.rating_after,m.ranking_mode,m.round_count,e.points_before,e.points_after,
+    other.points_before AS opponent_points_before,other.points_after AS opponent_points_after,
+    other.rank_before AS opponent_rank_before,other.rank_after AS opponent_rank_after
   FROM entries e JOIN matches m ON m.id=e.match_id
   JOIN strategies s ON s.id=e.strategy_id
   LEFT JOIN entries other ON other.match_id=m.id AND other.slot<>e.slot
@@ -17,7 +19,9 @@ const practice = `
     p.queued_at,p.completed_at,p.rounds,p.winner_slot,p.replay,
     CASE WHEN p.opponent_strategy_id IS NULL THEN 'builtin-example-v1' END AS system_opponent,
     0 AS slot,p.tank_id,p.strategy_id,s.digest AS strategy_digest,NULL::jsonb AS decision_review,p.tank_name,p.opponent_name AS opponent,
-    NULL::integer AS rank_before,NULL::integer AS rank_after,NULL::integer AS rating_before,NULL::integer AS rating_after
+    NULL::integer AS rank_before,NULL::integer AS rank_after,NULL::integer AS rating_before,NULL::integer AS rating_after,
+    NULL::text AS ranking_mode,10 AS round_count,NULL::integer AS points_before,NULL::integer AS points_after,
+    NULL::integer AS opponent_points_before,NULL::integer AS opponent_points_after,NULL::integer AS opponent_rank_before,NULL::integer AS opponent_rank_after
   FROM practice_batches p JOIN strategies s ON s.id=p.strategy_id WHERE p.user_id=$1`;
 
 export function historySource(type) {
@@ -43,7 +47,8 @@ export async function listPersonalHistory(db,userId,params) {
       (!uuid(before) || !time || !Number.isFinite(Date.parse(time))))) throw new HttpError(422,'记录游标或类型无效。');
   const {rows}=await db.query(`
     SELECT h.id,h.type,h.kind,h.season,h.status,h.queued_at,COALESCE(h.completed_at,h.queued_at)::text AS cursor_time,h.completed_at,
-      h.strategy_digest,h.rule_version,
+      h.strategy_digest,h.rule_version,h.ranking_mode,h.round_count,h.points_before,h.points_after,
+      h.opponent_points_before,h.opponent_points_after,h.opponent_rank_before,h.opponent_rank_after,
       h.rounds,h.winner_slot,COALESCE(octet_length(h.replay),0)>0 AS has_replay,h.slot,h.tank_id,h.strategy_id,h.tank_name,h.system_opponent,h.opponent,
       h.rank_before,h.rank_after,h.rating_before,h.rating_after
     FROM ${historySource(type)} WHERE ($2::timestamptz IS NULL OR (COALESCE(h.completed_at,h.queued_at),h.id)<($2,$3::uuid))

@@ -193,6 +193,9 @@ th{color:var(--ink-2);font-size:12px}
 .record-score{display:flex;align-items:center;gap:10px}
 .record-score strong{font-size:19px;font-variant-numeric:tabular-nums}
 .match-record button{margin-top:auto}
+.arena-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 12px;margin-bottom:12px}
+.route-page .arena-title h1{margin:0}
+.rating-change{white-space:pre-line}
 #siteNav a{display:flex;align-items:center;gap:5px}
 @media(max-width:959px){
   .topbar{display:flex;justify-content:space-between;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px}

@@ -2,6 +2,8 @@ import {randomUUID, randomInt} from 'node:crypto';
 import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,SEASON} from '../public/generated/release.mjs';
 import {COMPATIBLE_RULE_VERSIONS,LEGACY_EXAMPLE,RULE_VERSION} from './strategy-spec.mjs';
 import {getLoadout} from './garage.mjs';
+import {RANKED_MODE,RANKED_ROUNDS,ACTIVE_SEASON} from './ranking-mode.mjs';
+import {pointsStanding,pointsDefender,pointsLeaderboard,pointsPracticeOpponent,settlePoints} from './points.mjs';
 import doubaoStrategy from './doubao2.1.json' with {type:'json'};
 import {transaction} from './db.mjs';
 import {HttpError} from './validation.mjs';
@@ -11,7 +13,7 @@ const doubao = Object.freeze({id:'doubao2.1-v1',name:'doubao2.1'});
 
 export function systemOpponentInfo(kind, systemOpponentId) {
   if (kind==='placement') return originalExample;
-  if (kind==='system' && systemOpponentId===doubao.id) return doubao;
+  if ((kind==='system' || kind==='qualification') && systemOpponentId===doubao.id) return doubao;
   return null;
 }
 
@@ -71,12 +73,23 @@ export async function createChallenge(db, user, tank, version) {
       FROM entries e JOIN matches m ON m.id=e.match_id WHERE e.user_id=$1`,[user]);
     if (usage.busy) throw new HttpError(409,'本账号已有一场待结算的主动排位。');
     if (usage.daily >= 20) throw new HttpError(429,'已达到 24 小时内主动发起 20 场的排位上限。');
-    const defender = await selectDefender(client,user);
-    const id = randomUUID();
-    const kind = defender ? 'challenge' : 'system';
+    let defender,kind;
+    if (RANKED_MODE==='points') {
+      const {points}=await pointsStanding(client,user);
+      if (points===null) kind='qualification';
+      else {
+        defender=await pointsDefender(client,user,points);
+        if (!defender) throw new HttpError(409,'暂无可挑战的更高积分对手');
+        kind='challenge';
+      }
+    } else {
+      defender=await selectDefender(client,user);
+      kind=defender ? 'challenge' : 'system';
+    }
+    const id=randomUUID();
     await client.query(`
-      INSERT INTO matches(id,kind,season,engine_version,rule_version,seed,system_opponent)
-      VALUES($1,$2,$3,$4,$5,$6,$7)`,[id,kind,SEASON,ENGINE_VERSION,RULE_VERSION,randomInt(1,2**32),defender ? null : doubao.id]);
+      INSERT INTO matches(id,kind,season,engine_version,rule_version,seed,system_opponent,ranking_mode)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[id,kind,ACTIVE_SEASON,ENGINE_VERSION,RULE_VERSION,randomInt(1,2**32),defender ? null : doubao.id,RANKED_MODE]);
     const participants = defender ? [challenger,defender] : [challenger];
     for (const [slot,entry] of participants.entries()) {
       await client.query(`
@@ -85,7 +98,7 @@ export async function createChallenge(db, user, tank, version) {
     }
     await client.query('UPDATE profiles SET ranked_tank_id=$1 WHERE id=$2',[tank,user]);
     return {
-      id,status:'queued',kind,tank_id:tank,tank_name:challenger.tank_name,strategy_id:version,
+      id,status:'queued',kind,ranking_mode:RANKED_MODE,round_count:RANKED_ROUNDS,tank_id:tank,tank_name:challenger.tank_name,strategy_id:version,
       strategy_digest:challenger.digest,system_opponent:defender ? null : doubao.id,opponent:defender?.tank_name ?? doubao.name
     };
   });
@@ -104,7 +117,7 @@ export async function leaseMatch(db) {
       )
       UPDATE matches m SET status='running',attempts=m.attempts+1,lease_token=$2,
         lease_until=now()+interval '60 seconds'
-      FROM pending WHERE m.id=pending.id RETURNING m.id,m.kind,m.system_opponent,m.seed,m.season,m.engine_version,m.lease_token,m.attempts`,
+      FROM pending WHERE m.id=pending.id RETURNING m.id,m.kind,m.system_opponent,m.seed,m.season,m.engine_version,m.ranking_mode,m.round_count,m.lease_token,m.attempts`,
     [[ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS],randomUUID()]);
     if (!job) return null;
     const {rows} = await client.query(`
@@ -133,18 +146,20 @@ export async function settle(db, job, result) {
     // the two leaderboard snapshots describe only this settlement.
     await client.query('SELECT pg_advisory_xact_lock(812036)');
     const {rows:[match]}=await client.query(`
-      SELECT season,kind FROM matches WHERE id=$1 AND lease_token=$2 AND status='running'
+      SELECT season,kind,ranking_mode FROM matches WHERE id=$1 AND lease_token=$2 AND status='running'
         AND lease_until>=clock_timestamp() FOR UPDATE`,[job.id,job.lease_token]);
     if (!match) return false;
     const users=job.entries.map(entry=>entry.user_id).filter(Boolean);
-    const before=await rankState(client,match.season,users);
+    const points=match.ranking_mode==='points';
+    const before=points ? null : await rankState(client,match.season,users);
     const changed = await client.query(`
       UPDATE matches SET status='completed',winner_slot=$3,rounds=$4::jsonb,replay=$5,
         completed_at=clock_timestamp(),lease_token=NULL,lease_until=NULL
       WHERE id=$1 AND lease_token=$2 AND status='running' AND lease_until >= clock_timestamp()`,
     [job.id,job.lease_token,result.winner,JSON.stringify(result.summary),Buffer.from(result.replay)]);
     if (!changed.rowCount) return false;
-    if (match.kind==='legacy' || match.kind==='challenge') {
+    if (points) await settlePoints(client,job.id,match.season,job.entries,result);
+    else if (match.kind==='legacy' || match.kind==='challenge') {
       const [a,b]=users.map(user=>before.get(user).rating);
       const expected=1/(1+10**((b-a)/400));
       const actual=result.winner===null ? 0.5 : Number(result.winner===0);
@@ -153,16 +168,19 @@ export async function settle(db, job, result) {
         ON CONFLICT(season,user_id) DO UPDATE SET value=excluded.value`,
       [match.season,users[0],a+delta,users[1],b-delta]);
     }
-    const after=await rankState(client,match.season,users);
+    const after=points ? null : await rankState(client,match.season,users);
     for (const user of users) {
-      const previous=before.get(user),current=after.get(user);
+      if (!points) {
+        const previous=before.get(user),current=after.get(user);
+        await client.query(`UPDATE entries SET rank_before=$3,rank_after=$4,rating_before=$5,rating_after=$6
+          WHERE match_id=$1 AND user_id=$2`,[job.id,user,previous.rank,current.rank,previous.rating,current.rating]);
+      }
       const entry=job.entries.find(e=>e.user_id===user);
       const review=result.decisions ? {
         slot:entry.slot,strategyId:entry.strategy_id,digest:entry.digest,
         rounds:result.decisions.map((pair,i)=>({round:i+1,events:pair[entry.slot]}))
       } : null;
-      await client.query(`UPDATE entries SET rank_before=$3,rank_after=$4,rating_before=$5,rating_after=$6,decision_review=$7
-        WHERE match_id=$1 AND user_id=$2`,[job.id,user,previous.rank,current.rank,previous.rating,current.rating,review]);
+      if (review) await client.query('UPDATE entries SET decision_review=$3 WHERE match_id=$1 AND user_id=$2',[job.id,user,review]);
     }
     return true;
   });
@@ -191,6 +209,7 @@ function standingsQuery(by, columns) {
 }
 
 export async function leaderboard(db,by,user=null) {
+  if (RANKED_MODE==='points') return pointsLeaderboard(db,user);
   const {rows:[result]}=await db.query(`
     WITH board AS (${standingsQuery(by,'id,nickname,tank_name,games,wins')} LIMIT 100)
     SELECT COALESCE((SELECT jsonb_agg(to_jsonb(b)-'id' ORDER BY b.rank,b.wins DESC,b.games DESC,b.id)
@@ -203,6 +222,7 @@ export async function leaderboard(db,by,user=null) {
 }
 
 export async function practiceOpponent(db) {
+  if (RANKED_MODE==='points') return pointsPracticeOpponent(db);
   // Use one snapshot for both the leader and the version they last played.
   const {rows:[opponent]} = await db.query(`
     WITH leader AS (${standingsQuery('wins','tank_id,tank_name')} LIMIT 1)

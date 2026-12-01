@@ -1,0 +1,70 @@
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdtemp,readFile,rm,stat} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pipeline} from 'node:stream/promises';
+import {gunzipSync} from 'node:zlib';
+import {createCanvas} from '@napi-rs/canvas';
+import {paintBattle} from '../public/replay-render.mjs';
+import {createReplayTimeline} from '../public/replay-effects.mjs';
+import {clockTime} from '../public/match-view.mjs';
+
+const require=createRequire(import.meta.url);
+const width=640,boardHeight=408,header=56,fps=20;
+const font='"Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif';
+const maxFile=24*1024*1024;
+
+export async function encodeVideo(compressed,number,signal,viewerSlot=0) {
+  const clip=JSON.parse(gunzipSync(compressed,{maxOutputLength:96*1024*1024}).toString());
+  const round=clip.rounds[number-1],plan=createReplayTimeline(round);
+  if (!round.frames?.length || plan.durationMs>100000) throw new Error('Invalid round duration');
+  const canvas=createCanvas(width,boardHeight+header),ctx=canvas.getContext('2d');
+  const before=[0,0];
+  for (const prior of clip.rounds.slice(0,number-1)) if (prior.winner!==null) before[prior.winner]++;
+  const directory=await mkdtemp(join(tmpdir(),'arena-mp4-'));
+  const output=join(directory,'round.mp4');
+  try {
+    const ffmpeg=process.env.FFMPEG_PATH || require('@ffmpeg-installer/ffmpeg').path;
+    const child=spawn(ffmpeg,['-hide_banner','-loglevel','error','-nostdin','-f','rawvideo','-pixel_format','rgba',
+      '-video_size',width+'x'+(boardHeight+header),'-framerate',String(fps),'-i','pipe:0','-an','-c:v','libx264',
+      '-preset','ultrafast','-threads','1','-crf','23','-pix_fmt','yuv420p','-profile:v','baseline','-movflags','+faststart',
+      '-map_metadata','-1',output],{stdio:['pipe','ignore','ignore'],windowsHide:true});
+    const closed=once(child,'close');
+    // On a failed spawn the process and pipe can reject before a frame is ready.
+    closed.catch(()=>{});
+    try {
+      async function* frames() {
+        let index=0;
+        const count=Math.ceil(plan.durationMs*fps/1000)+1;
+        for (let i=0;i<count+fps;i++) {
+          signal.throwIfAborted();
+          const ms=Math.min(plan.durationMs,i*1000/fps),tick=plan.tickAt(ms);
+          while (index+1<round.frames.length && round.frames[index+1].tick<=tick) index++;
+          const frame=round.frames[index],score=[...before];
+          if (ms>=plan.durationMs && round.winner!==null) score[round.winner]++;
+          ctx.fillStyle='#faf8f2';ctx.fillRect(0,0,width,header);
+          ctx.textBaseline='middle';ctx.font='bold 18px '+font;ctx.fillStyle='#242627';
+          ctx.textAlign='left';ctx.fillText(clip.players[viewerSlot],12,20,width/2-65);
+          ctx.textAlign='right';ctx.fillText(clip.players[1-viewerSlot],width-12,20,width/2-65);
+          ctx.textAlign='center';ctx.fillText(score[viewerSlot]+' : '+score[1-viewerSlot],width/2,20);
+          ctx.font='14px '+font;ctx.fillText('第 '+number+' / '+clip.rounds.length+' 局    '+clockTime(frame.tick),width/2,43);
+          ctx.save();ctx.translate(0,header);
+          paintBattle(ctx,width,boardHeight,round,frame,clip.players,plan.effectAt(ms));
+          ctx.restore();
+          yield Buffer.from(canvas.data());
+        }
+      }
+      await pipeline(frames(),child.stdin,{signal});
+      const [code]=await closed;
+      if (code!==0 || (await stat(output)).size>maxFile) throw new Error('Video encoder failed');
+      return await readFile(output);
+    } finally {
+      if (child.exitCode===null && child.signalCode===null) child.kill('SIGKILL');
+      await closed.catch(()=>{});
+    }
+  } finally {
+    await rm(directory,{force:true,recursive:true,maxRetries:10,retryDelay:100});
+  }
+}

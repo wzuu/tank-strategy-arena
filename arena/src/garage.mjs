@@ -69,16 +69,16 @@ export async function bindDraft(db,user,id,selection) {
 }
 
 // The first compatible tank in the old garage order was the original home page default.
-const selectedTank = `
+export const selectedTankSql = (user,rules) => `
   SELECT t.id,t.name,t.active_strategy_id FROM profiles p JOIN tanks t ON t.owner_id=p.id
-  WHERE p.id=$1 AND (t.id=p.ranked_tank_id OR EXISTS (
-    SELECT 1 FROM strategies s WHERE s.tank_id=t.id AND s.rule_version=ANY($2)))
+  WHERE p.id=${user} AND (t.id=p.ranked_tank_id OR EXISTS (
+    SELECT 1 FROM strategies s WHERE s.tank_id=t.id AND s.rule_version=ANY(${rules})))
   ORDER BY (t.id IS NOT DISTINCT FROM p.ranked_tank_id) DESC,t.created_at,t.id LIMIT 1`;
 
 export async function getLoadout(db,user,summary=false) {
   // One statement gives the active version and its history from the same snapshot.
   const {rows}=await db.query(`
-    WITH chosen AS (${selectedTank})
+    WITH chosen AS (${selectedTankSql('$1','$2')})
     SELECT c.id AS tank_id,c.name,c.active_strategy_id,s.id,s.digest,s.rule_version,s.created_at${summary ? '' : ',s.strategy'}
     FROM chosen c LEFT JOIN strategies s ON s.tank_id=c.id
       ${summary ? 'AND s.rule_version=ANY($2)' : ''}

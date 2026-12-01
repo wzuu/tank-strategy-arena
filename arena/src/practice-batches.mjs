@@ -1,7 +1,8 @@
 import {randomInt,randomUUID} from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
 import {createGzip} from 'node:zlib';
-import {ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
+import {ENGINE_VERSION} from '../public/generated/release.mjs';
+import {ACTIVE_SEASON as SEASON} from './ranking-mode.mjs';
 import {COMPATIBLE_RULE_VERSIONS,LEGACY_EXAMPLE,RULE_VERSION} from './strategy-spec.mjs';
 import {getLoadout} from './garage.mjs';
 import {practiceOpponent} from './ranking.mjs';

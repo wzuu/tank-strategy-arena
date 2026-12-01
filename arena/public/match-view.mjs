@@ -20,14 +20,37 @@ function roundLine(round,index,players) {
 export function roundLines(rounds,players) {
   return rounds.map((round,index)=>node('li',roundLine(round,index,players)));
 }
+export function rankedLabel(match) {
+  if (match.kind==='qualification') return '积分定级赛';
+  if (match.kind==='placement') return 'Elo 定级赛';
+  return match.ranking_mode==='points'?'积分排位':'Elo 排位';
+}
+const rankName=value=>value==null?'未上榜':'第 '+value+' 名';
+function pointsLine(who,before,after,oldRank,newRank) {
+  if (before==null || after==null) return who+'积分变化未记录';
+  const delta=after-before,display=delta>0?'+'+delta:String(delta);
+  return who+'积分 '+before+' → '+after+'（'+display+'），排名 '+rankName(oldRank)+' → '+rankName(newRank);
+}
+export function rankingChange(match) {
+  if (match.kind==='practice') return '不计排位';
+  if (match.status!=='completed') return '—';
+  if (match.ranking_mode==='points' || match.kind==='qualification') {
+    const lines=[pointsLine('我方',match.points_before,match.points_after,match.rank_before,match.rank_after)];
+    if (match.kind!=='qualification') lines.push(pointsLine('对方',match.opponent_points_before,match.opponent_points_after,
+      match.opponent_rank_before,match.opponent_rank_after));
+    return lines.join('\n');
+  }
+  if (match.rating_before==null) return '该场未记录变化';
+  return 'Elo '+match.rating_before+' → '+match.rating_after+'，胜场榜 '+rankName(match.rank_before)+' → '+rankName(match.rank_after);
+}
 export function makeMatchCard(item,{when,result,change,play}) {
   const card=node('article',null,'match-record');
-  const header=node('header'),matchType=item.kind==='practice'?'练习':'排位';
+  const header=node('header'),matchType=item.kind==='practice'?'练习':rankedLabel(item);
   header.append(node('span',matchType,'record-type'),node('time',item.completed_at?when(item.completed_at):'尚未结算'));
   card.append(header,node('h2',item.tank_name+' 对 '+item.opponent));
   const summary=node('div',null,'record-score');
   summary.append(node('strong',result.score),node('span',result.result));
-  card.append(summary,node('p',change,'hint'));
+  card.append(summary,node('p',change,'hint rating-change'));
   const rounds=item.rounds ?? [];
   if (rounds.length) {
     const players=item.slot===1?[item.opponent,item.tank_name]:[item.tank_name,item.opponent];
@@ -78,9 +101,9 @@ export function initScoreboard() {
     $('clipEvents').replaceChildren();
     lockedVersion(null);
   }
-  function frame(clip,roundIndex,position,first=0) {
+  function frame(clip,roundIndex,position,first=0,finished=position===clip.rounds[roundIndex].frames.length-1) {
     const round=clip.rounds[roundIndex],snapshot=round.frames[position];
-    const count=roundIndex+Number(position===round.frames.length-1);
+    const count=roundIndex+Number(finished);
     if (clip!==previousClip || count!==completedCount) {
       previousClip=clip;
       completedCount=count;

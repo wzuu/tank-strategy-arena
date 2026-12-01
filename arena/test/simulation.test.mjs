@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+
 import {randomBytes,randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
@@ -37,7 +38,7 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     await pgServer.start();
     started=true;
     admin=new pg.Pool({connectionString:url('postgres')});
-    Object.assign(process.env,{ARENA_DEV:'1',PUBLIC_ORIGIN:origin,DATABASE_URL:url('arena_api_test')});
+    Object.assign(process.env,{RANKED_MODE:'elo',ARENA_DEV:'1',PUBLIC_ORIGIN:origin,DATABASE_URL:url('arena_api_test')});
     const {migrate}=await import('../src/migrate.mjs');
     await migrate(admin);
     for (const role of ['api','worker']) {

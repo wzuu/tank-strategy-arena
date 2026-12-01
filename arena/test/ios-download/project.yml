@@ -1,0 +1,31 @@
+name: ArenaDownload
+options:
+  deploymentTarget:
+    iOS: '16.0'
+settings:
+  GENERATE_INFOPLIST_FILE: YES
+  SWIFT_VERSION: '5.0'
+targets:
+  Harness:
+    type: application
+    platform: iOS
+    sources: [Host]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: org.tankarena.ci.host
+  DownloadUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: Harness
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: org.tankarena.ci.download
+      TEST_TARGET_NAME: Harness
+schemes:
+  ArenaDownload:
+    build:
+      targets:
+        Harness: all
+        DownloadUITests: [test]
+    test:
+      targets: [DownloadUITests]

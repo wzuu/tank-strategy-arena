@@ -15,6 +15,10 @@ GRANT SELECT, INSERT ON practice_batches TO arena_api;
 REVOKE SELECT, INSERT, DELETE ON queue FROM arena_api;
 GRANT SELECT, INSERT, UPDATE ON limits TO arena_api;
 GRANT SELECT ON entries, matches, settings, ratings TO arena_api;
+GRANT SELECT ON season_points TO arena_api;
+GRANT SELECT, INSERT, UPDATE ON season_points TO arena_worker;
+GRANT UPDATE (points_before,points_after) ON entries TO arena_worker;
+GRANT INSERT (ranking_mode) ON matches TO arena_api;
 GRANT INSERT (id,kind,season,engine_version,rule_version,seed,system_opponent) ON matches TO arena_api;
 REVOKE INSERT ON entries FROM arena_api;
 GRANT INSERT (match_id,slot,user_id,tank_id,strategy_id,tank_name) ON entries TO arena_api;
@@ -35,3 +39,9 @@ GRANT INSERT (id,user_id,request_id,request_digest,candidate,candidate_digest,op
 GRANT SELECT (id,candidate,opponent_strategy,engine_version,plan,status,queued_at,activity_at,attempts,summaries),
       UPDATE (status,activity_at,completed_at,attempts,summaries) ON simulations TO arena_worker;
 GRANT INSERT ON simulation_rounds TO arena_worker;
+GRANT SELECT, INSERT (id,user_id,request_id,match_id,kind,round,reserved_until,ticket,ticket_until),
+  UPDATE (status,reserved_until,charged_day,covered,ticket,ticket_until) ON video_exports TO arena_api;
+GRANT SELECT, INSERT, DELETE ON video_deliveries TO arena_api;
+GRANT SELECT, UPDATE (status,reserved_until,file,digest,file_at,covered) ON video_exports TO arena_worker;
+GRANT SELECT (id,user_id,replay) ON practice_batches TO arena_worker;
+GRANT SELECT, DELETE ON video_deliveries TO arena_worker;

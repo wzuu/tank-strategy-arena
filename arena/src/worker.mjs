@@ -6,7 +6,7 @@ import {simulate} from './simulation.mjs';
 import {runSimulationQueue} from './simulation-queue.mjs';
 
 export function simulateJob(job) {
-  return simulate(new URL('./run-match.mjs',import.meta.url),{entries:job.entries,seed:job.seed,engine_version:job.engine_version});
+  return simulate(new URL('./run-match.mjs',import.meta.url),{entries:job.entries,seed:job.seed,engine_version:job.engine_version,round_count:job.round_count});
 }
 async function run() {
   let stopping = false;

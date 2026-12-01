@@ -60,6 +60,65 @@ function seek(frame) {
   range.value=String(frame);
   range.dispatchEvent(new Event('input',{bubbles:true}));
 }
+async function verifyMp4() {
+  await step('save-and-decode-history-mp4');
+  await tap('#videoStart');
+  await until(()=>visible('#videoSave') && $('#videoSave').href.startsWith('blob:'),'finished MP4 export',130000);
+  const link=$('#videoSave');
+  check(link.download.endsWith('.mp4'),'MP4 filename missing');
+  // File storage and decoding run inside MobileSafari. No media is uploaded to the runner or a share target.
+  const resource=performance.getEntriesByType('resource').filter(item=>new URL(item.name).pathname.match(/^\/api\/videos\/[\w-]+\/file$/)).at(-1);
+  check(resource,'video delivery URL missing');
+  const response=await fetch(resource.name);
+  const blob=await response.blob();
+  const openStore=()=>new Promise((resolve,reject)=>{
+    const req=indexedDB.open('arena-ios-video',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('downloads');
+    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  });
+  const db=await openStore();
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction('downloads','readwrite');
+    tx.objectStore('downloads').put(new File([blob],link.download,{type:'video/mp4'}),link.download);
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+  });
+  db.close();
+  const reopened=await openStore();
+  const saved=await new Promise((resolve,reject)=>{
+    const req=reopened.transaction('downloads').objectStore('downloads').get(link.download);
+    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  });
+  reopened.close();
+  check(saved.size===blob.size && saved.size>1024,'saved MP4 is incomplete');
+  const player=document.createElement('video');
+  player.muted=true;player.playsInline=true;player.preload='auto';
+  player.src=URL.createObjectURL(saved);
+  document.body.append(player);
+  try {
+    await until(()=>player.readyState>=2 || player.error,'decode saved MP4');
+    check(!player.error && player.videoWidth===640 && player.videoHeight===464 && player.duration>0,'saved H.264 video cannot play');
+    await player.play();
+    await until(()=>player.currentTime>0,'native replay of the saved MP4');
+    check(navigator.canShare?.({files:[saved]}),'iOS cannot share the saved movie');
+    await report('verified',{savedBytes:saved.size,video:[player.videoWidth,player.videoHeight],duration:player.duration,canShare:true});
+    if ((await (await fetch('/__ios/native')).json()).enabled) {
+      player.pause();
+      link.scrollIntoView({block:'center'});
+      const hash=await crypto.subtle.digest('SHA-256',await saved.arrayBuffer());
+      const sha256=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+      await report('native-ready',{name:link.download,sha256});
+      let complete=false;
+      for (let i=0;i<120 && !complete;i++) {
+        await sleep(1000);
+        complete=(await (await fetch('/__ios/native')).json()).saved;
+      }
+      check(complete,'Native Downloads file was not confirmed');
+    }
+  } finally {
+    player.pause();URL.revokeObjectURL(player.src);player.remove();
+    indexedDB.deleteDatabase('arena-ios-video');
+  }
+}
 async function run() {
   const agent=navigator.userAgent;
   check(/iPhone/.test(agent) && /Mobile\//.test(agent) && /Version\/.*Safari\//.test(agent),'Expected MobileSafari: '+agent);
@@ -97,7 +156,8 @@ async function run() {
   await until(()=>$('#queue').disabled || visible('#replayControls'),'rank submitted');
   await nav('/leaderboard');
   await nav('/');
-  await until(()=>visible('#arenaPlayer #replayControls') && $('#round').options.length===3,'three settled ranked rounds',75000);
+  await until(()=>visible('#arenaPlayer #replayControls') && $('#round').options.length===5,'five settled qualification rounds',75000);
+  check($('#arenaMode').textContent.includes('积分排位'),'expected default points season');
   check($('#lockedId').textContent.trim().length>0,'locked strategy detail is empty');
   seek(2);
   const round=$('#round').value;
@@ -108,22 +168,25 @@ async function run() {
   await until(()=>visible('#history article button'),'ranked history card');
   await tap('#history article button');
   await until(()=>visible('#historyPlayer #replayControls'),'historical playback');
+  await verifyMp4();
   await nav('/');
   check($('#round').value===round && Number($('#seek').value)===2,'arena replay position was lost');
   await step('settlement-and-history');
-  $('#round').value='2';
-  $('#round').dispatchEvent(new Event('change',{bubbles:true}));
-  seek(Number($('#seek').max)-1);
-  await tap('#play');
+  for (let index=0;index<5;index++) {
+    await until(()=>$('#round').value===String(index),'automatic round '+(index+1));
+    seek(Number($('#seek').max)-1);
+    await tap('#play');
+  }
   await until(()=>visible('#rankResult'),'rank result');
   const score=$('#points0').textContent+' : '+$('#points1').textContent;
   check($('#rankScore').textContent.includes(score),'result score differs from scoreboard');
-  check($('#rankRounds').children.length===3,'three round results missing');
+  check($('#rankRounds').children.length===5,'five round results missing');
+  check($('#rankChange').textContent.includes('我方积分 100 →'),'qualification points missing');
   await nav('/history');
   const card=$('#history article');
   check(card && card.textContent.includes(score),'history score differs from scoreboard: '+score);
   await nav('/');
-  await report('passed',{score,rounds:3,viewport:[innerWidth,innerHeight]});
+  await report('passed',{score,rounds:5,viewport:[innerWidth,innerHeight]});
 }
 function reportFailure(error) {
   const viewport=window.visualViewport;
