@@ -26,9 +26,9 @@ export async function testChallenges({postgres,request}) {
     const ids=Array.from({length:count},()=>randomUUID());
     const timestamp=new Date(clock+=100);
     await postgres.query(`
-      INSERT INTO matches(id,season,engine_version,rule_version,seed,kind,status,queued_at,completed_at)
-      SELECT id,$2,$3,$4,1,$5,$6,$7,$7 FROM unnest($1::uuid[]) ids(id)`,
-      [ids,season,ENGINE_VERSION,rule,kind,status,timestamp]);
+      INSERT INTO matches(id,season,engine_version,rule_version,seed,kind,status,queued_at,completed_at,system_opponent)
+      SELECT id,$2,$3,$4,1,$5,$6,$7,$7,$8 FROM unnest($1::uuid[]) ids(id)`,
+      [ids,season,ENGINE_VERSION,rule,kind,status,timestamp,kind==='system'?'doubao2.1-v1':null]);
     for (const [slot,entry,version] of [[0,attacker,offense],[1,defender,defense]]) {
       if (entry) await postgres.query(`
         INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name)
@@ -52,7 +52,7 @@ export async function testChallenges({postgres,request}) {
   const lone=await player('跨赛季定级',1000);
   await record('placement',lone,null,{season:'archived'});
   await record('placement',lone,null,{status:'invalid'});
-  await finish(await accepted(lone,'placement'),'invalid');
+  await finish(await accepted(lone,'system'),'invalid');
 
   const active=await player('发起者',1000);
   const ordered=[await player('守方甲',995),await player('守方乙',1005)].sort((a,b)=>a.id<b.id?-1:1);
@@ -102,7 +102,9 @@ export async function testChallenges({postgres,request}) {
   const third=await accepted(active);
   assert.deepEqual(await defense(third),{user_id:lowId.id,strategy_id:lowId.unused});
   await finish(third,'completed');
-  assert.equal((await submit(lowId)).status,429);
+  const capped=await accepted(lowId,'system');
+  assert.equal(await defense(capped),undefined);
+  await finish(capped,'completed');
   await postgres.query('UPDATE profiles SET ranked_tank_id=$1 WHERE id=$2',[highId.tank,highId.id]);
   await postgres.query('UPDATE ratings SET value=1000 WHERE season=$1 AND user_id=$2',[SEASON,lowId.id]);
   const uncapped=await accepted(lowId);
@@ -110,8 +112,9 @@ export async function testChallenges({postgres,request}) {
   await finish(uncapped,'invalid');
 
   const frequent=await player('主动次数测试',1000);
-  await record('challenge',frequent,reserve,{count:17});
+  await record('challenge',frequent,reserve,{count:16});
   await record('placement',frequent,null);
+  await record('system',frequent,null);
   await record('legacy',reserve,frequent);
   await record('challenge',reserve,frequent,{count:21});
   await record('challenge',frequent,reserve,{status:'invalid'});
@@ -120,6 +123,7 @@ export async function testChallenges({postgres,request}) {
   assert.equal((await submit(frequent)).status,429);
 
   await postgres.query('UPDATE profiles SET ranked_tank_id=NULL WHERE ranked_tank_id IS NOT NULL');
+  assert.equal((await submit(frequent)).status,429);
   const outside=await player('第 101 名兼容选手',1000);
   await record('placement',outside,null);
   const newcomer=await player('新参赛者',1000);
@@ -140,5 +144,5 @@ export async function testChallenges({postgres,request}) {
   const {rows:top}=await (await request('/api/leaderboard?by=wins')).json();
   assert.equal(top.length,100);
   assert.ok(top.every(row=>row.wins===1 && row.tank_name!==outside.name));
-  await accepted(newcomer,'placement');
+  await accepted(newcomer,'system');
 }

@@ -25,10 +25,33 @@ export async function testLegacyUpgrade(admin,connectionString,migrate) {
     const entries=await db.query('SELECT * FROM entries ORDER BY slot');
     await migrate(db);
     await migrate(db);
-    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows,[{version:1},{version:2},{version:3}]);
+    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows,[{version:1},{version:2},{version:3},{version:4}]);
     assert.equal((await db.query('SELECT 1 FROM queue')).rowCount,0);
     assert.deepEqual((await db.query('SELECT id,status,kind FROM matches')).rows,[{id:match,status:'queued',kind:'legacy'}]);
     assert.deepEqual((await db.query('SELECT * FROM entries ORDER BY slot')).rows,entries.rows);
+    // Upgrade an actual v3 schema with both an in-flight and a completed placement.
+    await db.query('CREATE SCHEMA upgrade_v3');
+    const v3=new pg.Pool({connectionString,options:'-c search_path=upgrade_v3'});
+    try {
+      for(const file of ['001.sql','002.sql','003.sql']) {
+        await v3.query(await readFile(new URL('../src/'+file,import.meta.url),'utf8'));
+      }
+      await v3.query('CREATE TABLE arena_migrations(version integer PRIMARY KEY); INSERT INTO arena_migrations VALUES (1),(2),(3)');
+      for(const table of ['profiles','tanks','strategies']) await v3.query(`INSERT INTO ${table} SELECT * FROM public.${table}`);
+      const ids=[randomUUID(),randomUUID()];
+      await v3.query(`INSERT INTO matches(id,season,engine_version,rule_version,seed,kind,status,attempts,lease_until,replay)
+        VALUES($1,'old','old','old',37,'placement','running',1,now(),NULL),
+              ($2,'old','old','old',38,'placement','completed',1,NULL,$3)`,[...ids,Buffer.from('old replay')]);
+      await v3.query(`INSERT INTO entries SELECT p.id,e.slot,e.user_id,e.tank_id,e.strategy_id,e.tank_name
+        FROM matches p CROSS JOIN public.entries e WHERE e.slot=0`);
+      const snapshot='SELECT id,kind,status,seed,attempts,lease_until,replay FROM matches ORDER BY id';
+      const before=(await v3.query(snapshot)).rows;
+      await migrate(v3);
+      assert.deepEqual((await v3.query(snapshot)).rows,before);
+      assert.equal((await v3.query('SELECT 1 FROM matches WHERE system_opponent IS NOT NULL')).rowCount,0);
+      assert.equal((await v3.query('SELECT 1 FROM entries')).rowCount,2);
+      await assert.rejects(v3.query("UPDATE matches SET kind='system' WHERE id=$1",[ids[0]]),{code:'23514'});
+    } finally {await v3.end();}
   } finally {
     await db.end();
   }

@@ -9,13 +9,14 @@ GRANT SELECT, INSERT, DELETE, UPDATE (digest,created_at) ON history_api_keys TO 
 REVOKE SELECT, INSERT, DELETE ON queue FROM arena_api;
 GRANT SELECT, INSERT, UPDATE ON limits TO arena_api;
 GRANT SELECT ON entries, matches, settings, ratings TO arena_api;
-GRANT INSERT (id,kind,season,engine_version,rule_version,seed) ON matches TO arena_api;
+GRANT INSERT (id,kind,season,engine_version,rule_version,seed,system_opponent) ON matches TO arena_api;
 GRANT INSERT ON entries TO arena_api;
 GRANT SELECT ON profiles, tanks, strategies, settings TO arena_worker;
 REVOKE SELECT, DELETE ON queue FROM arena_worker;
 REVOKE INSERT ON entries, matches FROM arena_worker;
 GRANT SELECT ON entries TO arena_worker;
-GRANT SELECT, UPDATE ON matches TO arena_worker;
+REVOKE UPDATE ON matches FROM arena_worker;
+GRANT SELECT, UPDATE (status,attempts,lease_token,lease_until,completed_at,winner_slot,rounds,replay) ON matches TO arena_worker;
 GRANT SELECT, INSERT, UPDATE ON ratings TO arena_worker;
 GRANT DELETE ON sessions, login_attempts, limits TO arena_worker;
 GRANT SELECT (expires_at) ON sessions, login_attempts, limits TO arena_worker;

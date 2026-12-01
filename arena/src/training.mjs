@@ -2,11 +2,12 @@ import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {createGunzip} from 'node:zlib';
 import {HttpError, uuid} from './validation.mjs';
+import {systemOpponentInfo} from './ranking.mjs';
 
 const FORMAT_VERSION = 1;
 const utcFormat = 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"';
 const metadataColumns = `
-  m.id,m.season,m.kind,m.rule_version,m.engine_version,
+  m.id,m.season,m.kind,m.system_opponent,m.rule_version,m.engine_version,
   to_char(m.queued_at AT TIME ZONE 'UTC','${utcFormat}') AS queued_at,
   to_char(m.completed_at AT TIME ZONE 'UTC','${utcFormat}') AS completed_at,
   m.rounds,m.winner_slot,e.slot,e.tank_name,other.tank_name AS opponent`;
@@ -21,9 +22,10 @@ function metadata(row) {
   for (const {winner} of row.rounds ?? []) {
     if (winner===0 || winner===1) score[winner]++;
   }
-  const opponent = row.kind==='placement' ? '系统示例' : row.opponent;
+  const system = systemOpponentInfo(row.kind,row.system_opponent);
+  const opponent = system?.name ?? row.opponent;
   return {
-    id:row.id, season:row.season, kind:row.kind,
+    id:row.id, season:row.season, kind:row.kind, systemOpponent:system?.id ?? null,
     ruleVersion:row.rule_version, engineVersion:row.engine_version,
     queuedAt:row.queued_at, completedAt:row.completed_at,
     players:row.slot===0 ? [row.tank_name,opponent] : [opponent,row.tank_name],

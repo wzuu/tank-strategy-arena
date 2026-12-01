@@ -41,7 +41,7 @@ async function archivedMatches(postgres,{at,bt,av,bv},sample) {
   return {boundary,replay};
 }
 
-export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,placement,challengeId}) {
+export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,placement,systemMatch,challengeId}) {
   const machine=(path,token,options={})=>fetch(origin+path,{...options,headers:{
     ...(token?{Authorization:'Bearer '+token}:{}),...options.headers
   }});
@@ -117,18 +117,22 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
     assert.equal(history.matches.find(row=>row.id===empty)?.has_replay,false);
   }
   const placed=list.matches.find(row=>row.id===placement);
-  assert.deepEqual([placed.kind,placed.viewerSlot,placed.players[1],placed.result],['placement',0,'系统示例','loss']);
+  assert.deepEqual([placed.kind,placed.systemOpponent,placed.viewerSlot,placed.players[1],placed.result],
+    ['placement','builtin-example-v1',0,'系统示例','loss']);
+  const system=list.matches.find(row=>row.id===systemMatch);
+  assert.deepEqual([system.kind,system.systemOpponent,system.players[1],system.result],['system','doubao2.1-v1','doubao2.1','loss']);
   const passive=list.matches.find(row=>row.id===challengeId);
-  assert.deepEqual([passive.kind,passive.viewerSlot,passive.players],['challenge',1,actual.players]);
+  assert.deepEqual([passive.kind,passive.systemOpponent,passive.viewerSlot,passive.players],['challenge',null,1,actual.players]);
+  assert.equal(passive.players[0],system.players[1]);
   const archived=batch.matches[0];
   assert.deepEqual(archived,{
-    id:archive.boundary[0],season:'archived-training',kind:'legacy',ruleVersion:'archived-rules',engineVersion:'archived-engine',
+    id:archive.boundary[0],season:'archived-training',kind:'legacy',systemOpponent:null,ruleVersion:'archived-rules',engineVersion:'archived-engine',
     queuedAt:'2002-03-04T01:02:02.123456Z',completedAt:from,players:archive.replay.players,viewerSlot:1,
     score:[1,2],winnerSlot:1,result:'win'
   });
   const otherView=(await page(opponent.token,{from,to,limit:'1'})).matches[0];
   assert.deepEqual(otherView,{...archived,viewerSlot:0,result:'loss'});
-  for(const [match,expected] of [[archived,archive.replay],[passive,actual],[placed,await replayFor(placement,a)]]) {
+  for(const [match,expected] of [[archived,archive.replay],[passive,actual],[placed,await replayFor(placement,a)],[system,await replayFor(systemMatch,a)]]) {
     const result=await download(match.id,reader.token);
     assert.equal(result.status,200);
     assert.match(result.headers.get('content-disposition'),/^attachment;/i);

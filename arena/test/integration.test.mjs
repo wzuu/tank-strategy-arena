@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {randomBytes} from 'node:crypto';
+import {randomBytes,randomUUID} from 'node:crypto';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import {spawn,execFile} from 'node:child_process';
@@ -79,7 +79,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
       assert.equal(response.status,201);
       return (await response.json()).tank.id;
     }
-    const at=await createTank(a,'甲 <script>'),bt=await createTank(b,'乙');
+    const at=await createTank(a,'甲 <script>'),bt=await createTank(b,'doubao2.1');
     const strategyPath='/api/tanks/'+at+'/strategies';
     assert.equal((await request(strategyPath,{cookie:b})).status,404);
     assert.equal((await request(strategyPath,{method:'POST',cookie:a,body:{source:'{"script":"console.log(1)"}'}})).status,422);
@@ -98,7 +98,9 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
       assert.equal(response.status,202,await response.clone().text());
       const {ok,match}=await response.json();
       assert.equal(ok,true);
-      assert.deepEqual(match,{id:match.id,status:'queued',kind});
+      assert.equal(match.status,'queued');
+      assert.equal(match.kind,kind);
+      if (kind==='system') assert.equal(match.system_opponent,'doubao2.1-v1');
       return match.id;
     }
     async function completed(id,cookie) {
@@ -118,29 +120,41 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
     await postgres.query('UPDATE settings SET ranked_enabled=false');
     assert.equal((await enroll(a,at,av)).status,503);
     await postgres.query('UPDATE settings SET ranked_enabled=true');
-    const placement=await challenge(a,at,quiet,'placement');
+    const systemMatch=await challenge(a,at,quiet,'system');
     assert.equal((await enroll(a,at,quiet)).status,409);
-    const {rows:realEntries}=await postgres.query('SELECT slot,tank_id,strategy_id FROM entries WHERE match_id=$1',[placement]);
+    const {rows:realEntries}=await postgres.query('SELECT slot,tank_id,strategy_id FROM entries WHERE match_id=$1',[systemMatch]);
     assert.deepEqual(realEntries,[{slot:0,tank_id:at,strategy_id:quiet}]);
-    assert.equal((await (await request('/api/challenges',{cookie:a})).json()).match.id,placement);
-    assert.equal((await request('/api/challenges/'+placement,{cookie:c})).status,404);
-    // The stationary strategy loses to the system example with this seed.
-    await postgres.query('UPDATE matches SET seed=1 WHERE id=$1',[placement]);
+    const pending=(await (await request('/api/challenges',{cookie:a})).json()).match;
+    assert.deepEqual([pending.id,pending.system_opponent],[systemMatch,'doubao2.1-v1']);
+    assert.equal((await request('/api/challenges/'+systemMatch,{cookie:c})).status,404);
+    // Fixed seeds exercise a loss and a win against the strategy specified in issue #6.
+    await postgres.query('UPDATE matches SET seed=3 WHERE id=$1',[systemMatch]);
+    const {leaseMatch,settle}=await import('../src/ranking.mjs');
+    const {runMatch}=await import('../src/run-match.mjs');
+    const {strategyData}=await import('../src/validation.mjs');
+    const firstJob=await leaseMatch(workerPool);
+    assert.equal(firstJob.id,systemMatch);
+    assert.equal(firstJob.entries[1].tank_name,'doubao2.1');
+    assert.equal(strategyData(JSON.stringify(firstJob.entries[1].strategy)).hash,'9e866a797efc93df01f77e92cc414cb93e8d33d102880a87722be6bc13a87b67');
+    assert.equal(await settle(workerPool,firstJob,runMatch(firstJob)),true);
+    const firstSystem=await completed(systemMatch,a);
+    assert.deepEqual([firstSystem.kind,firstSystem.opponent,firstSystem.system_opponent,firstSystem.winner_slot],
+      ['system','doubao2.1','doubao2.1-v1',1]);
+    assert.equal(firstSystem.rounds.length,3);
+    const systemReplay=await (await request('/api/matches/'+systemMatch+'/replay',{cookie:a})).json();
+    assert.deepEqual(systemReplay.players,['甲 <script>','doubao2.1']);
+    assert.equal(systemReplay.rounds.length,3);
+    const board=async()=>(await (await request('/api/leaderboard?by=wins')).json()).rows;
+    assert.deepEqual((await board()).map(({tank_name,wins,games})=>[tank_name,wins,games]),[['甲 <script>',0,1]]);
+    const repeat=await challenge(a,at,quiet,'system');
+    await postgres.query('UPDATE matches SET seed=14 WHERE id=$1',[repeat]);
     worker=spawn(process.execPath,['src/worker.mjs'],{env:{...process.env,DATABASE_URL:pgUrl('arena_worker_test')},stdio:['ignore','pipe','pipe']});
     worker.stdout.on('data',data=>{workerOutput+=data;});
     worker.stderr.on('data',data=>{workerOutput+=data;});
-    const placed=await completed(placement,a);
-    assert.equal(placed.kind,'placement');
-    assert.equal(placed.opponent,'系统示例');
-    assert.equal(placed.winner_slot,1);
-    assert.equal(placed.rounds.length,3);
-    const placementReplay=await (await request('/api/matches/'+placement+'/replay',{cookie:a})).json();
-    assert.deepEqual(placementReplay.players,['甲 <script>','系统示例']);
-    assert.equal(placementReplay.rounds.length,3);
+    const won=await completed(repeat,a);
+    assert.equal(won.winner_slot,0);
+    assert.deepEqual((await board()).map(({tank_name,wins,games})=>[tank_name,wins,games]),[['甲 <script>',1,2]]);
     assert.equal((await postgres.query('SELECT * FROM ratings')).rowCount,0);
-    const board=async()=>(await (await request('/api/leaderboard?by=wins')).json()).rows;
-    assert.deepEqual((await board()).map(({tank_name,wins,games})=>[tank_name,wins,games]),[['甲 <script>',0,1]]);
-    assert.equal((await enroll(a,at,av)).status,409);
 
     await addVersion(at,a,{...EXAMPLE,rules:[]});
     assert.equal((await request('/api/auth/logout',{method:'POST',cookie:a,body:{}})).status,200);
@@ -153,7 +167,8 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
     assert.deepEqual(entries,[{slot:0,tank_id:bt,strategy_id:bv},{slot:1,tank_id:at,strategy_id:quiet}]);
     a=await login('a');
     const history=await (await request('/api/history',{cookie:a})).json();
-    assert.deepEqual(history.matches.map(({id,kind,slot})=>[id,kind,slot]),[[match.id,'challenge',1],[placement,'placement',0]]);
+    assert.deepEqual(history.matches.map(({id,kind,slot,opponent,system_opponent})=>[id,kind,slot,opponent,system_opponent]),
+      [[match.id,'challenge',1,'doubao2.1',null],[repeat,'system',0,'doubao2.1','doubao2.1-v1'],[systemMatch,'system',0,'doubao2.1','doubao2.1-v1']]);
     const replay='/api/matches/'+match.id+'/replay';
     assert.equal((await request(replay)).status,401);
     assert.equal((await request(replay,{cookie:c})).status,404);
@@ -164,10 +179,10 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
     assert.equal(rankedReplay.rounds.length,3);
     assert.doesNotMatch(JSON.stringify(rankedReplay),/enemyDistancePx|tank-ranked-v1|"(?:strategy|source|rules|fallback)"/);
     const scores=await board();
-    for (const [slot,name,games] of [[0,'乙',1],[1,'甲 <script>',2]]) {
+    for (const [slot,name,games,priorWins] of [[0,'doubao2.1',1,0],[1,'甲 <script>',3,1]]) {
       const row=scores.find(row=>row.tank_name===name);
       assert.equal(row.games,games);
-      assert.equal(row.wins,Number(match.winner_slot===slot));
+      assert.equal(row.wins,priorWins+Number(match.winner_slot===slot));
     }
     const {rows:rating}=await postgres.query('SELECT e.slot,r.value FROM entries e JOIN matches m ON m.id=e.match_id JOIN ratings r ON r.user_id=e.user_id AND r.season=m.season WHERE m.id=$1 ORDER BY e.slot',[match.id]);
     const delta=match.winner_slot===null?0:match.winner_slot===0?12:-12;
@@ -175,11 +190,10 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
     assert.equal((await (await request('/api/leaderboard?by=rate')).json()).rows.length,0);
     await assert.rejects(apiPool.query('UPDATE matches SET winner_slot=0'),{code:'42501'});
     await assert.rejects(apiPool.query("UPDATE strategies SET strategy='{}'"),{code:'42501'});
-    const {settle}=await import('../src/ranking.mjs');
     const settled=await settle(workerPool,{id:match.id,lease_token:randomUUIDForTest()},{winner:0,summary:[],replay:new Uint8Array()});
     assert.equal(settled,false);
     const {rows:[dbResult]}=await postgres.query('SELECT count(*)::int AS count FROM matches');
-    assert.equal(dbResult.count,2);
+    assert.equal(dbResult.count,3);
 
     if (process.env.ARENA_OIDC_TEST==='1') await t.test('production OIDC, invite and cookie policy',async()=>{
       const {testOidc}=await import('./oidc-fixture.mjs');
@@ -303,7 +317,9 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
         assert.match(await page.locator('#queueStatus').textContent(),/已结算/);
         await page.locator('#challengeReplay').click();
         await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3 &&
-          document.querySelectorAll('#battleNames strong')[1]?.textContent==='乙');
+          document.querySelectorAll('#battleNames strong')[1]?.textContent==='doubao2.1');
+        const {testNextPractice}=await import('./next-practice-browser.mjs');
+        await testNextPractice(page);
         const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
         await mobile.goto(origin);
         assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth===window.innerWidth),true);
@@ -319,8 +335,6 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
       const stopped=once(worker,'exit');
       worker.kill('SIGTERM');
       await stopped;
-      const {leaseMatch}=await import('../src/ranking.mjs');
-      const {runMatch}=await import('../src/run-match.mjs');
       const id=await challenge(a,at,av,'challenge','/api/queue');
       assert.equal((await request('/api/queue',{method:'DELETE',cookie:a})).status,200);
       const compat=await (await request('/api/queue',{cookie:a})).json();
@@ -339,6 +353,23 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
       assert.equal(await settle(workerPool,next,result),true);
       assert.equal(await settle(workerPool,next,result),false);
     });
+    const placement=randomUUID();
+    await t.test('legacy placements retry against the original system example',async()=>{
+      await postgres.query(`INSERT INTO matches(id,season,kind,engine_version,rule_version,seed,status,attempts,lease_until)
+        SELECT $1,'archived-placement','placement',engine_version,rule_version,1,'running',1,now()-interval '1 second'
+        FROM matches WHERE id=$2`,[placement,systemMatch]);
+      await postgres.query(`INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name)
+        SELECT $1,slot,user_id,tank_id,strategy_id,tank_name FROM entries WHERE match_id=$2`,[placement,systemMatch]);
+      const retry=await leaseMatch(workerPool);
+      assert.equal(retry.id,placement);
+      assert.equal(retry.attempts,2);
+      assert.equal(retry.entries[1].tank_name,'系统示例');
+      assert.deepEqual(retry.entries[1].strategy,EXAMPLE);
+      assert.equal(await settle(workerPool,retry,runMatch(retry)),true);
+      const legacy=await completed(placement,a);
+      assert.deepEqual([legacy.kind,legacy.system_opponent,legacy.opponent],['placement','builtin-example-v1','系统示例']);
+      assert.equal((await postgres.query("SELECT 1 FROM ratings WHERE season='archived-placement'")).rowCount,0);
+    });
     await t.test('practice follows the current wins leader without publishing strategies or changing ranked results',async()=>{
       const {testPractice}=await import('./practice-fixture.mjs');
       await testPractice({postgres,request,createTank,addVersion,cookies:[a,b]});
@@ -349,7 +380,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:120_000}, asyn
     });
     await t.test('personal training history, replay downloads and scoped reader keys',async()=>{
       const {testTraining}=await import('./training-fixture.mjs');
-      await testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,placement,challengeId});
+      await testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,placement,systemMatch,challengeId});
     });
   } finally {
     if (worker && worker.exitCode===null && worker.signalCode===null) {worker.kill('SIGTERM');await once(worker,'exit');}

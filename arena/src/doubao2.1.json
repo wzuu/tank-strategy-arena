@@ -1,0 +1,33 @@
+{
+  "version": "tank-ranked-v1",
+  "rules": [
+    {
+      "when": [{"field": "incomingImpactMs", "op": "lte", "value": 420}],
+      "do": {"move": "evade", "shoot": "safe"}
+    },
+    {
+      "when": [{"field": "enemyDistancePx", "op": "lte", "value": 80}],
+      "do": {"move": "retreat", "shoot": "safe"}
+    },
+    {
+      "when": [
+        {"field": "weapon", "op": "eq", "value": "normal"},
+        {"field": "powerupDistancePx", "op": "lte", "value": 180},
+        {"field": "enemyDistancePx", "op": "gte", "value": 120}
+      ],
+      "do": {"move": "collect", "shoot": "safe"}
+    },
+    {
+      "when": [
+        {"field": "weapon", "op": "eq", "value": "shotgun"},
+        {"field": "enemyDistancePx", "op": "gte", "value": 200}
+      ],
+      "do": {"move": "pursue", "shoot": "safe"}
+    },
+    {
+      "when": [{"field": "enemyDistancePx", "op": "lte", "value": 280}],
+      "do": {"move": "hold", "shoot": "safe"}
+    }
+  ],
+  "fallback": {"move": "pursue", "shoot": "safe"}
+}

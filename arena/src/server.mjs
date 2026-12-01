@@ -9,7 +9,7 @@ import {createAuth} from './auth.mjs';
 import {historyKeyStatus,issueHistoryKey,identifyHistoryKey} from './history-key.mjs';
 import {listTrainingMatches,downloadTrainingReplay} from './training.mjs';
 import {digest,HttpError,displayName,parseStrategy,strategyData,uuid} from './validation.mjs';
-import {createChallenge,leaderboard,practiceOpponent} from './ranking.mjs';
+import {createChallenge,leaderboard,practiceOpponent,systemOpponentInfo} from './ranking.mjs';
 import {simulate} from './simulation.mjs';
 import {RULE_VERSION,AI_PROMPT,RULE_TEXT,EXAMPLE,SCHEMA} from './strategy-spec.mjs';
 import {ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
@@ -25,10 +25,15 @@ let activePractices=0;
 const participantMatch=`
   SELECT m.id,m.kind,m.season,m.status,m.queued_at,m.queued_at::text AS cursor_time,
     m.completed_at,m.rounds,m.winner_slot,COALESCE(octet_length(m.replay),0)>0 AS has_replay,e.slot,e.tank_name,
-    CASE WHEN m.kind='placement' THEN '系统示例' ELSE other.tank_name END AS opponent
+    m.system_opponent,other.tank_name AS opponent
   FROM entries e JOIN matches m ON m.id=e.match_id
   LEFT JOIN entries other ON other.match_id=m.id AND other.slot<>e.slot
   WHERE e.user_id=$1`;
+
+function matchView(row) {
+  const system=systemOpponentInfo(row.kind,row.system_opponent);
+  return system ? {...row,system_opponent:system.id,opponent:system.name} : row;
+}
 
 function json(res,value,status=200) {
   res.statusCode=status;
@@ -243,9 +248,9 @@ async function route(req,res) {
     return json(res,{ok:true});
   }
   if (challenges && method==='GET') {
-    const {rows:[match]}=await pool.query(`SELECT m.id,m.status,m.kind FROM entries e JOIN matches m ON m.id=e.match_id
+    const {rows:[match]}=await pool.query(`SELECT m.id,m.status,m.kind,m.system_opponent FROM entries e JOIN matches m ON m.id=e.match_id
       WHERE e.user_id=$1 AND (e.slot=0 OR m.kind='legacy') AND m.status IN ('queued','running') LIMIT 1`,[user.id]);
-    const result={match:match??null,season:SEASON};
+    const result={match:match ? matchView(match) : null,season:SEASON};
     if (path==='/api/queue') result.queue=null;
     return json(res,result);
   }
@@ -253,7 +258,7 @@ async function route(req,res) {
   if (challenge && method==='GET') {
     const {rows:[match]}=await pool.query(participantMatch+' AND m.id=$2',[user.id,requiredId(challenge[1])]);
     if (!match) throw new HttpError(404,'找不到该场排位。');
-    return json(res,{match});
+    return json(res,{match:matchView(match)});
   }
   if (path==='/api/history' && method==='GET') {
     const before=url.searchParams.get('before');
@@ -263,7 +268,7 @@ async function route(req,res) {
     }
     const {rows}=await pool.query(participantMatch+` AND ($2::timestamptz IS NULL OR (m.queued_at,m.id)<($2,$3::uuid))
       ORDER BY m.queued_at DESC,m.id DESC LIMIT 25`,[user.id,beforeTime,before]);
-    return json(res,{matches:rows});
+    return json(res,{matches:rows.map(matchView)});
   }
   const replay=path.match(/^\/api\/matches\/([^/]+)\/replay$/);
   if (replay && method==='GET') {

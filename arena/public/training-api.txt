@@ -16,10 +16,11 @@
 响应为 JSON 对象，含 formatVersion（当前为 1）、matches 数组和 nextCursor。比赛按 (completedAt, id) 升序排列，旧双人排位、主动挑战、被动防守和定级赛均可获取。
 
 每条比赛记录的字段：
-  id、season、kind             比赛 ID、赛季和类别（legacy / challenge / placement）。
+  id、season、kind             比赛 ID、赛季和类别（legacy / challenge / placement / system）。
+  systemOpponent               真人赛为 null，旧定级赛为 builtin-example-v1，新默认系统排位为 doubao2.1-v1。可用此字段识别系统对手，即使真人坦克同名也不会混淆。
   queuedAt、completedAt        建赛、结算时间，以 UTC 表示，保留 PostgreSQL 微秒精度。
   ruleVersion、engineVersion   该场实际使用的规则和引擎版本。
-  players、viewerSlot          两辆坦克按槽位 0、1 排列的名称，以及本人的槽位。定级赛槽位 1 为「系统示例」。
+  players、viewerSlot          两辆坦克按槽位 0、1 排列的名称，以及本人的槽位。系统对手总在槽位 1，以比赛创建时锁定的名称显示。
   score、winnerSlot、result    按槽位排列的局胜数，整场胜方槽位（平局为 null），以及从本人角度看的 win / loss / draw。
 
 2. 下载一场回放

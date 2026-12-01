@@ -1,8 +1,18 @@
 import {randomUUID, randomInt} from 'node:crypto';
 import {ENGINE_VERSION, SEASON} from '../public/generated/release.mjs';
 import {EXAMPLE, RULE_VERSION} from './strategy-spec.mjs';
+import doubaoStrategy from './doubao2.1.json' with {type:'json'};
 import {transaction} from './db.mjs';
 import {HttpError} from './validation.mjs';
+
+const originalExample = Object.freeze({id:'builtin-example-v1',name:'系统示例'});
+const doubao = Object.freeze({id:'doubao2.1-v1',name:'doubao2.1'});
+
+export function systemOpponentInfo(kind, systemOpponentId) {
+  if (kind==='placement') return originalExample;
+  if (kind==='system' && systemOpponentId===doubao.id) return doubao;
+  return null;
+}
 
 async function selectDefender(client, user) {
   const {rows:[defender]} = await client.query(`
@@ -28,12 +38,9 @@ async function selectDefender(client, user) {
     LEFT JOIN ratings mine ON mine.season=$1 AND mine.user_id=$2
     LEFT JOIN ratings theirs ON theirs.season=$1 AND theirs.user_id=board.id
     LEFT JOIN recent_opponents recent ON recent.user_id=board.id
-    WHERE board.id<>$2
-    ORDER BY (COALESCE(recent.meetings,0)>=3),
-      abs(COALESCE(mine.value,1000)-COALESCE(theirs.value,1000)),meetings,board.id LIMIT 1`,
+    WHERE board.id<>$2 AND COALESCE(recent.meetings,0)<3
+    ORDER BY abs(COALESCE(mine.value,1000)-COALESCE(theirs.value,1000)),meetings,board.id LIMIT 1`,
   [SEASON,user,RULE_VERSION]);
-  // Keep capped candidates in the query to distinguish a daily limit from an empty board.
-  if (defender?.meetings >= 3) throw new HttpError(429,'与可挑战对手已达到 24 小时内交手 3 场的上限。');
   return defender;
 }
 
@@ -53,18 +60,16 @@ export async function createChallenge(db, user, tank, version) {
       SELECT
         count(*) FILTER (WHERE (e.slot=0 OR m.kind='legacy') AND m.status IN ('queued','running'))>0 AS busy,
         count(*) FILTER (WHERE (e.slot=0 OR m.kind='legacy') AND m.status<>'invalid'
-          AND m.queued_at>=now()-interval '24 hours')::int AS daily,
-        count(*) FILTER (WHERE m.season=$2 AND m.status='completed')>0 AS placed
-      FROM entries e JOIN matches m ON m.id=e.match_id WHERE e.user_id=$1`,[user,SEASON]);
+          AND m.queued_at>=now()-interval '24 hours')::int AS daily
+      FROM entries e JOIN matches m ON m.id=e.match_id WHERE e.user_id=$1`,[user]);
     if (usage.busy) throw new HttpError(409,'本账号已有一场待结算的主动排位。');
     if (usage.daily >= 20) throw new HttpError(429,'已达到 24 小时内主动发起 20 场的排位上限。');
     const defender = await selectDefender(client,user);
-    if (!defender && usage.placed) throw new HttpError(409,'暂无其他可挑战的上榜选手。');
     const id = randomUUID();
-    const kind = defender ? 'challenge' : 'placement';
+    const kind = defender ? 'challenge' : 'system';
     await client.query(`
-      INSERT INTO matches(id,kind,season,engine_version,rule_version,seed)
-      VALUES($1,$2,$3,$4,$5,$6)`,[id,kind,SEASON,ENGINE_VERSION,RULE_VERSION,randomInt(1,2**32)]);
+      INSERT INTO matches(id,kind,season,engine_version,rule_version,seed,system_opponent)
+      VALUES($1,$2,$3,$4,$5,$6,$7)`,[id,kind,SEASON,ENGINE_VERSION,RULE_VERSION,randomInt(1,2**32),defender ? null : doubao.id]);
     const participants = defender ? [challenger,defender] : [challenger];
     for (const [slot,entry] of participants.entries()) {
       await client.query(`
@@ -72,7 +77,9 @@ export async function createChallenge(db, user, tank, version) {
       [id,slot,entry.user_id,entry.tank_id,entry.strategy_id,entry.tank_name]);
     }
     await client.query('UPDATE profiles SET ranked_tank_id=$1 WHERE id=$2',[tank,user]);
-    return {id,status:'queued',kind};
+    const match = {id,status:'queued',kind};
+    if (!defender) return {...match,system_opponent:doubao.id,opponent:doubao.name};
+    return match;
   });
 }
 
@@ -89,14 +96,17 @@ export async function leaseMatch(db) {
       )
       UPDATE matches m SET status='running',attempts=m.attempts+1,lease_token=$2,
         lease_until=now()+interval '60 seconds'
-      FROM pending WHERE m.id=pending.id RETURNING m.id,m.kind,m.seed,m.season,m.lease_token,m.attempts`,
+      FROM pending WHERE m.id=pending.id RETURNING m.id,m.kind,m.system_opponent,m.seed,m.season,m.lease_token,m.attempts`,
     [ENGINE_VERSION,randomUUID()]);
     if (!job) return null;
     const {rows} = await client.query(`
       SELECT e.slot,e.user_id,e.tank_name,s.strategy
       FROM entries e JOIN strategies s ON s.id=e.strategy_id
       WHERE e.match_id=$1 ORDER BY e.slot`, [job.id]);
-    if (job.kind === 'placement') rows.push({slot:1,tank_name:'系统示例',strategy:EXAMPLE});
+    const systemOpponent = systemOpponentInfo(job.kind,job.system_opponent);
+    if (systemOpponent) {
+      rows.push({slot:1,tank_name:systemOpponent.name,strategy:job.kind==='placement' ? EXAMPLE : doubaoStrategy});
+    }
     return {...job,entries:rows};
   });
 }
@@ -109,7 +119,7 @@ export async function settle(db, job, result) {
       WHERE id=$1 AND lease_token=$2 AND status='running' AND lease_until >= now() RETURNING kind`,
     [job.id,job.lease_token,result.winner,JSON.stringify(result.summary),Buffer.from(result.replay)]);
     if (!changed.rowCount) return false;
-    if (changed.rows[0].kind === 'placement') return true;
+    if (['placement','system'].includes(changed.rows[0].kind)) return true;
     const users = job.entries.map(entry => entry.user_id);
     for (const user of [...users].sort()) {
       await client.query('INSERT INTO ratings VALUES($1,$2,1000) ON CONFLICT DO NOTHING', [job.season,user]);
