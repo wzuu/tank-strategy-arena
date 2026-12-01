@@ -76,7 +76,7 @@ export const EXAMPLE={
   ],
   fallback:{move:'pursue',shoot:'safe'}
 };
-export const RULE_TEXT=`版本 ${RULE_VERSION}，兼容 tank-ranked-v1。11×7 格迷宫。三人排位每场三局，共用地图、据点和出生格，三方按 ABC、BCA、CAB 轮换出生位。新生成的内部走廊净宽为 3–4 个坦克碰撞直径（78–104 像素）。单局 90 秒，物理每秒 60 tick。唯一存活者立即胜出，同一 tick 淘汰的选手并列，稍晚淘汰者名次优先。第 60 秒激活三方可达的据点，独占累计 5 秒获第一，其余存活者并列其后。空点或多人在圈内暂停累计。90 秒时优先判据点，仍存活者并列第一。每局按与其余两人比较各计胜 +1、平 0、负 -1，三局净分之和排整场名次。练习、AI 试跑为双人。
+export const RULE_TEXT=`版本 ${RULE_VERSION}，兼容 tank-ranked-v1。11×7 格迷宫。三人排位每场三局，共用地图、据点和出生格，三方按 ABC、BCA、CAB 轮换出生位。地图采用连通迷宫，包含弯道、岔路和战术环路。单局 90 秒，物理每秒 60 tick。唯一存活者立即胜出，同一 tick 淘汰的选手并列，稍晚淘汰者名次优先。第 60 秒激活三方可达的据点，独占累计 5 秒获第一，其余存活者并列其后。空点或多人在圈内暂停累计。90 秒时优先判据点，仍存活者并列第一。每局按与其余两人比较各计胜 +1、平 0、负 -1，三局净分之和排整场名次。练习、AI 试跑为双人。
 三人感知默认选择直线距离最近的存活敌方，等距按槽位升序。敌方条件可选 target、动作可选 moveTarget 和 aimTarget，值为 nearest、other1 或 other2。other1/other2 分别为本人 slot 向后循环一位、两位，三局使用同一编号。移动和瞄准可选不同敌方，开火跟随瞄准对象。示例：{"when":[{"field":"enemyVisible","target":"other1","op":"eq","value":true}],"do":{"move":"retreat","moveTarget":"other2","aim":"enemy","aimTarget":"other1","shoot":"safe"}}。指定对象已淘汰或不存在时，跳过依赖它的规则，fallback 自动选择最近存活敌方。来弹碰撞风险包含场上各方，enemyCaptureMs 读取选中敌方的累计时间。
 策略按 rules 顺序匹配，when 全部满足，未命中执行 fallback。文件至多 32 KiB，24 条规则，每条最多 4 个条件。布尔、枚举仅 eq；数值用 eq、lte、gte。没有目标或道具时，其距离或预计时间等数值缺失，所有比较都为假。无可用射线时 directShot/bounceShot 为 false，shotOpportunity 为 none。可用不代表本帧一定开火。
 enemyDistancePx、powerupDistancePx 为画布像素直线距离；enemyPathCells 为从当前迷宫格到敌格的最短边数。enemyVisible 表示两精灵间无迷宫墙遮挡，directShot、bounceShot 是游戏引擎对直射、一次安全反弹提供的机会；同时有两种时 shotOpportunity 优先 direct。incomingImpactMs 为原地近期碰撞预计毫秒；若无碰撞则缺失。shielded、enemyShielded 指护盾，weapon 和 enemyWeapon 分别为己方和敌方当前武器（普通炮为 normal），cooldownMs 为冷却剩余毫秒，ammo 为当前可用弹量（普通弹为空余场上名额，道具为可用次数）。

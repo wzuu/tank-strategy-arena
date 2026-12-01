@@ -121,8 +121,8 @@ let roundGrid,roundMemory,captureTicks;
 updateTankAI=rankedAction;
 queuePreviewHighlight=()=>{};
 
-function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false}={}) {
-  gameState={roundNumber:1,seasonStats:new Map(),playerTankId:null,previousMap,gameplaySeed:(seed>>>0)||1};
+function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,connectedStreetMap=false}={}) {
+  gameState={roundNumber:1,seasonStats:new Map(),playerTankId:null,previousMap,connectedStreetMap,gameplaySeed:(seed>>>0)||1};
   arenaRandom=gameplayRandom;
   pendingRules={...arenaSpec.GAME_RULES};
   const ordered=Array.isArray(swap)?swap.map(slot=>entries[slot]):swap?[entries[1],entries[0]]:entries;

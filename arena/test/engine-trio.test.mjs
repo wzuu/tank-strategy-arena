@@ -131,11 +131,11 @@ const inspection=`
 `;
 const probe=await import('data:text/javascript;base64,'+Buffer.from(source+inspection).toString('base64'));
 
-test('interior opposing collision faces, partial projections, route exits and objective across fixed seeds',()=>{
-  const widths=new Set(),shapes=new Set();
+test('classic maze connects all cells and supports route exits and objectives across fixed seeds',()=>{
+  const shapes=new Set();
   const seeds=[1,4294967295,...Array.from({length:64},(_,i)=>Math.imul(i+1,0x9e3779b1)>>>0)];
   for(const seed of seeds) {
-    const {grid,walls,size,spawns,wall,diameter}=probe.inspectMap(seed);
+    const {grid,size,spawns,wall,diameter}=probe.inspectMap(seed);
     const graph=createArenaGrid(grid,size,spawns,seed);
     const starts=spawns.map(graph.tile);
     assert.equal(new Set(starts).size,3);
@@ -149,29 +149,12 @@ test('interior opposing collision faces, partial projections, route exits and ob
     assert.deepEqual(costs.find(c=>c[2]===graph.objectiveId).slice(0,2),costs[0].slice(0,2));
     assert.deepEqual(graph.objective,createArenaGrid(grid,size,[spawns[2],spawns[0],spawns[1]],seed).objective);
     shapes.add(JSON.stringify(cells.map(cell=>cell.walls)));
-    // Split on every wall endpoint. Within each positive projection span inspect all
-    // consecutive parallel interior faces, without assuming the segments' lengths align.
-    for(const [axis,cross] of [['x','y'],['y','x']]) {
-      const extent=(axis==='x'?grid[0].length:grid.length)*size;
-      const segments=walls.filter(w=>w[axis+'1']===w[axis+'2'] && w[axis+'1']>0 && w[axis+'1']<extent);
-      const cuts=[...new Set(segments.flatMap(w=>[w[cross+'1'],w[cross+'2']]))].sort((a,b)=>a-b);
-      let seen=0;
-      for(let i=1;i<cuts.length;i++) {
-        const projection=(cuts[i-1]+cuts[i])/2;
-        const coordinates=segments.filter(w=>w[cross+'1']<projection && w[cross+'2']>projection)
-          .map(w=>w[axis+'1']).sort((a,b)=>a-b);
-        for(let j=1;j<coordinates.length;j++) {
-          const clearance=coordinates[j]-coordinates[j-1]-wall;
-          assert.ok(clearance>=3*diameter && clearance<=4*diameter,`seed ${seed} gap ${clearance}`);
-          widths.add(clearance); seen++;
-        }
-      }
-      assert.ok(seen>0);
-    }
-    // Cross an actual 90-degree junction, then drive into a closed face.
-    const junction=walkable.find(id=>graph.adjacent[id].length===4);
+    const cols=grid[0].length;
+    // Drive around an open right-angle turn using the same walls as pathfinding.
+    const junction=walkable.find(id=>!cells[id].walls.left && !cells[id].walls.bottom);
     assert.notEqual(junction,undefined);
-    const cols=grid[0].length,here=graph.center(junction);
+    assert.ok(graph.adjacent.some(neighbors=>neighbors.length===1));
+    const here=graph.center(junction);
     const left=graph.center(junction-1),after=probe.drive(left.x,left.y,0,size);
     assert.ok(Math.hypot(after.x-here.x,after.y-here.y)<.01);
     const down=probe.drive(after.x,after.y,Math.PI/2,size);
@@ -182,7 +165,6 @@ test('interior opposing collision faces, partial projections, route exits and ob
     assert.equal(stopped.x,start.x+size/2-wall/2-diameter/2);
   }
   assert.ok(shapes.size>30);
-  assert.ok(widths.has(78) && widths.has(104));
 });
 
 test('recorded pickups share reachable map cells and a moving projectile reflects at the actual interior face',()=>{

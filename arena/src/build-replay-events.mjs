@@ -5,8 +5,8 @@ export function addReplayEventCapture(engine,source) {
     if(engine.split(before).length!==2) throw new Error('Replay observer hook drifted: '+before);
     engine=engine.replace(before,()=>after);
   }
-  replace('function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false}={}) {',
-    'let replayObserver;\nfunction simulateRound(entries,seed,swap,{previousV2=false,previousMap=false}={}) {\n  replayObserver=createReplayEventCapture(moveTank,TANK_RADIUS);');
+  replace('function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,connectedStreetMap=false}={}) {',
+    'let replayObserver;\nfunction simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,connectedStreetMap=false}={}) {\n  replayObserver=createReplayEventCapture(moveTank,TANK_RADIUS);');
   replace('  moveTank(tank,command.move,command.turn,dt);',
     '  replayObserver.movement(tank,command.move,command.turn,tick,gameState.bullets);\n  moveTank(tank,command.move,command.turn,dt);');
   replace('  const dodgeObservers = prepareDodgeObservers(dt);',

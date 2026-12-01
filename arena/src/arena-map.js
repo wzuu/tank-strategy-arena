@@ -35,7 +35,13 @@ function createStreetMap(random,{previousMap=false}={}) {
   }));
   return {grid,walls,dim:{cols,rows,cellSize,virtualW,virtualH}};
 }
-generateMaze=function generateStreetMaze() {
+const generateClassicMaze=generateMaze;
+generateMaze=function generateArenaMaze() {
+  if (!gameState.previousMap && !gameState.connectedStreetMap) {
+    generateClassicMaze();
+    for (const row of gameState.grid) for (const cell of row) cell.walkable=true;
+    return;
+  }
   const {grid,walls,dim}=createStreetMap(arenaRandom,{previousMap:gameState.previousMap});
   mazeDim=dim;
   gameState.grid=grid;

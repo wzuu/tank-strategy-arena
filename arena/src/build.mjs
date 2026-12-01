@@ -92,5 +92,5 @@ export function validate(data) {
 }
 export default validate;
 `),
-  writeFile(new URL('release.mjs', assets), `export const ENGINE_VERSION = '${version}';\nexport const SEASON = '${RULE_VERSION}-${version}';\nexport const PREVIOUS_TRIO_ENGINE_VERSION='37c573edd9fc850102d542e4';\nexport const PREVIOUS_DUEL_ENGINE_VERSION='82d26eee2b3a8aad874f550b';\nexport const PREVIOUS_V2_ENGINE_VERSION='63f038a4ce248490caaab827';\nexport const PREVIOUS_ENGINE_VERSIONS=['925de089f6823ef19240a78b','a62cbeabeaf8531119f99d4e'];\n`)
+  writeFile(new URL('release.mjs', assets), `export const ENGINE_VERSION = '${version}';\nexport const SEASON = '${RULE_VERSION}-${version}';\nexport const CONNECTED_STREET_ENGINE_VERSION='f6d720e9e47f1d8488a1db6a';\nexport const PREVIOUS_TRIO_ENGINE_VERSION='37c573edd9fc850102d542e4';\nexport const PREVIOUS_DUEL_ENGINE_VERSION='82d26eee2b3a8aad874f550b';\nexport const PREVIOUS_V2_ENGINE_VERSION='63f038a4ce248490caaab827';\nexport const PREVIOUS_ENGINE_VERSIONS=['925de089f6823ef19240a78b','a62cbeabeaf8531119f99d4e'];\n`)
 ]);

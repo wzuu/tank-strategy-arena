@@ -3,7 +3,7 @@ import {gzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 import {simulateRound} from '../public/generated/engine.mjs';
 import {simulateRound as simulateLegacyRound} from '../public/generated/engine-v1.mjs';
-import {ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
 import validate from '../public/generated/validate.mjs';
 import {simulateRound as simulateDuel} from '../public/generated/engine-duel-v2.mjs';
 import {trioResult,roundScores} from '../public/trio-score.mjs';
@@ -15,14 +15,15 @@ export function runMatch({entries,seed,engine_version=ENGINE_VERSION,round_count
   const duel=previousV2 || engine_version===PREVIOUS_DUEL_ENGINE_VERSION;
   const trio=entries.length===3;
   const previousMap=engine_version===PREVIOUS_TRIO_ENGINE_VERSION;
-  const currentFamily=previousMap || engine_version===ENGINE_VERSION;
+  const connectedStreetMap=engine_version===CONNECTED_STREET_ENGINE_VERSION;
+  const currentFamily=previousMap || connectedStreetMap || engine_version===ENGINE_VERSION;
   if (!legacy && !duel && !currentFamily) throw new Error('Unsupported pinned engine');
   if ((entries.length!==2 && !(trio && currentFamily && round_count===3)) || !entries.every((entry,index) => entry.slot === index && validate(entry.strategy))) {
     throw new Error('Invalid pinned match entries');
   }
   const firstSeed = Number(seed);
   const derive=label=>createHash('sha256').update(label+':'+firstSeed).digest().readUInt32LE(0) || 1;
-  const simulate=legacy?simulateLegacyRound:duel?(entries,seed,swap)=>simulateDuel(entries,seed,swap,{previousV2}):(entries,seed,swap)=>simulateRound(entries,seed,swap,{previousMap});
+  const simulate=legacy?simulateLegacyRound:duel?(entries,seed,swap)=>simulateDuel(entries,seed,swap,{previousV2}):(entries,seed,swap)=>simulateRound(entries,seed,swap,{previousMap,connectedStreetMap});
   let rounds;
   if(trio) {
     rounds=[[0,1,2],[1,2,0],[2,0,1]].map(spawnOrder=>{
