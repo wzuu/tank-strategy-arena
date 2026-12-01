@@ -103,23 +103,41 @@ async function verifyMp4() {
   });
   reopened.close();
   check(saved.size===blob.size && saved.size>1024,'saved MP4 is incomplete');
+  const native=(await (await fetch('/__ios/native')).json()).enabled;
   const player=document.createElement('video');
-  player.muted=true;player.playsInline=true;player.preload='auto';
+  player.width=240;player.height=174;player.muted=true;player.playsInline=true;player.preload='metadata';
   player.src=URL.createObjectURL(saved);
-  document.body.append(player);
+  const play=document.createElement('button');
+  play.type='button';play.textContent='播放已下载的 MP4';
+  let touched=false,playError='';
+  play.addEventListener('click',event=>{
+    if (native && !event.isTrusted) return;
+    touched=true;
+    player.play().catch(error=>{playError=error.name;});
+  });
+  link.parentElement.before(player,play);
+  play.scrollIntoView({block:'center'});
   try {
-    await until(()=>player.readyState>=2 || player.error,'decode saved MP4');
-    check(!player.error && player.videoWidth===640 && player.videoHeight===464 && player.duration>0,'saved H.264 video cannot play');
-    await player.play();
-    await until(()=>player.currentTime>0,'native replay of the saved MP4');
-    check(navigator.canShare?.({files:[saved]}),'iOS cannot share the saved movie');
-    await report('verified',{savedBytes:saved.size,video:[player.videoWidth,player.videoHeight],duration:player.duration,canShare:true});
-    if ((await (await fetch('/__ios/native')).json()).enabled) {
-      player.pause();
-      link.scrollIntoView({block:'center'});
+    if (native) {
       const hash=await crypto.subtle.digest('SHA-256',await saved.arrayBuffer());
       const sha256=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
-      await report('native-ready',{name:link.download,sha256});
+      await report('native-ready',{name:link.download,sha256,savedBytes:saved.size});
+    } else { play.click(); }
+    await until(()=>touched,'XCTest tap on the visible MP4 play button',180000);
+    await report('checking','native-play-tapped');
+    const state=()=>({ready:player.readyState,network:player.networkState,mediaError:player.error?.code ?? null,playError,
+      currentTime:player.currentTime,video:[player.videoWidth,player.videoHeight]});
+    try { await until(()=>player.currentTime>0 || player.error || playError,'native video playback',45000); }
+    catch { throw new Error('Native playback timed out '+JSON.stringify(state())); }
+    check(!playError && !player.error && player.videoWidth===640 && player.videoHeight===464 && player.duration>0,
+      'Saved H.264 video cannot play '+JSON.stringify(state()));
+    check(navigator.canShare?.({files:[saved]}),'iOS cannot share the saved movie');
+    player.pause();
+    await report('verified',{savedBytes:saved.size,video:[player.videoWidth,player.videoHeight],duration:player.duration,
+      playedTo:player.currentTime,canShare:true});
+    if (native) {
+      play.textContent='已验证下载视频播放';
+      link.scrollIntoView({block:'center'});
       let complete=false;
       for (let i=0;i<120 && !complete;i++) {
         await sleep(1000);
@@ -128,7 +146,7 @@ async function verifyMp4() {
       check(complete,'Native Downloads file was not confirmed');
     }
   } finally {
-    player.pause();URL.revokeObjectURL(player.src);player.remove();
+    player.pause();URL.revokeObjectURL(player.src);player.remove();play.remove();
     indexedDB.deleteDatabase('arena-ios-video');
   }
 }

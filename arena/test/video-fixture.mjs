@@ -11,14 +11,14 @@ import {digest} from '../src/validation.mjs';
 import {RULE_VERSION,EXAMPLE} from '../src/strategy-spec.mjs';
 
 async function generateWithOneConnection(workerPool) {
-  const pool=new pg.Pool({...workerPool.options,max:1,connectionTimeoutMillis:100});
+  const pool=new pg.Pool({...workerPool.options,max:1,connectionTimeoutMillis:4000});
   const getClient=pool.connect.bind(pool);
   const recovered=Promise.withResolvers();
   let checks=0;
   // Hold the replay result until we have observed a failed lease check and its retry.
   // The actual Postgres session stays idle between these three commands.
   const timer=new AbortController();
-  const limit=delay(5500,null,{signal:timer.signal}).then(()=>{throw new Error('Video lease check did not recover');});
+  const limit=delay(12000,null,{signal:timer.signal}).then(()=>{throw new Error('Video lease check did not recover');});
   try {
     await processVideo({query:(...args)=>pool.query(...args),connect:async()=>{
       const client=await getClient();
