@@ -9,7 +9,7 @@ function allPairs(pool,initiator,points,meetings) {
     const a=pool[i],ids=[a.id,b.id].sort(),edges=[met(a.id,initiator),met(b.id,initiator),met(a.id,b.id)];
     if(ids.includes(initiator) || Math.max(...edges)>=3) continue;
     const score=[Number(Boolean(a.bot_key))+Number(Boolean(b.bot_key)),
-      Math.abs(points-a.points)+Math.abs(points-b.points),edges.reduce((sum,n)=>sum+n,0),ids.join('|')];
+      Math.abs(points-a.points)+Math.abs(points-b.points),edges.reduce((sum,n)=>sum+n,0),...ids];
     if(!best || score.some((value,i)=>score.slice(0,i).every((v,j)=>v===best.score[j]) && value<best.score[i])) best={score,ids};
   }
   return best?.ids ?? null;
@@ -28,6 +28,9 @@ export function testLineupSelection() {
     assert.deepEqual(choosePair(pool,user.id,user.points,meetings)?.map(v=>v.id) ?? null,
       allPairs(pool,user.id,user.points,meetings));
   }
+  const bots=['a','aa','b','z'].map(bot_key=>({id:'system:'+bot_key,bot_key,points:100}));
+  const capped=new Map([['system:a|system:aa',3],['system:a|system:b',3]]);
+  assert.deepEqual(choosePair(bots,'player:me',100,capped).map(p=>p.id),['system:a','system:z']);
   // A large equal-score, previously unpaired board must not enumerate its quadratic set of pairs.
   const count=20_000,pool=Array.from({length:count},(_,i)=>({id:'player:'+String(count-i).padStart(6,'0'),points:100}));
   for(const previous of [0,1]) {

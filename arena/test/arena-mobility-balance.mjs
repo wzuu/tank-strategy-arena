@@ -1,8 +1,8 @@
 // After npm run build: node test/arena-mobility-balance.mjs [number of maps]
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {simulateRound} from '../public/generated/engine.mjs';
-import {ENGINE_VERSION} from '../public/generated/release.mjs';
+import {simulateRound} from '../public/generated/engine-duel-v2.mjs';
+import {PREVIOUS_DUEL_ENGINE_VERSION} from '../public/generated/release.mjs';
 import validate from '../public/generated/validate.mjs';
 import {EXAMPLE} from '../src/strategy-spec.mjs';
 
@@ -33,11 +33,9 @@ const race={version:EXAMPLE.version,rules:[objective,
 
 // Observe the actual pickup counters and selected actions after each whole physics tick.
 // This copy lives only in the benchmark process; the release engine and replays stay unchanged.
-const asset=new URL('../public/generated/engine.mjs',import.meta.url);
+const asset=new URL('../public/generated/engine-duel-v2.mjs',import.meta.url);
 const release=await readFile(asset,'utf8');
-const specImport="'./strategy-spec.mjs'";
-assert.equal(release.split(specImport).length,2);
-const withAbsoluteImports=release.replace(specImport,JSON.stringify(new URL('./strategy-spec.mjs',asset).href));
+// The archived engine embeds the rules used by its original release.
 const observer=String.raw`
 let sample;
 const stepWithoutMetrics=stepPhysics;
@@ -61,7 +59,7 @@ export function measure(entries,seed,swap) {
   sample=null;
   return {round,metrics};
 }`;
-const {measure}=await import('data:text/javascript;base64,'+Buffer.from(withAbsoluteImports+observer).toString('base64'));
+const {measure}=await import('data:text/javascript;base64,'+Buffer.from(release+observer).toString('base64'));
 const pct=(n,total)=>(100*n/total).toFixed(1)+'%';
 const results=[];
 for(const [strategyLabel,strategy,reference] of [['公开示例',EXAMPLE,EXAMPLE],['收集后撤',provision,EXAMPLE],['无射击争夺',race,approach]]) {
@@ -100,5 +98,5 @@ for(const [strategyLabel,strategy,reference] of [['公开示例',EXAMPLE,EXAMPLE
   }
   console.log(strategyLabel+' executed rules (−1 is fallback): '+[...executed].sort((a,b)=>a-b).join(', '));
 }
-console.log('Engine '+ENGINE_VERSION+'; '+seedCount+' maps × 2 spawn assignments per cell');
+console.log('Engine '+PREVIOUS_DUEL_ENGINE_VERSION+'; '+seedCount+' maps × 2 spawn assignments per cell');
 console.table(results);

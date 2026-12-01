@@ -138,13 +138,14 @@ let boardSeason='';
 $('boardSeason').addEventListener('change',()=>{boardSeason=$('boardSeason').value;refreshBoard().catch(error=>text('boardStatus',error.message));});
 async function refreshBoard() {
   const tab=state.board,read=++boardRead;
+  const season=route==='/leaderboard'?boardSeason:'';
   const params=new URLSearchParams();
   if (tab) params.set('by',tab);
-  if (boardSeason) params.set('season',boardSeason);
+  if (season) params.set('season',season);
   const data=await api('/api/leaderboard'+(params.size?'?'+params:''));
   if (read!==boardRead || tab!==state.board) return;
   const points=data.rankingMode!=='elo',standing=data.standing;
-  if (!boardSeason) {
+  if (!season) {
     showRankingMode(data);
     state.standing=standing;
     showHomeStanding();
@@ -156,7 +157,7 @@ async function refreshBoard() {
     boardSelect.dataset.seasons=JSON.stringify(archives);
     boardSelect.replaceChildren(option('','当前赛季'),...archives.map(row=>option(row.season,row.season)));
   }
-  boardSelect.value=boardSeason;
+  boardSelect.value=season;
   state.board=points?'points':tab==='rate'?'rate':'wins';
   $('eloTabs').hidden=points;
   text('rankingTitle',points?'赛季积分榜':'赛季榜单');
@@ -445,7 +446,7 @@ async function playMatch(item) {
   $('practice').scrollIntoView({block:'start'});
   $('play').focus();
 }
-let historyRead=0;
+let historyRead=0,renderedHistoryType=null;
 async function refreshHistory(append=false) {
   const read=++historyRead,type=state.historyType,cursor=append?state.historyCursor:null;
   const query=new URLSearchParams({type});
@@ -458,7 +459,8 @@ async function refreshHistory(append=false) {
   const key=JSON.stringify([type,matches.map(m=>[m.id,m.status,m.has_replay])]);
   if (!append && key===state.historyKey) return false;
   if (!append) {
-    if (state.historyKey && JSON.parse(state.historyKey)[0]===type) void stats.refresh(true);
+    if (renderedHistoryType===type) void stats.refresh(true);
+    renderedHistoryType=type;
     state.historyKey=key;
     $('history').replaceChildren();
   }
@@ -628,7 +630,7 @@ function mountRoute(path) {
   }
   if (path==='/workbench') aiWorkflow.refresh();
   if (state.user && (path==='/' || path==='/workbench')) loadLoadout(true).catch(error=>text('guideFeedback',error.message));
-  if (path==='/leaderboard') refreshBoard().catch(error=>text('boardStatus',error.message));
+  if (path==='/leaderboard' || (path==='/' && boardSeason)) refreshBoard().catch(error=>text('boardStatus',error.message));
   if (path==='/') {
     if (!previewStarted) previewArena();
     showChallenge();
@@ -681,7 +683,9 @@ function draw() {
     name.textContent=clip.players[id];
     const label=document.createElement('small');
     label.textContent=alive?'存活':'出局';
-    row.append(tankIcon(['','tank-purple','tank-blue'][id]),name,label);
+    const icon=tankIcon(['','tank-purple','tank-green'][id]);
+    if (clip.colors?.[id]?.tank) icon.style.color=clip.colors[id].tank;
+    row.append(icon,name,label);
     return row;
   }));
 }

@@ -6,6 +6,7 @@ import {EXAMPLE} from '../src/strategy-spec.mjs';
 import {captureClipboard,copyAiPrompt} from './ai-prompt-browser.mjs';
 import {openManualTools} from './next-practice-browser.mjs';
 import {testReplayDisplay} from './replay-display-browser.mjs';
+import {settledMatch} from './arena-navigation-browser.mjs';
 import {checkExportFailures,checkVersionExport} from './strategy-export-browser.mjs';
 
 export async function testPlayerGuide(browser,origin) {
@@ -154,13 +155,10 @@ export async function testPlayerGuide(browser,origin) {
     const result=await submitted;
     assert.equal(result.status(),202);
     const {match}=await result.json();
-    await page.waitForFunction(async id=>{
-      const response=await fetch('/api/challenges/'+id);
-      return response.ok && (await response.json()).match?.status==='completed';
-    },match.id,{polling:250});
-    const {match:settled}=await (await page.request.get(origin+'/api/challenges/'+match.id)).json();
+    const settled=await settledMatch(page,origin,match.id);
     assert.equal(settled.participants.length,3);
     const own=settled.participants.find(p=>p.slot===settled.slot);
+    assert.ok(Number.isInteger(own.pointsBefore) && Number.isInteger(own.pointsAfter));
     await page.locator('nav a[href="/history"]').click();
     await page.locator('#historyFilters [data-type=ranked]').click();
     await page.locator('#history article').filter({hasText:name}).getByText('我方积分 '+own.pointsBefore+' → '+own.pointsAfter,{exact:false}).first().waitFor();

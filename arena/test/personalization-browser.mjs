@@ -35,10 +35,17 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     for (const width of [390,1280]) {
       await page.setViewportSize({width,height:800});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
-      assert.ok(await page.locator('#trendChart').evaluate(c=>c.clientWidth>240 && c.width>=c.clientWidth));
+      await page.waitForFunction(()=>{
+        const canvas=document.getElementById('trendChart');
+        return canvas.clientWidth>240 && canvas.width>=canvas.clientWidth;
+      });
     }
     await page.locator('#historyFilters [data-type=practice]').click();
     await totals('练习',practice);
+    await page.locator('#history article').first().getByRole('button',{name:'回放'}).click();
+    await page.locator('#historyPlayer #replayControls').waitFor();
+    assert.equal(await page.locator('#battleNames .tk').first().evaluate(icon=>icon.style.color),'rgb(11, 169, 135)');
+    assert.equal(await page.locator('#team0').evaluate(name=>name.parentElement.style.borderColor),'rgb(11, 169, 135)');
     await page.route('**/api/history/stats?type=ranked',r=>r.fulfill({status:503,json:{error:'统计暂时不可用'}}),{times:1});
     await page.locator('#historyFilters [data-type=ranked]').click();
     await page.locator('#statsRetry').waitFor();
@@ -47,6 +54,27 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     await totals('排位',ranked.totals);
     await page.locator('#statsDetails summary').click();
     assert.deepEqual(await page.locator('#statsMonths tr').first().locator('th,td').allTextContents(),['2020-10','30','10','10','10']);
+    await page.route('**/api/history/stats?type=practice',r=>r.fulfill({json:{totals:{games:0,wins:0,draws:0,losses:0},months:[]}}),{times:1});
+    await page.locator('#historyFilters [data-type=practice]').click();
+    await page.locator('#statsStatus').getByText('当前筛选没有已完成的对战。').waitFor();
+    assert.equal(await page.locator('#statsData').isVisible(),false);
+    await context.clearCookies();
+    await page.goto(origin+'/workbench');
+    const login=async()=>{
+      await page.locator('#guideLogin').click();
+      await page.getByRole('button',{name:'测试账号 A',exact:true}).click();
+      await page.locator('#colorPanel').waitFor();
+    };
+    await login();
+    await select('tank','#185a7e');await select('bullet','#ffba43');
+    await page.locator('#saveColors').click();
+    await page.locator('#colorFeedback').getByText(/已保存/).waitFor();
+    await page.locator('#sessionLink').click();
+    await page.locator('#logout').click();
+    await page.locator('#guideGuest').waitFor();
+    await login();
+    assert.equal(await page.locator('#tankColor').inputValue(),'#185a7e');
+    assert.equal(await page.locator('#bulletColor').inputValue(),'#ffba43');
     assert.deepEqual(errors,[]);
   } finally {await context.close();}
 }

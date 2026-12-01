@@ -6,6 +6,7 @@ GRANT UPDATE (ranked_tank_id) ON profiles TO arena_api;
 GRANT UPDATE (tank_color,bullet_color) ON profiles TO arena_api;
 GRANT EXECUTE ON FUNCTION trim_strategy_history(uuid,text[]) TO arena_api;
 GRANT SELECT (colors),INSERT (colors) ON simulations TO arena_api;
+GRANT SELECT (self_strategy_id),INSERT (self_strategy_id) ON simulations TO arena_api;
 GRANT UPDATE (active_strategy_id) ON tanks TO arena_api;
 GRANT SELECT, INSERT ON strategy_submissions TO arena_api;
 GRANT SELECT, UPDATE (used_by) ON invites TO arena_api;

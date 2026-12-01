@@ -114,8 +114,8 @@ export async function submitStrategy(db,user,{source,draftId,requestId}) {
     const data=strategyData(source);
     if (requestId) {
       const {rows:[receipt]}=await client.query(`
-        SELECT t.id AS tank_id,t.name,s.id,s.digest FROM strategy_submissions r
-        JOIN tanks t ON t.id=r.tank_id JOIN strategies s ON s.id=r.strategy_id
+        SELECT t.id AS tank_id,t.name,r.strategy_id AS id,r.digest FROM strategy_submissions r
+        JOIN tanks t ON t.id=r.tank_id
         WHERE r.user_id=$1 AND r.request_id=$2`,[user,requestId]);
       if (receipt) {
         if (receipt.digest!==data.hash) throw new HttpError(409,'该请求编号已用于另一份策略。');
@@ -130,7 +130,8 @@ export async function submitStrategy(db,user,{source,draftId,requestId}) {
     const version=await saveVersion(client,tank.id,data);
     await client.query('UPDATE tanks SET active_strategy_id=$1 WHERE id=$2',[version.id,tank.id]);
     await client.query('UPDATE profiles SET ranked_tank_id=$1 WHERE id=$2',[tank.id,user]);
-    if (requestId) await client.query('INSERT INTO strategy_submissions VALUES($1,$2,$3,$4)',[user,requestId,tank.id,version.id]);
+    if (requestId) await client.query('INSERT INTO strategy_submissions(user_id,request_id,tank_id,strategy_id,digest) VALUES($1,$2,$3,$4,$5)',
+      [user,requestId,tank.id,version.id,version.digest]);
     await trimHistory(client,tank.id);
     return {tank,version};
   });

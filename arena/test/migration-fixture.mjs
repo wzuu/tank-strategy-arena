@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import pg from 'pg';
+import {testSeasonArchives} from './season-archive-fixture.mjs';
+import {prepareStrategyReceiptUpgrade} from './strategy-receipt-upgrade.mjs';
 
 export async function testLegacyUpgrade(admin,connectionString,migrate) {
   await admin.query('CREATE DATABASE upgrade_test');
@@ -25,7 +27,7 @@ export async function testLegacyUpgrade(admin,connectionString,migrate) {
     const entries=await db.query('SELECT * FROM entries ORDER BY slot');
     await migrate(db);
     await migrate(db);
-    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows.map(row=>row.version),[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]);
+    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows.map(row=>row.version),[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]);
     assert.equal((await db.query('SELECT 1 FROM queue')).rowCount,0);
     assert.deepEqual((await db.query('SELECT id,status,kind FROM matches')).rows,[{id:match,status:'queued',kind:'legacy'}]);
     const unknown={tank_color:null,bullet_color:null,match_place:null,match_score:null,bot_key:null,bot_version:null,rank_before:null,rank_after:null,rating_before:null,rating_after:null,decision_review:null,points_before:null,points_after:null};
@@ -74,10 +76,13 @@ export async function testLegacyUpgrade(admin,connectionString,migrate) {
         VALUES($1,'old','old','old',1,'elo','system','doubao2.1-v1','running',NULL),
               ($2,'old','old','old',2,'points','qualification','doubao2.1-v1','completed',$3)`,
       [randomUUID(),randomUUID(),Buffer.from('prior data')]);
+      const verifyReceipts=await prepareStrategyReceiptUpgrade(v10);
       const before=await v10.query('SELECT * FROM matches ORDER BY id');
       await migrate(v10);
       assert.deepEqual((await v10.query('SELECT * FROM matches ORDER BY id')).rows,before.rows.map(row=>({...row,mixed_points:false})));
+      await verifyReceipts();
     } finally {await v10.end();}
+    await testSeasonArchives(db,migrate);
   } finally {
     await db.end();
   }

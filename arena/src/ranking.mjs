@@ -32,10 +32,10 @@ async function activeUsage(client,user,botKey=null) {
   return usage;
 }
 
-async function insertRankedMatch(client,id,kind,participants,systemId=null) {
+async function insertRankedMatch(client,id,kind,participants) {
   await client.query(`
-    INSERT INTO matches(id,kind,season,engine_version,rule_version,seed,system_opponent,ranking_mode,mixed_points)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[id,kind,ACTIVE_SEASON,ENGINE_VERSION,RULE_VERSION,randomInt(1,2**32),systemId,RANKED_MODE,RANKED_MODE==='points']);
+    INSERT INTO matches(id,kind,season,engine_version,rule_version,seed,ranking_mode)
+    VALUES($1,$2,$3,$4,$5,$6,$7)`,[id,kind,ACTIVE_SEASON,ENGINE_VERSION,RULE_VERSION,randomInt(1,2**32),RANKED_MODE]);
   for (const [slot,e] of participants.entries()) {
     await client.query(`INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name,bot_key,bot_version,tank_color,bullet_color)
       SELECT $1,$2,owner.id,$4,$5,$6,$7,$8,p.tank_color,p.bullet_color FROM (VALUES ($3::uuid)) owner(id)

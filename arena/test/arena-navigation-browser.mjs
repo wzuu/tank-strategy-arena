@@ -1,5 +1,19 @@
 import assert from 'node:assert/strict';
+import {setTimeout as delay} from 'node:timers/promises';
 import {EXAMPLE} from '../src/strategy-spec.mjs';
+
+export async function settledMatch(page,origin,id) {
+  const deadline=Date.now()+60000;
+  while (Date.now()<deadline) {
+    const response=await page.request.get(origin+'/api/challenges/'+id,{maxRetries:2});
+    assert.ok(response.ok(),'challenge lookup: '+response.status());
+    const {match}=await response.json();
+    if (match.status==='completed') return match;
+    assert.notEqual(match.status,'invalid',match.failure_reason);
+    await delay(300);
+  }
+  throw new Error('Challenge did not settle within 60 seconds: '+id);
+}
 
 export async function testArenaNavigation(browser,origin,device={}) {
   // iPhone 390 × 844 leaves 663 CSS pixels with MobileSafari's toolbars expanded.
@@ -39,16 +53,10 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await seekTo('nearEnd');
     await page.locator('#play').click();
   }
-  async function waitForSettlement(id) {
-    await page.waitForFunction(async matchId=>{
-      const response=await fetch('/api/challenges/'+matchId);
-      return response.ok && (await response.json()).match.status==='completed';
-    },id,{polling:500,timeout:60000});
-  }
   try {
     const rules=await (await page.request.get(origin+'/api/rules')).json();
     assert.equal(rules.rankingMode,'trio');
-    const points=true,rounds=3;
+    const rounds=3;
     assert.equal(rules.rankedRounds,rounds);
     const loadIdentity=await holdResponse('/api/me');
     await page.goto(origin);
@@ -95,10 +103,10 @@ export async function testArenaNavigation(browser,origin,device={}) {
     const first=(await (await created).json()).match;
     assert.equal(first.round_count,rounds);
     assert.equal(first.ranking_mode,rules.rankingMode);
-    if (points) assert.equal(first.kind,'qualification');
+    assert.equal(first.kind,'qualification');
     assert.deepEqual(posts,[{}]);
     await nav('/leaderboard');
-    await waitForSettlement(first.id);
+    await settledMatch(page,origin,first.id);
     await nav('/');
     await page.locator('#arenaPlayer #replayControls').waitFor({timeout:30000});
     assert.equal(await page.locator('#round option').count(),rounds);
@@ -124,8 +132,8 @@ export async function testArenaNavigation(browser,origin,device={}) {
     assert.ok((await page.locator('#rankScore').textContent()).includes(liveScore));
     assert.equal(await page.locator('#rankRounds li').count(),rounds);
     assert.equal(await page.locator('#clipEvents li').count(),rounds);
-    assert.match(await page.locator('#rankScore').textContent(),/[胜负平].*\d.*:\s*\d/);
-    assert.match(await page.locator('#rankChange').textContent(),points?/我方积分 100 → .*排名 未上榜 →/:/Elo.*胜场榜/);
+    assert.match(await page.locator('#rankScore').textContent(),/^[胜负平] · 第 [123] 名（-?\d+ : -?\d+ : -?\d+）$/);
+    assert.match(await page.locator('#rankChange').textContent(),/我方积分 100 → .*排名 未上榜 →/);
     await nav('/workbench');
     await page.goBack();
     await page.locator('#rankResult').waitFor();
@@ -133,12 +141,17 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await nav('/leaderboard');
     const {standing}=await page.evaluate(async()=>await (await fetch('/api/leaderboard')).json());
     assert.ok(standing);
-    const score=points?'积分 '+standing.points:'Elo '+standing.rating;
+    const score='积分 '+standing.points;
     await page.waitForFunction(expected=>document.getElementById('myStanding').textContent.includes(expected),score);
-    assert.equal(await page.locator('#eloTabs').isVisible(),!points);
+    assert.equal(await page.locator('#eloTabs').isVisible(),false);
     const own=await page.locator('#myStanding').textContent();
-    assert.ok(own.includes(standing.rank==null?'暂无排名':'本榜第 '+standing.rank+' 名'));
+    assert.ok(own.includes('本榜第 '+standing.rank+' 名'));
+    await page.locator('#boardSeason').selectOption('archived-elo');
+    await page.getByText('历史赛季 · Elo',{exact:true}).waitFor();
+    assert.equal(await page.locator('#eloTabs').isVisible(),true);
     await nav('/');
+    await page.waitForFunction(expected=>document.getElementById('arenaStanding').textContent.includes(expected),score);
+    assert.match(await page.locator('#arenaMode').textContent(),/三人积分排位/);
     await page.locator('#rankReplay').click();
     assert.equal(await page.locator('#round').inputValue(),'0');
     assert.deepEqual(posts,[{}]);
@@ -152,7 +165,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
     const next=(await againResponse.json()).match;
     assert.notEqual(next.id,first.id);
     assert.equal(next.participants.length,3);
-    await waitForSettlement(next.id);
+    await settledMatch(page,origin,next.id);
     const other=await context.newPage();
     await other.goto(origin+'/history');
     await other.locator('#historyMember').waitFor();

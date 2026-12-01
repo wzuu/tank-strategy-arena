@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
 import {gzipSync} from 'node:zlib';
 import {setTimeout as delay} from 'node:timers/promises';
 import {once} from 'node:events';
@@ -7,6 +8,7 @@ import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import pg from 'pg';
 import {processVideo} from '../src/video-worker.mjs';
+import {encoderPath} from '../src/video-encoder.mjs';
 import {digest} from '../src/validation.mjs';
 import {RULE_VERSION,EXAMPLE} from '../src/strategy-spec.mjs';
 
@@ -50,10 +52,11 @@ export async function testVideos({postgres,workerPool,origin}) {
     return {id,secret};
   }
   const owner=await account(),other=await account(),match=randomUUID(),tank=randomUUID(),version=randomUUID();
-  const frame={tick:0,tanks:[[0,15,20,0,true,0,null],[1,80,60,0,true,0,null]],bullets:[],powerups:[],lasers:[]};
+  const frame={tick:0,tanks:[[0,15,20,0,true,0,null],[1,80,60,0,true,0,null]],bullets:[[50,30,4,'normal',0]],powerups:[],lasers:[]};
   const sample={width:100,height:80,winner:0,durationTicks:60,walls:[],frames:[frame,{...frame,tick:60}],
     sounds:[{type:'explosion',tick:60}],events:[{type:'kill',tick:60,killer:0,victim:1,x:80,y:60,weapon:'normal'}]};
-  const rounds=[sample,sample,sample],replay=gzipSync(JSON.stringify({version:1,players:['视频玩家','Video B'],rounds}));
+  const rounds=[sample,sample,sample],colors=[{tank:'#1166cc',bullet:'#ec437a'},null];
+  const replay=gzipSync(JSON.stringify({version:1,players:['视频玩家','Video B'],colors,rounds}));
   const summaries=JSON.stringify(rounds.map(({winner,durationTicks})=>({winner,durationTicks})));
   await postgres.query("INSERT INTO tanks(id,owner_id,name) VALUES($1,$2,'视频玩家')",[tank,owner.id]);
   await postgres.query('INSERT INTO strategies(id,tank_id,rule_version,digest,strategy) VALUES($1,$2,$3,$4,$5)',[version,tank,RULE_VERSION,digest('video'),EXAMPLE]);
@@ -120,6 +123,14 @@ export async function testVideos({postgres,workerPool,origin}) {
   const mp4=Buffer.concat([Buffer.from(a),Buffer.from(b)]);
   assert.equal(mp4.subarray(4,8).toString(),'ftyp');assert.ok(mp4.includes(Buffer.from('avc1')));
   assert.ok(mp4.includes(Buffer.from('mp4a')));
+  const pixels=spawnSync(encoderPath(),['-v','error','-i','pipe:0','-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','pipe:1'],
+    {input:mp4,maxBuffer:2*1024*1024,windowsHide:true});
+  assert.equal(pixels.status,0);
+  for (const [x,y,expected] of [[96,158,[17,102,204]],[320,209,[236,67,122]]]) {
+    const offset=3*(y*640+x),rgb=[...pixels.stdout.subarray(offset,offset+3)];
+    assert.equal(rgb.length,3);
+    assert.ok(rgb.every((channel,i)=>Math.abs(channel-expected[i])<18),'encoded slot color: '+rgb);
+  }
   assert.ok(!mp4.includes(Buffer.from(owner.secret)));
   assert.ok(!mp4.includes(Buffer.from('fallback')));
   assert.equal((await quota()).completed,1);

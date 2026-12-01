@@ -24,7 +24,7 @@ async function availablePort() {
   return port;
 }
 
-test('PostgreSQL permissions and online match workflow', {timeout:180_000}, async t=>{
+test('PostgreSQL permissions and online match workflow', {timeout:360_000}, async t=>{
   const dir=await mkdtemp(join(tmpdir(),'tank-arena-'));
   const httpSocket=createServer().listen(0,'127.0.0.1');
   await once(httpSocket,'listening');

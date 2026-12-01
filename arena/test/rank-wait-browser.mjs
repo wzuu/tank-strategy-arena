@@ -82,7 +82,7 @@ export async function testRankWaitBrowser(browser,origin) {
   }
   await scenario('quick',{width:1280,height:800},'no-preference',async({page,releaseReplay,posts,replays})=>{
     await page.getByText('正在加载本场回放',{exact:true}).waitFor();
-    assert.deepEqual(await page.locator('#waitTeams strong').allTextContents(),names);
+    assert.deepEqual(await page.locator('#waitTeams strong:visible').allTextContents(),names);
     assert.equal(await page.locator('#rankScore').textContent(),'');
     assert.equal(await page.locator('#arenaStanding').isVisible(),false);
     releaseReplay();

@@ -23,7 +23,8 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
       const saved=await api('/api/colors','POST',colors);
       if (state.user?.id!==owner) return;
       state.user.colors=saved.colors;
-      $('colorFeedback').textContent='配色已保存，将用于新对战。';
+      $('colorFeedback').textContent=$('tankColor').value===saved.colors.tank && $('bulletColor').value===saved.colors.bullet
+        ? '配色已保存，将用于新对战。':'配色已保存。预览中还有未保存的修改。';
     } finally { $('saveColors').disabled=false; }
   },'colorFeedback');
   let draftRead=0,garageRead=0,submitting=false,submission=null,displayed=null;

@@ -100,7 +100,7 @@ export function paintObjective(ctx,round,frame) {
 }
 export function initScoreboard() {
   let previousClip=null,completedCount=-1;
-  function showTeams(names,viewer) {
+  function showTeams(names,viewer,colors=null) {
     const teams=$('team0').closest('.teams'),trio=names.length===3;
     teams.classList.toggle('trio',trio);
     for (const el of teams.querySelectorAll('.third-score,.third-team')) el.hidden=!trio;
@@ -108,6 +108,7 @@ export function initScoreboard() {
     viewerOrder(names.length,viewer).forEach((slot,i)=>{
       set('team'+i,names[slot]);
       $('team'+i).title=names[slot];
+      $('team'+i).closest('.team').style.borderColor=colors?.[slot]?.tank ?? '';
     });
   }
   function clear(own,opponent,participants=null) {
@@ -129,7 +130,7 @@ export function initScoreboard() {
       previousClip=clip;
       completedCount=count;
       const done=clip.rounds.slice(0,count);
-      showTeams(clip.players,first);
+      showTeams(clip.players,first,clip.colors);
       if (clip.players.length===3) {
         const {scores}=trioResult(done);
         order.forEach((slot,i)=>set('points'+i,String(scores[slot])));

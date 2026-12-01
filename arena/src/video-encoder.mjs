@@ -19,7 +19,7 @@ const font='"Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif';
 const maxFile=24*1024*1024;
 let localEncoder;
 
-function encoderPath() {
+export function encoderPath() {
   if (process.env.FFMPEG_PATH) return process.env.FFMPEG_PATH;
   if (localEncoder) return localEncoder;
   let bundled;

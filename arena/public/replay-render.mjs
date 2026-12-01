@@ -79,10 +79,19 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
       ctx.stroke();
     }
   }
-  ctx.lineWidth=3;
   for(const [index,[first,...rest]] of frame.lasers.entries()) {
-    ctx.strokeStyle=colors?.[frame.laserOwners?.[index]]?.bullet ?? '#ef4444';
-    ctx.beginPath();ctx.moveTo(...first);for(const point of rest)ctx.lineTo(...point);ctx.stroke();
+    const custom=colors?.[frame.laserOwners?.[index]]?.bullet;
+    ctx.beginPath();
+    ctx.moveTo(...first);
+    for(const point of rest) ctx.lineTo(...point);
+    if (custom) {
+      ctx.strokeStyle='#27272a';
+      ctx.lineWidth=5;
+      ctx.stroke();
+    }
+    ctx.strokeStyle=custom ?? '#ef4444';
+    ctx.lineWidth=3;
+    ctx.stroke();
   }
   ctx.strokeStyle='#1a1a1a';
   ctx.lineWidth=6;

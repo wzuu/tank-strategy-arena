@@ -50,7 +50,7 @@ enemyWeapon 用 eq 读取对手当前武器，取值为 normal、shotgun、laser
 
 对手按以下顺序测试，每项使用一批：
   {"type":"system"}   固定基准 doubao2.1（doubao2.1-v1），也是省略 opponent 时的默认选择。
-  {"type":"leader"}   积分模式采用榜首真人最近一次已结算的实战版本，或榜首人机当前登记的不可变版本（同时返回 systemId），备用 Elo 模式取胜场榜首最近实际参赛的版本。创建时锁定该版本，返回坦克名称与 versionRef，可以核对不同批次的对手。没有兼容的榜首版本时返回 404，可跳过。
+  {"type":"leader"}   取当前三人积分榜显示的第一名。真人使用其本赛季最近一次已结算三人排位的实战版本，人机使用当前登记的不可变版本（同时返回 systemId）。创建时锁定该版本，返回坦克名称与 versionRef，可以核对不同批次的对手。没有兼容的榜首版本时返回 404，可跳过。
   {"type":"self"}     当前出战版本。指定本人旧版本用 {"type":"self","versionId":"…"}。GET /simulations/versions（完整路径见上）返回 currentVersionId 和本人的兼容版本列表 versions；无个人版本时可跳过。别人的版本和不存在的版本均返回 404。
 
 可设 rounds（1–20，默认 10）、seeds（按局给出 1–4294967295 的整数，省略即随机）和 swapSpawns（布尔值或逐局布尔数组）。给定 seeds 而省略局数时，种子数就是局数。默认奇数局不交换、偶数局交换出生位；交换后候选策略仍为槽位 0。比较新的候选策略时，提交 {"source":"…","compareTo":"本人上一批的 id"}，不再传 opponent、rounds、seeds 或 swapSpawns。服务器将沿用原批次保存的对手策略、种子和出生位，即使榜首、个人出战版本已更换。旧批次引擎或规则不能原样复跑时返回 409。
@@ -103,7 +103,7 @@ GET 状态返回 id、status（queued / running / completed / failed）、candid
 响应为 JSON 对象，含 formatVersion（当前为 1）、matches 数组和 nextCursor。比赛按 (completedAt, id) 升序排列，旧双人排位、主动挑战、被动防守和定级赛均可获取。
 
 三人排位记录使用 formatVersion=2、rankingMode=trio。players 和 participants 按固定槽位 0、1、2 排列。每位参与者有 slot、name、type（player 或 system）、systemId、place、score、pointsBefore/After 和 rankBefore/After。viewerSlot 为持钥玩家的位置。score 和 places 也是按槽位排列的整场净分和名次。独占第一记 win，并列第一记 draw，其他名次记 loss。仅 winnerSlot 不足以区分这些结果。
-rounds 含每局的 seed、spawnOrder（按出生位列出参赛槽位）、places、scores、durationTicks 和 outcome。单局每名选手对其余两人比较名次，对每位领先者扣 1、落后者加 1，同名次得 0。三局汇总决定胜负及积分变化，人机触底后的实际积分变化可与 score 不同。
+rounds 含每局的 seed、spawnOrder（按出生位列出参赛槽位）、places、scores、durationTicks 和 outcome。每局分别与另外两人比较名次，排在对手前面得 1 分，排在后面扣 1 分，并列得 0 分。三局净分决定整场名次和积分变化。人机触及积分下限时，实际积分变化可与 score 不同。
 三人下载响应的 formatVersion 和 replay.version 均为 2。三名真实参赛者均可访问该场；每位查阅者的 replay.review 只含自己的决策。现有训练列表继续使用版本 1 的分页封装，跨赛季客户端应按每条比赛记录识别三人格式。
 
 双人历史及练习的版本 1 字段：

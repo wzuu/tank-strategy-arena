@@ -26,8 +26,9 @@ export async function testPersonalization({postgres,request,origin}) {
   await web('/api/history/stats?type=ranked&type=practice',undefined,422);
   const one=await web('/api/practice',{source:JSON.stringify(EXAMPLE)});
   assert.deepEqual(one.replay.colors[0],first);
-  const publish=i=>web('/api/strategies',{source:JSON.stringify({...EXAMPLE,
-    fallback:{...EXAMPLE.fallback,minDurationMs:100+i*20}})},201);
+  const source=i=>JSON.stringify({...EXAMPLE,fallback:{...EXAMPLE.fallback,minDurationMs:100+i*20}});
+  const keys=Array.from({length:9},()=>randomUUID());
+  const publish=(i,key=randomUUID())=>web('/api/strategies',{source:source(i),requestId:key},201);
   const original=await publish(0),tank=original.tank.id;
   const {match}=await web('/api/challenges',{},202);
   const requestId=randomUUID(),batch=await web('/api/practice/batches',{requestId});
@@ -35,13 +36,21 @@ export async function testPersonalization({postgres,request,origin}) {
   await web('/api/colors',next);
   assert.deepEqual((await web('/api/practice/batches',{requestId})).replay.colors,batch.replay.colors);
   const versionIds=[original.version.id];
-  for (let i=1;i<=8;i++) versionIds.push((await publish(i)).version.id);
+  for (let i=1;i<=8;i++) versionIds.push((await publish(i,keys[i])).version.id);
   const loadout=await web('/api/loadout');
   assert.equal(loadout.version.id,versionIds[8]);
   assert.deepEqual(loadout.versions.map(v=>v.id),versionIds.slice(3).reverse());
   assert.deepEqual((await web('/api/tanks/'+tank+'/strategies')).versions.map(v=>v.id),loadout.versions.map(v=>v.id));
   const archived=await postgres.query('SELECT id FROM strategies WHERE id=ANY($1)',[versionIds.slice(0,3)]);
   assert.deepEqual(archived.rows.map(row=>row.id),[original.version.id]);
+  const retried=await publish(1,keys[1]);
+  assert.equal(retried.version.id,versionIds[1]);
+  assert.equal((await web('/api/loadout?summary=1')).version.id,versionIds[8]);
+  assert.equal((await postgres.query('SELECT id FROM strategies WHERE id=$1',[retried.version.id])).rowCount,0);
+  await web('/api/strategies',{source:source(2),requestId:keys[1]},409);
+  assert.equal((await publish(0)).version.id,original.version.id);
+  assert.deepEqual((await web('/api/loadout')).versions.map(v=>v.id),
+    [original.version.id,...versionIds.slice(-5).reverse()]);
   assert.deepEqual((await web('/api/matches/'+batch.id+'/replay')).colors,batch.replay.colors);
   let settled;
   for (let i=0;i<120;i++) {

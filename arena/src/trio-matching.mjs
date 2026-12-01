@@ -27,10 +27,9 @@ export function choosePair(entries,initiator,points,meetings) {
         if (best && gap>best.gap) break;
         const shared=met(a.id,b.id);
         if (shared>=3) continue;
-        const recent=a.recent+b.recent+shared,key=pairId(a.id,b.id);
-        if (!best || gap<best.gap || (gap===best.gap && (recent<best.recent || (recent===best.recent && key<best.key)))) {
-          best={gap,recent,key,pair:a.id<b.id?[a,b]:[b,a]};
-        }
+        const recent=a.recent+b.recent+shared,pair=a.id<b.id?[a,b]:[b,a];
+        if (!best || (gap-best.gap || recent-best.recent || compareId(pair[0].id,best.pair[0].id) ||
+            compareId(pair[1].id,best.pair[1].id))<0) best={gap,recent,pair};
         // For fixed a, later partners have a greater gap, more meetings with the
         // initiator, or a larger ID. None can beat a zero shared count here.
         if (shared===0) break;

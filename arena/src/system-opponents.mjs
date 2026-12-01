@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import {LEGACY_EXAMPLE} from './strategy-spec.mjs';
 import doubao from './doubao2.1.json' with {type:'json'};
 import muse from './muse1.3.json' with {type:'json'};
@@ -31,11 +30,5 @@ export function systemOpponentInfo(kind,id) {
   if(kind==='placement') return example;
   if(kind==='qualification' && id===doubaoOpponent.id) return doubaoOpponent;
   if(kind==='system') return findSystemOpponent(id);
-  return null;
-}
-
-export function selectSystemOpponent(kind) {
-  if(kind==='qualification') return doubaoOpponent;
-  if(kind==='system') return rankedSystemOpponents[crypto.randomInt(rankedSystemOpponents.length)];
   return null;
 }
