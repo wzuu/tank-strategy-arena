@@ -1,4 +1,4 @@
-import {spawn} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
 import {once} from 'node:events';
 import {mkdtemp,readFile,rm,stat} from 'node:fs/promises';
 import {createRequire} from 'node:module';
@@ -15,6 +15,24 @@ const require=createRequire(import.meta.url);
 const width=640,boardHeight=408,header=56,fps=20;
 const font='"Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif';
 const maxFile=24*1024*1024;
+let localEncoder;
+
+function encoderPath() {
+  if (process.env.FFMPEG_PATH) return process.env.FFMPEG_PATH;
+  if (localEncoder) return localEncoder;
+  let bundled;
+  try {bundled=require('@ffmpeg-installer/ffmpeg').path;} catch {}
+  const candidates=process.platform==='darwin'?['ffmpeg',bundled]:[bundled,'ffmpeg'];
+  for (const binary of candidates.filter(Boolean)) {
+    // Optional native packages and system FFmpeg builds vary by platform.
+    // Encode one black RGBA frame before choosing a local binary for this worker.
+    const probe=spawnSync(binary,['-v','error','-nostdin','-f','rawvideo','-pixel_format','rgba','-video_size','16x16',
+      '-i','pipe:0','-frames:v','1','-c:v','libx264','-threads','1','-pix_fmt','yuv420p','-profile:v','baseline','-f','null','-'],
+      {input:Buffer.alloc(16*16*4),stdio:['pipe','ignore','ignore'],windowsHide:true,timeout:5000});
+    if (probe.status===0) return localEncoder=binary;
+  }
+  throw Object.assign(new Error('No H.264 encoder available'),{code:'FFMPEG_UNAVAILABLE'});
+}
 
 export async function encodeVideo(compressed,number,signal,viewerSlot=0) {
   const clip=JSON.parse(gunzipSync(compressed,{maxOutputLength:96*1024*1024}).toString());
@@ -26,7 +44,7 @@ export async function encodeVideo(compressed,number,signal,viewerSlot=0) {
   const directory=await mkdtemp(join(tmpdir(),'arena-mp4-'));
   const output=join(directory,'round.mp4');
   try {
-    const ffmpeg=process.env.FFMPEG_PATH || require('@ffmpeg-installer/ffmpeg').path;
+    const ffmpeg=encoderPath();
     const child=spawn(ffmpeg,['-hide_banner','-loglevel','error','-nostdin','-f','rawvideo','-pixel_format','rgba',
       '-video_size',width+'x'+(boardHeight+header),'-framerate',String(fps),'-i','pipe:0','-an','-c:v','libx264',
       '-preset','ultrafast','-threads','1','-crf','23','-pix_fmt','yuv420p','-profile:v','baseline','-movflags','+faststart',

@@ -99,6 +99,7 @@ docker compose up -d 启动 web、worker 和 video。video 使用 worker 的私�
 在独立的 CPU、内存限制内编码，并让待处理排位优先。同一数据库一次最多编码一个视频或执行一局 AI 试跑。
 镜像预装 FFmpeg、中文字体和 Canvas 运行库，video 的临时 MP4 写入 64 MiB 的 /tmp 内存盘。
 本地 npm ci 安装对应平台的 Canvas 和 FFmpeg，npm run dev 同时启动视频执行器。
+本地首次编码会试编一帧 H.264。macOS 优先使用 PATH 中的系统 FFmpeg，其余平台优先使用 npm 自带版本；首选不可用时尝试另一种。
 在支持 libx264 的其他 FFmpeg 环境，可将 FFMPEG_PATH 设为可执行文件的绝对路径。
 不使用 Compose 时，以 worker 环境运行 node src/video-worker.mjs，提供可写临时目录和系统中文字体。
 
