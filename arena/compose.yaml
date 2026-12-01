@@ -1,0 +1,33 @@
+services:
+  web:
+    image: tank-strategy-arena:local
+    build:
+      context: ..
+      dockerfile: arena/Dockerfile
+    env_file: .env.api
+    ports:
+      - "127.0.0.1:4173:4173"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    mem_limit: 384m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4173/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  worker:
+    image: tank-strategy-arena:local
+    command: ["node", "src/worker.mjs"]
+    env_file: .env.worker
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    mem_limit: 384m
+    cpus: 1.0
+    stop_grace_period: 40s

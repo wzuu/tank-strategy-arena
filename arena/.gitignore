@@ -1,0 +1,7 @@
+node_modules/
+public/generated/
+.env
+.env.*
+!.env.api.example
+!.env.worker.example
+*.dump

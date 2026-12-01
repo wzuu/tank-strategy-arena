@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>坦克策略竞技场</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">坦克策略竞技场</a>
+    <nav aria-label="页面导航">
+      <a href="#practice">试玩</a>
+      <a href="#workbench">策略</a>
+      <a href="#standings">榜单</a>
+    </nav>
+    <a id="sessionLink" href="#account">登录</a>
+  </header>
+  <main>
+    <section class="intro">
+      <h1>坦克策略竞技场</h1>
+      <p>编写坦克策略，在迷宫中训练，再加入一对一排位。</p>
+    </section>
+
+    <div class="grid">
+      <section id="practice" class="surface practice" aria-labelledby="practiceTitle">
+        <div class="section-head">
+          <div><h2 id="practiceTitle">战场</h2><p id="replayLabel">浏览器练习不计入排名。</p></div>
+          <button id="samplePractice" type="button">观摩示例</button>
+        </div>
+        <canvas id="battle" width="836" height="532" aria-label="坦克对战画面"></canvas>
+        <div class="replay-controls">
+          <button id="play" type="button" disabled>播放</button>
+          <label><span>局次</span><select id="round" disabled aria-label="选择回放局次"></select></label>
+          <label class="scrub" for="seek"><span>进度</span><input id="seek" type="range" min="0" max="0" value="0" disabled></label>
+          <output id="clock" for="seek">0.0 秒</output>
+        </div>
+        <p id="battleStatus" class="notice" role="status"></p>
+      </section>
+
+      <section id="workbench" class="surface bench" aria-labelledby="strategyTitle">
+        <div class="section-head">
+          <div><h2 id="strategyTitle">策略工作台</h2><p>先校验 JSON，再练习或保存版本。</p></div>
+        </div>
+        <div class="row wrap">
+          <button type="button" id="copyRules" class="secondary">复制规则给 AI</button>
+          <button type="button" id="fillExample">填入示例</button>
+        </div>
+        <form id="strategyForm" class="stack">
+          <label for="strategy">策略 JSON</label>
+          <textarea id="strategy" required spellcheck="false" aria-describedby="strategyHint" rows="12"></textarea>
+          <p id="strategyHint" class="hint">可粘贴 AI 生成的 JSON，或导入 32 KiB 以内的策略文件。</p>
+          <p id="strategyError" class="error" role="alert" hidden></p>
+          <label class="import">导入文件 <input id="upload" type="file" accept=".json,application/json"></label>
+          <div class="row wrap">
+            <button type="submit" class="primary">用这份策略练习</button>
+            <button id="saveVersion" type="submit" disabled>保存策略版本</button>
+          </div>
+          <p id="strategyStatus" class="notice" role="status"></p>
+        </form>
+        <details id="rules">
+          <summary>查看固定规则和 AI 提示词</summary>
+          <p id="rulesText" class="rule-text"></p>
+          <label class="stack" for="prompt">可复制的完整提示词
+            <textarea id="prompt" rows="7" readonly></textarea>
+          </label>
+        </details>
+      </section>
+    </div>
+
+    <div class="grid bottom-grid">
+      <section class="surface" id="account" aria-labelledby="accountTitle">
+        <div class="section-head">
+          <div><h2 id="accountTitle">我的坦克</h2><p id="accountStatus">登录后保存策略和参加排位。</p></div>
+          <button type="button" id="logout" hidden>退出</button>
+        </div>
+        <form id="loginForm" class="stack" hidden>
+          <label for="invite">邀请码</label>
+          <input id="invite" type="text" autocomplete="off" placeholder="已有账号可以留空">
+          <button type="submit" class="primary">登录或凭邀请码注册</button>
+        </form>
+        <div id="devLogin" class="row wrap" hidden>
+          <button type="button" data-dev="a">测试账号 A</button>
+          <button type="button" data-dev="b">测试账号 B</button>
+          <button type="button" data-dev="c">测试账号 C</button>
+        </div>
+        <div id="garage" class="stack" hidden>
+          <form id="newTank" class="row wrap">
+            <label for="tankName">坦克名称</label>
+            <input id="tankName" required maxlength="32" autocomplete="off">
+            <button type="submit">创建坦克</button>
+          </form>
+          <div class="selectors">
+            <label for="tanks">坦克<select id="tanks"></select></label>
+            <label for="versions">策略版本<select id="versions"></select></label>
+          </div>
+          <div class="row wrap">
+            <button id="editVersion" type="button" disabled>载入到工作台</button>
+            <button id="queue" class="primary" type="button" disabled>加入排位</button>
+            <button id="cancelQueue" type="button" hidden>取消排队</button>
+          </div>
+          <p id="ownStats" class="hint"></p>
+          <p id="queueStatus" class="notice" role="status"></p>
+        </div>
+        <p id="accountFeedback" class="notice" role="status"></p>
+      </section>
+
+      <section class="surface" id="standings" aria-labelledby="boardTitle">
+        <div class="section-head"><div><h2 id="boardTitle">赛季榜单</h2><p>胜率包含平局，至少 10 场可进入胜率榜。</p></div></div>
+        <div class="row">
+          <button id="wins" type="button" aria-pressed="true">胜场榜</button>
+          <button id="rate" type="button" aria-pressed="false">胜率榜</button>
+        </div>
+        <div class="table-wrap">
+          <table><thead><tr><th>排名</th><th>玩家</th><th>坦克</th><th>胜场</th><th>场次</th><th>胜率</th></tr></thead><tbody id="board"></tbody></table>
+        </div>
+        <p id="boardStatus" class="notice" role="status"></p>
+      </section>
+    </div>
+    <section id="historyPanel" class="surface" aria-labelledby="historyTitle" hidden>
+      <div class="section-head"><div><h2 id="historyTitle">我的对战记录</h2><p>回放仅参赛双方可见。</p></div></div>
+      <div class="table-wrap">
+        <table><thead><tr><th>开始时间</th><th>我的坦克</th><th>对方坦克</th><th>比分</th><th>结果</th><th>回放</th></tr></thead><tbody id="history"></tbody></table>
+      </div>
+      <p id="historyStatus" class="notice" role="status"></p>
+      <button id="more" type="button" hidden>加载更早的比赛</button>
+    </section>
+  </main>
+</body>
+</html>

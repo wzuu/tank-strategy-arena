@@ -1,0 +1,9 @@
+.DS_Store
+.env
+.env.*
+node_modules/
+*.dump
+/arena/public/generated/
+/tank-ai-*.js
+/tank-ai.example.js
+/doubao-super-ai.js

@@ -1,0 +1,11 @@
+**
+!tank-trouble-2.html
+!arena/
+!arena/package.json
+!arena/package-lock.json
+!arena/Dockerfile
+!arena/src/
+!arena/src/**
+!arena/public/
+!arena/public/**
+arena/public/generated/
