@@ -2,11 +2,12 @@ import {randomInt,randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {createGunzip} from 'node:zlib';
-import {ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
 import {COMPATIBLE_RULE_VERSIONS,RULE_VERSION} from './strategy-spec.mjs';
 import {doubaoOpponent} from './system-opponents.mjs';
 import {transaction} from './db.mjs';
-import {getLoadout} from './garage.mjs';
+import {getLoadout,visibleVersionsSql} from './garage.mjs';
+import {practiceColors} from './player-colors.mjs';
 import {practiceOpponent} from './ranking.mjs';
 import {digest,HttpError,strategyData,uuid} from './validation.mjs';
 
@@ -55,14 +56,15 @@ async function resolveOpponent(db,user,{type,versionId}) {
     if (!leader) throw new HttpError(404,'没有可试跑的兼容榜首版本，可跳过榜首测试。');
     // The player can recognize a repeated opponent version without receiving its database ID or strategy digest.
     const versionRef=digest('arena:simulation:leader:'+user+':'+(leader.bot_version ?? leader.strategy_id));
-    return {opponent:{type,name:leader.tank_name,versionRef,...(leader.bot_version?{systemId:leader.bot_version}:{})},strategy:leader.strategy};
+    return {opponent:{type,name:leader.tank_name,versionRef,...(leader.bot_version?{systemId:leader.bot_version}:{})},
+      strategy:leader.strategy,colorVersion:leader.strategy_id};
   }
   if (!versionId) versionId=(await getLoadout(db,user,true)).version?.id;
   if (!versionId) throw new HttpError(404,'没有可试跑的本人出战版本，可跳过个人测试。');
   const {rows:[own]}=await db.query(`SELECT t.name,s.strategy FROM strategies s JOIN tanks t ON t.id=s.tank_id
     WHERE t.owner_id=$1 AND s.id=$2 AND s.rule_version=ANY($3::text[])`,[user,versionId,COMPATIBLE_RULE_VERSIONS]);
   if (!own) throw new HttpError(404,'找不到本账号指定的兼容策略版本。');
-  return {opponent:{type,name:own.name,versionId},strategy:own.strategy};
+  return {opponent:{type,name:own.name,versionId},strategy:own.strategy,colorVersion:versionId};
 }
 
 function metadata(row) {
@@ -90,13 +92,20 @@ export async function createSimulation(db,user,body) {
     const {rows:[usage]}=await client.query('SELECT count(*)::int AS total,count(*) FILTER (WHERE user_id=$1)::int AS own FROM simulations WHERE '+active,[user]);
     if (usage.own) throw new HttpError(429,'本账号已有一批试跑排队或执行中。');
     if (usage.total>=16) throw new HttpError(503,'试跑队列已满，请稍后重试。');
-    let opponent,strategy,plan,engineVersion=ENGINE_VERSION;
+    let opponent,strategy,plan,colors,engineVersion=ENGINE_VERSION;
     if (config.compareTo) {
-      const {rows:[previous]}=await client.query(`SELECT opponent,opponent_strategy,plan,engine_version,rule_version FROM simulations
+      const {rows:[previous]}=await client.query(`SELECT opponent,opponent_strategy,plan,engine_version,rule_version,colors FROM simulations
         WHERE id=$1 AND user_id=$2`,[config.compareTo,user]);
       if (!previous) throw recordMissing();
-      if (![ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION].includes(previous.engine_version) || previous.rule_version!==RULE_VERSION) {
+      if (![ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION].includes(previous.engine_version) || previous.rule_version!==RULE_VERSION) {
         throw new HttpError(409,'旧批次使用不同规则或引擎，不能直接对照。');
+      }
+      if(previous.engine_version!==ENGINE_VERSION) {
+        const proposed=JSON.parse(candidate.strategy);
+        const actions=[proposed.fallback,...proposed.rules.map(r=>r.do)];
+        if(actions.some(a=>a.moveTarget || a.aimTarget) || proposed.rules.some(r=>r.when.some(c=>c.target))) {
+          throw new HttpError(409,'旧引擎不支持显式选择对手。');
+        }
       }
       if (previous.engine_version===PREVIOUS_V2_ENGINE_VERSION) {
         const proposed=JSON.parse(candidate.strategy);
@@ -104,15 +113,17 @@ export async function createSimulation(db,user,body) {
           throw new HttpError(409,'旧批次的引擎不支持候选策略使用的新机动配点或感知条件。');
         }
       }
-      ({opponent,opponent_strategy:strategy,plan,engine_version:engineVersion}=previous);
+      ({opponent,opponent_strategy:strategy,plan,engine_version:engineVersion,colors}=previous);
     } else {
-      ({opponent,strategy}=await resolveOpponent(client,user,config));
+      const resolved=await resolveOpponent(client,user,config);
+      ({opponent,strategy}=resolved);
+      colors=await practiceColors(client,user,resolved.colorVersion);
       plan=config.swaps.map((swapSpawns,i)=>({seed:config.seeds?.[i] ?? randomInt(1,2**32),swapSpawns}));
     }
     const {rows:[job]}=await client.query(`INSERT INTO simulations
-      (id,user_id,request_id,request_digest,candidate,candidate_digest,opponent,opponent_strategy,engine_version,rule_version,plan)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb) RETURNING `+columns,
-    [randomUUID(),user,requestId,fingerprint,candidate.strategy,candidate.hash,opponent,strategy,engineVersion,RULE_VERSION,JSON.stringify(plan)]);
+      (id,user_id,request_id,request_digest,candidate,candidate_digest,opponent,opponent_strategy,engine_version,rule_version,plan,colors)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb) RETURNING `+columns,
+    [randomUUID(),user,requestId,fingerprint,candidate.strategy,candidate.hash,opponent,strategy,engineVersion,RULE_VERSION,JSON.stringify(plan),JSON.stringify(colors)]);
     return metadata(job);
   });
 }
@@ -120,7 +131,7 @@ export async function createSimulation(db,user,body) {
 export async function simulationVersions(db,user) {
   const {version}=await getLoadout(db,user,true);
   const {rows}=await db.query(`SELECT s.id,t.name,s.digest,s.rule_version AS "ruleVersion",s.created_at AS "createdAt"
-    FROM strategies s JOIN tanks t ON t.id=s.tank_id WHERE t.owner_id=$1 AND s.rule_version=ANY($2::text[])
+    FROM tanks t CROSS JOIN LATERAL (${visibleVersionsSql()}) s WHERE t.owner_id=$1 AND s.rule_version=ANY($2::text[])
     ORDER BY s.created_at DESC,s.id`,[user,COMPATIBLE_RULE_VERSIONS]);
   return {currentVersionId:version?.id ?? null,versions:rows};
 }
@@ -139,9 +150,10 @@ export async function downloadSimulation(db,user,id,params,res) {
   if ([...params.keys()].some(k=>k!=='round') || params.getAll('round').length>1 ||
       (n!==null && (!/^[1-9]\d?$/.test(n) || Number(n)>job.rounds.length))) throw new HttpError(422,'请选择有效的局序号。');
   const rounds=n===null?job.rounds:job.rounds.filter(item=>item.round===Number(n));
+  const {rows:[snapshot]}=await db.query('SELECT colors FROM simulations WHERE id=$1 AND user_id=$2',[id,user]);
   async function* attachment() {
     yield '{"formatVersion":1,"simulation":'+JSON.stringify(job)+',"replay":{"version":1,"players":'+
-      JSON.stringify(['候选策略',job.opponent.name])+',"rounds":[';
+      JSON.stringify(['候选策略',job.opponent.name])+',"colors":'+JSON.stringify(snapshot.colors)+',"rounds":[';
     for (const [i,item] of rounds.entries()) {
       if (i) yield ',';
       const {rows:[data]}=await db.query(`SELECT r.replay FROM simulation_rounds r JOIN simulations s ON s.id=r.simulation_id

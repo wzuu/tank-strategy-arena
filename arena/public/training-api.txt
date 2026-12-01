@@ -2,7 +2,7 @@
 
 此说明可公开访问，地址为 /training-api。玩家在策略工作台 /workbench 主动点击「复制 AI 提示词」，可将含有当前 AI 密钥的提示词交给所选 AI。客户端仅在请求本站 HTTPS 接口时使用 Authorization 请求头提供密钥。公开说明地址可以单独分享。
 
-收到提示词后，先读取 GET /api/rules 的规则、Schema、示例、条件语义和常见僵持组合。用 type=all 查询个人训练记录，按需下载回放。没有历史时可从示例生成候选策略。先试跑、比较，再按玩家授权提交最终选定的版本。成功提交后玩家可直接在 / 排位或在 /workbench 练习。对战历史位于 /history，赛季榜单位于 /leaderboard。
+收到提示词后，先读取 GET /api/rules 的规则、Schema、示例、条件语义和常见僵持组合。用 type=all 查询个人训练记录，按需下载回放。没有历史时可从示例生成候选策略。先试跑、比较，再按玩家授权提交最终选定的版本。提交成功后，玩家可从导航进入 / 发起排位。/workbench 提供单局练习、当前及最多五个旧版本的管理；/history 可从已保存的十局练习再次开练。对战历史位于 /history，赛季榜单位于 /leaderboard。
 
 校验与正式提交
 
@@ -102,9 +102,13 @@ GET 状态返回 id、status（queued / running / completed / failed）、candid
 
 响应为 JSON 对象，含 formatVersion（当前为 1）、matches 数组和 nextCursor。比赛按 (completedAt, id) 升序排列，旧双人排位、主动挑战、被动防守和定级赛均可获取。
 
-每条比赛记录的字段：
+三人排位记录使用 formatVersion=2、rankingMode=trio。players 和 participants 按固定槽位 0、1、2 排列。每位参与者有 slot、name、type（player 或 system）、systemId、place、score、pointsBefore/After 和 rankBefore/After。viewerSlot 为持钥玩家的位置。score 和 places 也是按槽位排列的整场净分和名次。独占第一记 win，并列第一记 draw，其他名次记 loss。仅 winnerSlot 不足以区分这些结果。
+rounds 含每局的 seed、spawnOrder（按出生位列出参赛槽位）、places、scores、durationTicks 和 outcome。单局每名选手对其余两人比较名次，对每位领先者扣 1、落后者加 1，同名次得 0。三局汇总决定胜负及积分变化，人机触底后的实际积分变化可与 score 不同。
+三人下载响应的 formatVersion 和 replay.version 均为 2。三名真实参赛者均可访问该场；每位查阅者的 replay.review 只含自己的决策。现有训练列表继续使用版本 1 的分页封装，跨赛季客户端应按每条比赛记录识别三人格式。
+
+双人历史及练习的版本 1 字段：
   id、season、type、kind       比赛或批次 ID、赛季、类型及细分类别。积分定级赛为 qualification，定级后的积分挑战为 challenge，可由真人或榜上人机发起。旧排位类型为 legacy / challenge / placement / system，练习为 practice。
-  systemOpponent               真人对手为 null，积分挑战或练习遇到榜上人机时为其实际版本标识。练习空榜时为 builtin-example-v1，名称为「示例对手」。旧定级赛也使用 builtin-example-v1，名称为「系统示例」。积分定级固定为 doubao2.1-v1。备用 Elo 系统赛按场锁定 doubao2.1-v1、muse1.3-v1、grok4.7-v1 或 deepseek4.1flash-v1，显示名分别为 doubao2.1、muse1.3、grok4.7、DeepSeek 4.1Flash。请结合 type、kind 与此标识识别对手，真人坦克可同名。
+  systemOpponent               真人对手为 null，积分挑战或练习遇到榜上人机时为其实际版本标识。练习空榜时为 builtin-example-v1，名称为「示例对手」。旧定级赛也使用 builtin-example-v1，名称为「系统示例」。旧双人积分定级固定为 doubao2.1-v1。旧 Elo 系统赛按场锁定 doubao2.1-v1、muse1.3-v1、grok4.7-v1 或 deepseek4.1flash-v1，显示名分别为 doubao2.1、muse1.3、grok4.7、DeepSeek 4.1Flash。请结合 type、kind 与此标识识别对手，真人坦克可同名。
   queuedAt、completedAt        建赛、结算时间，以 UTC 表示，保留 PostgreSQL 微秒精度。
   ruleVersion、engineVersion   该场实际使用的规则和引擎版本。
   players、viewerSlot          双方名称按槽位 0、1 排列。积分挑战的发起方占槽位 0，被挑战方占槽位 1。人机主动挑战你时 viewerSlot 为 1，players[0] 是人机。练习、定级和备用 Elo 系统赛中的人机占槽位 1。
@@ -118,7 +122,7 @@ GET 状态返回 id、status（queued / running / completed / failed）、candid
 
   GET /api/v1/training/matches/{id}/replay
 
-成功响应是 UTF-8 JSON 附件。根对象含 formatVersion、match（上述同一场元数据）、replay（version、players、rounds）。每局保存 winner、durationTicks、地图尺寸、墙及 frames；支持据点的新版回放另有 outcome、objective 和逐帧 capture。决策可用时 replay.review 含本人 slot、strategyId、digest 及按局排列的 {round,events}。事件以 tick 标时，含 rule（从 0 起的规则号，null 代表 fallback）、move、aim、shoot、fireReason、switchReason。可用它们分析未开火或动作切换的原因。旧回放缺少这些字段时仍可播放。用 match.id 去重、match.ruleVersion 和 match.engineVersion 识别版本。
+成功响应是 UTF-8 JSON 附件。根对象含 formatVersion、match（上述同一场元数据）、replay（version、players、rounds）。每局保存 winner、durationTicks、地图尺寸、墙及 frames；支持据点的新版回放另有 outcome、objective 和逐帧 capture。决策可用时 replay.review 含本人 slot、strategyId、digest 及按局排列的 {round,events}。事件以 tick 标时，含 rule（从 0 起的规则号，null 代表 fallback）、move、aim、shoot、fireReason、switchReason。可用它们分析未开火或动作切换的原因。新回放的每局还可带 sounds 数组，每项用 tick（每秒 60 tick）标出 fire、bounce、impact、explosion 或 pickup；开火和拾取事件可带 weapon。网页和视频在特效慢放时同步播放这些音效。缺少声音记录的旧回放仅从画面推断可辨认的事件。旧回放缺少决策时仍可播放。用 match.id 去重、match.ruleVersion 和 match.engineVersion 识别版本。
 
 3. 分页和增量下载示例（Python 3 标准库）
 

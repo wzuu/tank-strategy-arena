@@ -2,6 +2,20 @@ import {HttpError,uuid} from './validation.mjs';
 import {systemOpponentInfo} from './system-opponents.mjs';
 import {sendReplay} from './replay-response.mjs';
 
+// One row per viewer, including matches with two other participants.
+export const participantTables=`
+  FROM entries e JOIN matches m ON m.id=e.match_id
+  JOIN strategies s ON s.id=e.strategy_id
+  LEFT JOIN entries other ON m.ranking_mode<>'trio' AND other.match_id=m.id AND other.slot<>e.slot
+  LEFT JOIN LATERAL (
+    SELECT jsonb_agg(jsonb_build_object('slot',p.slot,'name',p.tank_name,'type',
+      CASE WHEN p.bot_key IS NULL THEN 'player' ELSE 'system' END,'systemId',p.bot_version,
+      'place',p.match_place,'score',p.match_score,'pointsBefore',p.points_before,'pointsAfter',p.points_after,
+      'rankBefore',p.rank_before,'rankAfter',p.rank_after) ORDER BY p.slot) AS participants
+    FROM entries p WHERE p.match_id=m.id AND m.ranking_mode='trio'
+  ) lineup ON true
+  WHERE e.user_id=$1`;
+
 // Both branches filter ownership before pagination. A practice opponent does not receive a history entry.
 const ranked = `
   SELECT 'ranked'::text AS type,m.id,m.kind,m.season,m.engine_version,m.rule_version,m.status,
@@ -9,11 +23,8 @@ const ranked = `
     e.slot,e.tank_id,e.strategy_id,s.digest AS strategy_digest,e.decision_review,e.tank_name,other.tank_name AS opponent,
     e.rank_before,e.rank_after,e.rating_before,e.rating_after,m.ranking_mode,m.round_count,e.points_before,e.points_after,
     other.points_before AS opponent_points_before,other.points_after AS opponent_points_after,
-    other.rank_before AS opponent_rank_before,other.rank_after AS opponent_rank_after
-  FROM entries e JOIN matches m ON m.id=e.match_id
-  JOIN strategies s ON s.id=e.strategy_id
-  LEFT JOIN entries other ON other.match_id=m.id AND other.slot<>e.slot
-  WHERE e.user_id=$1`;
+    other.rank_before AS opponent_rank_before,other.rank_after AS opponent_rank_after,lineup.participants
+  ${participantTables}`;
 const practice = `
   SELECT 'practice'::text AS type,p.id,'practice'::text AS kind,p.season,p.engine_version,p.rule_version,'completed'::text AS status,
     p.queued_at,p.completed_at,p.rounds,p.winner_slot,p.replay,
@@ -21,7 +32,7 @@ const practice = `
     0 AS slot,p.tank_id,p.strategy_id,s.digest AS strategy_digest,NULL::jsonb AS decision_review,p.tank_name,p.opponent_name AS opponent,
     NULL::integer AS rank_before,NULL::integer AS rank_after,NULL::integer AS rating_before,NULL::integer AS rating_after,
     NULL::text AS ranking_mode,10 AS round_count,NULL::integer AS points_before,NULL::integer AS points_after,
-    NULL::integer AS opponent_points_before,NULL::integer AS opponent_points_after,NULL::integer AS opponent_rank_before,NULL::integer AS opponent_rank_after
+    NULL::integer AS opponent_points_before,NULL::integer AS opponent_points_after,NULL::integer AS opponent_rank_before,NULL::integer AS opponent_rank_after,NULL::jsonb AS participants
   FROM practice_batches p JOIN strategies s ON s.id=p.strategy_id WHERE p.user_id=$1`;
 
 export function historySource(type) {
@@ -32,6 +43,7 @@ export function historySource(type) {
 }
 
 export function historyView(row) {
+  if (row.participants) return {...row,opponent:row.participants.filter(p=>p.slot!==row.slot).map(p=>p.name).join('、')};
   const system=systemOpponentInfo(row.kind,row.system_opponent);
   if (system) return {...row,system_opponent:system.id,opponent:system.name};
   return row;
@@ -47,7 +59,7 @@ export async function listPersonalHistory(db,userId,params) {
       (!uuid(before) || !time || !Number.isFinite(Date.parse(time))))) throw new HttpError(422,'记录游标或类型无效。');
   const {rows}=await db.query(`
     SELECT h.id,h.type,h.kind,h.season,h.status,h.queued_at,COALESCE(h.completed_at,h.queued_at)::text AS cursor_time,h.completed_at,
-      h.strategy_digest,h.rule_version,h.ranking_mode,h.round_count,h.points_before,h.points_after,
+      h.strategy_digest,h.rule_version,h.ranking_mode,h.round_count,h.points_before,h.points_after,h.participants,
       h.opponent_points_before,h.opponent_points_after,h.opponent_rank_before,h.opponent_rank_after,
       h.rounds,h.winner_slot,COALESCE(octet_length(h.replay),0)>0 AS has_replay,h.slot,h.tank_id,h.strategy_id,h.tank_name,h.system_opponent,h.opponent,
       h.rank_before,h.rank_after,h.rating_before,h.rating_after

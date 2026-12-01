@@ -24,9 +24,6 @@ export async function saveVersion(client,tank,{strategy,hash,ruleVersion}) {
   await client.query('SELECT pg_advisory_xact_lock(hashtext($1),3)',[tank]);
   const existing=(await client.query('SELECT id,digest FROM strategies WHERE tank_id=$1 AND digest=$2',[tank,hash])).rows[0];
   if (existing) return existing;
-  if ((await client.query('SELECT count(*)::int AS count FROM strategies WHERE tank_id=$1',[tank])).rows[0].count>=100) {
-    throw new HttpError(409,'该坦克已经保存 100 个策略版本。');
-  }
   return (await client.query(
     'INSERT INTO strategies(id,tank_id,rule_version,digest,strategy) VALUES($1,$2,$3,$4,$5::jsonb) RETURNING id,digest',
     [randomUUID(),tank,ruleVersion,hash,strategy])).rows[0];
@@ -64,6 +61,7 @@ export async function bindDraft(db,user,id,selection) {
     if (!draft) throw new HttpError(404,'找不到适用于当前规则的策略草稿。');
     const tank=newTank ? await createTank(client,user,selection.name) : await ownedTank(client,selection.tank,user);
     const version=await saveVersion(client,tank.id,draft);
+    await trimHistory(client,tank.id);
     return {tank,version};
   });
 }
@@ -75,21 +73,32 @@ export const selectedTankSql = (user,rules) => `
     SELECT 1 FROM strategies s WHERE s.tank_id=t.id AND s.rule_version=ANY(${rules})))
   ORDER BY (t.id IS NOT DISTINCT FROM p.ranked_tank_id) DESC,t.created_at,t.id LIMIT 1`;
 
-export async function getLoadout(db,user,summary=false) {
-  // One statement gives the active version and its history from the same snapshot.
-  const {rows}=await db.query(`
-    WITH chosen AS (${selectedTankSql('$1','$2')})
-    SELECT c.id AS tank_id,c.name,c.active_strategy_id,s.id,s.digest,s.rule_version,s.created_at${summary ? '' : ',s.strategy'}
-    FROM chosen c LEFT JOIN strategies s ON s.tank_id=c.id
-      ${summary ? 'AND s.rule_version=ANY($2)' : ''}
-    ORDER BY ${summary ? '(s.id IS NOT DISTINCT FROM c.active_strategy_id) DESC,' : ''}s.created_at DESC,s.id
-    ${summary ? 'LIMIT 1' : ''}`,[user,COMPATIBLE_RULE_VERSIONS]);
+// Lateral to the owning tank (t), with the compatible rule versions in $2.
+export function visibleVersionsSql({summary=false,includeSource=false}={}) {
+  const columns='s.id,s.digest,s.rule_version,s.created_at'+(includeSource?',s.strategy':'');
+  return `WITH active AS (
+    SELECT ${columns} FROM strategies s WHERE s.tank_id=t.id AND s.rule_version=ANY($2)
+    ORDER BY (s.id IS NOT DISTINCT FROM t.active_strategy_id) DESC,s.created_at DESC,s.id LIMIT 1)
+    SELECT *,true AS current FROM active
+    ${summary?'':`UNION ALL (SELECT ${columns},false FROM strategies s WHERE s.tank_id=t.id
+      AND s.id IS DISTINCT FROM (SELECT id FROM active) ORDER BY s.created_at DESC,s.id LIMIT 5)`}`;
+}
+
+export async function getLoadout(db,user,summary=false,tankId=null) {
+  const chosen=tankId?'SELECT id,name,active_strategy_id FROM tanks WHERE owner_id=$1 AND id=$3':selectedTankSql('$1','$2');
+  const {rows}=await db.query(`SELECT t.id AS tank_id,t.name,v.* FROM (${chosen}) t
+    LEFT JOIN LATERAL (${visibleVersionsSql({summary,includeSource:!summary})}) v ON true
+    ORDER BY v.current DESC,v.created_at DESC,v.id`,
+    tankId?[user,COMPATIBLE_RULE_VERSIONS,tankId]:[user,COMPATIBLE_RULE_VERSIONS]);
   const tank=rows.length ? {id:rows[0].tank_id,name:rows[0].name} : null;
-  const versions=rows.filter(row=>row.id).map(({tank_id,name,active_strategy_id,...version})=>version);
-  const compatible=versions.filter(item=>COMPATIBLE_RULE_VERSIONS.includes(item.rule_version));
-  const version=compatible.find(item=>item.id===rows[0]?.active_strategy_id) ?? compatible[0] ?? null;
+  const versions=rows.filter(row=>row.id).map(({tank_id,name,current,...version})=>version);
+  const version=rows[0]?.current?versions[0]:null;
   if (summary) return {tank,version};
   return {tank,version,versions};
+}
+
+export function trimHistory(client,tank) {
+  return client.query('SELECT trim_strategy_history($1,$2)',[tank,COMPATIBLE_RULE_VERSIONS]);
 }
 
 export async function submitStrategy(db,user,{source,draftId,requestId}) {
@@ -122,6 +131,7 @@ export async function submitStrategy(db,user,{source,draftId,requestId}) {
     await client.query('UPDATE tanks SET active_strategy_id=$1 WHERE id=$2',[version.id,tank.id]);
     await client.query('UPDATE profiles SET ranked_tank_id=$1 WHERE id=$2',[tank.id,user]);
     if (requestId) await client.query('INSERT INTO strategy_submissions VALUES($1,$2,$3,$4)',[user,requestId,tank.id,version.id]);
+    await trimHistory(client,tank.id);
     return {tank,version};
   });
 }

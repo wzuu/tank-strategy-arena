@@ -59,7 +59,7 @@ export async function testPointsDisplay(browser,origin) {
       }
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),viewport.width);
       await nav('/workbench');
-      await page.locator('#guideReady').waitFor();
+      await page.locator('#currentVersionActions').waitFor();
       await nav('/');
       await page.locator('#queue:enabled').waitFor();
       await nav('/history');

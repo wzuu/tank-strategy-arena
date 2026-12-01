@@ -43,7 +43,9 @@ export async function testPlayerGuide(browser,origin) {
     await page.locator('#submitStrategy').click();
     await page.getByRole('button',{name:'测试账号 C',exact:true}).click();
     const baseline=await (await manualResponse).json();
-    await page.locator('#guideReady').waitFor();
+    await page.locator('#currentVersionActions').waitFor();
+    assert.equal(await page.locator('#workbenchPage').getByRole('button',{name:'练习十局',exact:true}).count(),0);
+    assert.equal(await page.locator('#workbenchPage').getByRole('link',{name:'返回竞技场',exact:true}).count(),0);
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('arena-pending-strategy-submit')),null);
 
     const key=await copyAiPrompt(page,origin);
@@ -68,14 +70,19 @@ export async function testPlayerGuide(browser,origin) {
     await checkVersionExport(page,old.locator('[role=group]'),baseline.version,EXAMPLE);
     await checkExportFailures(page);
     assert.equal(await snapshot(),beforeExport);
-    await page.route('**/api/practice/batches',r=>r.fulfill({status:503,json:{error:'测试练习重试。'}}),{times:1});
-    await page.locator('#guideBatch').click();
-    await page.locator('#guideFeedback').getByText(/测试练习重试/).waitFor();
-    await page.locator('#guideBatch').click();
+    const batchId=await page.evaluate(async()=>{
+      const response=await fetch('/api/practice/batches',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({requestId:crypto.randomUUID()})});
+      if (!response.ok) throw new Error('Could not prepare a saved practice: '+response.status);
+      return (await response.json()).id;
+    });
+    await page.locator('nav a[href="/history"]').click();
+    const historyReplay=responseAt('/api/matches/'+batchId+'/replay','GET');
+    await page.locator('#history article').filter({hasText:'练习完成'}).first().getByRole('button',{name:'回放'}).click();
+    await historyReplay;
     await page.locator('#batchResults').waitFor();
-    assert.equal(batches.length,2);
-    assert.deepEqual(batches[0],batches[1]);
-    assert.deepEqual(Object.keys(batches[1]),['requestId']);
+    assert.equal(batches.length,1);
+    assert.deepEqual(Object.keys(batches[0]),['requestId']);
     assert.equal(await page.locator('#batchRounds button').count(),10);
     const counts=(await page.locator('#batchScore').textContent()).match(/(\d+) 胜 \/ (\d+) 平 \/ (\d+) 负/);
     assert.equal(counts.slice(1).reduce((sum,value)=>sum+Number(value),0),10);
@@ -83,8 +90,9 @@ export async function testPlayerGuide(browser,origin) {
     await seekEnd();
     await page.locator('#nextBatchRound').click();
     assert.equal(await page.locator('#round').inputValue(),'5');
-    assert.equal(batches.length,2);
+    assert.equal(batches.length,1);
     await page.screenshot({path:join(tmpdir(),'tank-arena-guide-practice-mobile.png')});
+    await page.locator('nav a[href="/workbench"]').click();
 
     const {draft}=await page.evaluate(async source=>{
       const response=await fetch('/api/strategy-drafts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source})});
@@ -127,6 +135,9 @@ export async function testPlayerGuide(browser,origin) {
     await page.waitForFunction(()=>document.querySelectorAll('#round option').length===10);
     await page.locator('#round').selectOption('9');
     await seekEnd();
+    await page.route('**/api/practice/batches',r=>r.fulfill({status:503,json:{error:'测试练习重试。'}}),{times:1});
+    await page.locator('#repeatBatch').click();
+    await page.locator('#battleStatus').getByText(/测试练习重试/).waitFor();
     const repeated=responseAt('/api/practice/batches');
     await page.locator('#repeatBatch').click();
     assert.ok((await repeated).ok());
@@ -134,26 +145,25 @@ export async function testPlayerGuide(browser,origin) {
     assert.equal(batches.length,3);
     assert.equal(batches[2].tank,tank.id);
     assert.equal(batches[2].version,version.id);
-    assert.notEqual(batches[2].requestId,batches[1].requestId);
+    assert.deepEqual(batches[2],batches[1]);
+    assert.notEqual(batches[2].requestId,batches[0].requestId);
     await page.locator('nav a[href="/workbench"]').click();
-    await page.locator('#guideRank').click();
+    await page.locator('nav a[href="/"]').click();
     const submitted=responseAt('/api/challenges');
     await page.locator('#queue').click();
     const result=await submitted;
-    const {rankingMode}=await (await page.request.get(origin+'/api/rules')).json();
-    if (result.status()===409 && rankingMode==='points') {
-      assert.match((await result.json()).error,/暂无可挑战的更高积分对手/);
-    } else {
-      assert.equal(result.status(),202);
-      const {match}=await result.json();
-      await page.waitForFunction(async id=>{
-        const response=await fetch('/api/challenges/'+id);
-        return response.ok && (await response.json()).match?.status==='completed';
-      },match.id,{polling:250});
-    }
+    assert.equal(result.status(),202);
+    const {match}=await result.json();
+    await page.waitForFunction(async id=>{
+      const response=await fetch('/api/challenges/'+id);
+      return response.ok && (await response.json()).match?.status==='completed';
+    },match.id,{polling:250});
+    const {match:settled}=await (await page.request.get(origin+'/api/challenges/'+match.id)).json();
+    assert.equal(settled.participants.length,3);
+    const own=settled.participants.find(p=>p.slot===settled.slot);
     await page.locator('nav a[href="/history"]').click();
     await page.locator('#historyFilters [data-type=ranked]').click();
-    await page.locator('#history article').filter({hasText:name}).getByText(rankingMode==='points'?/我方积分.*排名/:/Elo.*胜场榜/).first().waitFor();
+    await page.locator('#history article').filter({hasText:name}).getByText('我方积分 '+own.pointsBefore+' → '+own.pointsAfter,{exact:false}).first().waitFor();
     await testReplayDisplay(page);
     assert.deepEqual(errors,[]);
   } finally {

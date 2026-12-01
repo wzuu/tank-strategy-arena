@@ -1,10 +1,10 @@
 import {paintObjective} from './match-view.mjs';
 import {paintReplayEffect} from './replay-effects.mjs';
 
-const tankColors=[['#b85d3b','#7a3a22'],['#6b539b','#423163']];
+const tankColors=[['#b85d3b','#7a3a22'],['#6b539b','#423163'],['#287a64','#174d40']];
 const weaponLabels={shotgun:'散弹',laser:'激光',missile:'导弹',gatling:'加特林'};
 
-export function paintBattle(ctx,width,height,round,frame,players,effect=null) {
+export function paintBattle(ctx,width,height,round,frame,players,effect=null,colors=null) {
   ctx.fillStyle='#e6e6e6';
   ctx.fillRect(0,0,width,height);
   if (!frame) return;
@@ -24,7 +24,8 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null) {
   }
   for(const [id,x,y,angle,alive,shield,weapon,turretAngle=angle] of frame.tanks) {
     if (!alive) continue;
-    const [color,dark]=tankColors[id];
+    const [fallback,dark]=tankColors[id];
+    const color=colors?.[id]?.tank ?? fallback;
     ctx.save();
     ctx.translate(x,y);
     if(shield>0){
@@ -67,15 +68,20 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null) {
     ctx.strokeText(label,x,Math.max(14,y-21),140);
     ctx.fillText(label,x,Math.max(14,y-21),140);
   }
-  for(const [x,y,r,type] of frame.bullets) {
-    ctx.fillStyle=type==='missile'?'#dc2626':'#111';
+  for(const [x,y,r,type,owner] of frame.bullets) {
+    ctx.fillStyle=colors?.[owner]?.bullet ?? (type==='missile'?'#dc2626':'#111');
     ctx.beginPath();
     ctx.arc(x,y,r,0,Math.PI*2);
     ctx.fill();
+    if (colors?.[owner]?.bullet) {
+      ctx.strokeStyle='#27272a';
+      ctx.lineWidth=1;
+      ctx.stroke();
+    }
   }
-  ctx.strokeStyle='#ef4444';
   ctx.lineWidth=3;
-  for(const [first,...rest] of frame.lasers) {
+  for(const [index,[first,...rest]] of frame.lasers.entries()) {
+    ctx.strokeStyle=colors?.[frame.laserOwners?.[index]]?.bullet ?? '#ef4444';
     ctx.beginPath();ctx.moveTo(...first);for(const point of rest)ctx.lineTo(...point);ctx.stroke();
   }
   ctx.strokeStyle='#1a1a1a';

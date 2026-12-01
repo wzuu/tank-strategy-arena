@@ -1,15 +1,33 @@
-function evaluateStrategy(strategy,signals) {
-  return strategy.rules.findIndex(({when})=>when.every(({field,op,value,powerup})=>{
-    const actual=powerup?signals.items?.[powerup]?.[field]:signals[field];
+function resolveTarget(tank,players,selector='nearest') {
+  if(selector==='other1' || selector==='other2') {
+    // Aliases follow participant slots, independent of the per-round spawn permutation.
+    const offset=selector==='other1'?1:2;
+    if(offset>=players.length) return null;
+    return players.find(other=>other.alive && other.id===(tank.id+offset)%players.length) ?? null;
+  }
+  let nearest=null,best=Infinity;
+  for(const other of players) {
+    if(!other.alive || other.id===tank.id) continue;
+    const dist=(other.x-tank.x)**2+(other.y-tank.y)**2;
+    if(dist<best || (dist===best && other.id<nearest.id)) {best=dist;nearest=other;}
+  }
+  return nearest;
+}
+
+function evaluateStrategy(strategy,signals,targetSignals,available) {
+  return strategy.rules.findIndex(({when,do:action})=>available(action,when) && when.every(({field,op,value,powerup,target})=>{
+    const source=target?targetSignals(target):signals;
+    const actual=powerup?source?.items?.[powerup]?.[field]:source?.[field];
     if(actual==null) return false;
     return op==='eq'?actual===value:op==='lte'?actual<=value:actual>=value;
   }));
 }
 
-function selectAction(strategy,memory,signals,tick) {
-  const proposed=evaluateStrategy(strategy,signals);
+function selectAction(strategy,memory,signals,tick,targetSignals=()=>signals,available=()=>true) {
+  const proposed=evaluateStrategy(strategy,signals,targetSignals,available);
   const emergency=signals.incomingImpactMs!=null && memory.action?.interruptOnThreat!==false;
-  const locked=tick<memory.until && !emergency;
+  const previous=strategy.rules[memory.rule];
+  const locked=tick<memory.until && !emergency && (!previous || available(previous.do,previous.when));
   const rule=locked?memory.rule:proposed;
   const action=rule<0?strategy.fallback:strategy.rules[rule].do;
   const changed=memory.rule!==rule;
@@ -24,7 +42,8 @@ function selectAction(strategy,memory,signals,tick) {
 function saveDecision(memory,event) {
   // Keep key changes and a periodic explanation, without writing a private trace every tick.
   const list=memory.events,last=list.at(-1);
-  const changed=!last || event.rule!==last.rule || event.move!==last.move || event.fireReason!==last.fireReason;
+  const changed=!last || event.rule!==last.rule || event.move!==last.move || event.moveTarget!==last.moveTarget ||
+    event.aimTarget!==last.aimTarget || event.fireReason!==last.fireReason;
   if(last && !changed && event.tick-last.tick<300) return;
   if(last && event.tick-last.tick<12 && event.fireReason!=='fired' &&
       (event.switchReason==='continue' || event.switchReason==='locked')) return;
@@ -116,9 +135,9 @@ function mazeContext(tank,enemy,memory) {
   memory.context={from,to,junction,cover,flank};
   return memory.context;
 }
-function gameSignals(tank,enemy,memory,tick,stationary) {
+function gameSignals(tank,enemy,memory,tick,stationary,look=memory) {
   const {tile,center,distance,objective,objectiveId,size,adjacent}=roundGrid;
-  const context=memory.legacy?{from:tile(tank),to:tile(enemy)}:mazeContext(tank,enemy,memory);
+  const context=memory.legacy?{from:tile(tank),to:tile(enemy)}:mazeContext(tank,enemy,look);
   const {from,to,cover,junction}=context;
   const separation=Math.hypot(enemy.x-tank.x,enemy.y-tank.y);
   const range=p=>Math.hypot(p.x-tank.x,p.y-tank.y);
@@ -127,7 +146,7 @@ function gameSignals(tank,enemy,memory,tick,stationary) {
     items.reduce((a,b)=>!a || distance[from][tile(b)]<distance[from][tile(a)]?b:a,null);
   const impact=stationary && Number.isFinite(stationary.firstImpact)?Math.min(420,Math.round(stationary.firstImpact*1000)):null;
   if(stationary?.enemyThreat) memory.engaged=tick;
-  trackProgress(tank,memory,tick);
+
   const signals={
     enemyDistancePx:Math.round(separation),powerupDistancePx:nearest?Math.round(range(nearest)):null,
     incomingImpactMs:impact,shielded:tank.shieldTimer>0,weapon:tank.gatlingLeft?'gatling':tank.weapon ?? 'normal',
@@ -148,13 +167,13 @@ function gameSignals(tank,enemy,memory,tick,stationary) {
         powerupDistancePx:Math.round(range(item)),powerupEtaMs:time,enemyPowerupEtaMs:eta(enemy,to,id),powerupExpiresMs:expires(item)};
     }
   }
-  if(memory.lookTick===undefined || tick-memory.lookTick>=12) {
-    memory.lookTick=tick;
-    memory.direct=memory.shootingFields && inspectGameShot(tank,enemy,aim)==='direct';
-    memory.bounce=memory.needsBounce?bounceFacing(tank,enemy):null;
-    memory.bounceTile=null;
-    if(memory.seekBounce && memory.bounce===null) {
-      memory.bounceTile=adjacent[from].find(id=>bounceFacing({...tank,...center(id)},enemy)!==null) ?? null;
+  if(look.lookTick===undefined || tick-look.lookTick>=12) {
+    look.lookTick=tick;
+    look.direct=memory.shootingFields && inspectGameShot(tank,enemy,aim)==='direct';
+    look.bounce=memory.needsBounce?bounceFacing(tank,enemy):null;
+    look.bounceTile=null;
+    if(memory.seekBounce && look.bounce===null) {
+      look.bounceTile=adjacent[from].find(id=>bounceFacing({...tank,...center(id)},enemy)!==null) ?? null;
     }
   }
   const risk=dir=>{
@@ -162,16 +181,17 @@ function gameSignals(tank,enemy,memory,tick,stationary) {
     const ev=dir===0 && stationary?stationary:evaluateDodgeReaction(tank,dir,0);
     return Math.min(100,Math.round(ev.threat*100)+(ev.hitsWall || ev.hitsTank?25:0));
   };
+  const inside=gameState.tanks.filter(p=>p.alive && within(p));
   Object.assign(signals,{
     enemyVisible:castRay(tank.x,tank.y,aim,separation+2,0,tank.id).hitTank===enemy,
-    enemyPathCells:distance[from][to],directShot:memory.direct,bounceShot:memory.bounce!==null,
-    shotOpportunity:memory.direct?'direct':memory.bounce!==null?'bounce':'none',
+    enemyPathCells:distance[from][to],directShot:look.direct,bounceShot:look.bounce!==null,
+    shotOpportunity:look.direct?'direct':look.bounce!==null?'bounce':'none',
     cooldownMs:Math.max(0,Math.ceil((tank.gatlingLeft?tank.gatlingTimer:tank.fireTimer)*1000)),ammo:tank.gatlingLeft || (tank.weapon?1:activeRules.maxBullets-getActiveNormalBulletCount(tank.id)),
     enemyShielded:enemy.shieldTimer>0,enemyWeapon:enemy.gatlingLeft?'gatling':enemy.weapon ?? 'normal',remainingMs:elapsedMs(5400-tick),
     forwardRisk:risk(1),reverseRisk:risk(-1),holdRisk:risk(0),exits:adjacent[from].length,deadEnd:adjacent[from].length<=1,
     coverNearby:cover!==null && distance[from][cover]<=1,junctionNearby:junction!==null && distance[from][junction]<=1,
     powerupType:nearest?.type,powerupExpiresMs:expires(nearest),powerupEtaMs:nearest?eta(tank,from,tile(nearest)):null,enemyPowerupEtaMs:nearest?eta(enemy,to,tile(nearest)):null,
-    objectiveActive:active,objectiveState:!active?'inactive':within(tank)?(within(enemy)?'contested':'own'):(within(enemy)?'enemy':'empty'),
+    objectiveActive:active,objectiveState:!active?'inactive':inside.length>1?'contested':inside.length===0?'empty':inside[0]===tank?'own':'enemy',
     ownCaptureMs:elapsedMs(captureTicks[tank.id]),enemyCaptureMs:elapsedMs(captureTicks[enemy.id]),
     objectiveEtaMs:active?eta(tank,from,objectiveId):null,enemyObjectiveEtaMs:active?eta(enemy,to,objectiveId):null
   });

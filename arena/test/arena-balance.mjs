@@ -1,7 +1,7 @@
 // Run after npm run build: node test/arena-balance.mjs
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {simulateRound} from '../public/generated/engine.mjs';
+import {simulateRound} from '../public/generated/engine-duel-v2.mjs';
 import {simulateRound as simulateV1} from '../public/generated/engine-v1.mjs';
 import {LEGACY_EXAMPLE} from '../src/strategy-spec.mjs';
 

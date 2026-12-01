@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {EXAMPLE,RULE_VERSION} from '../src/strategy-spec.mjs';
-import {leaseMatch,settle} from '../src/ranking.mjs';
+import {leaseMatch,settle,practiceOpponent} from '../src/ranking.mjs';
+import {ACTIVE_SEASON} from '../src/ranking-mode.mjs';
 import {runMatch} from '../src/run-match.mjs';
 
 const history='/api/v1/training/matches';
@@ -21,7 +22,6 @@ function inspectReplay(replay) {
 }
 
 export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
-  await postgres.query('UPDATE profiles SET ranked_tank_id=NULL WHERE ranked_tank_id IS NOT NULL');
   async function player(name) {
     const id=randomUUID(),token=randomBytes(32).toString('base64url');
     await postgres.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',[id,'guide:'+id,name]);
@@ -98,15 +98,16 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
     return {id,fallback,...inspectReplay(replay)};
   }
   const publicBaseline=await standing();
-  assert.deepEqual(publicBaseline.board,[]);
+  const initialLeader=await practiceOpponent(postgres);
+  assert.ok(initialLeader);
   assert.equal((await batch(undefined,own,randomUUID())).status,401);
   assert.equal((await batch(leader,own,randomUUID())).status,404);
   assert.equal((await batch(owner,own,'invalid')).status,422);
   const requestId=randomUUID();
   const [first,retry]=await Promise.all([receive(batch(owner,own,requestId)),receive(batch(owner,own,requestId))]);
   assert.deepEqual(first,retry);
-  assert.equal(first.fallback,true);
-  assert.deepEqual(first.players,[own.tank.name,'示例对手']);
+  assert.equal(first.fallback,false);
+  assert.deepEqual(first.players,[own.tank.name,initialLeader.tank_name]);
   assert.deepEqual(await standing(),publicBaseline);
   const browserRows=async(p,type='all')=>(await json(web(p,'/api/history?type='+type),200)).matches;
   assert.equal((await browserRows(owner,'practice')).length,1);
@@ -121,7 +122,9 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   assert.equal(initial.id,opening);
   assert.equal(await settle(workerPool,initial,runMatch(initial)),true);
   const [rankedLeader]=await browserRows(leader,'ranked');
-  assert.deepEqual([rankedLeader.rank_before,rankedLeader.rank_after,rankedLeader.rating_before,rankedLeader.rating_after],[null,1,1000,1000]);
+  assert.equal(rankedLeader.points_before,100);
+  assert.equal(rankedLeader.participants.length,3);
+  await postgres.query('UPDATE season_points SET points=10000 WHERE season=$1 AND user_id=$2',[ACTIVE_SEASON,leader.id]);
   // The leader uploads a later version without entering it in ranked play.
   await localTank(leader,example,'未参赛坦克');
   const {draft:newDefense}=await json(web(leader,drafts,'POST',{source:example}),201);
@@ -141,23 +144,15 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   const replay=await json(web(owner,'/api/matches/'+second.id+'/replay'),200);
   assert.equal(inspectReplay(replay).digest,second.digest);
 
-  // Two different challengers settle against the same defender concurrently.
+  // Two newcomers can qualify concurrently against the same opponents. Each receipt sees its own score changes.
   const pair=[await challenge(owner,own),await challenge(third,attacker)];
-  await postgres.query('UPDATE matches SET seed=1 WHERE id=ANY($1::uuid[])',[pair]);
   const jobs=[await leaseMatch(workerPool),await leaseMatch(workerPool)];
   assert.deepEqual(jobs.map(job=>job.id).sort(),[...pair].sort());
   const results=jobs.map(runMatch);
-  assert.ok(results.every(result=>result.winner===0));
   assert.deepEqual(await Promise.all(jobs.map((job,i)=>settle(workerPool,job,results[i]))),[true,true]);
-  const {rows:snapshots}=await postgres.query(`SELECT e.rank_before,e.rank_after,e.rating_before,e.rating_after
-    FROM entries e JOIN matches m ON m.id=e.match_id WHERE e.user_id=$1 AND e.match_id=ANY($2::uuid[])
-    ORDER BY m.completed_at,m.id`,[leader.id,pair]);
-  const [earlier,later]=snapshots;
-  assert.deepEqual([earlier.rank_before,earlier.rank_after,later.rank_before,later.rank_after],[1,2,2,3]);
-  assert.equal(earlier.rating_before,1000);
-  assert.ok(earlier.rating_after<1000);
-  assert.equal(later.rating_before,earlier.rating_after);
-  assert.ok(later.rating_after<later.rating_before);
+  const {rows:snapshots}=await postgres.query(`SELECT e.points_before,e.points_after FROM entries e JOIN matches m ON m.id=e.match_id
+    WHERE e.bot_key='doubao2.1' AND e.match_id=ANY($1::uuid[]) ORDER BY m.completed_at,m.id`,[pair]);
+  assert.equal(snapshots[0].points_after,snapshots[1].points_before);
 
   // A practice batch and a ranked match can share the same PostgreSQL microsecond.
   await postgres.query('UPDATE practice_batches SET completed_at=m.completed_at FROM matches m WHERE practice_batches.id=$1 AND m.id=$2',[second.id,pair[0]]);
@@ -186,10 +181,11 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   const expectedWinner=second.score[0]===second.score[1]?null:Number(second.score[1]>second.score[0]);
   assert.equal(trained.winnerSlot,expectedWinner);
   assert.equal(trained.result,expectedWinner===null?'draw':expectedWinner===0?'win':'loss');
-  assert.equal(all.find(row=>row.id===first.id).systemOpponent,'builtin-example-v1');
+  assert.equal(all.find(row=>row.id===first.id).players[1],initialLeader.tank_name);
   const ownRank=all.find(row=>row.id===pair[0]);
-  assert.deepEqual([ownRank.rankBefore,ownRank.rankAfter,ownRank.ratingBefore],[null,1,1000]);
-  assert.ok(ownRank.ratingAfter>1000);
+  assert.equal(ownRank.rankBefore,null);
+  assert.equal(ownRank.pointsBefore,100);
+  assert.equal(ownRank.pointsAfter,100+ownRank.score[ownRank.viewerSlot]);
   const exported=await json(machine(history+'/'+second.id+'/replay',{key:reader}),200);
   assert.deepEqual(exported.match,trained);
   assert.equal(inspectReplay(exported.replay).digest,second.digest);

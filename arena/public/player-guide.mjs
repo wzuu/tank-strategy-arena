@@ -1,10 +1,31 @@
 import validate from './generated/validate.mjs';
+import {paintBattle} from './replay-render.mjs';
 import {LIMITS} from './generated/strategy-spec.mjs';
 
-export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrategy,loadLoadout,startBatch}) {
+export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrategy,loadLoadout}) {
   const $=id=>document.getElementById(id);
   const feedback=message=>{ $('guideFeedback').textContent=message; };
   const pendingKey='arena-pending-strategy-submit';
+  let colorOwner=null;
+  function previewColors() {
+    const canvas=$('colorPreview'),colors={tank:$('tankColor').value,bullet:$('bulletColor').value};
+    paintBattle(canvas.getContext('2d'),canvas.width,canvas.height,{width:100,height:32,walls:[]},
+      {tanks:[[0,25,16,0,true,0,null]],bullets:[[65,16,4,'standard',0],[80,16,3,'standard',0]],lasers:[],powerups:[]},null,null,[colors]);
+  }
+  $('colorForm').addEventListener('input',()=>{previewColors();$('colorFeedback').textContent='';});
+  bind('colorForm','submit',async event=>{
+    event.preventDefault();
+    const owner=state.user?.id;
+    if (!owner || $('saveColors').disabled) return;
+    const colors={tank:$('tankColor').value,bullet:$('bulletColor').value};
+    $('saveColors').disabled=true;
+    try {
+      const saved=await api('/api/colors','POST',colors);
+      if (state.user?.id!==owner) return;
+      state.user.colors=saved.colors;
+      $('colorFeedback').textContent='配色已保存，将用于新对战。';
+    } finally { $('saveColors').disabled=false; }
+  },'colorFeedback');
   let draftRead=0,garageRead=0,submitting=false,submission=null,displayed=null;
   function pending() {
     try {return JSON.parse(sessionStorage.getItem(pendingKey));} catch {return null;}
@@ -89,6 +110,14 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
   }
   function render() {
     const member=Boolean(state.user);
+    $('colorPanel').hidden=!member;
+    if (colorOwner!==state.user?.id) {
+      colorOwner=state.user?.id;
+      $('tankColor').value=state.user?.colors?.tank ?? '#b85d3b';
+      $('bulletColor').value=state.user?.colors?.bullet ?? '#111111';
+      $('colorFeedback').textContent='';
+      if (member) previewColors();
+    }
     $('guideGuest').hidden=member;
     $('guideMember').hidden=!member;
     $('versionPanel').hidden=!member || Boolean(state.loadoutError);
@@ -98,8 +127,6 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
     $('submitDraft').disabled=submitting;
     if (!member) return;
     const {tank,version,versions=[]}=state.loadoutError?{}:state.loadout ?? {};
-    $('guideReady').hidden=!selection();
-    $('guideBatch').disabled=Boolean(state.batchPending);
     $('retryVersions').hidden=!state.loadoutError;
     $('guideSelection').textContent=state.loadoutError?'读取策略版本失败，请重新读取。':
       version?tank.name+' · '+version.digest.slice(0,8):state.loadout?'尚无出战策略可复制或导出。提交有效策略后即可出战。':'正在读取版本…';
@@ -128,10 +155,15 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
     const read=++garageRead,tank=$('otherTank').value;
     $('otherVersions').replaceChildren();
     if (!tank) return;
-    const {versions}=await api('/api/tanks/'+tank+'/strategies');
+    const {version,versions}=await api('/api/tanks/'+tank+'/strategies');
     if (read!==garageRead || !$('otherGarage').open) return;
     $('otherGarageStatus').textContent=versions.length?'':'这辆坦克还没有策略版本。';
-    $('otherVersions').replaceChildren(...versions.map(versionEntry));
+    const entries=versions.map(v=>{
+      const entry=versionEntry(v);
+      if (v.id===version?.id) entry.querySelector('summary').prepend('该坦克当前版本 · ');
+      return entry;
+    });
+    $('otherVersions').replaceChildren(...entries);
   }
   bind('otherGarage','toggle',async()=>{
     const read=++garageRead;
@@ -180,7 +212,7 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
       if (pending()) sessionStorage.removeItem(pendingKey);
       $('workbench').close();
       feedback('出战策略已更新 · '+result.tank.name+' · '+result.version.digest.slice(0,8)+'。');
-      $('guideRank').focus();
+      $('guideSelection').focus();
     } finally {
       submitting=false;
       render();
@@ -220,9 +252,5 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
     feedback('已移除所选草稿。');
   },'guideFeedback');
   bind('submitDraft','click',()=>submit(null,$('draftChoice').value),'guideFeedback');
-  bind('guideBatch','click',async()=>{
-    await loadLoadout();
-    await startBatch(selection(),true);
-  },'guideFeedback');
   return {render,refreshDrafts,submit,resumeDraft,selection};
 }

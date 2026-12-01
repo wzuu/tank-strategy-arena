@@ -31,7 +31,9 @@ export function createAuth(db, config) {
     const value = readCookie(req,name);
     if (!validToken(value)) return null;
     const {rows:[account]} = await db.query(
-      'SELECT p.id,p.nickname FROM sessions s JOIN profiles p ON p.id=s.user_id WHERE s.digest=$1 AND s.expires_at>now()',
+      `SELECT p.id,p.nickname, CASE WHEN p.tank_color IS NOT NULL OR p.bullet_color IS NOT NULL
+       THEN jsonb_build_object('tank',p.tank_color,'bullet',p.bullet_color) END AS colors
+       FROM sessions s JOIN profiles p ON p.id=s.user_id WHERE s.digest=$1 AND s.expires_at>now()`,
       [digest(value)]);
     return account ?? null;
   }

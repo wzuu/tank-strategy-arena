@@ -1,6 +1,6 @@
 import {setTimeout as delay} from 'node:timers/promises';
 import {transaction} from './db.mjs';
-import {POINTS_SEASON,RANKED_MODE} from './ranking-mode.mjs';
+import {POINTS_SEASON} from './ranking-mode.mjs';
 import {rankedSystemOpponents} from './system-opponents.mjs';
 
 const slotMs=10*60*1000;
@@ -36,7 +36,6 @@ export function dispatchBotSlot(db,slot,createMatch,season=POINTS_SEASON) {
 }
 
 export async function runBotSchedule(db,signal,createMatch) {
-  if (RANKED_MODE!=='points') return;
   while (!signal.aborted) {
     try {
       const now=await databaseTime(db);

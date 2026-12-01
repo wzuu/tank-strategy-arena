@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {EXAMPLE,LEGACY_EXAMPLE} from '../src/strategy-spec.mjs';
-import {simulateRound} from '../public/generated/engine.mjs';
+import {simulateRound} from '../public/generated/engine-duel-v2.mjs';
 
 export async function testReplayEffectsBrowser(browser,origin) {
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true});

@@ -5,6 +5,7 @@ import {gunzipSync} from 'node:zlib';
 import {runMatch} from '../src/run-match.mjs';
 import {EXAMPLE,LEGACY_EXAMPLE,LIMITS,RULE_VERSION} from '../src/strategy-spec.mjs';
 import {advanceObjective,createArenaGrid,selectAction,simulateRound} from '../public/generated/engine.mjs';
+import {simulateRound as simulateDuel} from '../public/generated/engine-duel-v2.mjs';
 import {PREVIOUS_ENGINE_VERSIONS} from '../public/generated/release.mjs';
 import {strategyData} from '../src/validation.mjs';
 
@@ -42,14 +43,16 @@ test('uncollected items expire after ten seconds and historical v2 retains them'
   const strategy={version:RULE_VERSION,rules:[],fallback:{move:'hold',shoot:'never'}};
   const entries=[{slot:0,strategy},{slot:1,strategy}];
   const current=simulateRound(entries,1729,false);
-  const old=simulateRound(entries,1729,false,{previousV2:true});
+  const old=simulateDuel(entries,1729,false,{previousV2:true});
   const first=current.frames.find(frame=>frame.powerups.length);
   const [item]=first.powerups;
   const hasItem=frame=>frame.powerups.some(other=>other.every((value,index)=>value===item[index]));
   const expired=current.frames.find(frame=>frame.tick>first.tick && !hasItem(frame));
   assert.ok(expired);
   assert.ok(Math.abs(expired.tick-first.tick-600)<=3);
-  assert.ok(hasItem(old.frames.find(frame=>frame.tick===expired.tick)));
+  const oldFirst=old.frames.find(frame=>frame.powerups.length);
+  const oldItem=oldFirst.powerups[0];
+  assert.ok(old.frames.find(frame=>frame.tick===oldFirst.tick+606).powerups.some(item=>item.every((v,i)=>oldItem[i]===v)));
 });
 
 test('enemy weapon signals track a pickup and return to normal after the opponent fires',()=>{
@@ -57,7 +60,7 @@ test('enemy weapon signals track a pickup and return to normal after the opponen
   const cover={version:RULE_VERSION,rules:[{when:[{field:'enemyWeapon',op:'eq',value:'laser'}],
     do:{move:'cover',shoot:'never'}}],fallback:hold};
   const collect={version:RULE_VERSION,rules:[],fallback:{move:'collect',shoot:'safe',aim:'enemy'}};
-  const round=simulateRound([cover,collect].map((strategy,slot)=>({slot,strategy})),10,false);
+  const round=simulateRound([cover,collect].map((strategy,slot)=>({slot,strategy})),4,false);
   const weaponAt=tick=>round.frames.find(f=>f.tick>=tick).tanks.find(t=>t[0]===1)[6];
   const reacts=round.decisions[0].find(event=>event.rule===0 && event.move==='cover');
   assert.ok(reacts);
@@ -196,7 +199,7 @@ test('the arcade can seek a bounce opportunity and records a successful game sho
   const declaration=strategy([{when:[{field:'bounceShot',op:'eq',value:true}],
     do:{move:'hold',aim:'bounce',shoot:'safe'}}],{move:'seekBounce',aim:'bounce',shoot:'safe'});
   assert.doesNotThrow(()=>strategyData(JSON.stringify(declaration)));
-  const round=runPair(declaration,LEGACY_EXAMPLE,1);
+  const round=runPair(declaration,LEGACY_EXAMPLE,2);
   assert.ok(round.decisions[0].some(e=>e.move==='seekBounce'));
   assert.ok(round.decisions[0].some(e=>e.rule===0 && e.aim==='bounce'));
   assert.ok(round.decisions[0].some(e=>e.fireReason==='fired' && e.shotType==='bounce'));

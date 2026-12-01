@@ -1,3 +1,4 @@
+import {trioResult,viewerOrder} from './trio-score.mjs';
 const $=id=>document.getElementById(id);
 const weapons={normal:'普通炮',shotgun:'散弹',laser:'激光',missile:'导弹',gatling:'加特林'};
 const outcomes={elimination:'击毁获胜',capture:'占领获胜',timeout:'超时平局',mutual:'同时出局'};
@@ -14,6 +15,8 @@ export function clockTime(ticks) {
 }
 function roundLine(round,index,players) {
   const reason=outcomes[round.outcome];
+  if (round.places) return '第 '+(index+1)+' 局 · '+(reason ?? '结束')+'　'+
+    players.map((name,slot)=>name+' 第 '+round.places[slot]+' 名（'+round.scores[slot]+'）').join('、');
   const result=round.winner==null?(reason || '平局'):(players[round.winner] ?? '胜方')+' · '+(reason || '胜');
   return '第 '+(index+1)+' 局　'+result+(Number.isFinite(round.durationTicks)?'　'+clockTime(round.durationTicks):'');
 }
@@ -21,6 +24,7 @@ export function roundLines(rounds,players) {
   return rounds.map((round,index)=>node('li',roundLine(round,index,players)));
 }
 export function rankedLabel(match) {
+  if (match.ranking_mode==='trio') return match.kind==='qualification'?'三人积分定级赛':'三人积分排位';
   if (match.kind==='qualification') return '积分定级赛';
   if (match.kind==='placement') return 'Elo 定级赛';
   if (match.kind==='system') return 'Elo 系统排位';
@@ -36,6 +40,10 @@ function pointsLine(who,before,after,oldRank,newRank) {
 export function rankingChange(match) {
   if (match.kind==='practice') return '不计排位';
   if (match.status!=='completed') return '—';
+  if (match.ranking_mode==='trio') return viewerOrder(3,match.slot).map(slot=>{
+    const p=match.participants[slot];
+    return pointsLine(slot===match.slot?'我方':p.name,p.pointsBefore,p.pointsAfter,p.rankBefore,p.rankAfter);
+  }).join('\n');
   if (match.ranking_mode==='points' || match.kind==='qualification') {
     const lines=[pointsLine('我方',match.points_before,match.points_after,match.rank_before,match.rank_after)];
     if (match.kind!=='qualification' || match.opponent_points_after!=null) lines.push(pointsLine('对方',match.opponent_points_before,match.opponent_points_after,
@@ -55,7 +63,7 @@ export function makeMatchCard(item,{when,result,change,play}) {
   card.append(summary,node('p',change,'hint rating-change'));
   const rounds=item.rounds ?? [];
   if (rounds.length) {
-    const players=item.slot===1?[item.opponent,item.tank_name]:[item.tank_name,item.opponent];
+    const players=item.participants?.map(p=>p.name) ?? (item.slot===1?[item.opponent,item.tank_name]:[item.tank_name,item.opponent]);
     const detail=node('details'),list=node('ol');
     list.append(...roundLines(rounds,players));
     detail.append(node('summary','查看 '+rounds.length+' 局结果'),list);
@@ -92,11 +100,21 @@ export function paintObjective(ctx,round,frame) {
 }
 export function initScoreboard() {
   let previousClip=null,completedCount=-1;
-  function clear(own,opponent) {
+  function showTeams(names,viewer) {
+    const teams=$('team0').closest('.teams'),trio=names.length===3;
+    teams.classList.toggle('trio',trio);
+    for (const el of teams.querySelectorAll('.third-score,.third-team')) el.hidden=!trio;
+    teams.closest('.scoreboard').dataset.first=viewer;
+    viewerOrder(names.length,viewer).forEach((slot,i)=>{
+      set('team'+i,names[slot]);
+      $('team'+i).title=names[slot];
+    });
+  }
+  function clear(own,opponent,participants=null) {
     previousClip=null;
     completedCount=-1;
-    $('team0').closest('.scoreboard').dataset.first=0;
-    set('team0',own || '我方坦克');set('team1',opponent || '等待对手');
+    showTeams(participants?.map(p=>p.name) ?? [own || '我方坦克',opponent || '等待对手'],0);
+    set('points2','—');set('status2','');
     set('points0','—');set('points1','—');set('drawCount','');
     set('status0','');set('status1','');
     $('captureStatus').hidden=true;
@@ -106,30 +124,36 @@ export function initScoreboard() {
   }
   function frame(clip,roundIndex,position,first=0,finished=position===clip.rounds[roundIndex].frames.length-1) {
     const round=clip.rounds[roundIndex],snapshot=round.frames[position];
-    const count=roundIndex+Number(finished);
+    const count=roundIndex+Number(finished),order=viewerOrder(clip.players.length,first);
     if (clip!==previousClip || count!==completedCount) {
       previousClip=clip;
       completedCount=count;
-      const wins=[0,0],done=clip.rounds.slice(0,count);
-      for (const round of done) if (round.winner===0 || round.winner===1) wins[round.winner]++;
-      $('team0').closest('.scoreboard').dataset.first=first;
-      set('team0',clip.players[first]);set('team1',clip.players[1-first]);
-      set('points0',String(wins[first]));set('points1',String(wins[1-first]));
-      set('drawCount',(count-wins[0]-wins[1])+' 平');
+      const done=clip.rounds.slice(0,count);
+      showTeams(clip.players,first);
+      if (clip.players.length===3) {
+        const {scores}=trioResult(done);
+        order.forEach((slot,i)=>set('points'+i,String(scores[slot])));
+        set('drawCount','累计净分');
+      } else {
+        const wins=[0,0];
+        for (const round of done) if (round.winner===0 || round.winner===1) wins[round.winner]++;
+        order.forEach((slot,i)=>set('points'+i,String(wins[slot])));
+        set('drawCount',(count-wins[0]-wins[1])+' 平');
+      }
       $('clipEvents').replaceChildren(...roundLines(done,clip.players));
       if (count) set('latestRoundResult',roundLine(done.at(-1),count-1,clip.players));
       $('roundEvents').hidden=!done.length;
     }
     for (const [id,,,,alive,shield,weapon] of snapshot.tanks) {
       const equipment=weapons[weapon || 'normal'] ?? weapon;
-      set('status'+(id===first?0:1),alive?equipment+(shield>0?' · 护盾中':' · 无护盾'):'已出局');
+      set('status'+order.indexOf(id),alive?equipment+(shield>0?' · 护盾中':' · 无护盾'):'已出局');
     }
     const goal=round.objective,progress=snapshot.capture;
     const active=Boolean(goal && snapshot.tick>=goal.activationTick && Array.isArray(progress));
     $('captureStatus').hidden=!active;
     if (active) {
       const secs=ticks=>(ticks/60).toFixed(1);
-      set('captureStatus','据点占领　'+clip.players[first]+' '+secs(progress[first])+' 秒　·　'+clip.players[1-first]+' '+secs(progress[1-first])+' 秒　/ '+secs(goal.requiredTicks)+' 秒');
+      set('captureStatus','据点占领　'+order.map(slot=>clip.players[slot]+' '+secs(progress[slot])+' 秒').join(' · ')+' / '+secs(goal.requiredTicks)+' 秒');
     }
   }
   return {clear,frame};

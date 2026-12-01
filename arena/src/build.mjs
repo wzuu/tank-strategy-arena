@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import Ajv2020 from 'ajv/dist/2020.js';
 import standaloneCode from 'ajv/dist/standalone/index.js';
+import {addDuelReplayEvents} from './duel-replay-v2.mjs';
 import {addReplayEventCapture} from './build-replay-events.mjs';
 import {GAME_RULES,LIMITS,SCHEMA,RULE_VERSION} from './strategy-spec.mjs';
 
@@ -28,7 +29,7 @@ editFunction('evaluateActionSafety', 'evaluateDodgeReaction', text => text
   .replace('wallMargin, tti,', 'wallMargin, tti, firstImpact,'));
 editFunction('spawnPowerup', 'updateTankAI', text => text.replace('rot: (Math.random()', 'rot: (arenaRandom()'));
 const readSource=name=>readFile(new URL(name,import.meta.url),'utf8');
-const adapter=(await Promise.all(['./arena-grid.js','./arena-decisions.js','./engine-adapter.js'].map(readSource))).join('\n');
+const adapter=(await Promise.all(['./arena-map.js','./arena-grid.js','./arena-decisions.js','./engine-adapter.js'].map(readSource))).join('\n');
 const legacy=await readSource('./engine-v1.js');
 const spec = await readFile(new URL('./strategy-spec.mjs', import.meta.url), 'utf8');
 const globals="const window = globalThis;\nlet arenaRandom = Math.random;\n";
@@ -48,7 +49,19 @@ core=core.replaceAll(rotation,'('+rotation+') * ((tank.mobility?.turn ?? 100) / 
   .replace('      x: px, y: py, r, c, type,','      x: px, y: py, r, c, type,\n      expiresAt: gameState.powerupExpiry ? gameState.physicsTickCount + arenaSpec.GAME_RULES.powerupLifeSeconds * 60 : null,')
   .replace('    gameState.powerupSpawnTimer -= dt;',
     '    if (gameState.powerupExpiry) gameState.powerups = gameState.powerups.filter(item => item.expiresAt > gameState.physicsTickCount);\n    gameState.powerupSpawnTimer -= dt;');
-const engine=prelude+core+'\n'+adapter+'\nexport {simulateRound,createArenaGrid,advanceObjective,selectAction};\n';
+// Archived duels and trial comparisons keep their original map, perception and observer.
+const duelSpec={GAME_RULES:{mazeSize:'11x7',tankSpeed:105,bulletSpeed:175,fireCooldown:1.1,spawnShield:1.5,
+  bulletLife:8,maxBullets:4,powerupInterval:6.5,powerupLifeSeconds:10,maxRounds:3,allowSelfDamage:true},
+  LIMITS:{roundSeconds:90,replayHz:20}};
+const duelEngine='const arenaSpec='+JSON.stringify(duelSpec)+';\n'+globals+core+'\n'+await readSource('./engine-duel-v2.js')+'\nexport {simulateRound};\n';
+editFunction('pickSpreadSpawnCells','findNextCellBFS',text=>text.replace('all.push({ r, c });','if (gameState.grid[r][c].walkable) all.push({r,c});'));
+editFunction('spawnPowerup','updateTankAI',text=>text.replace('order.push({ r, c });','if (gameState.grid[r][c].walkable) order.push({r,c});'));
+// A three-way homing pickup keeps the target selected at launch. It continues
+// along its current direction after that sprite is eliminated.
+core=core.replace("      type: 'missile',","      type: 'missile', targetSlot:gameState.tanks.length===3?tank.aimTargetSlot:null,")
+  .replace('if (t.id === m.ownerId && m.age < 0.7)', 'if (m.targetSlot!=null && t.id!==m.targetSlot) continue;\n    if (t.id === m.ownerId && m.age < 0.7)')
+  .replace('gameState.lasers.push({ points: res.points','gameState.lasers.push({ownerId:tank.id, points: res.points');
+const engine=prelude+core+'\n'+adapter+'\nexport {simulateRound,createArenaGrid,advanceObjective,selectAction,createStreetMap,roundPlaces,resolveTarget};\n';
 // Match formats and visual effects have their own metadata. Keep the existing v2
 // season when its game physics and strategy rules are byte-for-byte identical.
 const physicsHash=createHash('sha256').update(engine.replaceAll('\r\n','\n')).update(JSON.stringify([GAME_RULES,LIMITS,SCHEMA])).digest('hex');
@@ -60,6 +73,7 @@ if (/\brequire\(/.test(validator)) throw new Error('Browser validator contains a
 await mkdir(assets, {recursive: true});
 await Promise.all([
   writeFile(new URL('engine.mjs', assets), addReplayEventCapture(engine,await readSource('./replay-event-capture.js'))),
+  writeFile(new URL('engine-duel-v2.mjs',assets),addDuelReplayEvents(duelEngine)),
   writeFile(new URL('engine-v1.mjs', assets), frozenCore+legacy+'\nexport {simulateRound};\n'),
   writeFile(new URL('strategy-spec.mjs', assets), spec),
   writeFile(new URL('validate-schema.mjs', assets), validator),
@@ -78,5 +92,5 @@ export function validate(data) {
 }
 export default validate;
 `),
-  writeFile(new URL('release.mjs', assets), `export const ENGINE_VERSION = '${version}';\nexport const SEASON = '${RULE_VERSION}-${version}';\nexport const PREVIOUS_V2_ENGINE_VERSION='63f038a4ce248490caaab827';\nexport const PREVIOUS_ENGINE_VERSIONS=['925de089f6823ef19240a78b','a62cbeabeaf8531119f99d4e'];\n`)
+  writeFile(new URL('release.mjs', assets), `export const ENGINE_VERSION = '${version}';\nexport const SEASON = '${RULE_VERSION}-${version}';\nexport const PREVIOUS_DUEL_ENGINE_VERSION='82d26eee2b3a8aad874f550b';\nexport const PREVIOUS_V2_ENGINE_VERSION='63f038a4ce248490caaab827';\nexport const PREVIOUS_ENGINE_VERSIONS=['925de089f6823ef19240a78b','a62cbeabeaf8531119f99d4e'];\n`)
 ]);

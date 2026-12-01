@@ -1,3 +1,5 @@
+import {installReplayAudioProbe} from '/__ios/audio-probe.mjs';
+installReplayAudioProbe();
 const $=selector=>document.querySelector(selector);
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const visible=selector=>Boolean($(selector)?.getClientRects().length);
@@ -68,8 +70,9 @@ function seek(frame) {
   range.value=String(frame);
   range.dispatchEvent(new Event('input',{bubbles:true}));
 }
-async function verifyMp4() {
+async function verifyMp4(score) {
   await step('save-and-decode-history-mp4');
+  if ($('#replayMute').getAttribute('aria-pressed')==='false') await tap('#replayMute');
   await tap('#videoStart');
   await until(()=>{
     if (visible('#videoStart') && !$('#videoStart').disabled && $('#videoStart').textContent.includes('重试')) {
@@ -79,6 +82,19 @@ async function verifyMp4() {
   },'finished MP4 export',180000);
   const link=$('#videoSave');
   check(link.download.endsWith('.mp4'),'MP4 filename missing');
+  const matchId=link.download.match(/^arena-([a-f0-9-]+)-round-/)?.[1];
+  const exported=await (await fetch('/api/matches/'+matchId+'/replay')).json();
+  check(exported.players.length===3 && exported.rounds.length===3,'expected three participants and rounds');
+  const totals=[0,0,0];
+  for (const r of exported.rounds) r.places.forEach((place,slot)=>{
+    totals[slot]+=r.places.reduce((sum,other)=>sum+Math.sign(other-place),0);
+  });
+  check(totals.join(' : ')===score,'recorded placements differ from scoreboard');
+  const round=exported.rounds[Number($('#round').value)];
+  const firstSound=round.sounds?.find(cue=>cue.tick>0);
+  check(firstSound,'ranked replay has no recorded sound cue');
+  await tap('#replayMute');
+  seek(Math.max(0,round.frames.findLastIndex(frame=>frame.tick<firstSound.tick)-2));
   // File storage and decoding run inside MobileSafari. No media is uploaded to the runner or a share target.
   const resource=performance.getEntriesByType('resource').filter(item=>new URL(item.name).pathname.match(/^\/api\/videos\/[\w-]+\/file$/)).at(-1);
   check(resource,'video delivery URL missing');
@@ -114,6 +130,7 @@ async function verifyMp4() {
     if (native && !event.isTrusted) return;
     touched=true;
     player.play().catch(error=>{playError=error.name;});
+    $('#play').click();
   });
   link.parentElement.before(player,play);
   play.scrollIntoView({block:'center'});
@@ -132,10 +149,16 @@ async function verifyMp4() {
     catch { throw new Error('Native playback timed out '+JSON.stringify(state())); }
     check(!playError && !player.error && player.videoWidth===640 && player.videoHeight===464 && player.duration>0,
       'Saved H.264 video cannot play '+JSON.stringify(state()));
+    await until(()=>window.arenaAudioProbe.peak>.0001,'audible Web Audio samples from the ranked replay',15000);
+    if ($('#play').textContent.includes('暂停')) $('#play').click();
+    const sound=await window.arenaAudioProbe.context.decodeAudioData(await saved.arrayBuffer());
+    let exportPeak=0;
+    for (const sample of sound.getChannelData(0)) exportPeak=Math.max(exportPeak,Math.abs(sample));
+    check(exportPeak>.0001,'exported AAC decoded to silence while webpage muted');
     check(navigator.canShare?.({files:[saved]}),'iOS cannot share the saved movie');
     player.pause();
     await report('verified',{savedBytes:saved.size,video:[player.videoWidth,player.videoHeight],duration:player.duration,
-      playedTo:player.currentTime,canShare:true});
+      playedTo:player.currentTime,canShare:true,audioPeak:window.arenaAudioProbe.peak,exportPeak});
     if (native) {
       keepPlaybackMarker=true;
       player.hidden=true;
@@ -175,9 +198,9 @@ async function run() {
   await tap('#guideImport');
   await tap('#fillExample');
   await tap('#submitStrategy');
-  await until(()=>visible('#guideRank') || actionError?.control==='strategyForm','published default strategy',30000);
-  check(visible('#guideRank'),'The strategy form reported an error');
-  await tap('#guideRank');
+  await until(()=>visible('#currentVersionActions') || actionError?.control==='strategyForm','published default strategy',30000);
+  check(visible('#currentVersionActions'),'The strategy form reported an error');
+  await nav('/');
   await until(()=>visible('#queue') && !$('#queue').disabled,'prepared player rank button');
   window.scrollTo(0,0);
   await sleep(150);
@@ -187,8 +210,8 @@ async function run() {
   await until(()=>$('#queue').disabled || visible('#replayControls'),'rank submitted');
   await nav('/leaderboard');
   await nav('/');
-  await until(()=>visible('#arenaPlayer #replayControls') && $('#round').options.length===5,'five settled qualification rounds',75000);
-  check($('#arenaMode').textContent.includes('积分排位'),'expected default points season');
+  await until(()=>visible('#arenaPlayer #replayControls') && $('#round').options.length===3,'three settled qualification rounds',90000);
+  check($('#arenaMode').textContent.includes('三人积分排位'),'expected a three-player ranked season');
   check($('#lockedId').textContent.trim().length>0,'locked strategy detail is empty');
   seek(2);
   const round=$('#round').value;
@@ -202,28 +225,28 @@ async function run() {
   await nav('/');
   check($('#round').value===round && Number($('#seek').value)===2,'arena replay position was lost');
   await step('settlement-and-history');
-  for (let index=0;index<5;index++) {
+  for (let index=0;index<3;index++) {
     await until(()=>$('#round').value===String(index),'automatic round '+(index+1));
     seek(Number($('#seek').max)-1);
     await tap('#play');
   }
   await until(()=>visible('#rankResult'),'rank result');
-  const score=$('#points0').textContent+' : '+$('#points1').textContent;
+  const score=[0,1,2].map(i=>$('#points'+i).textContent).join(' : ');
   check($('#rankScore').textContent.includes(score),'result score differs from scoreboard');
-  check($('#rankRounds').children.length===5,'five round results missing');
+  check($('#rankRounds').children.length===3,'three round results missing');
   check($('#rankChange').textContent.includes('我方积分 100 →'),'qualification points missing');
   await nav('/history');
   const card=$('#history article');
   check(card && card.textContent.includes(score),'history score differs from scoreboard: '+score);
   await nav('/');
   check(visible('#rankResult') && $('#rankScore').textContent.includes(score),'returning home lost the settled result');
-  await report('verified',{milestone:'mobile-ranked-arena',score,rounds:5,viewport:[innerWidth,innerHeight]});
+  await report('verified',{milestone:'mobile-ranked-arena',score,rounds:3,viewport:[innerWidth,innerHeight]});
   await nav('/history');
   await tap('#history article button');
   await until(()=>visible('#historyPlayer #replayControls'),'historical replay for MP4 export');
   // On iPhone the runner completes the check after Safari's native Downloads
   // directory contains the matching bytes. Safari may suspend this page there.
-  if (!await verifyMp4()) await report('passed',{score,rounds:5,viewport:[innerWidth,innerHeight]});
+  if (!await verifyMp4(score)) await report('passed',{score,rounds:3,viewport:[innerWidth,innerHeight]});
 }
 function reportFailure(error) {
   const viewport=window.visualViewport;

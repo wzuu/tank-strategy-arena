@@ -1,6 +1,15 @@
 // A read-only observer of the arena's sprite controls and collision substeps.
 export function createReplayEventCapture(moveGhost,radius,clearance=8) {
   const players=new Map(),kills=[],dodges=[];
+  const sounds=[];
+  let soundTick,heard=new Set();
+  function sound(tick,type,weapon) {
+    if (tick!==soundTick) {soundTick=tick;heard.clear();}
+    const key=type+' '+weapon;
+    if (heard.has(key)) return;
+    heard.add(key);
+    sounds.push({tick,type,...(weapon?{weapon}:{})});
+  }
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   function movement(tank,move,turn,tick,bullets) {
     let memory=players.get(tank.id);
@@ -72,11 +81,13 @@ export function createReplayEventCapture(moveGhost,radius,clearance=8) {
     }
   }
   function kill(victim,killer,weapon,reflected,tick) {
-    if(victim.alive && victim.shieldTimer<=0 && (killer===0 || killer===1) && killer!==victim.id)
+    if(victim.alive) sound(tick,'impact');
+    if(victim.alive && victim.shieldTimer<=0) sound(tick,'explosion');
+    if(victim.alive && victim.shieldTimer<=0 && Number.isInteger(killer) && killer>=0 && killer<=2 && killer!==victim.id)
       kills.push({type:'kill',tick,killer,victim:victim.id,x:victim.x,y:victim.y,weapon,reflected:Boolean(reflected)});
   }
   function events() {
-    const chosen=[],bySlot=[-Infinity,-Infinity];
+    const chosen=[],bySlot=[-Infinity,-Infinity,-Infinity];
     for(const event of dodges.sort((a,b)=>a.tick-b.tick || a.slot-b.slot)) {
       if(event.tick-(chosen.at(-1)?.tick ?? -Infinity)<300 || event.tick-bySlot[event.slot]<480) continue;
       chosen.push(event);
@@ -85,5 +96,5 @@ export function createReplayEventCapture(moveGhost,radius,clearance=8) {
     }
     return [...chosen,...kills].sort((a,b)=>a.tick-b.tick);
   }
-  return {movement,advance,sample,finish,kill,events};
+  return {movement,advance,sample,finish,kill,events,sound,sounds};
 }

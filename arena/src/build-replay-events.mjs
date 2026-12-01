@@ -18,6 +18,16 @@ export function addReplayEventCapture(engine,source) {
     "replayObserver.kill(target,tank.id,'laser',i>0,gameState.physicsTickCount);\n          killTank(target,tank.id,'激光');");
   replace('killTank(tank, b.ownerId);',
     'replayObserver.kill(tank,b.ownerId,b.type,b.dodgeLeg>0 || reflected,gameState.physicsTickCount);\n          killTank(tank,b.ownerId);');
-  replace('return {...result,objective:roundGrid.objective,','return {...result,events:replayObserver.events(),objective:roundGrid.objective,');
+  replace('function fireTankWeapon(tank) {',`function fireTankWeapon(tank) {
+    const weapon=tank.weapon ?? 'normal',fired=fireObservedWeapon(tank);
+    if (fired && weapon!=='gatling') replayObserver.sound(gameState.physicsTickCount,'fire',weapon);
+    return fired;
+  }
+  function fireObservedWeapon(tank) {`);
+  replace('tank.gatlingLeft--;',"tank.gatlingLeft--; replayObserver.sound(gameState.physicsTickCount,'fire','gatling');");
+  replace('tank.itemsPicked += 1;', "tank.itemsPicked += 1; replayObserver.sound(gameState.physicsTickCount,'pickup',p.type);");
+  replace('if (reflected) b.dodgeLeg++;',
+    "if (reflected) { b.dodgeLeg++; replayObserver.sound(gameState.physicsTickCount,'bounce'); }");
+  replace('return {...result,objective:roundGrid.objective,','return {...result,events:replayObserver.events(),sounds:replayObserver.sounds,objective:roundGrid.objective,');
   return engine+'\n'+source.replace('export function createReplayEventCapture','function createReplayEventCapture');
 }

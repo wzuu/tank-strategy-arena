@@ -11,21 +11,24 @@ import {listTrainingMatches,downloadTrainingReplay} from './training.mjs';
 import {createSimulation,readSimulation,downloadSimulation,simulationVersions} from './simulation-jobs.mjs';
 import {videoQuota,videoInfo,reserveVideo,cancelVideo,deliverVideo} from './video-exports.mjs';
 import {digest,HttpError,parseStrategy,strategyData,uuid} from './validation.mjs';
-import {ownedTank,createTank,saveVersion,listDrafts,saveDraft,bindDraft,getLoadout,submitStrategy} from './garage.mjs';
+import {ownedTank,createTank,saveVersion,trimHistory,listDrafts,saveDraft,bindDraft,getLoadout,submitStrategy} from './garage.mjs';
 import {createChallenge,leaderboard,practiceOpponent} from './ranking.mjs';
 import {simulate} from './simulation.mjs';
 import {createPracticeBatch,sendPracticeBatch,withPracticeSlot} from './practice-batches.mjs';
-import {historyView,listPersonalHistory,sendPersonalReplay} from './personal-history.mjs';
+import {historyView,listPersonalHistory,sendPersonalReplay,participantTables} from './personal-history.mjs';
 import {COMPATIBLE_RULE_VERSIONS,LEGACY_EXAMPLE,RULE_VERSION,AI_PROMPT,RULE_TEXT,EXAMPLE} from './strategy-spec.mjs';
 import {publishedSchema} from './published-schema.mjs';
+import {saveColors,practiceColors} from './player-colors.mjs';
+import {historyStats} from './history-stats.mjs';
 import {ENGINE_VERSION} from '../public/generated/release.mjs';
 import {ACTIVE_SEASON as SEASON,RANKED_MODE,RANKED_ROUNDS,INITIAL_POINTS} from './ranking-mode.mjs';
 
 const assets = new Map([
   ...['/','/workbench','/leaderboard','/history'].map(path=>[path,'index.html']),
-  ['/style.css','style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],['/match-view.mjs','match-view.mjs'],
+  ['/style.css','style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],['/trio-score.mjs','trio-score.mjs'],['/match-view.mjs','match-view.mjs'],
   ['/strategy-error.mjs','strategy-error.mjs'],['/replay-effects.mjs','replay-effects.mjs'],['/replay-render.mjs','replay-render.mjs'],
-  ['/video-download.mjs','video-download.mjs'],
+  ['/video-download.mjs','video-download.mjs'],['/replay-audio.mjs','replay-audio.mjs'],
+  ['/history-stats.mjs','history-stats.mjs'],
   ['/training-api','training-api.txt'],['/ai-workflow.mjs','ai-workflow.mjs'],['/player-guide.mjs','player-guide.mjs'],
   ...['engine','strategy-spec','validate','validate-schema','release'].map(name=>[`/generated/${name}.mjs`,`generated/${name}.mjs`])
 ]);
@@ -39,11 +42,8 @@ const participantMatch=`
     e.tank_id,e.strategy_id,s.digest AS strategy_digest,COALESCE(other.bot_version,m.system_opponent) AS system_opponent,other.tank_name AS opponent,
     e.rank_before,e.rank_after,e.rating_before,e.rating_after,e.points_before,e.points_after,
     other.points_before AS opponent_points_before,other.points_after AS opponent_points_after,
-    other.rank_before AS opponent_rank_before,other.rank_after AS opponent_rank_after
-  FROM entries e JOIN matches m ON m.id=e.match_id
-  JOIN strategies s ON s.id=e.strategy_id
-  LEFT JOIN entries other ON other.match_id=m.id AND other.slot<>e.slot
-  WHERE e.user_id=$1`;
+    other.rank_before AS opponent_rank_before,other.rank_after AS opponent_rank_after,lineup.participants
+  ${participantTables}`;
 
 function json(res,value,status=200) {
   res.statusCode=status;
@@ -139,7 +139,7 @@ async function route(req,res) {
   if (method==='GET' && path==='/api/leaderboard') {
     const by=url.searchParams.get('by');
     const user=await auth.identify(req);
-    return json(res,{season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,...await leaderboard(pool,by,user?.id)});
+    return json(res,{season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,...await leaderboard(pool,by,user?.id,url.searchParams.get('season') ?? SEASON)});
   }
   if (method==='POST' && path==='/api/v1/strategies') {
     const user=await identifyKey(pool,req.headers.authorization,'submit');
@@ -212,12 +212,14 @@ async function route(req,res) {
     const strategy=parseStrategy(source);
     return withPracticeSlot(async()=>{
       const opponent=await practiceOpponent(pool);
+      const player=await auth.identify(req);
+      const colors=await practiceColors(pool,player?.id,opponent?.strategy_id);
       const round=await simulate(new URL('./practice-round.mjs',import.meta.url),{
         strategies:[strategy,opponent?.strategy ?? LEGACY_EXAMPLE],seed:randomInt(1,2**32)
       });
       delete round.decisions;
       return json(res,{fallback:!opponent,replay:{
-        version:1,players:['我的策略',opponent?.tank_name ?? '示例对手'],rounds:[round]
+        version:1,players:['我的策略',opponent?.tank_name ?? '示例对手'],colors,rounds:[round]
       }});
     });
   }
@@ -248,6 +250,7 @@ async function route(req,res) {
   }
   if (path==='/api/loadout' && method==='GET') return json(res,await getLoadout(pool,user.id,url.searchParams.get('summary')==='1'));
   if (method==='POST' || method==='DELETE') await throttle('write:'+user.id,30);
+  if (path==='/api/colors' && method==='POST') return json(res,{colors:await saveColors(pool,user.id,await requestJson(req))});
   if (path==='/api/practice/batches' && method==='POST') {
     return sendPracticeBatch(res,await createPracticeBatch(pool,user.id,await requestJson(req)));
   }
@@ -320,13 +323,16 @@ async function route(req,res) {
     const id=requiredId(tankRoute[1]);
     await ownedTank(pool,id,user.id);
     if (method==='GET') {
-      const {rows}=await pool.query('SELECT id,rule_version,digest,strategy,created_at FROM strategies WHERE tank_id=$1 ORDER BY created_at DESC,id',
-        [id]);
-      return json(res,{versions:rows});
+      const {version,versions}=await getLoadout(pool,user.id,false,id);
+      return json(res,{version,versions});
     }
     const {source}=await requestJson(req);
     const data=strategyData(source);
-    const version=await transaction(pool,client=>saveVersion(client,id,data));
+    const version=await transaction(pool,async client=>{
+      const saved=await saveVersion(client,id,data);
+      await trimHistory(client,id);
+      return saved;
+    });
     return json(res,{version},201);
   }
   const challenges=path==='/api/challenges' || path==='/api/queue';
@@ -357,6 +363,7 @@ async function route(req,res) {
     if (!match) throw new HttpError(404,'找不到该场排位。');
     return json(res,{match:historyView(match)});
   }
+  if (path==='/api/history/stats' && method==='GET') return json(res,await historyStats(pool,user.id,url.searchParams));
   if (path==='/api/history' && method==='GET') {
     return json(res,await listPersonalHistory(pool,user.id,url.searchParams));
   }

@@ -1,0 +1,202 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {gunzipSync} from 'node:zlib';
+import {createHash} from 'node:crypto';
+import {simulateRound,roundPlaces,advanceObjective,createArenaGrid,resolveTarget,selectAction} from '../public/generated/engine.mjs';
+import {PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
+import {EXAMPLE} from '../src/strategy-spec.mjs';
+import {runMatch} from '../src/run-match.mjs';
+import {strategyData} from '../src/validation.mjs';
+import {trioResult} from '../public/trio-score.mjs';
+
+const quiet={version:EXAMPLE.version,rules:[],fallback:{move:'hold',shoot:'never'}};
+const entries=[0,1,2].map(slot=>({slot,tank_name:String(slot),strategy:slot===0?
+  {...EXAMPLE,mobility:{forward:115,reverse:90,turn:95}}:EXAMPLE}));
+
+test('pinned duel runners preserve historical replay geometry, every frame and private reviews',()=>{
+  for(const [engine_version,golden] of [
+    [PREVIOUS_V2_ENGINE_VERSION,'2d99b3a20aaa79204e8ee42411205c6d3dc17b14f489a15cf2e21a64d7e41b6c'],
+    [PREVIOUS_DUEL_ENGINE_VERSION,'9b93ed9af6732b53c78246885deeefad12c43a07984db8d2a0bec4080aa234f9']
+  ]) {
+    const {replay,decisions}=runMatch({entries:entries.slice(0,2),seed:33,engine_version});
+    assert.equal(createHash('sha256').update(gunzipSync(replay)).update(JSON.stringify(decisions)).digest('hex'),golden);
+    assert.throws(()=>runMatch({entries,seed:33,engine_version}),/Invalid pinned/);
+  }
+});
+
+test('ranked trio rotates each participant through the three identical starts and derives net scores',()=>{
+  const colored=entries.map((entry,slot)=>({...entry,tank_color:['#112233','#223344','#334455'][slot],bullet_color:'#abcdef'}));
+  const result=runMatch({entries:colored,seed:33});
+  assert.deepEqual(runMatch({entries:colored,seed:33}),result);
+  const replay=JSON.parse(gunzipSync(result.replay));
+  assert.deepEqual([replay.version,replay.players],[2,['0','1','2']]);
+  assert.deepEqual(replay.colors,colored.map(e=>({tank:e.tank_color,bullet:e.bullet_color})));
+  assert.deepEqual(trioResult(result.summary),{places:result.places,scores:result.scores,winner:result.winner});
+  assert.deepEqual(result.summary.map(r=>r.spawnOrder),[[0,1,2],[1,2,0],[2,0,1]]);
+  for(const [i,round] of replay.rounds.entries()) {
+    const {winner,durationTicks,outcome,places,scores,spawnOrder,seed}=round;
+    assert.deepEqual({winner,durationTicks,outcome,places,scores,spawnOrder,seed},result.summary[i]);
+    assert.equal(seed,33);
+    assert.equal(scores.reduce((a,b)=>a+b,0),0);
+    assert.deepEqual(round.walls,replay.rounds[0].walls);
+    assert.deepEqual(round.objective,replay.rounds[0].objective);
+    assert.deepEqual(round.frames[0].tanks.map(t=>t[0]),spawnOrder);
+    assert.deepEqual(round.frames[0].tanks.map(t=>t.slice(1,4)),replay.rounds[0].frames[0].tanks.map(t=>t.slice(1,4)));
+    for(const frame of round.frames) {
+      assert.equal(frame.capture.length,3);
+      assert.equal(frame.laserOwners.length,frame.lasers.length);
+      assert.ok(frame.bullets.every(b=>spawnOrder.includes(b[4])));
+    }
+    assert.ok(result.decisions[i].every(events=>events.length>0));
+    assert.ok(!('decisions' in round));
+  }
+  assert.ok(replay.rounds.some(r=>r.frames.some(f=>f.bullets.some(b=>b[4]===2))));
+  assert.throws(()=>runMatch({entries,seed:33,round_count:5}));
+});
+
+test('elimination ties, surviving ties and capture on the last tick assign competition places',()=>{
+  const players=entries.map(({slot:id})=>({id,x:20,y:0,alive:false}));
+  assert.deepEqual(roundPlaces(players,[100,200,200],null),[3,1,1]);
+  assert.deepEqual(roundPlaces(players,[300,300,300],null),[1,1,1]);
+  players[0].alive=players[2].alive=true;
+  assert.deepEqual(roundPlaces(players,[null,80,null],null),[1,3,1]);
+  const circle={x:0,y:0,radius:10,activationTick:3600,requiredTicks:300};
+  const progress=[299,0,100];
+  players[0].x=players[2].x=0;
+  assert.equal(advanceObjective(5100,circle,progress,players),null);
+  assert.deepEqual(progress,[299,0,100]);
+  players[0].x=players[2].x=20;
+  assert.equal(advanceObjective(5101,circle,progress,players),null);
+  players[0].x=0;
+  const capture=advanceObjective(5400,circle,progress,players);
+  assert.deepEqual(capture,{winner:0,outcome:'capture'});
+  assert.deepEqual(roundPlaces(players,[null,80,null],capture.winner),[1,3,2]);
+  players[1].alive=true;
+  assert.deepEqual(roundPlaces(players,[null,null,null],0),[1,2,2]);
+  assert.deepEqual(trioResult([{places:[1,1,3]},{places:[3,1,1]},{places:[1,3,1]}]),
+    {places:[1,1,1],scores:[0,0,0],winner:null});
+});
+
+test('relative aliases stay fixed across spawn rotations and missing targets interrupt dependent rules',()=>{
+  const players=[{id:2,x:1,y:0,alive:true},{id:1,x:-1,y:0,alive:true},{id:0,x:0,y:0,alive:true}];
+  const mine=players[2];
+  assert.equal(resolveTarget(mine,players).id,1);
+  assert.equal(resolveTarget(players[0],players,'other1').id,0);
+  assert.equal(resolveTarget(mine,players,'other2').id,2);
+  const action={move:'retreat',moveTarget:'other1',aim:'enemy',aimTarget:'other2',shoot:'never',minDurationMs:1000};
+  const declaration={...quiet,rules:[{when:[{field:'enemyDistancePx',op:'lte',value:2000,target:'other2'}],do:action}]};
+  assert.doesNotThrow(()=>strategyData(JSON.stringify(declaration)));
+  const slots=[declaration,quiet,quiet].map((strategy,slot)=>({slot,strategy}));
+  const round=simulateRound(slots,53,[1,2,0]);
+  assert.deepEqual([round.decisions[0][0].rule,round.decisions[0][0].moveTarget,round.decisions[0][0].aimTarget],[0,1,2]);
+  const duel=simulateRound(slots.slice(0,2),53,false);
+  assert.ok(duel.decisions[0].every(e=>e.rule===null && e.aimTarget===1));
+  const mem={until:0},byTarget=selector=>resolveTarget(mine,players,selector)?{enemyDistancePx:42}:null;
+  const available=(a,conditions)=>[a.moveTarget,a.aimTarget,...conditions.map(c=>c.target)].every(t=>!t || byTarget(t));
+  assert.equal(selectAction(declaration,mem,{},1,byTarget,available).rule,0);
+  players[0].alive=false;
+  assert.equal(selectAction(declaration,mem,{},2,byTarget,available).rule,-1);
+  assert.equal(resolveTarget(mine,players,'other2'),null);
+  assert.equal(resolveTarget(mine,players).id,1);
+});
+
+// Probe the built release in isolation so the assertions use the real physics functions and
+// collision constants without exporting mutable game state in the application bundle.
+const release=new URL('../public/generated/engine.mjs',import.meta.url);
+const source=(await readFile(release,'utf8')).replace("'./strategy-spec.mjs'",JSON.stringify(new URL('./strategy-spec.mjs',release).href));
+const inspection=`
+  export function inspectMap(seed) {
+    gameState={gameplaySeed:seed};
+    arenaRandom=gameplayRandom;
+    generateMaze();
+    const starts=pickSpreadSpawnCells(3),size=mazeDim.cellSize;
+    const spawns=starts.map(({r,c})=>({x:(c+.5)*size,y:(r+.5)*size}));
+    return {grid:gameState.grid,walls:gameState.walls,size,spawns,wall:WALL_THICK,diameter:2*TANK_RADIUS};
+  }
+  export function drive(x,y,angle,distance) {
+    const tank={x,y,angle};
+    for(let i=0;i<Math.ceil(distance);i++) moveTank(tank,1,0,1/activeRules.tankSpeed);
+    return tank;
+  }
+  export function bounceAt(x,y) {
+    // Keep both living tanks far from the probe in the initialized round.
+    const b={x:x-7,y,vx:175,vy:0,life:8,age:1,radius:3,ownerId:0,type:'normal'};
+    gameState.bullets=[b];
+    for(const tank of gameState.tanks) {tank.x=40;tank.y=40;tank.shieldTimer=2;}
+    stepPhysics(FIXED_DT);
+    return [b.x,b.vx];
+  }
+  export function nextCell(a,b) {return findNextCellBFS(a.r,a.c,b.r,b.c);}
+`;
+const probe=await import('data:text/javascript;base64,'+Buffer.from(source+inspection).toString('base64'));
+
+test('interior opposing collision faces, partial projections, route exits and objective across fixed seeds',()=>{
+  const widths=new Set(),shapes=new Set();
+  const seeds=[1,4294967295,...Array.from({length:64},(_,i)=>Math.imul(i+1,0x9e3779b1)>>>0)];
+  for(const seed of seeds) {
+    const {grid,walls,size,spawns,wall,diameter}=probe.inspectMap(seed);
+    const graph=createArenaGrid(grid,size,spawns,seed);
+    const starts=spawns.map(graph.tile);
+    assert.equal(new Set(starts).size,3);
+    const cells=grid.flat(),walkable=cells.map((cell,id)=>cell.walkable?id:-1).filter(id=>id>=0);
+    for(const start of starts) assert.ok(walkable.every(id=>graph.distance[start][id]<255));
+    const costs=walkable.map(id=>{
+      const ds=starts.map(start=>graph.distance[start][id]);
+      return [Math.max(...ds)-Math.min(...ds),ds.reduce((a,b)=>a+b,0),id];
+    }).sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
+    assert.deepEqual(costs.find(c=>c[2]===graph.objectiveId).slice(0,2),costs[0].slice(0,2));
+    assert.deepEqual(graph.objective,createArenaGrid(grid,size,[spawns[2],spawns[0],spawns[1]],seed).objective);
+    shapes.add(JSON.stringify(walkable));
+    // Split on every wall endpoint. Within each positive projection span inspect all
+    // consecutive parallel interior faces, without assuming the segments' lengths align.
+    for(const [axis,cross] of [['x','y'],['y','x']]) {
+      const extent=(axis==='x'?grid[0].length:grid.length)*size;
+      const segments=walls.filter(w=>w[axis+'1']===w[axis+'2'] && w[axis+'1']>0 && w[axis+'1']<extent);
+      const cuts=[...new Set(segments.flatMap(w=>[w[cross+'1'],w[cross+'2']]))].sort((a,b)=>a-b);
+      let seen=0;
+      for(let i=1;i<cuts.length;i++) {
+        const projection=(cuts[i-1]+cuts[i])/2;
+        const coordinates=segments.filter(w=>w[cross+'1']<projection && w[cross+'2']>projection)
+          .map(w=>w[axis+'1']).sort((a,b)=>a-b);
+        for(let j=1;j<coordinates.length;j++) {
+          const clearance=coordinates[j]-coordinates[j-1]-wall;
+          assert.ok(clearance>=3*diameter && clearance<=4*diameter,`seed ${seed} gap ${clearance}`);
+          widths.add(clearance); seen++;
+        }
+      }
+      assert.ok(seen>0);
+    }
+    // Cross an actual 90-degree junction, then drive into a closed face.
+    const junction=walkable.find(id=>graph.adjacent[id].length===4);
+    assert.notEqual(junction,undefined);
+    const cols=grid[0].length,here=graph.center(junction);
+    const left=graph.center(junction-1),after=probe.drive(left.x,left.y,0,size);
+    assert.ok(Math.hypot(after.x-here.x,after.y-here.y)<.01);
+    const down=probe.drive(after.x,after.y,Math.PI/2,size);
+    assert.ok(Math.hypot(down.x-here.x,down.y-here.y-size)<.01);
+    assert.ok(probe.nextCell(cells[junction-1],cells[junction+cols]));
+    const barrier=walkable.find(id=>cells[id].c<cols-1 && cells[id].walls.right);
+    const start=graph.center(barrier),stopped=probe.drive(start.x,start.y,0,size);
+    assert.equal(stopped.x,start.x+size/2-wall/2-diameter/2);
+  }
+  assert.ok(shapes.size>30);
+  assert.ok(widths.has(78) && widths.has(104));
+});
+
+test('recorded pickups share reachable map cells and a moving projectile reflects at the actual interior face',()=>{
+  const slots=[0,1,2].map(slot=>({slot,strategy:quiet}));
+  const seed=33;
+  const map=probe.inspectMap(seed);
+  const graph=createArenaGrid(map.grid,map.size,map.spawns,seed);
+  const round=probe.simulateRound(slots,seed,[0,1,2]);
+  const items=round.frames.flatMap(f=>f.powerups);
+  assert.ok(items.length);
+  assert.ok(items.every(([x,y])=>map.spawns.every(spawn=>graph.distance[graph.tile(spawn)][graph.tile({x,y})]<255)));
+  const index=map.grid.flat().findIndex(tile=>tile.walkable && tile.c>0 && tile.c<9 && tile.r>0 && tile.walls.right);
+  assert.ok(index>=0);
+  const start=graph.center(index),wallX=start.x+map.size/2;
+  const [x,vx]=probe.bounceAt(wallX,start.y);
+  assert.ok(vx<0);
+  assert.ok(x<=wallX-map.wall/2-3 && x>wallX-map.wall/2-5);
+});

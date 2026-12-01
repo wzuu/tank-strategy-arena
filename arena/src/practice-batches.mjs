@@ -9,6 +9,8 @@ import {practiceOpponent} from './ranking.mjs';
 import {simulate} from './simulation.mjs';
 import {HttpError,uuid} from './validation.mjs';
 import {sendReplayEnvelope} from './replay-response.mjs';
+import {practiceColors} from './player-colors.mjs';
+import {transaction} from './db.mjs';
 
 const BATCH_ROUNDS = 10;
 const MAX_REPLAY_BYTES = 40*1024*1024;
@@ -22,12 +24,12 @@ export async function withPracticeSlot(operation) {
   finally { activePractices--; }
 }
 
-async function simulateBatch(players,strategies,strategyId,digest) {
+async function simulateBatch(players,strategies,strategyId,digest,colors) {
   const review={slot:0,strategyId,digest,rounds:[]};
   const rounds = [];
   const wins = [0,0];
   async function* replayJson() {
-    yield '{"version":1,"players":'+JSON.stringify(players)+',"rounds":[';
+    yield '{"version":1,"players":'+JSON.stringify(players)+',"colors":'+JSON.stringify(colors)+',"rounds":[';
     for (let index=0;index<BATCH_ROUNDS;index++) {
       const round = await simulate(new URL('./practice-round.mjs',import.meta.url),{strategies,seed:randomInt(1,2**32)});
       review.rounds.push({round:index+1,events:round.decisions[0]});
@@ -65,23 +67,27 @@ async function runBatch(db,userId,requestId,tank,version) {
   const existing = await savedBatch(db,userId,requestId,tank,version);
   if (existing) return existing;
   const requestedTank=tank,requestedVersion=version;
-  return withPracticeSlot(async () => {
+  return withPracticeSlot(()=>transaction(db,async client=>{
     if (!tank) {
-      const loadout=await getLoadout(db,userId,true);
+      const loadout=await getLoadout(client,userId,true);
       if (!loadout.version) throw new HttpError(409,'请先在工作台提交出战策略。');
       tank=loadout.tank.id;
       version=loadout.version.id;
     }
-    const {rows:[player]} = await db.query(`
+    // An old unplayed version may fall outside the five-version window while
+    // the simulation runs. Keep it until the practice row acquires its own FK.
+    await client.query('SELECT pg_advisory_xact_lock_shared(hashtextextended($1,27))',[version]);
+    const {rows:[player]} = await client.query(`
       SELECT t.name,s.strategy,s.digest,clock_timestamp()::text AS started
       FROM tanks t JOIN strategies s ON s.tank_id=t.id
       WHERE t.owner_id=$1 AND t.id=$2 AND s.id=$3 AND s.rule_version=ANY($4)`,[userId,tank,version,COMPATIBLE_RULE_VERSIONS]);
     if (!player) throw new HttpError(404,'找不到适用于当前规则的坦克策略。');
-    const opponent = await practiceOpponent(db);
+    const opponent = await practiceOpponent(client);
     const names = [player.name,opponent?.tank_name ?? '示例对手'];
-    const result = await simulateBatch(names,[player.strategy,opponent?.strategy ?? LEGACY_EXAMPLE],version,player.digest);
+    const colors=await practiceColors(client,userId,opponent?.strategy_id);
+    const result = await simulateBatch(names,[player.strategy,opponent?.strategy ?? LEGACY_EXAMPLE],version,player.digest,colors);
     const id = randomUUID();
-    const inserted = await db.query(`
+    const inserted = await client.query(`
       INSERT INTO practice_batches
         (id,user_id,request_id,tank_id,strategy_id,tank_name,opponent_name,opponent_strategy_id,
          season,engine_version,rule_version,queued_at,rounds,winner_slot,replay,opponent_bot_version)
@@ -90,9 +96,9 @@ async function runBatch(db,userId,requestId,tank,version) {
     [id,userId,requestId,tank,version,...names,opponent?.strategy_id ?? null,
       SEASON,ENGINE_VERSION,RULE_VERSION,player.started,JSON.stringify(result.rounds),result.winnerSlot,result.replayGzip,opponent?.bot_version]);
     // Another instance can finish the same request first. Only return the committed replay.
-    if (!inserted.rowCount) return savedBatch(db,userId,requestId,requestedTank,requestedVersion);
+    if (!inserted.rowCount) return savedBatch(client,userId,requestId,requestedTank,requestedVersion);
     return {id,tank_id:tank,strategy_id:version,fallback:!opponent,replayGzip:result.replayGzip};
-  });
+  }));
 }
 
 export async function createPracticeBatch(db,userId,{tank,version,requestId}) {

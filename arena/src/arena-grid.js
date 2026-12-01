@@ -22,13 +22,14 @@ function createArenaGrid(grid, size, seeds, seed) {
     }
     return dist;
   });
-  const [a,b]=seeds.map(tile);
+  const starts=seeds.map(tile);
   // Begin at a seed-specific tile so tied candidates do not favor an absolute map edge.
   let objectiveId=0,best=Infinity;
   for(let offset=0;offset<count;offset++) {
     const id=((seed>>>0)%count+offset)%count;
-    if (distance[a][id]===255 || distance[b][id]===255) continue;
-    const cost=Math.abs(distance[a][id]-distance[b][id])*count*2+distance[a][id]+distance[b][id];
+    const walks=starts.map(start=>distance[start][id]);
+    if (walks.includes(255)) continue;
+    const cost=(Math.max(...walks)-Math.min(...walks))*count*starts.length+walks.reduce((a,b)=>a+b,0);
     if(cost<best){best=cost;objectiveId=id;}
   }
   return {size,adjacent,tile,center,distance,objectiveId,objective:{
@@ -45,6 +46,12 @@ function advanceObjective(tick,objective,capture,players) {
       return {winner:inside[0].id,outcome:'capture'};
   }
   return tick>=5400?{winner:null,outcome:'timeout'}:null;
+}
+
+// Larger finish values rank ahead. All tanks removed on the same physics tick tie.
+function roundPlaces(players,eliminated,capturer) {
+  const finish=eliminated.map((tick,slot)=>slot===capturer?Infinity:players.find(p=>p.id===slot).alive?Number.MAX_SAFE_INTEGER:tick);
+  return finish.map(value=>1+finish.filter(other=>other>value).length);
 }
 
 function routeInMaze(tank,target) {

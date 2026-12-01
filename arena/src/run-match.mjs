@@ -3,21 +3,31 @@ import {gzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 import {simulateRound} from '../public/generated/engine.mjs';
 import {simulateRound as simulateLegacyRound} from '../public/generated/engine-v1.mjs';
-import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
 import validate from '../public/generated/validate.mjs';
+import {simulateRound as simulateDuel} from '../public/generated/engine-duel-v2.mjs';
+import {trioResult,roundScores} from '../public/trio-score.mjs';
+import {entryColors} from './player-colors.mjs';
 
 export function runMatch({entries,seed,engine_version=ENGINE_VERSION,round_count=3}) {
   const legacy=PREVIOUS_ENGINE_VERSIONS.includes(engine_version);
   const previousV2=engine_version===PREVIOUS_V2_ENGINE_VERSION;
-  if (!legacy && !previousV2 && engine_version!==ENGINE_VERSION) throw new Error('Unsupported pinned engine');
-  if (entries.length !== 2 || !entries.every((entry,index) => entry.slot === index && validate(entry.strategy))) {
+  const duel=previousV2 || engine_version===PREVIOUS_DUEL_ENGINE_VERSION;
+  const trio=entries.length===3;
+  if (!legacy && !duel && engine_version!==ENGINE_VERSION) throw new Error('Unsupported pinned engine');
+  if ((entries.length!==2 && !(trio && engine_version===ENGINE_VERSION && round_count===3)) || !entries.every((entry,index) => entry.slot === index && validate(entry.strategy))) {
     throw new Error('Invalid pinned match entries');
   }
   const firstSeed = Number(seed);
   const derive=label=>createHash('sha256').update(label+':'+firstSeed).digest().readUInt32LE(0) || 1;
-  const simulate=legacy?simulateLegacyRound:(entries,seed,swap)=>simulateRound(entries,seed,swap,{previousV2});
+  const simulate=legacy?simulateLegacyRound:duel?(entries,seed,swap)=>simulateDuel(entries,seed,swap,{previousV2}):simulateRound;
   let rounds;
-  if (round_count===5 && !legacy) {
+  if(trio) {
+    rounds=[[0,1,2],[1,2,0],[2,0,1]].map(spawnOrder=>{
+      const round=simulate(entries,firstSeed,spawnOrder);
+      return {...round,scores:roundScores(round.places),seed:firstSeed,spawnOrder};
+    });
+  } else if (round_count===5 && !legacy) {
     const used=new Set([firstSeed]);
     function distinct(label) {
       let map=derive(label);
@@ -33,7 +43,8 @@ export function runMatch({entries,seed,engine_version=ENGINE_VERSION,round_count
     rounds=[simulate(entries,firstSeed,false),simulate(entries,firstSeed,true),simulate(entries,third,Boolean(third&1))];
   } else throw new Error('Unsupported pinned round count');
   const score = [0,0];
-  const summary = rounds.map(({winner,durationTicks,outcome}) => {
+  const summary = rounds.map(({winner,durationTicks,outcome,places,scores,seed,spawnOrder}) => {
+    if(trio) return {winner,durationTicks,outcome,places,scores,seed,spawnOrder};
     if (winner !== null) score[winner]++;
     return outcome?{winner,durationTicks,outcome}:{winner,durationTicks};
   });
@@ -42,8 +53,11 @@ export function runMatch({entries,seed,engine_version=ENGINE_VERSION,round_count
     delete round.decisions;
     return events;
   });
-  const replay = gzipSync(JSON.stringify({version:1,players:entries.map(({tank_name}) => tank_name),rounds}));
+  const aggregate=trio?trioResult(summary):{winner:score[0]===score[1]?null:score[0]>score[1]?0:1};
+  const colors=entries.map(entryColors);
+  const replay = gzipSync(JSON.stringify({version:trio?2:1,players:entries.map(({tank_name})=>tank_name),
+    ...(colors.some(Boolean)?{colors}:{}),...(trio?aggregate:{}),rounds}));
   if (replay.length > 12*1024*1024) throw new Error('Replay budget exceeded');
-  return {winner:score[0] === score[1] ? null : score[0] > score[1] ? 0 : 1,summary,replay,decisions};
+  return {...aggregate,summary,replay,decisions};
 }
 if (parentPort) parentPort.postMessage(runMatch(workerData));

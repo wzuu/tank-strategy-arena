@@ -5,13 +5,22 @@ import {sendReplayEnvelope} from './replay-response.mjs';
 const FORMAT_VERSION = 1;
 const utcFormat = 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"';
 const metadataColumns = `
-  h.id,h.type,h.season,h.kind,h.system_opponent,h.rule_version,h.engine_version,
+  h.id,h.type,h.season,h.kind,h.system_opponent,h.rule_version,h.engine_version,h.participants,
   to_char(h.queued_at AT TIME ZONE 'UTC','${utcFormat}') AS queued_at,
   to_char(h.completed_at AT TIME ZONE 'UTC','${utcFormat}') AS completed_at,
   h.rounds,h.winner_slot,h.slot,h.tank_name,h.opponent,h.rank_before,h.rank_after,h.rating_before,h.rating_after,
   h.ranking_mode,h.points_before,h.points_after,h.opponent_points_before,h.opponent_points_after,h.opponent_rank_before,h.opponent_rank_after`;
 
 function metadata(row) {
+  if (row.ranking_mode==='trio') {
+    const mine=row.participants[row.slot];
+    return {formatVersion:2,id:row.id,type:row.type,season:row.season,kind:row.kind,rankingMode:'trio',
+      ruleVersion:row.rule_version,engineVersion:row.engine_version,queuedAt:row.queued_at,completedAt:row.completed_at,
+      players:row.participants.map(p=>p.name),participants:row.participants,viewerSlot:row.slot,rounds:row.rounds,
+      score:row.participants.map(p=>p.score),places:row.participants.map(p=>p.place),winnerSlot:row.winner_slot,
+      result:mine.place===1?(row.winner_slot===null?'draw':'win'):'loss',rankBefore:mine.rankBefore,rankAfter:mine.rankAfter,
+      pointsBefore:mine.pointsBefore,pointsAfter:mine.pointsAfter};
+  }
   const score = [0,0];
   for (const {winner} of row.rounds ?? []) {
     if (winner===0 || winner===1) score[winner]++;
@@ -101,7 +110,8 @@ export async function downloadTrainingReplay(db,userId,matchId,res) {
   const {rows:[row]} = await db.query(`SELECT ${metadataColumns},h.replay,h.decision_review FROM ${historySource('all')}
     WHERE ${hasReplay} AND h.id=$2`,[userId,matchId]);
   if (!row) throw new HttpError(404,'找不到回放。');
-  return sendReplayEnvelope(res,{formatVersion:FORMAT_VERSION,match:metadata(row)},row.replay,{
+  const match=metadata(row);
+  return sendReplayEnvelope(res,{formatVersion:match.formatVersion ?? FORMAT_VERSION,match},row.replay,{
     'Content-Disposition':`attachment; filename="tank-arena-${row.id}.json"`
   },row.decision_review);
 }

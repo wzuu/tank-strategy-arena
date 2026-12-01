@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {simulateRound as archivedDuel} from '../public/generated/engine-duel-v2.mjs';
 import {simulateRound} from '../public/generated/engine.mjs';
 import {EXAMPLE,LEGACY_EXAMPLE} from '../src/strategy-spec.mjs';
 import doubao from '../src/doubao2.1.json' with {type:'json'};
@@ -57,7 +58,7 @@ test('only actual opposing eliminations are kill effects, including reflected an
     [683129967,false,LEGACY_EXAMPLE,'gatling'],[113005316,true,EXAMPLE,'missile']
   ]) {
     const b=weapon==='normal'?LEGACY_EXAMPLE:doubao;
-    const round=simulateRound([a,b].map((strategy,slot)=>({slot,strategy})),seed,swap);
+    const round=archivedDuel([a,b].map((strategy,slot)=>({slot,strategy})),seed,swap);
     const [event]=round.events.filter(e=>e.type==='kill');
     assert.equal(event.weapon,weapon);
     if(reflected!==undefined) assert.equal(event.reflected,reflected);
@@ -71,21 +72,28 @@ test('elimination by self-damage, capture and timeout show their own results wit
   const capture={...idle,fallback:{move:'capture',shoot:'never'}};
   for(const [a,b,seed,outcome] of [[LEGACY_EXAMPLE,doubao,2654435761,'elimination'],
     [capture,idle,41,'capture'],[idle,idle,41,'timeout']]) {
-    const round=simulateRound([a,b].map((strategy,slot)=>({slot,strategy})),seed,false);
+    const round=archivedDuel([a,b].map((strategy,slot)=>({slot,strategy})),seed,false);
     assert.equal(round.outcome,outcome);
     assert.equal(round.events.filter(e=>e.type==='kill').length,0);
   }
 });
-test('observing replay events leaves all physics frames, outcome and private decisions unchanged',()=>{
-  // Snapshot the pre-effects release 7fa2054 using its v2 example and frozen v1 example.
-  for(const [seed,expected] of [
-    [1,'8e71fbf56a16c961ac96581369e94578f86637e7bedac4bfe8003c91ee9d839f'],
-    [41,'70d669e3ecb0f231e6a564ffad9781695fd6222b3aeb54b4162ecfa7d83c3df7'],
-    [1729,'f8f852ccd0a2305c3baf295c973f5dea5c19e2970fc328624c44159eb8fb06a9']
-  ]) {
-    const {events,...round}=simulateRound([EXAMPLE,LEGACY_EXAMPLE].map((strategy,slot)=>({slot,strategy})),seed,false);
-    assert.equal(createHash('sha256').update(JSON.stringify(round)).digest('hex'),expected);
+test('observing three-player replays leaves all physics frames, results and private decisions unchanged',async()=>{
+  const url=new URL('../public/generated/engine.mjs',import.meta.url);
+  const code=(await readFile(url,'utf8')).replace("'./strategy-spec.mjs'",JSON.stringify(new URL('strategy-spec.mjs',url).href));
+  const start=code.lastIndexOf('function createReplayEventCapture(');
+  assert.ok(start>0);
+  const inert=code.slice(0,start)+"function createReplayEventCapture(){const skip=()=>{};return {movement:skip,advance:skip,sample:skip,finish:skip,kill:skip,sound:skip,events:()=>[],sounds:[]};}";
+  const {simulateRound:unobserved}=await import('data:text/javascript;base64,'+Buffer.from(inert).toString('base64'));
+  const entries=[EXAMPLE,LEGACY_EXAMPLE,doubao].map((strategy,slot)=>({slot,strategy}));
+  for (const seed of [1,41,1729]) {
+    const {events,sounds,...actual}=simulateRound(entries,seed,false);
+    const {events:unused,sounds:empty,...expected}=unobserved(entries,seed,false);
+    assert.deepEqual(actual,expected);
     assert.ok(events.length);
+    assert.ok(sounds.some(e=>e.type==='fire'));
+    for (const kill of events.filter(e=>e.type==='kill')) {
+      assert.ok(sounds.some(e=>e.type==='explosion' && e.tick===kill.tick));
+    }
   }
 });
 test('playback has one slow window per effect, kill priority, terminal hold and a reversible seek clock',()=>{

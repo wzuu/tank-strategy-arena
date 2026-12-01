@@ -44,6 +44,11 @@ button:disabled{opacity:.42;cursor:not-allowed}
 :focus-visible{outline:2px solid #2563a6;outline-offset:3px}
 .toolbar{flex:none;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
 .toolbar .btn{min-height:38px}
+.replay-sound{display:flex;align-items:center;gap:10px;font-size:.85rem}
+.replay-sound input{max-width:155px;min-width:42px;flex:1;accent-color:var(--ink)}
+.replay-sound button{min-height:40px;min-width:65px}
+.replay-sound button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+.replay-sound output{min-width:4ch;font-variant-numeric:tabular-nums}
 .replaybar{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#18181b;color:#fff;border-radius:var(--r);font-size:12px}
 .replaybar input{flex:1;min-width:0;accent-color:#ef4444}
 .replaybar select{background:#27272a;color:#fff;border-color:#52525b}
@@ -164,6 +169,11 @@ th{color:var(--ink-2);font-size:12px}
 .scoreboard{padding:10px 14px;background:#fff;border:1px solid var(--line-2);border-radius:var(--r)}
 .scoreboard .match-hud{gap:9px;padding-bottom:6px}
 .teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:center}
+.teams.trio{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 6px}
+.teams.trio .team{grid-row:1;min-width:0;border:0;padding:0;text-align:center}
+.teams.trio .team strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.teams.trio .points{grid-row:2;grid-column:1/-1;display:grid;grid-template-columns:1fr 0 1fr 0 1fr;gap:0;text-align:center;font-size:22px}
+#boardSeason{max-width:100%}
 .team{min-width:0;display:grid;gap:2px;border-inline-start:4px solid var(--accent);padding-inline:9px}
 .team.away{text-align:right;border:0;border-inline-end:4px solid #6b539b}
 .scoreboard[data-first="1"] .team{border-color:#6b539b}
@@ -213,12 +223,34 @@ th{color:var(--ink-2);font-size:12px}
 #waitTitle{font-size:clamp(16px,3vw,24px);font-weight:750}
 .wait-teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;width:min(100%,460px);gap:10px;margin-bottom:5px}
 .wait-teams strong{overflow-wrap:anywhere;line-height:1.15;font-size:clamp(16px,3vw,25px);color:#9a442a}
-.wait-teams strong:last-child{color:#624080}
+.wait-teams strong:last-child,.wait-teams #waitOpponent{color:#624080}
+.wait-teams.trio{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.wait-teams.trio span{display:none}
+.wait-teams.trio strong{max-height:3.5em;overflow:hidden}
+.wait-teams.trio #waitThird{color:#24665b}
 .wait-teams span{font-size:12px;letter-spacing:.12em;font-weight:800;color:#625c58}
 .wait-pulse{display:flex;gap:5px}
 .wait-pulse i{width:6px;height:6px;border-radius:50%;background:#9f6a4c}
 .wait-actions{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
 .wait-actions a{color:#624080;font-weight:650}
+.color-form{display:grid;gap:12px}
+.color-form label{display:inline-flex;gap:8px;align-items:center}
+.color-form input[type="color"]{width:44px;height:36px;padding:3px;cursor:pointer}
+#colorPreview{width:200px;max-width:100%;border:1px solid #aaa;border-radius:8px}
+.history-stats{margin-block:18px 24px;padding-block:14px;border-block:1px solid #bdbdbd}
+.history-stats h2,.history-stats h3,.history-stats p{margin:0 0 8px}
+#statsTotals{font-weight:650}
+#resultChart,#trendChart{display:block;width:100%}
+#resultChart{height:16px;border-radius:4px;margin-bottom:16px}
+#trendChart{height:136px}
+.stats-legend{display:flex;gap:16px;font-size:.85rem}
+.stats-legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;background:#197354}
+.stats-legend span:nth-child(2)::before{background:#ad7217}
+.stats-legend span:nth-child(3)::before{background:#a64850}
+#statsDetails summary{cursor:pointer;margin-top:8px}
+#statsDetails table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#statsDetails th,#statsDetails td{padding:4px;text-align:right}
+#statsDetails th:first-child{text-align:left}
 .rank-wait[data-state="invalid"] .wait-pulse,.rank-wait[data-state="replay-error"] .wait-pulse{display:none}
 @media(prefers-reduced-motion:no-preference){
   .wait-teams strong:first-child{animation:wait-entry .28s ease-out}

@@ -126,7 +126,7 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     await postgres.query('INSERT INTO tanks(id,owner_id,name) VALUES($1,$2,$3)',[tankId,legacyId,'旧坦克']);
     const oldInvite=await invite({usedBy:legacyId});
     const existing=await google('legacy');
-    assert.deepEqual(await account(existing),{id:legacyId,nickname:'老玩家'});
+    assert.deepEqual(await account(existing),{id:legacyId,nickname:'老玩家',colors:null});
     const garage=await fetch(base+'/api/tanks',{headers:{cookie:existing}});
     assert.equal((await garage.json()).tanks[0].id,tankId);
     const prepare=cookie=>post('/api/ai-key/prepare',{},cookie);

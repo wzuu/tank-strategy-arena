@@ -7,6 +7,7 @@ import {pool} from '../src/db.mjs';
 const clientOrigin=process.env.PUBLIC_ORIGIN;
 if (clientOrigin!=='http://127.0.0.1:4174' || process.env.ARENA_DEV!=='1') throw new Error('Expected loopback iOS test configuration');
 const script=await readFile(new URL('./ios-safari-browser.mjs',import.meta.url));
+const audioProbe=await readFile(new URL('./replay-audio-probe.mjs',import.meta.url));
 const [arenaRequest]=server.listeners('request');
 server.removeListener('request',arenaRequest);
 let done=false;
@@ -73,6 +74,10 @@ server.on('request',(req,res)=>{
     res.writeHead(200,{'Content-Type':'application/javascript','Cache-Control':'no-store'});
     return res.end(script);
   }
+  if (path==='/__ios/audio-probe.mjs') {
+    res.writeHead(200,{'Content-Type':'application/javascript','Cache-Control':'no-store'});
+    return res.end(audioProbe);
+  }
   if (path==='/__ios/event' && req.method==='POST') {
     if (req.headers.origin!==clientOrigin) {res.writeHead(403);return res.end();}
     let body='';
@@ -86,7 +91,7 @@ server.on('request',(req,res)=>{
       if (data.status==='verified' && data.stage==='save-and-decode-history-mp4' && nativeFile) {
         const {savedBytes,video,duration,playedTo,canShare}=data.detail;
         nativePlayback=savedBytes===nativeFile.savedBytes && video?.[0]===640 && video[1]===464 &&
-          duration>0 && playedTo>0 && canShare===true;
+          duration>0 && playedTo>0 && canShare===true && data.detail.audioPeak>.0001 && data.detail.exportPeak>.0001;
       }
       console.log(JSON.stringify(data));
       res.end('ok',()=>{

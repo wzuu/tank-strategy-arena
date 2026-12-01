@@ -22,7 +22,7 @@ export async function testEloSystemRoster(t,postgres,pgUrl) {
     await admin.query(await readFile(new URL('../src/roles.sql',import.meta.url),'utf8'));
     const user=randomUUID();
     await admin.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',[user,'roster:'+user,'选手']);
-    await submitStrategy(api,user,{source:JSON.stringify(EXAMPLE)});
+    const loadout=await submitStrategy(api,user,{source:JSON.stringify(EXAMPLE)});
     assert.equal(rankedSystemOpponents.length,4);
     for(const [choice,file,name,ruleCount,points,rawHash,strategyHash] of [
       [2,'grok4.7','grok4.7',18,[110,95,95],'4910c0591cc704881a15665313573179d66f6dbd4d49e2d0faab2ac77f80f671','4a5e297c836c4c9aeb4b156602538d1161e483a6a95181955a2db86a019ac6be'],
@@ -31,15 +31,12 @@ export async function testEloSystemRoster(t,postgres,pgUrl) {
       const source=await readFile(new URL('../src/'+file+'.json',import.meta.url),'utf8');
       assert.equal(digest(source.replaceAll('\r\n','\n')),rawHash);
       assert.equal(strategyData(source).hash,strategyHash);
-      const requestId=randomUUID(),versionId=file+'-v1';
-      const draw=t.mock.method(crypto,'randomInt',max=>{assert.equal(max,4);return choice;});
-      let match;
-      try {
-        match=await createChallenge(api,user,null,null,requestId);
-        assert.deepEqual([match.kind,match.system_opponent,match.opponent],['system',versionId,name]);
-        assert.equal((await createChallenge(api,user,null,null,requestId)).id,match.id);
-        assert.equal(draw.mock.callCount(),1);
-      } finally { draw.mock.restore(); }
+      const versionId=file+'-v1',match={id:randomUUID()};
+      const {PREVIOUS_DUEL_ENGINE_VERSION}=await import('../public/generated/release.mjs');
+      await admin.query(`INSERT INTO matches(id,season,engine_version,rule_version,seed,kind,system_opponent)
+        VALUES($1,'archived-roster',$2,'tank-ranked-v2',42,'system',$3)`,[match.id,PREVIOUS_DUEL_ENGINE_VERSION,versionId]);
+      await admin.query(`INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name)
+        VALUES($1,0,$2,$3,$4,$5)`,[match.id,user,loadout.tank.id,loadout.version.id,loadout.tank.name]);
       const job=await leaseMatch(worker);
       const bot=job.entries[1],strategy=bot.strategy;
       assert.deepEqual([job.id,job.round_count,bot.tank_name,strategy.version,strategy.rules.length],

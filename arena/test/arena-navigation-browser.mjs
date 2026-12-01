@@ -47,7 +47,8 @@ export async function testArenaNavigation(browser,origin,device={}) {
   }
   try {
     const rules=await (await page.request.get(origin+'/api/rules')).json();
-    const points=rules.rankingMode==='points',rounds=points?5:3;
+    assert.equal(rules.rankingMode,'trio');
+    const points=true,rounds=3;
     assert.equal(rules.rankedRounds,rounds);
     const loadIdentity=await holdResponse('/api/me');
     await page.goto(origin);
@@ -82,7 +83,8 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await page.locator('#submitStrategy').click();
     const {tank,version}=await (await submitting).json();
     assert.equal(tank.name,'测试玩家 C');
-    await page.locator('#guideRank').click();
+    await page.locator('#guideSelection').getByText(new RegExp(tank.name)).waitFor();
+    await nav('/');
     assert.equal(new URL(page.url()).pathname,'/');
     assert.equal(await page.locator('#arenaTank').textContent(),tank.name);
     assert.match(await page.locator('#arenaVersion').textContent(),new RegExp(version.digest.slice(0,8)));
@@ -118,7 +120,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
     assert.equal(Number(await page.locator('#seek').inputValue()),middle);
     for (let index=1;index<rounds;index++) await finishRound(index);
     await page.locator('#rankResult').waitFor();
-    const liveScore=await page.locator('#points0').textContent()+' : '+await page.locator('#points1').textContent();
+    const liveScore=(await page.locator('#points0,#points1,#points2').allTextContents()).join(' : ');
     assert.ok((await page.locator('#rankScore').textContent()).includes(liveScore));
     assert.equal(await page.locator('#rankRounds li').count(),rounds);
     assert.equal(await page.locator('#clipEvents li').count(),rounds);
@@ -146,16 +148,11 @@ export async function testArenaNavigation(browser,origin,device={}) {
     const again=responseAt('/api/challenges');
     await page.locator('#rankAgain').click();
     const againResponse=await again;
-    if (points && standing.rank===1) {
-      assert.equal(againResponse.status(),409);
-      await page.locator('#queueStatus').getByText(/暂无可挑战的更高积分对手/).waitFor();
-      assert.equal(await page.locator('#rankResult').isVisible(),true);
-    } else {
-      assert.equal(againResponse.status(),202);
-      const next=(await againResponse.json()).match;
-      assert.notEqual(next.id,first.id);
-      await waitForSettlement(next.id);
-    }
+    assert.equal(againResponse.status(),202);
+    const next=(await againResponse.json()).match;
+    assert.notEqual(next.id,first.id);
+    assert.equal(next.participants.length,3);
+    await waitForSettlement(next.id);
     const other=await context.newPage();
     await other.goto(origin+'/history');
     await other.locator('#historyMember').waitFor();
