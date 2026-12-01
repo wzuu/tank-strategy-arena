@@ -58,6 +58,19 @@
             <div class="stage" id="stage">
               <div class="canvas-wrap">
                 <canvas id="battle" width="836" height="532" aria-label="坦克对战画面"></canvas>
+                <div id="rankWaiting" class="rank-wait" hidden>
+                  <div id="waitTeams" class="wait-teams" hidden aria-label="本场对阵">
+                    <strong id="waitOwn"></strong><span aria-hidden="true">VS</span><strong id="waitOpponent"></strong>
+                  </div>
+                  <p id="waitTitle" role="status"></p>
+                  <div class="wait-pulse" aria-hidden="true"><i></i><i></i><i></i></div>
+                  <p id="waitDetail" class="hint" hidden></p>
+                  <div class="wait-actions">
+                    <button id="waitRetryReplay" type="button" hidden>重新加载本场回放</button>
+                    <button id="waitRetryMatch" type="button" hidden>重新发起排位</button>
+                    <a id="waitHistory" data-route href="/history" hidden>前往对战历史</a>
+                  </div>
+                </div>
                 <span id="replayLabel" class="pill" hidden></span>
                 <p id="battleStatus" class="pill battle-status" role="status" hidden></p>
                 <button type="button" class="btn primary" id="nextPractice" hidden><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始下一局</span></button>

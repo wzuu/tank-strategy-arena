@@ -21,8 +21,8 @@ async function player(name) {
   const loadout=await submitStrategy(api,id,{source:JSON.stringify(LEGACY_EXAMPLE)});
   return {id,...loadout};
 }
-async function start(player) {
-  return createChallenge(api,player.id,null,null);
+async function start(player,key) {
+  return createChallenge(api,player.id,null,null,key);
 }
 function outcomes(winners) {
   const net=winners.reduce((s,w)=>s+(w===0?1:w===1?-1:0),0);
@@ -42,6 +42,7 @@ try {
   await migrate(admin);
   await admin.query(await readFile(new URL('../src/roles.sql',import.meta.url),'utf8'));
   const a=await player('低分'),b=await player('同分甲'),c=await player('同分乙'),d=await player('较高');
+  const retryAfterQualification=randomUUID();
   for (const [p,winners] of [[a,[1,1,1,1,1]],[b,[0,1,null,null,null]],[c,[null,null,null,null,null]],[d,[0,0,0,1,null]]]) {
     const placement=await start(p);
     assert.deepEqual([placement.kind,placement.opponent,placement.round_count],['qualification','doubao2.1',5]);
@@ -60,7 +61,7 @@ try {
         assert.deepEqual(spawn(rounds[i],0),spawn(rounds[i+1],1));
         assert.deepEqual(spawn(rounds[i],1),spawn(rounds[i+1],0));
       }
-      await assert.rejects(start(a),noOpponent);
+      await assert.rejects(start(a,retryAfterQualification),noOpponent);
     }
   }
   const board=await leaderboard(api,'points',a.id);
@@ -69,7 +70,7 @@ try {
   await assert.rejects(start(d),noOpponent);
   const stable=b.id<c.id ? b : c,other=stable===b?c:b;
   const predicted=await submitStrategy(api,stable.id,{source:JSON.stringify(EXAMPLE)});
-  const picked=await start(a);
+  const picked=await start(a,retryAfterQualification);
   assert.equal(picked.opponent,stable.tank.name);
   const latest=await submitStrategy(api,stable.id,{source:JSON.stringify({...EXAMPLE,rules:[]})});
   const first=await finish(picked,[null,null,null,null,null]);

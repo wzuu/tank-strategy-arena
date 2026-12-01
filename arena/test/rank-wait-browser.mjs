@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+
+const frame=tick=>({tick,tanks:[[0,100,100,0,true,0,null],[1,400,250,2,true,0,null]],powerups:[],bullets:[],lasers:[]});
+const rounds=Array.from({length:5},(_,i)=>({width:836,height:532,winner:i<4?0:1,outcome:'elimination',
+  durationTicks:90,walls:[],frames:[frame(0),frame(45),frame(90)]}));
+const names=['云杉','白桦'],clip={version:1,players:names,rounds};
+const version={id:'wait-version',digest:'abcdef0123456789'};
+const tank={id:'wait-tank',name:names[0]};
+const gate=()=>{let release;const ready=new Promise(resolve=>{release=resolve;});return {ready,release};};
+
+export async function testRankWaitBrowser(browser,origin) {
+  async function scenario(mode,viewport,reducedMotion,work) {
+    const context=await browser.newContext({viewport,reducedMotion});
+    const page=await context.newPage(),errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    const accepting=gate(),replaying=gate();
+    let posts=0,status='queued',match=null;
+    const replays=[],keys=[];
+    function current() {
+      if(!match) return null;
+      const complete=status==='completed';
+      return {...match,status,has_replay:complete,
+        failure_reason:status==='invalid'?'服务端多次尝试后仍未能完成本场模拟。':null,
+        ...(complete?{completed_at:new Date().toISOString(),rounds:rounds.map(({winner,outcome,durationTicks})=>({winner,outcome,durationTicks})),
+          winner_slot:0,points_after:106,rank_after:2,opponent_points_before:111,opponent_points_after:105,
+          opponent_rank_before:1,opponent_rank_after:3}:{})};
+    }
+    await page.route('**/api/**',async route=>{
+      const path=new URL(route.request().url()).pathname;
+      const send=(json,status=200)=>route.fulfill({status,json});
+      if(path==='/api/me') return send({user:{id:'wait-user',nickname:'等待验收'},dev:true});
+      if(path==='/api/loadout') return send({tank,version,versions:[version]});
+      if(path==='/api/strategy-drafts') return send({drafts:[]});
+      if(path==='/api/leaderboard') return send({rankingMode:'points',rankedRounds:5,standing:{points:status==='completed'?106:100,rank:2},rows:[]});
+      if(path==='/api/history') return send({matches:current()?[current()]:[]});
+      if(path==='/api/challenges' && route.request().method()==='GET') return send({match:['queued','running'].includes(status)?current():null});
+      if(path==='/api/challenges') {
+        posts++;
+        keys.push(await route.request().headerValue('idempotency-key'));
+        if(posts===1) await accepting.ready;
+        if(mode==='business' && posts===1) return send({error:'暂无可挑战的更高积分对手'},409);
+        if(mode==='lost' && posts>1) {
+          assert.equal(keys[1],keys[0]);
+          return send({ok:true,match:current()},202);
+        }
+        status='queued';
+        match={id:'wait-match-'+posts,ranking_mode:'points',kind:'challenge',round_count:5,slot:0,
+          tank_name:names[0],opponent:names[1],tank_id:tank.id,strategy_id:version.id,strategy_digest:version.digest,
+          points_before:100,rank_before:3,queued_at:new Date(Date.now()-(mode==='slow'?20000:0)).toISOString()};
+        const accepted=current();
+        if(mode==='quick' || mode==='retry' || mode==='lost' || posts>1) status='completed';
+        if(mode==='lost') return route.abort('failed');
+        return send({ok:true,match:accepted},202);
+      }
+      if(path==='/api/challenges/'+match?.id) return send({match:current()});
+      if(path==='/api/matches/'+match?.id+'/replay') {
+        replays.push(match.id);
+        if(mode==='retry' && replays.length===1) return send({error:'回放暂时无法读取。'},503);
+        await replaying.ready;
+        return send(clip);
+      }
+      return route.continue();
+    });
+    try {
+      await page.goto(origin+'/');
+      await page.locator('#queue:enabled').waitFor();
+      await page.locator('#queue').click();
+      await page.getByRole('button',{name:'正在准备对战',exact:true}).waitFor();
+      await page.locator('#queue').evaluate(b=>b.click());
+      assert.equal(await page.locator('#rankWaiting').isVisible(),true);
+      await page.waitForFunction(()=>document.querySelector('#waitTitle').textContent==='正在准备对战');
+      accepting.release();
+      await work({page,releaseReplay:replaying.release,setStatus:value=>{status=value;},posts:()=>posts,replays,keys});
+      assert.deepEqual(errors,[]);
+    } finally {
+      accepting.release();replaying.release();
+      await context.close();
+    }
+  }
+  await scenario('quick',{width:1280,height:800},'no-preference',async({page,releaseReplay,posts,replays})=>{
+    await page.getByText('正在加载本场回放',{exact:true}).waitFor();
+    assert.deepEqual(await page.locator('#waitTeams strong').allTextContents(),names);
+    assert.equal(await page.locator('#rankScore').textContent(),'');
+    assert.equal(await page.locator('#arenaStanding').isVisible(),false);
+    releaseReplay();
+    await page.waitForFunction(()=>document.querySelector('#rankWaiting').hidden && document.querySelector('#play').textContent==='暂停');
+    assert.equal(await page.locator('#round').inputValue(),'0');
+    assert.equal(await page.locator('#rankResult').isVisible(),false);
+    assert.equal(await page.locator('#rankChange').textContent(),'');
+    await page.locator('#round').selectOption('4');
+    await page.locator('#play').click();
+    await page.locator('#rankResult').waitFor();
+    assert.match(await page.locator('#rankScore').textContent(),/4 : 1/);
+    assert.match(await page.locator('#rankChange').textContent(),/100.*106/);
+    assert.equal(posts(),1);assert.deepEqual(replays,['wait-match-1']);
+  });
+  await scenario('slow',{width:390,height:844},'reduce',async({page,setStatus,releaseReplay,posts})=>{
+    await page.locator('#waitHistory').waitFor();
+    setStatus('running');
+    await page.getByText('正在模拟对战',{exact:true}).waitFor();
+    assert.match(await page.locator('#waitDetail').textContent(),/仍在模拟/);
+    assert.doesNotMatch(await page.locator('#rankWaiting').textContent(),/\d+%/);
+    assert.equal(await page.locator('.wait-pulse i').first().evaluate(el=>getComputedStyle(el).animationName),'none');
+    setStatus('completed');releaseReplay();
+    await page.locator('#waitHistory').click();
+    const card=page.locator('#history .match-record').filter({hasText:names[1]});
+    await card.getByRole('button',{name:'回放'}).click();
+    await page.locator('#historyPlayer #replayControls').waitFor();
+    assert.equal(await page.locator('#rankWaiting').isVisible(),false);
+    assert.equal(posts(),1);
+  });
+  await scenario('invalid',{width:1280,height:800},'no-preference',async({page,setStatus,releaseReplay,posts})=>{
+    await page.locator('#waitTeams').waitFor();setStatus('invalid');
+    await page.locator('#waitRetryMatch').waitFor();
+    assert.match(await page.locator('#waitDetail').textContent(),/多次尝试/);
+    await page.locator('#waitRetryMatch').click();
+    releaseReplay();
+    await page.locator('#arenaPlayer #replayControls').waitFor();
+    assert.equal(posts(),2);
+  });
+  await scenario('retry',{width:390,height:844},'no-preference',async({page,releaseReplay,posts,replays})=>{
+    await page.locator('#waitRetryReplay').waitFor();
+    assert.equal(await page.locator('#waitRetryMatch').isVisible(),false);
+    assert.equal(await page.locator('#rankResult').isVisible(),false);
+    await page.locator('#waitRetryReplay').click();
+    releaseReplay();
+    await page.locator('#arenaPlayer #replayControls').waitFor();
+    assert.deepEqual(replays,['wait-match-1','wait-match-1']);assert.equal(posts(),1);
+  });
+  await scenario('lost',{width:390,height:844},'no-preference',async({page,releaseReplay,posts,replays,keys})=>{
+    await page.waitForFunction(()=>document.querySelector('#queueStatus').textContent.includes('暂未确认排位请求'));
+    await page.reload();
+    await page.getByRole('button',{name:'确认上次排位'}).waitFor();
+    assert.equal(posts(),1);
+    await page.locator('#queue').click();
+    releaseReplay();
+    await page.locator('#arenaPlayer #replayControls').waitFor();
+    assert.ok(keys[0] && keys[0]===keys[1]);
+    assert.deepEqual(replays,['wait-match-1']);
+  });
+  await scenario('business',{width:1280,height:800},'no-preference',async({page,releaseReplay,keys,posts})=>{
+    await page.getByText('暂无可挑战的更高积分对手',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'开始排位',exact:true}).click();
+    releaseReplay();
+    await page.locator('#arenaPlayer #replayControls').waitFor();
+    assert.equal(posts(),2);
+    assert.ok(keys[0] && keys[1] && keys[0]!==keys[1]);
+  });
+}

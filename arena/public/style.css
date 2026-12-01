@@ -208,3 +208,24 @@ th{color:var(--ink-2);font-size:12px}
   .teams{gap:6px}
   .team{padding-inline:5px}
 }
+.rank-wait{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;text-align:center;background:rgba(250,248,244,.95);overflow:auto}
+.rank-wait p{margin:0}
+#waitTitle{font-size:clamp(16px,3vw,24px);font-weight:750}
+.wait-teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;width:min(100%,460px);gap:10px;margin-bottom:5px}
+.wait-teams strong{overflow-wrap:anywhere;line-height:1.15;font-size:clamp(16px,3vw,25px);color:#9a442a}
+.wait-teams strong:last-child{color:#624080}
+.wait-teams span{font-size:12px;letter-spacing:.12em;font-weight:800;color:#625c58}
+.wait-pulse{display:flex;gap:5px}
+.wait-pulse i{width:6px;height:6px;border-radius:50%;background:#9f6a4c}
+.wait-actions{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.wait-actions a{color:#624080;font-weight:650}
+.rank-wait[data-state="invalid"] .wait-pulse,.rank-wait[data-state="replay-error"] .wait-pulse{display:none}
+@media(prefers-reduced-motion:no-preference){
+  .wait-teams strong:first-child{animation:wait-entry .28s ease-out}
+  .wait-teams strong:last-child{animation:wait-away .28s ease-out}
+  .wait-pulse i{animation:wait-dot 1.1s ease-in-out infinite}
+  .wait-pulse i:nth-child(2){animation-delay:.15s}.wait-pulse i:nth-child(3){animation-delay:.3s}
+  @keyframes wait-entry{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}
+  @keyframes wait-away{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
+  @keyframes wait-dot{50%{opacity:.35;transform:translateY(-2px)}}
+}

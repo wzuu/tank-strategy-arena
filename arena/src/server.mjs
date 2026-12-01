@@ -32,6 +32,8 @@ const mime = {html:'text/html',css:'text/css',mjs:'text/javascript',txt:'text/pl
 const auth = createAuth(pool,config);
 const participantMatch=`
   SELECT m.id,m.kind,m.season,m.status,m.ranking_mode,m.round_count,m.rule_version,m.queued_at,m.queued_at::text AS cursor_time,
+    CASE WHEN m.status='invalid' AND m.attempts>=3 THEN '服务端多次尝试后仍未能完成本场模拟。'
+      WHEN m.status='invalid' THEN '服务端未能完成本场模拟。' END AS failure_reason,
     m.completed_at,m.rounds,m.winner_slot,COALESCE(octet_length(m.replay),0)>0 AS has_replay,e.slot,e.tank_name,
     e.tank_id,e.strategy_id,s.digest AS strategy_digest,m.system_opponent,other.tank_name AS opponent,
     e.rank_before,e.rank_after,e.rating_before,e.rating_after,e.points_before,e.points_after,
@@ -330,7 +332,11 @@ async function route(req,res) {
   if (challenges && method==='POST') {
     const {tank,version}=await requestJson(req);
     const implicit=tank===undefined && version===undefined;
-    const match=await createChallenge(pool,user.id,implicit ? null : requiredId(tank),implicit ? null : requiredId(version));
+    let match=await createChallenge(pool,user.id,implicit ? null : requiredId(tank),implicit ? null : requiredId(version),req.headers['idempotency-key']);
+    if(match.repeated) {
+      const {rows:[original]}=await pool.query(participantMatch+' AND m.id=$2 AND e.slot=0',[user.id,match.id]);
+      match=historyView(original);
+    }
     return json(res,{ok:true,match},202);
   }
   if (path==='/api/queue' && method==='DELETE') {
@@ -366,7 +372,7 @@ export const server=createServer({requestTimeout:12000,headersTimeout:8000},(req
     if (res.headersSent) return res.destroy();
     if (error instanceof HttpError) return json(res,{error:error.message},error.status);
     // Keep uploaded strategies, cookies, database strings and OIDC details out of logs.
-    console.error('arena_request_error');
+    console.error('arena_request_error',/^[A-Z0-9]{5}$/.test(error.code)?error.code:'unknown');
     return json(res,{error:'服务暂不可用。'},503);
   });
 });

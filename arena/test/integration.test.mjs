@@ -420,9 +420,15 @@ test('PostgreSQL permissions and online match workflow', {timeout:180_000}, asyn
       const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
       try {
         await (await import('./replay-effects-browser.mjs')).testReplayEffectsBrowser(browser,origin);
+        await (await import('./rank-wait-browser.mjs')).testRankWaitBrowser(browser,origin);
         await testArenaNavigation(browser,origin);
         await testPlayerGuide(browser,origin);
       } finally {await browser.close();}
+    });
+    await t.test('ranked submissions recover the original match after disconnection and settlement',async()=>{
+      if(!worker || worker.exitCode!==null || worker.signalCode!==null) startWorker();
+      const {testChallengeRequests}=await import('./challenge-request-fixture.mjs');
+      await testChallengeRequests({postgres,origin,createTank,addVersion,completed,request});
     });
   } finally {
     if (worker && worker.exitCode===null && worker.signalCode===null) {worker.kill('SIGTERM');await once(worker,'exit');}

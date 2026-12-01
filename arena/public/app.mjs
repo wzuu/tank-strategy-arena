@@ -35,16 +35,24 @@ function showDialog(id) {
   }
   if (!$(id).open) $(id).showModal();
 }
-async function api(path, method='GET', value, signal) {
-  const response=await fetch(path,{method,signal,headers:value===undefined ? {} : {'Content-Type':'application/json'},
+async function api(path, method='GET', value, signal, headers={}) {
+  const response=await fetch(path,{method,signal,headers:value===undefined ? headers : {...headers,'Content-Type':'application/json'},
     body:value===undefined ? undefined : JSON.stringify(value)});
-  const data=await response.json();
+  let data;
+  try {data=await response.json();}
+  catch(cause) {
+    if (cause.name==='AbortError') throw cause;
+    throw Object.assign(new Error('服务响应格式异常（HTTP '+response.status+'），请重试。',{cause}),{status:response.status});
+  }
   if (!response.ok) throw Object.assign(new Error(data.error || '请求失败。'),{status:response.status});
   return data;
 }
 function bind(id,event,fn,notice='accountFeedback') {
   $(id).addEventListener(event,async input=>{
-    try { await fn(input); } catch(error) { text(notice,error.message); }
+    try { await fn(input); } catch(error) {
+      text(notice,error.message);
+      $(id).dispatchEvent(new CustomEvent('arena-action-error',{bubbles:true,detail:error}));
+    }
   });
 }
 function option(value,label) {
@@ -161,7 +169,10 @@ async function refreshBoard() {
 }
 function showHomeStanding() {
   const standing=state.standing;
-  $('arenaStanding').hidden=!state.user || state.rankingMode!=='points' || !standing;
+  const match=state.challenge;
+  const awaitingResult=submittingChallenge || pendingRank || unfinished(match) ||
+    (match?.status==='completed' && match.has_replay && !(liveId===match.id && liveFinished));
+  $('arenaStanding').hidden=!state.user || state.rankingMode!=='points' || !standing || awaitingResult;
   if ($('arenaStanding').hidden) return;
   const info=standing.rank==null?'尚未定级，首场将对阵 doubao2.1。':
     '赛季积分 '+standing.points+' · 第 '+standing.rank+' 名'+(standing.rank===1?'（榜首，可接受其他玩家挑战）':'');
@@ -187,6 +198,8 @@ function practiceScore(rounds) {
 let submittingChallenge=false,challengesKnown=false;
 let challengeError='';
 let challengeRequest=0;
+let pendingRank=null;
+let waitingSince=0,replayFailure=null,progressError='',pendingTimer=0,readingPending=false;
 let accountKnown=false,loadoutReady=false,replacingAccount=false,accountCheck=null;
 const identitySignal='arena-active-account';
 function announceAccount(user) {
@@ -204,7 +217,7 @@ function reloadAccount() {
 }
 async function verifyAccount() {
   if (replacingAccount || !accountKnown) return false;
-  if (!accountCheck) accountCheck=api('/api/me').then(({user})=>{
+  if (!accountCheck) accountCheck=api('/api/me','GET',undefined,AbortSignal.timeout(12000)).then(({user})=>{
     if (user?.id!==state.user?.id) reloadAccount();
     return !replacingAccount;
   }).finally(()=>{accountCheck=null;});
@@ -225,6 +238,38 @@ function systemMatchLabel(match) {
   if (match?.kind==='qualification') return '积分定级赛 · '+match.opponent;
   if (match?.kind==='placement') return '定级赛 · 系统示例';
   return match?.kind==='system' ? '系统排位 · '+match.opponent : '';
+}
+function showRankWaiting(match) {
+  const layer=$('rankWaiting');
+  const pending=match?.status==='queued' || match?.status==='running';
+  const loading=match?.status==='completed' && match.has_replay && !isLivePlayer();
+  let mode='';
+  if(route==='/') {
+    if(submittingChallenge) mode='prepare';
+    else if(pending) mode=match.status;
+    else if(match?.status==='invalid') mode='invalid';
+    else if(loading) mode=replayFailure?.id===match.id?'replay-error':'replay';
+  }
+  layer.hidden=!mode;
+  if(!mode) return;
+  layer.dataset.state=mode;
+  const long=pending && waitingSince && Date.now()-waitingSince>=10000;
+  const title={prepare:'正在准备对战',queued:'对阵已确定，等待模拟',running:'正在模拟对战',replay:'正在加载本场回放',
+    invalid:'本场模拟失败','replay-error':'本场回放加载失败'}[mode];
+  if($('waitTitle').textContent!==title) text('waitTitle',title);
+  const names=mode!=='prepare' && match?.tank_name && match?.opponent;
+  $('waitTeams').hidden=!names;
+  if(names){text('waitOwn',match.tank_name);text('waitOpponent',match.opponent);}
+  let detail='';
+  if(mode==='invalid') detail=match.failure_reason || '服务端未能完成本场模拟。';
+  if(mode==='replay-error') detail=replayFailure.message;
+  if(pending && mode!=='prepare') detail=progressError ||
+    (long?(mode==='running'?'仍在模拟，可稍后从对战历史观看。':'仍在等待服务端模拟，可稍后从对战历史查看。'):'');
+  $('waitDetail').hidden=!detail;
+  if($('waitDetail').textContent!==detail) text('waitDetail',detail);
+  $('waitHistory').hidden=!(long || mode==='replay-error' || mode==='invalid');
+  $('waitRetryMatch').hidden=mode!=='invalid';
+  $('waitRetryReplay').hidden=mode!=='replay-error';
 }
 function showChallenge() {
   const match=state.challenge;
@@ -249,24 +294,27 @@ function showChallenge() {
   text('arenaOpponent',inMatch && match.opponent?'本场对手　'+match.opponent:'');
   if (route==='/' && !state.clip) scoreboard.clear(inMatch?match.tank_name:tank?.name,inMatch?match.opponent:null);
 
-  $('queue').hidden=Boolean(needsStrategy || complete);
+  $('queue').hidden=!submittingChallenge && !pendingRank && Boolean(needsStrategy || complete);
+  text('queue',submittingChallenge?'正在准备对战':pending?'对战已受理':pendingRank?'确认上次排位':'开始排位');
   $('queue').disabled=!accountKnown || submittingChallenge || pending || Boolean(state.user && (!loadoutReady || !challengesKnown || !version));
   $('prepareStrategy').hidden=!needsStrategy;
-  $('rankResult').hidden=!finished;
+  $('rankResult').hidden=!finished || submittingChallenge || Boolean(pendingRank);
   $('rankAgain').disabled=submittingChallenge || !version;
   $('rankReplay').hidden=!match?.has_replay;
   const label=systemMatchLabel(match) || (match?rankedLabel(match):'排位挑战');
   let message=loadoutChanged?'下一场的出战策略已更新。':'';
-  if (submittingChallenge) message='正在提交挑战。';
+  if (submittingChallenge) message='正在准备对战。';
   else if (state.user && !challengesKnown) message='正在读取排位状态…';
   else if (match?.status==='queued') message=label+'，已创建，等待服务端模拟。';
   else if (match?.status==='running') message=label+'，正在模拟，结束后自动结算。';
   else if (match?.status==='invalid') message=label+'，未能结算，可重新发起。';
   else if (complete) {
-    const {score,result}=matchResult(match);
     const opponent=systemMatchLabel(match)?'':' · '+match.opponent;
     const count=match.round_count ?? match.rounds?.length;
-    message=label+opponent+(finished?'，已结算。':'，已结算，正在播放'+(count?' '+count+' 局':'')+'回放。');
+    message=label+opponent+(finished?'，已结算。':isLivePlayer()?'，正在播放'+(count?' '+count+' 局':'')+'回放。':'，回放已就绪。');
+  }
+  if(finished && !submittingChallenge) {
+    const {score,result}=matchResult(match);
     text('rankScore',result+'（'+score+'）');
     text('rankChange',rankingChange(match));
     if ($('rankRounds').dataset.match!==match.id) {
@@ -274,9 +322,28 @@ function showChallenge() {
       $('rankRounds').replaceChildren(...roundLines(match.rounds ?? [],players));
       $('rankRounds').dataset.match=match.id;
     }
+  } else if($('rankScore').textContent) {
+    text('rankScore','');text('rankChange','');$('rankRounds').replaceChildren();delete $('rankRounds').dataset.match;
   }
   text('queueStatus',challengeError || message);
+  showRankWaiting(match);
+  showHomeStanding();
+  schedulePendingRead();
   guide.render();
+}
+function schedulePendingRead(delay=1000) {
+  const pending=state.challenge?.status==='queued' || state.challenge?.status==='running';
+  if(!pending || route!=='/' || document.hidden || submittingChallenge || replacingAccount) {
+    clearTimeout(pendingTimer);pendingTimer=0;return;
+  }
+  if(pendingTimer || readingPending) return;
+  pendingTimer=setTimeout(async()=>{
+    pendingTimer=0;
+    readingPending=true;
+    try { await refreshChallenge(); }
+    catch { progressError='暂时无法读取对战状态，正在重新连接。'; }
+    finally {readingPending=false;showChallenge();}
+  },delay);
 }
 function rememberChallenge(match) {
   if (state.challenge?.id!==match?.id) {
@@ -285,21 +352,26 @@ function rememberChallenge(match) {
     if (route==='/') clearPlayer();
     liveId=null;
     liveFinished=false;
+    replayFailure=null;
+    progressError='';
+    waitingSince=0;
   }
   state.challenge=match;
+  if(unfinished(match) && !waitingSince) waitingSince=Date.parse(match.queued_at) || Date.now();
   try {
     const key='arena-challenge:'+state.user.id;
     if (match) sessionStorage.setItem(key,match.id);
     else sessionStorage.removeItem(key);
   } catch { /* The open page still tracks the challenge without storage. */ }
+  if(pendingRank && match && match.id!==pendingRank.previous) {
+    pendingRank=null;
+    writeStored('pending-rank',null);
+  }
 }
 async function refreshChallenge() {
   if (!state.user || submittingChallenge) return;
   const request=++challengeRequest;
-  const {match}=await api('/api/challenges');
-  if (request!==challengeRequest) return;
-  if (match) rememberChallenge(match);
-  else if (unfinished(state.challenge)) {
+  if (unfinished(state.challenge)) {
     try {
       const result=await api('/api/challenges/'+encodeURIComponent(state.challenge.id));
       if (request===challengeRequest) rememberChallenge(result.match);
@@ -308,7 +380,13 @@ async function refreshChallenge() {
       if (error.status!==404) throw error;
       rememberChallenge(null);
     }
+  } else {
+    const {match}=await api('/api/challenges');
+    if(request!==challengeRequest) return;
+    if(match) rememberChallenge(match);
   }
+  if(request!==challengeRequest) return;
+  progressError='';
   challengesKnown=true;
   showChallenge();
   await openLiveMatch();
@@ -362,6 +440,8 @@ async function initAccount() {
   text('accountStatus',user?'为坦克保存策略后即可排位。':
     dev?'当前为本地体验，请选择测试账号。':'登录后保存策略和参加排位。');
   if (user) {
+    pendingRank=readStored('pending-rank');
+    if(pendingRank) challengeError='上次排位请求尚未确认。请重试以读取原场。';
     try {
       const id=sessionStorage.getItem('arena-challenge:'+user.id);
       if (id) state.challenge={id};
@@ -418,6 +498,7 @@ function finishLiveMatch() {
   liveFinished=true;
   savePosition();
   showChallenge();
+  refreshBoard().catch(error=>text('boardStatus',error.message));
 }
 function clearPlayer() {
   stop();
@@ -443,7 +524,8 @@ function clearPlayer() {
 }
 async function openLiveMatch() {
   const match=state.challenge;
-  if (route!=='/' || match?.status!=='completed' || !match.has_replay || isLivePlayer() || loadingLive===match.id) return;
+  if (route!=='/' || match?.status!=='completed' || !match.has_replay || isLivePlayer() ||
+    loadingLive===match.id || replayFailure?.id===match.id) return;
   const user=state.user;
   loadingLive=match.id;
   try {
@@ -451,12 +533,18 @@ async function openLiveMatch() {
     if (state.user!==user || state.challenge?.id!==match.id || route!=='/') return;
     const saved=readStored('progress');
     const resume=saved?.id===match.id?saved:{};
+    if(!Array.isArray(clip.rounds) || !clip.rounds.length || clip.rounds.some(r=>!r.frames?.length))
+      throw new Error('回放数据尚不可用。');
     liveId=match.id;
     liveFinished=Boolean(resume.finished);
     loadClip(clip,'排位回放',systemMatchLabel(match),null,null,resume,match);
     showChallenge();
   } catch(error) {
-    if (route==='/' && state.challenge?.id===match.id) text('queueStatus','回放加载失败，将自动重试。'+error.message);
+    if (state.user===user && state.challenge?.id===match.id && route==='/') {
+      liveId=null;
+      replayFailure={id:match.id,message:error.message};
+      showChallenge();
+    }
   } finally {
     if (loadingLive===match.id) loadingLive=null;
   }
@@ -476,6 +564,7 @@ function mountRoute(path) {
   }
   clearPlayer();
   route=path;
+  if(path!=='/') { $('rankWaiting').hidden=true;schedulePendingRead(); }
   for (const [url,entry] of pages) $(entry.id).hidden=url!==path;
   for (const link of $('siteNav').querySelectorAll('a')) {
     if (link.pathname===path) link.setAttribute('aria-current','page');
@@ -837,17 +926,39 @@ async function submitChallenge() {
   showChallenge();
   try {
     if (!await verifyAccount()) return;
-    const {match}=await api('/api/challenges','POST',{});
+    if(!pendingRank) {
+      pendingRank={key:crypto.randomUUID(),previous:state.challenge?.id ?? null};
+      writeStored('pending-rank',pendingRank);
+    }
+    const {match}=await api('/api/challenges','POST',{},AbortSignal.timeout(15000),{'Idempotency-Key':pendingRank.key});
     if (replacingAccount) return;
     rememberChallenge(match);
+    pendingRank=null;
+    writeStored('pending-rank',null);
+    // Fetch the accepted match immediately. Fast jobs can already have a replay.
+    clearTimeout(pendingTimer);pendingTimer=0;
   } catch(error) {
-    challengeError=error.message;
+    if([400,401,403,404,409,422].includes(error.status) || error.message==='排位已暂停。' ||
+      (error.status===429 && error.message.includes('主动发起'))) {
+      pendingRank=null;writeStored('pending-rank',null);
+      challengeError=error.message;
+    } else if(error.status===429) challengeError=error.message+' 可稍后确认上次排位。';
+    else challengeError=pendingRank?'暂未确认排位请求。可重试上次请求，以同一编号确认结果。':'暂时无法确认登录状态，请重新发起排位。';
   } finally {
     submittingChallenge=false;
+    schedulePendingRead(0);
     showChallenge();
+    void openLiveMatch();
   }
 }
 bind('queue','click',submitChallenge,'queueStatus');
+bind('waitRetryMatch','click',submitChallenge,'queueStatus');
+bind('waitRetryReplay','click',async()=>{
+  if(replayFailure?.id!==state.challenge?.id) return;
+  replayFailure=null;
+  showChallenge();
+  await openLiveMatch();
+},'queueStatus');
 bind('rankAgain','click',submitChallenge,'queueStatus');
 bind('rankReplay','click',()=>{
   if (!isLivePlayer()) return;
@@ -912,7 +1023,7 @@ setInterval(async()=>{
   refreshing=true;
   try {
     if (!await verifyAccount()) return;
-    const [,changed]=await Promise.all([refreshChallenge(),refreshHistory(),loadLoadout(true)]);
+    const [,changed]=await Promise.all([pendingTimer || readingPending ? null : refreshChallenge(),refreshHistory(),loadLoadout(true)]);
     if (changed || ++cycles%4===0) await refreshBoard();
   } catch(error) {text('accountFeedback',error.message);}
   finally {refreshing=false;}

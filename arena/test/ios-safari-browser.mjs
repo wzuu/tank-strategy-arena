@@ -3,6 +3,14 @@ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const visible=selector=>Boolean($(selector)?.getClientRects().length);
 let stage='loading';
 let lastControl='';
+let actionError;
+function errorSite(error) {
+  const frames=String(error?.stack ?? '').split('\n').map(line=>line.match(/([\w-]+\.mjs):(\d+):(\d+)/)?.[0]).filter(Boolean);
+  return {name:error?.name,status:error?.status,frames:frames.slice(0,6)};
+}
+document.addEventListener('arena-action-error',event=>{
+  actionError={control:event.target.id,...errorSite(event.detail),cause:errorSite(event.detail?.cause)};
+});
 function check(value,message) {
   if (!value) throw new Error(message);
 }
@@ -145,7 +153,8 @@ async function run() {
   await tap('#guideImport');
   await tap('#fillExample');
   await tap('#submitStrategy');
-  await until(()=>visible('#guideRank'),'published default strategy');
+  await until(()=>visible('#guideRank') || actionError?.control==='strategyForm','published default strategy',30000);
+  check(visible('#guideRank'),'The strategy form reported an error');
   await tap('#guideRank');
   await until(()=>visible('#queue') && !$('#queue').disabled,'prepared player rank button');
   window.scrollTo(0,0);
@@ -190,7 +199,7 @@ async function run() {
 }
 function reportFailure(error) {
   const viewport=window.visualViewport;
-  return report('failed',{message:error?.message ?? String(error),stack:error?.stack,lastControl,focus:document.activeElement?.id,
+  return report('failed',{message:error?.message ?? String(error),name:error?.name,stack:error?.stack,actionError,lastControl,focus:document.activeElement?.id,
     dialog:$('dialog[open]')?.id,viewport:[viewport.width,viewport.height,viewport.offsetTop,viewport.scale],
     feedback:['#strategyError','#strategyStatus','#guideFeedback','#queueStatus'].map(id=>$(id)?.textContent).filter(Boolean)});
 }

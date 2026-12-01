@@ -1,11 +1,14 @@
-import {createServer,request} from 'node:http';
 import {readFile} from 'node:fs/promises';
+import {server} from '../src/server.mjs';
+import {pool} from '../src/db.mjs';
 
-// Loopback test proxy: preserve the real page, CSP, assets, cookies, API and worker.
-// Only the HTML served to this simulator gets an extra same-origin test module.
-const clientOrigin='http://127.0.0.1:4174';
-const upstream='http://127.0.0.1:4173';
+// Safari connects to the application's own Node HTTP parser, request stream and database.
+// Test-only routes collect results. The ordinary app module loads the check after startup.
+const clientOrigin=process.env.PUBLIC_ORIGIN;
+if (clientOrigin!=='http://127.0.0.1:4174' || process.env.ARENA_DEV!=='1') throw new Error('Expected loopback iOS test configuration');
 const script=await readFile(new URL('./ios-safari-browser.mjs',import.meta.url));
+const [arenaRequest]=server.listeners('request');
+server.removeListener('request',arenaRequest);
 let done=false;
 let nativeFile=null,nativeSaved=false;
 function end(code,reason) {
@@ -14,10 +17,38 @@ function end(code,reason) {
   clearTimeout(deadline);
   console.log(reason);
   process.exitCode=code;
-  server.close();
+  server.close(()=>void pool.end());
   server.closeAllConnections();
 }
-const server=createServer((req,res)=>{
+function apiTag(url) {
+  const path=url.split('?')[0];
+  return ['/api/me','/api/dev-session','/api/loadout','/api/strategies','/api/challenges'].includes(path)?path:null;
+}
+server.on('clientError',(error,socket)=>{
+  console.error('http_rejected',error.code ?? 'unknown');
+  if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+  else socket.destroy();
+});
+server.on('request',(req,res)=>{
+  const tag=apiTag(req.url);
+  if (tag) {
+    console.log('http_request',req.method,tag,'length',req.headers['content-length'] ?? 'none',
+      'chunked',req.headers['transfer-encoding']==='chunked','hostMatches',req.headers.host==='127.0.0.1:4174');
+    res.once('finish',()=>console.log('http_response',req.method,tag,res.statusCode,res.getHeader('content-type') ?? 'none'));
+  }
+  if (!req.url.startsWith('/__ios/')) {
+    if (req.url==='/app.mjs' && req.method==='GET') {
+      const end=res.end;
+      res.end=function(chunk,encoding,callback) {
+        if (res.statusCode===200) {
+          if (chunk!=null) res.write(chunk,encoding);
+          return end.call(res,"\nvoid import('/__ios/check.mjs');\n",callback);
+        }
+        return end.call(res,chunk,encoding,callback);
+      };
+    }
+    return arenaRequest(req,res);
+  }
   if (req.headers.host!==new URL(clientOrigin).host || !req.url.startsWith('/') || /^\/[\\/]/.test(req.url) || req.url.includes('\\')) {
     res.writeHead(400);return res.end();
   }
@@ -53,24 +84,8 @@ const server=createServer((req,res)=>{
       });
     });
   }
-  const headers={...req.headers,host:'127.0.0.1:4173'};
-  if (headers.origin===clientOrigin) headers.origin=upstream;
-  const forwarded=request(upstream,{path:target.pathname+target.search,method:req.method,headers},reply=>{
-    if (req.method==='POST' && ['/api/strategies','/api/challenges'].includes(path)) console.log(req.method,path,reply.statusCode);
-    const html=req.method==='GET' && reply.headers['content-type']?.startsWith('text/html');
-    if (!html) { res.writeHead(reply.statusCode,reply.headers); return reply.pipe(res); }
-    let source='';
-    reply.setEncoding('utf8');
-    reply.on('data',chunk=>{source+=chunk;});
-    reply.on('end',()=>{
-      const headers={...reply.headers,'cache-control':'no-store'};
-      delete headers['content-length'];
-      res.writeHead(reply.statusCode,headers);
-      res.end(source.replace('</body>','<script type="module" src="/__ios/check.mjs"></script></body>'));
-    });
-  });
-  forwarded.on('error',()=>{if (!res.headersSent) res.writeHead(502);res.end();});
-  req.pipe(forwarded);
+  res.writeHead(404);res.end();
 });
 const deadline=setTimeout(()=>end(1,'Timed out waiting for MobileSafari; see the last completed stage and screenshot.'),420000);
+await pool.query('SELECT 1 FROM settings LIMIT 1');
 server.listen(4174,'127.0.0.1',()=>console.log('Waiting for MobileSafari at '+clientOrigin));

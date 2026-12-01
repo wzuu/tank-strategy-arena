@@ -1,4 +1,4 @@
-import {randomUUID, randomInt} from 'node:crypto';
+import {createHash,randomUUID,randomInt} from 'node:crypto';
 import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,SEASON} from '../public/generated/release.mjs';
 import {COMPATIBLE_RULE_VERSIONS,LEGACY_EXAMPLE,RULE_VERSION} from './strategy-spec.mjs';
 import {getLoadout} from './garage.mjs';
@@ -6,7 +6,7 @@ import {RANKED_MODE,RANKED_ROUNDS,ACTIVE_SEASON} from './ranking-mode.mjs';
 import {pointsStanding,pointsDefender,pointsLeaderboard,pointsPracticeOpponent,settlePoints} from './points.mjs';
 import doubaoStrategy from './doubao2.1.json' with {type:'json'};
 import {transaction} from './db.mjs';
-import {HttpError} from './validation.mjs';
+import {HttpError,uuid} from './validation.mjs';
 
 const originalExample = Object.freeze({id:'builtin-example-v1',name:'系统示例'});
 const doubao = Object.freeze({id:'doubao2.1-v1',name:'doubao2.1'});
@@ -47,10 +47,28 @@ async function selectDefender(client, user) {
   return defender;
 }
 
-export async function createChallenge(db, user, tank, version) {
+function rankedRequestId(user,key) {
+  if(!uuid(key)) throw new HttpError(422,'排位请求编号须为 UUID。');
+  // Domain-separated UUIDv8. The same client key belongs to a separate match for each player.
+  const bytes=createHash('sha256').update('arena-ranked-request\0'+user+'\0'+key.toLowerCase()).digest();
+  bytes[6]=(bytes[6]&15)|0x80;
+  bytes[8]=(bytes[8]&63)|0x80;
+  const hex=bytes.subarray(0,16).toString('hex');
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+}
+export async function createChallenge(db, user, tank, version, key) {
+  const id=key===undefined?randomUUID():rankedRequestId(user,key);
   return transaction(db, async client => {
     // Opposite-direction challenges share the same pair cap.
     await client.query('SELECT pg_advisory_xact_lock(812036)');
+    if(key!==undefined) {
+      const {rows:[original]}=await client.query('SELECT tank_id,strategy_id FROM entries WHERE match_id=$1 AND user_id=$2 AND slot=0',[id,user]);
+      if(original) {
+        if((tank && tank.toLowerCase()!==original.tank_id) || (version && version.toLowerCase()!==original.strategy_id))
+          throw new HttpError(409,'该请求编号已用于另一套出战策略。');
+        return {id,repeated:true};
+      }
+    }
     if (!(await client.query('SELECT ranked_enabled FROM settings WHERE id=true')).rows[0].ranked_enabled) {
       throw new HttpError(503,'排位已暂停。');
     }
@@ -86,7 +104,6 @@ export async function createChallenge(db, user, tank, version) {
       defender=await selectDefender(client,user);
       kind=defender ? 'challenge' : 'system';
     }
-    const id=randomUUID();
     await client.query(`
       INSERT INTO matches(id,kind,season,engine_version,rule_version,seed,system_opponent,ranking_mode)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[id,kind,ACTIVE_SEASON,ENGINE_VERSION,RULE_VERSION,randomInt(1,2**32),defender ? null : doubao.id,RANKED_MODE]);

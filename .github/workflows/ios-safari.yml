@@ -19,23 +19,39 @@ jobs:
       - name: Select and boot a portrait iPhone
         timeout-minutes: 6
         run: |
-          xcodebuild -version
-          xcrun simctl list devices available --json > "$RUNNER_TEMP/ios-devices.json"
-          udid=$(python3 - "$RUNNER_TEMP/ios-devices.json" <<'PY'
-          import json, sys
-          devices = json.load(open(sys.argv[1]))["devices"]
-          preferred = ["iPhone 16e", "iPhone 14", "iPhone 13", "iPhone 12", "iPhone 16", "iPhone 17"]
-          choices = [(preferred.index(d["name"]), tuple(-int(v) for v in runtime.split("iOS-")[-1].split("-")), d)
-                     for runtime, items in devices.items() if ".iOS-" in runtime for d in items
-                     if d.get("isAvailable") and d["name"] in preferred]
-          if not choices:
-              raise SystemExit("No supported iPhone simulator installed: " + str(list(devices)))
-          _, _, phone = min(choices, key=lambda item: item[:2])
-          print(phone["name"], phone["udid"], file=sys.stderr)
-          print(phone["udid"])
+          phone=$(python3 - <<'PY'
+          import glob, json, os, subprocess, sys
+          preferred = ["iPhone 16e", "iPhone 14", "iPhone 13", "iPhone 12"]
+          default = subprocess.check_output(["xcode-select", "-p"], text=True).strip()
+          for developer in dict.fromkeys([default] + sorted(glob.glob("/Applications/Xcode*.app/Contents/Developer"), reverse=True)):
+              env = dict(os.environ, DEVELOPER_DIR=developer)
+              try:
+                  sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"], env=env, text=True).strip()
+                  devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"], env=env))["devices"]
+              except subprocess.CalledProcessError:
+                  continue
+              supported = tuple(map(int, sdk.split(".")[:2]))
+              choices = []
+              for key, items in devices.items():
+                  if ".iOS-" not in key: continue
+                  runtime = tuple(map(int, key.split("iOS-")[-1].split("-")[:2]))
+                  if runtime[0] != supported[0] or runtime > supported: continue
+                  choices.extend((tuple(-v for v in runtime), preferred.index(d["name"]), d["udid"], d["name"], key)
+                                 for d in items if d.get("isAvailable") and d["name"] in preferred)
+              if choices:
+                  _, _, udid, name, runtime = min(choices)
+                  print(f"{name}, {runtime}, SDK {sdk}, {developer}", file=sys.stderr)
+                  print(developer, udid, sep="\n")
+                  break
+          else:
+              raise SystemExit("No 390 × 844 iPhone with a compatible Xcode simulator SDK")
           PY
           )
+          export DEVELOPER_DIR="$(sed -n '1p' <<< "$phone")"
+          udid=$(sed -n '2p' <<< "$phone")
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           echo "IOS_DEVICE=$udid" >> "$GITHUB_ENV"
+          xcodebuild -version
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl launch "$udid" com.apple.mobilesafari || true
       - run: npm ci
@@ -51,13 +67,10 @@ jobs:
       - name: Exercise the arena in MobileSafari
         timeout-minutes: 10
         run: |
-          node src/local.mjs > "$RUNNER_TEMP/arena-ios.log" 2>&1 &
-          arena_pid=$!
-          trap 'kill -TERM "$arena_pid" 2>/dev/null || true; wait "$arena_pid" || true' EXIT
-          curl --fail --silent --show-error --retry 40 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/health
-          node test/ios-safari-host.mjs > "$RUNNER_TEMP/safari-ios.log" 2>&1 &
+          bash test/ios-services.sh > "$RUNNER_TEMP/arena-ios.log" 2>&1 &
           harness=$!
-          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/__ios/ready
+          trap 'kill -TERM "$harness" 2>/dev/null || true; wait "$harness" || true' EXIT
+          curl --fail --silent --show-error --retry 90 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/health
           for attempt in 1 2 3 4; do
             if xcrun simctl openurl "$IOS_DEVICE" 'http://127.0.0.1:4174/'; then break; fi
             if grep -q '"stage"' "$RUNNER_TEMP/safari-ios.log"; then break; fi
