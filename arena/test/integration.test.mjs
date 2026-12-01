@@ -159,6 +159,9 @@ test('PostgreSQL permissions and online match workflow', {timeout:60_000}, async
           await delayed.locator('#samplePractice').click();
           await delayed.locator('#replayControls').waitFor();
           assert.equal(await delayed.locator('#battleStatus').textContent(),'');
+          await delayed.locator('#sessionLink').click();
+          await delayed.getByRole('button',{name:'测试账号 A',exact:true}).waitFor();
+          await delayed.locator('#close-account').click();
           const response=delayed.waitForResponse(r=>new URL(r.url()).pathname==='/api/rules');
           resumeRules();
           assert.ok((await response).ok());
@@ -173,6 +176,9 @@ test('PostgreSQL permissions and online match workflow', {timeout:60_000}, async
         await page.goto(origin);
         await page.locator('#sessionLink').click();
         await page.getByText('测试账号 A',{exact:true}).click();
+        await page.getByRole('button',{name:'测试玩家 A',exact:true}).waitFor();
+        await page.reload();
+        await page.getByRole('button',{name:'测试玩家 A',exact:true}).waitFor();
         await page.locator('#showStrategy').click();
         await page.locator('#upload').setInputFiles({name:'strategy.json',mimeType:'application/json',
           buffer:Buffer.from(JSON.stringify(EXAMPLE))});

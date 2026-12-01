@@ -195,7 +195,8 @@ async function initAccount() {
   $('loginForm').hidden=Boolean(user) || dev;
   for (const id of ['logout','garage']) $(id).hidden=!user;
   buttonLabel('sessionLink',user?user.nickname:'登录');
-  text('accountStatus',user?'为坦克保存策略后即可排位。':'登录后保存策略和参加排位。');
+  text('accountStatus',user?'为坦克保存策略后即可排位。':
+    dev?'当前为本地体验，请选择测试账号。':'登录后保存策略和参加排位。');
   if (user) await Promise.all([loadTanks(),refreshHistory()]);
 }
 const canvas=$('battle');
@@ -498,16 +499,19 @@ for(const id of ['samplePractice','play']) $(id).disabled=false;
 text('rulesText',RULE_TEXT);
 $('prompt').value=AI_PROMPT;
 practice(EXAMPLE,true);
-try {
-  state.rules=await api('/api/rules');
-  text('rulesText',state.rules.text);
-  $('prompt').value=state.rules.prompt;
-  await Promise.all([initAccount(),refreshBoard()]);
-  const loginError=new URL(location.href).searchParams.get('login');
-  if (loginError) showDialog('account');
-  if (loginError==='invite') text('accountFeedback','新账号需要有效邀请码。');
-  if (loginError==='failed') text('accountFeedback','登录未完成，请重试。');
-} catch(error) {text('accountFeedback',error.message);}
+const loginError=new URL(location.href).searchParams.get('login');
+if (loginError==='invite' || loginError==='failed') {
+  showDialog('account');
+  text('accountFeedback',loginError==='invite'?'新账号需要有效邀请码。':'登录未完成，请重试。');
+}
+initAccount().catch(error=>text('accountFeedback',error.message));
+refreshBoard().catch(error=>text('boardStatus',error.message));
+api('/api/rules').then(async rules=>{
+  state.rules=rules;
+  text('rulesText',rules.text);
+  $('prompt').value=rules.prompt;
+  await refreshQueue();
+}).catch(error=>text('rulesStatus',error.message));
 let cycles=0;
 setInterval(async()=>{
   if (!state.user || document.hidden) return;
