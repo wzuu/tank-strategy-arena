@@ -1,4 +1,4 @@
-export function initPlayerGuide({state,api,bind,option,when,showDialog,copyRules,setStrategy,loadTanks,startBatch}) {
+export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrategy,loadTanks,startBatch}) {
   const $=id=>document.getElementById(id);
   const feedback=message=>{ $('guideFeedback').textContent=message; };
   let drafts=[],draftRead=0,binding=false;
@@ -21,15 +21,11 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,copyRules
     const chosen=selection();
     const tank=state.tanks.find(t=>t.id===chosen?.tank);
     const selectedVersion=state.versions.find(v=>v.id===chosen?.version);
-    $('guideTitle').textContent=tank?'练习你的坦克策略':'创建你的坦克策略';
-    $('guideIntro').textContent=tank?'先用当前版本练习十局，回看每一局或授权 AI 复盘。也可以导入改进后的策略再比较结果。':
-      '把提示词交给 AI 生成策略 JSON，再导入竞技场。支持 API 的工具也可以按说明直接上传草稿。';
     $('guideStep').textContent=tank?'坦克与练习':drafts.length?'为策略绑定坦克':'选择策略草稿';
     $('draftEmpty').hidden=Boolean(drafts.length);
     $('bindDraft').hidden=!drafts.length;
     $('guideReady').hidden=!chosen;
     $('guideBatch').disabled=Boolean(state.batchPending);
-    $('guideTanks').hidden=!state.tanks.length;
     $('guideSelection').textContent=tank?'当前坦克 '+tank.name+' · 策略 '+selectedVersion.digest.slice(0,8):'';
     const key=JSON.stringify(state.tanks.map(t=>[t.id,t.name]));
     if (key!==tankChoices) {
@@ -90,28 +86,8 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,copyRules
     showDialog('workbench');
     $('strategy').focus();
   });
-  bind('guidePrompt','click',()=>copyRules('guideFeedback'),'guideFeedback');
-  bind('guideApi','click',async()=>{
-    try {
-      await navigator.clipboard.writeText($('guideDoc').href);
-      feedback('已复制公开的 AI 接口说明地址。');
-    } catch {
-      $('guideDoc').focus();
-      feedback('可以从「打开接口说明」复制链接地址。');
-    }
-  },'guideFeedback');
   bind('guideImport','click',()=>{showDialog('workbench');$('strategy').focus();});
   bind('guideLogin','click',()=>showDialog('account'));
-  bind('guideAuthorize','click',()=>{
-    showDialog('account');
-    if (state.user) {
-      $('uploadAccess').open=true;
-      $('uploadAccess').querySelector('summary').focus();
-    }
-  });
-  bind('guideTanks','click',()=>{showDialog('account');$('tanks').focus();});
-  bind('guideRank','click',()=>{showDialog('account');$('queue').focus();});
-  bind('guideHistory','click',()=>showDialog('historyPanel'));
   bind('refreshDrafts','click',async()=>{await refreshDrafts();feedback('已刷新策略草稿。');},'guideFeedback');
   bind('draftTarget','change',nameField);
   bind('inspectDraft','click',async()=>{
@@ -141,7 +117,7 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,copyRules
       $('draftTarget').value=tank.id;
       nameField();
       feedback('已将策略绑定到「'+tank.name+'」。');
-      $('guideBatch').focus();
+      $('guideRank').focus();
     } finally {
       binding=false;
       button.disabled=false;

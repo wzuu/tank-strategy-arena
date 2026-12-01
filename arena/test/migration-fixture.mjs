@@ -25,7 +25,7 @@ export async function testLegacyUpgrade(admin,connectionString,migrate) {
     const entries=await db.query('SELECT * FROM entries ORDER BY slot');
     await migrate(db);
     await migrate(db);
-    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows,[{version:1},{version:2},{version:3},{version:4},{version:5}]);
+    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows,[{version:1},{version:2},{version:3},{version:4},{version:5},{version:6}]);
     assert.equal((await db.query('SELECT 1 FROM queue')).rowCount,0);
     assert.deepEqual((await db.query('SELECT id,status,kind FROM matches')).rows,[{id:match,status:'queued',kind:'legacy'}]);
     const unknown={rank_before:null,rank_after:null,rating_before:null,rating_after:null};

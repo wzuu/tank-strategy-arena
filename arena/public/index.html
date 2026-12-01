@@ -31,40 +31,76 @@
 <circle cx="17" cy="10.5" r="4.6" fill="currentColor" stroke="#111" stroke-width="1.5"/></symbol></svg>
 <div id="appShell">
   <header class="topbar">
-    <div class="brand">
-      <svg class="tk brand-tank" aria-hidden="true"><use href="#i-tank"></use></svg>
-      <h1>TANK TROUBLE 2</h1>
-      <span id="modeBadge" class="badge">待开始</span>
-    </div>
-    <div class="meta">
-      <span id="roundLabel">第 1 局</span>
-      <span id="mazeLabel" class="mono">迷宫 11×7</span>
-      <div class="timer"><span>TIME</span><output id="clock" for="seek" class="mono">0:00.0</output></div>
-      <button type="button" class="btn " id="sessionLink" ><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg><span>登录</span></button>
-    </div>
+    <a class="brand" data-route href="/"><svg class="tk brand-tank" aria-hidden="true"><use href="#i-tank"></use></svg><strong>TANK TROUBLE 2</strong></a>
+    <nav id="siteNav" aria-label="主导航">
+      <a data-route href="/" aria-current="page">竞技场</a>
+      <a data-route href="/workbench">策略工作台</a>
+      <a data-route href="/leaderboard">排行榜</a>
+      <a data-route href="/history">对战历史</a>
+    </nav>
+    <button type="button" class="btn" id="sessionLink"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg><span>登录</span></button>
   </header>
   <main>
-    <section id="playerGuide" class="player-guide" aria-labelledby="guideTitle">
-      <div class="guide-create">
-        <h2 id="guideTitle">创建你的坦克策略</h2>
-        <p id="guideIntro">把提示词交给 AI 生成策略 JSON，再导入竞技场。支持 API 的工具也可以按说明直接上传草稿。</p>
-        <div class="row wrap">
-          <button type="button" id="guidePrompt" class="primary">复制策略创建提示词</button>
-          <button type="button" id="guideApi">复制 AI 接口说明地址</button>
+    <section id="arenaPage" class="route-page" aria-labelledby="arenaTitle">
+      <h1 id="arenaTitle">排位竞技场</h1>
+      <div class="layout">
+        <div id="arenaPlayer" class="player-host">
+          <section id="practice" class="arena" aria-label="战场">
+            <div class="match-hud"><span id="modeBadge" class="badge">待开始</span><span id="roundLabel">第 1 局</span>
+              <span id="mazeLabel" class="mono">迷宫 11×7</span><output id="clock" for="seek" class="mono">0:00.0</output></div>
+            <div class="stage" id="stage">
+              <div class="canvas-wrap">
+                <canvas id="battle" width="836" height="532" aria-label="坦克对战画面"></canvas>
+                <span id="replayLabel" class="pill" hidden></span>
+                <p id="battleStatus" class="pill battle-status" role="status" hidden></p>
+                <button type="button" class="btn primary" id="nextPractice" hidden><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始下一局</span></button>
+                <button type="button" class="btn primary batch-next" id="nextBatchRound" hidden>播放下一局回放</button>
+                <button type="button" class="btn primary batch-next" id="repeatBatch" hidden>再练十局</button>
+              </div>
+            </div>
+            <nav class="toolbar" aria-label="战场工具栏">
+              <button type="button" class="btn active keep" id="play" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>播放</span></button>
+              <button type="button" class="btn keep" id="speed" aria-label="切换回放倍速"><svg class="ic" aria-hidden="true"><use href="#i-ff"></use></svg><span>1x</span></button>
+              <button type="button" class="btn " id="fullscreen" aria-label="全屏"><svg class="ic" aria-hidden="true"><use href="#i-expand"></use></svg><span>全屏</span></button>
+            </nav>
+            <section class="batch-results" id="batchResults" aria-label="十局练习结果" hidden>
+              <strong id="batchScore"></strong>
+              <div id="batchRounds" class="row wrap"></div>
+            </section>
+            <div class="replaybar" id="replayControls" hidden>
+              <label for="round">局次</label><select id="round" disabled></select>
+              <input id="seek" type="range" min="0" max="0" value="0" aria-label="回放进度" disabled>
+              <button type="button" id="repeatSample">用示例开战</button>
+            </div>
+          </section>
         </div>
-        <div class="row wrap">
-          <button type="button" id="guideImport">导入或编辑策略</button>
-          <button type="button" id="guideAuthorize">授权 AI 上传</button>
-          <a id="guideDoc" href="/training-api" target="_blank" rel="noopener noreferrer">打开接口说明</a>
-        </div>
-        <p id="guideFeedback" class="notice" role="status"></p>
+        <aside class="side">
+          <section class="card loadout">
+            <h2 id="loadoutHeading">当前出战</h2>
+            <strong id="arenaTank">正在读取出战信息…</strong><p id="arenaVersion" class="hint"></p>
+            <button id="queue" class="primary" type="button" disabled>开始排位</button>
+            <a id="prepareStrategy" class="btn primary" data-route href="/workbench" hidden>准备出战策略</a>
+            <p id="queueStatus" class="notice" role="status"></p>
+          </section>
+          <section id="rankResult" class="card" hidden>
+            <h2>本场结算</h2>
+            <strong id="rankScore"></strong>
+            <p id="rankChange" class="hint"></p>
+            <p id="nextLoadout" class="hint"></p>
+            <div class="row wrap"><button id="rankAgain" type="button" class="primary">再战一场</button><button id="rankReplay" type="button">重播本场</button></div>
+          </section>
+          <section class="card battle-card" id="currentBattle" hidden aria-labelledby="battleNamesTitle">
+            <div class="card-hd"><h2 id="battleNamesTitle"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg> 本场坦克</h2></div>
+            <ul id="battleNames" class="score-list"></ul>
+          </section>
+        </aside>
       </div>
-      <div class="guide-work">
-        <div id="guideGuest" class="stack">
-          <h3>保存坦克与练习记录</h3>
-          <p>登录后可给坦克命名、绑定策略、练习十局，再从个人历史复盘。游客可在下方试玩一局，不保存。</p>
-          <button type="button" id="guideLogin">登录竞技场</button>
-        </div>
+    </section>
+    <section id="workbenchPage" class="route-page page-flow" aria-labelledby="guideTitle" hidden>
+      <h1 id="guideTitle">策略工作台</h1>
+      <div id="aiWorkflow" class="card page-block"></div>
+      <div id="playerGuide" class="card page-block">
+        <div id="guideGuest"><p>登录后可绑定策略、保存坦克与十局练习记录。</p><button id="guideLogin" type="button">登录竞技场</button></div>
         <div id="guideMember" class="stack" hidden>
           <div class="row wrap guide-heading">
             <h3 id="guideStep">选择策略草稿</h3>
@@ -74,7 +110,7 @@
             <p id="guideSelection" class="hint"></p>
             <div class="row wrap">
               <button id="guideBatch" class="primary" type="button">练习十局</button>
-              <button id="guideRank" type="button">参加排位</button>
+              <a id="guideRank" class="btn" data-route href="/">带此策略返回竞技场</a>
             </div>
           </div>
           <p id="draftEmpty" class="hint">在工作台保存草稿，或授权 AI 上传后刷新。</p>
@@ -86,52 +122,36 @@
             <label id="draftNameLabel" class="stack">新坦克名称<input id="draftTankName" maxlength="32" autocomplete="off" required></label>
             <div class="row wrap"><button type="submit" class="primary">绑定策略</button><button id="inspectDraft" type="button">查看草稿</button><button id="deleteDraft" type="button">移除草稿</button></div>
           </form>
-          <div class="row wrap">
-            <button id="guideTanks" type="button" hidden>选择坦克与版本</button>
-            <button id="guideHistory" type="button">历史与 AI 复盘</button>
-          </div>
         </div>
+        <p id="guideFeedback" class="notice" role="status"></p>
       </div>
-    </section>
-    <div class="layout">
-    <section id="practice" class="arena" aria-label="战场">
-      <div class="stage" id="stage">
-        <div class="canvas-wrap">
-          <canvas id="battle" width="836" height="532" aria-label="坦克对战画面"></canvas>
-          <div class="overlay" id="readyOverlay">
-            <div class="ready">
-              <strong>战场已就绪</strong>
-              <p>试玩一局，不保存。登录并绑定策略后可保存十局练习。</p>
-              <button type="button" class="btn primary" id="samplePractice" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>用示例开战</span></button>
+      <details id="manualTools" class="card page-block">
+        <summary>手动导入与高级操作</summary>
+        <div class="stack">
+          <div class="row wrap"><button type="button" id="guideImport">导入或编辑策略</button><button type="button" id="showRules">固定规则</button><button type="button" id="samplePractice">用示例开战</button></div>
+          <p class="hint">原文或示例可试玩一局，不保存。</p>
+          <div id="garage" class="stack" hidden>
+            <form id="newTank" class="row wrap">
+              <label for="tankName">坦克名称</label>
+              <input id="tankName" required maxlength="32" autocomplete="off">
+              <button type="submit">创建坦克</button>
+            </form>
+            <div class="selectors">
+              <label for="tanks">坦克<select id="tanks"></select></label>
+              <label for="versions">策略版本<select id="versions"></select></label>
             </div>
+            <div class="row wrap">
+              <button id="editVersion" type="button" disabled>载入到工作台</button>
+            </div>
+            <p id="ownStats" class="hint"></p>
+            <p id="garageFeedback" class="notice" role="status"></p>
           </div>
-          <span id="replayLabel" class="pill" hidden></span>
-          <p id="battleStatus" class="pill battle-status" role="status" hidden></p>
-          <button type="button" class="btn primary" id="nextPractice" hidden><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始下一局</span></button>
-          <button type="button" class="btn primary batch-next" id="nextBatchRound" hidden>播放下一局回放</button>
-          <button type="button" class="btn primary batch-next" id="repeatBatch" hidden>再练十局</button>
         </div>
-      </div>
-      <nav class="toolbar" aria-label="战场工具栏">
-        <button type="button" class="btn active keep" id="play" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始</span></button>
-        <button type="button" class="btn keep" id="speed" aria-label="切换回放倍速"><svg class="ic" aria-hidden="true"><use href="#i-ff"></use></svg><span>1x</span></button>
-        <button type="button" class="btn " id="showRules" aria-label="规则"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg><span>规则</span></button>
-        <button type="button" class="btn " id="showStrategy" aria-label="策略"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg><span>策略</span></button>
-        <button type="button" class="btn " id="showGarage" aria-label="坦克"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg><span>坦克</span></button>
-        <button type="button" class="btn " id="showHistory" aria-label="对战记录"><svg class="ic" aria-hidden="true"><use href="#i-history"></use></svg><span>回放</span></button>
-        <button type="button" class="btn " id="fullscreen" aria-label="全屏"><svg class="ic" aria-hidden="true"><use href="#i-expand"></use></svg><span>全屏</span></button>
-      </nav>
-      <section class="batch-results" id="batchResults" aria-label="十局练习结果" hidden>
-        <strong id="batchScore"></strong>
-        <div id="batchRounds" class="row wrap"></div>
-      </section>
-      <div class="replaybar" id="replayControls" hidden>
-        <label for="round">局次</label><select id="round" disabled></select>
-        <input id="seek" type="range" min="0" max="0" value="0" aria-label="回放进度" disabled>
-        <button type="button" id="repeatSample">用示例开战</button>
-      </div>
+      </details>
+      <div id="workbenchPlayer" class="player-host replay-host" hidden></div>
     </section>
-    <aside class="side" aria-label="战绩侧栏">
+    <section id="leaderboardPage" class="route-page page-flow" aria-labelledby="leaderTitle" hidden>
+      <h1 id="leaderTitle">排行榜</h1>
       <section class="card score" id="standings" aria-labelledby="boardTitle">
         <div class="card-hd"><h2 id="boardTitle"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg> 赛季榜单</h2><span>一对一排位</span></div>
         <div class="board-tabs">
@@ -142,17 +162,25 @@
         <p id="boardStatus" class="empty" role="status"></p>
         <div class="legend"><span>平局计入场次</span><span>满 10 场参与胜率排名</span></div>
       </section>
-      <section class="card battle-card" id="currentBattle" hidden aria-labelledby="battleNamesTitle">
-        <div class="card-hd"><h2 id="battleNamesTitle"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg> 本场坦克</h2></div>
-        <ul id="battleNames" class="score-list"></ul>
-      </section>
-    </aside>
-    </div>
+    </section>
+    <section id="historyPanel" class="route-page page-flow" aria-labelledby="historyPanelTitle" hidden>
+      <h1 id="historyPanelTitle">我的对战记录</h1>
+      <div id="historyGuest" class="card page-block"><p>登录后可查看个人排位和练习。</p><button id="historyLogin" type="button">登录账号</button></div>
+      <div id="historyMember" class="card page-block" hidden>
+        <p class="hint">回放仅参赛玩家可见。可前往<a data-route href="/workbench">策略工作台</a>授权 AI 复盘。</p>
+        <div class="table-wrap">
+          <table><thead><tr><th>开始时间</th><th>类型</th><th>我的坦克</th><th>对方坦克</th><th>比分</th><th>结果</th><th>排位变化</th><th>回放</th></tr></thead><tbody id="history"></tbody></table>
+        </div>
+        <p id="historyStatus" class="notice" role="status"></p>
+        <button id="more" type="button" hidden>加载更早的比赛</button>
+      </div>
+      <div id="historyPlayer" class="player-host replay-host" hidden></div>
+    </section>
   </main>
 </div>
 <dialog id="workbench" class="modal " aria-labelledby="workbenchTitle">
   <header class="m-hd"><h2 id="workbenchTitle"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg>策略工作台</h2><form method="dialog"><button  class="btn sq" id="close-workbench" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
-  <div class="m-bd"><div class="row wrap"><button type="button" class="btn primary" id="copyRules" ><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg><span>复制规则给 AI</span></button>
+  <div class="m-bd"><div class="row wrap">
           <button type="button" id="fillExample">填入示例</button>
         </div>
         <form id="strategyForm" class="stack">
@@ -171,12 +199,9 @@
 </dialog>
 <dialog id="rules" class="modal " aria-labelledby="rulesTitle">
   <header class="m-hd"><h2 id="rulesTitle"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg>固定规则</h2><form method="dialog"><button  class="btn sq" id="close-rules" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
-  <div class="m-bd"><p id="rulesText" class="rule-text"></p><button type="button" class="btn primary" id="copyRulesFromRules" ><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg><span>复制规则给 AI</span></button>
-<label class="stack" for="prompt">完整提示词<textarea id="prompt" rows="8" readonly></textarea></label>
-<p id="rulesStatus" class="notice" role="status"></p></div>
-</dialog>
+  <div class="m-bd"><p id="rulesText" class="rule-text"></p><p id="rulesStatus" class="notice" role="status"></p></div></dialog>
 <dialog id="account" class="modal " aria-labelledby="accountTitle">
-  <header class="m-hd"><h2 id="accountTitle"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg>我的坦克</h2><form method="dialog"><button  class="btn sq" id="close-account" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
+  <header class="m-hd"><h2 id="accountTitle"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg>账号</h2><form method="dialog"><button  class="btn sq" id="close-account" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
   <div class="m-bd"><div class="row wrap account-head"><p id="accountStatus">登录后保存策略和参加排位。</p><button type="button" class="btn " id="logout" hidden><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span>退出</span></button></div>
         <fieldset id="loginOptions" class="stack" aria-label="登录方式" hidden>
           <button id="googleLogin" type="button" class="primary">使用 Google 登录</button>
@@ -191,77 +216,6 @@
           <button type="button" data-dev="b">测试账号 B</button>
           <button type="button" data-dev="c">测试账号 C</button>
         </div>
-        <div id="garage" class="stack" hidden>
-          <form id="newTank" class="row wrap">
-            <label for="tankName">坦克名称</label>
-            <input id="tankName" required maxlength="32" autocomplete="off">
-            <button type="submit">创建坦克</button>
-          </form>
-          <div class="selectors">
-            <label for="tanks">坦克<select id="tanks"></select></label>
-            <label for="versions">策略版本<select id="versions"></select></label>
-          </div>
-          <div class="row wrap">
-            <button id="editVersion" type="button" disabled>载入到工作台</button>
-            <button id="queue" class="primary" type="button" disabled>发起排位挑战</button>
-          </div>
-          <p id="ownStats" class="hint"></p>
-          <p id="queueStatus" class="notice" role="status"></p>
-          <button id="challengeReplay" type="button" hidden>观看本场回放</button>
-          <details id="uploadAccess" class="key-access">
-            <summary>AI 策略上传授权</summary>
-            <div class="stack">
-              <p class="hint">上传密钥只允许工具在你的账号中创建策略草稿。选择草稿、绑定坦克和发起对战由你操作。</p>
-              <p data-key="meta" role="status"></p><p data-key="expiry" class="hint"></p>
-              <div class="row wrap">
-                <button data-key="issue" type="button" disabled>签发密钥</button>
-                <button data-key="revoke" type="button" hidden>撤销密钥</button>
-                <button data-key="retry" type="button" hidden>重新读取密钥状态</button>
-              </div>
-              <div data-key="secret" class="stack" hidden>
-                <label for="uploadToken">新上传密钥</label>
-                <input data-key="token" id="uploadToken" type="password" readonly autocomplete="off" spellcheck="false" aria-describedby="uploadTokenHint">
-                <p id="uploadTokenHint" class="hint">请现在复制并妥善保存。关闭此处后将无法再次查看原文。</p>
-                <div class="row wrap"><button data-key="copy" type="button">复制密钥</button><button data-key="show" type="button" aria-pressed="false">显示密钥</button></div>
-              </div>
-              <p data-key="feedback" class="notice" role="status"></p>
-            </div>
-          </details>
-        </div>
-        <p id="accountFeedback" class="notice" role="status"></p></div>
-</dialog>
-<dialog id="historyPanel" class="modal m-lg" aria-labelledby="historyPanelTitle">
-  <header class="m-hd"><h2 id="historyPanelTitle"><svg class="ic" aria-hidden="true"><use href="#i-history"></use></svg>我的对战记录</h2><form method="dialog"><button  class="btn sq" id="close-historyPanel" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
-  <div class="m-bd"><p class="hint">回放仅参赛玩家可见。</p>
-      <details id="historyAccess" class="key-access">
-        <summary>训练数据 API</summary>
-        <div class="stack">
-          <p class="hint">工具可用只读密钥查询你的十局练习和有回放的已结算排位，并下载回放。<a href="/training-api" target="_blank" rel="noopener noreferrer">查看下载接口文档</a></p>
-          <p id="keyMeta" data-key="meta" role="status"></p>
-          <p id="keyExpiry" data-key="expiry" class="hint"></p>
-          <div class="row wrap">
-            <button id="issueHistoryKey" data-key="issue" type="button" disabled>签发密钥</button>
-            <button id="revokeHistoryKey" data-key="revoke" type="button" hidden>撤销密钥</button>
-            <button id="retryHistoryKey" data-key="retry" type="button" hidden>重新读取密钥状态</button>
-          </div>
-          <div id="newHistoryKey" data-key="secret" class="stack" hidden>
-            <label for="historyToken">新密钥</label>
-            <input id="historyToken" data-key="token" type="password" readonly autocomplete="off" spellcheck="false" aria-describedby="historyTokenHint">
-            <p id="historyTokenHint" class="hint">请现在复制并妥善保存。关闭此处后将无法再次查看原文。</p>
-            <div class="row wrap">
-              <button id="copyHistoryKey" data-key="copy" type="button">复制密钥</button>
-              <button id="showHistoryKey" data-key="show" type="button" aria-pressed="false">显示密钥</button>
-            </div>
-          </div>
-          <p id="keyFeedback" data-key="feedback" class="notice" role="status"></p>
-        </div>
-      </details>
-      <div class="table-wrap">
-        <table><thead><tr><th>开始时间</th><th>类型</th><th>我的坦克</th><th>对方坦克</th><th>比分</th><th>结果</th><th>排位变化</th><th>回放</th></tr></thead><tbody id="history"></tbody></table>
-      </div>
-      <p id="historyStatus" class="notice" role="status"></p>
-      <button id="more" type="button" hidden>加载更早的比赛</button>
-    </div>
-</dialog>
+        <p id="accountFeedback" class="notice" role="status"></p></div></dialog>
 </body>
 </html>

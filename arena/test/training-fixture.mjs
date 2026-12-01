@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
 
 const api='/api/v1/training/matches';
-const keyPath='/api/history-key';
+const keyPath='/api/ai-key';
 const id=index=>'00000000-0000-4000-8001-'+String(index).padStart(12,'0');
 const timestamp=fraction=>'2002-03-04T01:02:03.'+fraction+'Z';
 
@@ -45,10 +45,10 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
   const machine=(path,token,options={})=>fetch(origin+path,{...options,headers:{
     ...(token?{Authorization:'Bearer '+token}:{}),...options.headers
   }});
-  const key=(cookie,method='GET')=>request(keyPath,{cookie,method,...(method==='POST'?{body:{}}:{})});
-  async function issue(cookie) {
-    const response=await key(cookie,'POST');
-    assert.equal(response.status,201);
+  const key=(cookie,method='GET')=>request(keyPath,{cookie,method});
+  async function issue(cookie,action='prepare') {
+    const response=await request(keyPath+'/'+action,{cookie,method:'POST',body:{}});
+    assert.equal(response.status,200);
     const data=await response.json();
     assert.ok(data.token && data.createdAt);
     assert.equal(data.expiresAt,null);
@@ -75,7 +75,8 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
   const status=await (await key(a)).json();
   assert.deepEqual(status.key,{createdAt:first.createdAt,expiresAt:null});
   assert.ok(!JSON.stringify(status).includes(first.token));
-  const reader=await issue(a);
+  assert.ok((await issue(a)).token===first.token);
+  const reader=await issue(a,'rotate');
   assert.ok(first.token!==reader.token);
   assert.equal((await machine(api,first.token)).status,401);
   assert.equal((await download(challengeId,first.token)).status,401);

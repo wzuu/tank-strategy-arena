@@ -1,54 +1,103 @@
-import {randomBytes} from 'node:crypto';
+import {createHmac,randomBytes} from 'node:crypto';
+import {config} from './config.mjs';
 import {transaction} from './db.mjs';
 import {HttpError,digest} from './validation.mjs';
 
-// Only direct-invite profiles use this subject namespace. A Google profile can
-// have a legacy used_by invite, which must not limit its independent API access.
-const accountAccess=`FROM profiles p
+// Google accounts can have a used invitation from an earlier release. Only direct-invite
+// accounts are bound to the original invite's expiry.
+const accountAccess = `FROM profiles p
   LEFT JOIN invites i ON p.subject LIKE 'invite:%'
     AND i.digest=substring(p.subject FROM 8) AND i.used_by=p.id`;
-const allowed="(p.subject NOT LIKE 'invite:%' OR COALESCE(i.expires_at>clock_timestamp(),false))";
-const keyTypes={
-  history:{table:'history_api_keys',prefix:'tsa_hist_',label:'历史',lock:4},
-  upload:{table:'strategy_upload_keys',prefix:'tsa_upload_',label:'策略上传',lock:5}
+const allowed = "(p.subject NOT LIKE 'invite:%' OR COALESCE(i.expires_at>clock_timestamp(),false))";
+const legacyScopes = {
+  history:{table:'history_api_keys',prefix:'tsa_hist_'},
+  upload:{table:'strategy_upload_keys',prefix:'tsa_upload_'}
 };
+const aiPrefix = 'tsa_ai_';
 
-export async function keyStatus(db,user,scope='history') {
-  const {table}=keyTypes[scope];
-  const {rows:[row]}=await db.query(`
-    SELECT k.created_at,i.expires_at,${allowed} AS can_issue
-    ${accountAccess} LEFT JOIN ${table} k ON k.user_id=p.id WHERE p.id=$1`,[user]);
+function deriveToken(user,nonce) {
+  return aiPrefix+createHmac('sha256',config.aiKeySecret)
+    .update('tank-strategy-arena/ai-key/v1\0').update(user).update('\0').update(nonce).digest('base64url');
+}
+
+export async function aiKeyStatus(db,user) {
+  const {rows:[row]} = await db.query(`
+    SELECT k.created_at,i.expires_at,${allowed} AS can_issue,
+      (EXISTS(SELECT 1 FROM history_api_keys WHERE user_id=p.id) OR
+       EXISTS(SELECT 1 FROM strategy_upload_keys WHERE user_id=p.id)) AS has_legacy
+    ${accountAccess} LEFT JOIN ai_api_keys k ON k.user_id=p.id WHERE p.id=$1`,[user]);
   return {
     key:row.created_at ? {createdAt:row.created_at,expiresAt:row.expires_at} : null,
-    accessExpiresAt:row.expires_at,canIssue:row.can_issue
+    accessExpiresAt:row.expires_at,canIssue:row.can_issue,hasLegacy:row.has_legacy
   };
 }
 
-export async function issueKey(db,user,scope='history') {
-  const {table,prefix,label,lock}=keyTypes[scope];
+async function clearLegacyKeys(client,user) {
+  await client.query('DELETE FROM history_api_keys WHERE user_id=$1',[user]);
+  await client.query('DELETE FROM strategy_upload_keys WHERE user_id=$1',[user]);
+}
+
+export async function manageAiKey(db,user,operation) {
   return transaction(db,async client=>{
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1),$2::integer)',[user,lock]);
-    const {rows:[access]}=await client.query(`SELECT i.expires_at ${accountAccess}
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1),7)',[user]);
+    if (operation==='revoke') {
+      await clearLegacyKeys(client,user);
+      await client.query('DELETE FROM ai_api_keys WHERE user_id=$1',[user]);
+      return {ok:true};
+    }
+    const {rows:[access]} = await client.query(`SELECT i.expires_at ${accountAccess}
       WHERE p.id=$1 AND ${allowed}`,[user]);
-    if (!access) throw new HttpError(403,`邀请码已过期，无法签发${label} API 密钥。`);
-    const token=prefix+randomBytes(32).toString('base64url');
-    const {rows:[key]}=await client.query(`
-      INSERT INTO ${table}(user_id,digest,created_at) VALUES($1,$2,clock_timestamp())
-      ON CONFLICT(user_id) DO UPDATE SET digest=excluded.digest,created_at=excluded.created_at
-      RETURNING created_at`,[user,digest(token)]);
+    if (!access) throw new HttpError(403,'邀请码已过期，无法获取 AI 密钥。');
+    if (operation==='prepare') {
+      const {rows:[current]} = await client.query('SELECT nonce,digest,created_at FROM ai_api_keys WHERE user_id=$1',[user]);
+      if (current) {
+        const token=deriveToken(user,current.nonce);
+        // Never silently return a different credential after restoring the wrong server secret.
+        if (digest(token)!==current.digest) throw new HttpError(503,'AI 密钥暂时无法恢复，请联系站点管理员。');
+        return {token,createdAt:current.created_at,expiresAt:access.expires_at};
+      }
+    } else if (operation==='rotate') {
+      await clearLegacyKeys(client,user);
+    } else {
+      throw new Error('Unknown AI key operation');
+    }
+    const nonce=randomBytes(32);
+    const token=deriveToken(user,nonce);
+    const {rows:[key]} = await client.query(`
+      INSERT INTO ai_api_keys(user_id,nonce,digest) VALUES($1,$2,$3)
+      ON CONFLICT(user_id) DO UPDATE SET nonce=excluded.nonce,digest=excluded.digest,created_at=clock_timestamp()
+      RETURNING created_at`,[user,nonce,digest(token)]);
     return {token,createdAt:key.created_at,expiresAt:access.expires_at};
   });
 }
 
 export async function identifyKey(db,header,scope='history') {
-  const {table,prefix}=keyTypes[scope];
   const bearer=/^Bearer ([a-zA-Z0-9_-]+)$/i.exec(header ?? '');
-  if (!bearer || !bearer[1].startsWith(prefix) || bearer[1].length!==prefix.length+43) return null;
+  if (!bearer) return null;
+  const token=bearer[1];
+  if (token.startsWith(aiPrefix) && token.length===aiPrefix.length+43) {
+    const {rows:[key]} = await db.query(`SELECT k.user_id,k.nonce ${accountAccess}
+      JOIN ai_api_keys k ON k.user_id=p.id WHERE k.digest=$1 AND ${allowed}`,[digest(token)]);
+    return key && deriveToken(key.user_id,key.nonce)===token ? key.user_id : null;
+  }
+  const {table,prefix}=legacyScopes[scope];
+  if (!token.startsWith(prefix) || token.length!==prefix.length+43) return null;
   const {rows:[key]}=await db.query(`SELECT k.user_id ${accountAccess}
-    JOIN ${table} k ON k.user_id=p.id WHERE k.digest=$1 AND ${allowed}`,[digest(bearer[1])]);
+    JOIN ${table} k ON k.user_id=p.id WHERE k.digest=$1 AND ${allowed}`,[digest(token)]);
   return key?.user_id ?? null;
 }
 
-export async function revokeKey(db,user,scope='history') {
-  await db.query(`DELETE FROM ${keyTypes[scope].table} WHERE user_id=$1`,[user]);
+// Cached old clients can inspect or remove their original scoped credential.
+export async function legacyKeyStatus(db,user,scope) {
+  const {table}=legacyScopes[scope];
+  const {rows:[row]}=await db.query(`SELECT k.created_at,i.expires_at
+    ${accountAccess} LEFT JOIN ${table} k ON k.user_id=p.id WHERE p.id=$1`,[user]);
+  return {
+    key:row.created_at ? {createdAt:row.created_at,expiresAt:row.expires_at} : null,
+    accessExpiresAt:row.expires_at,canIssue:false
+  };
+}
+
+export async function revokeLegacyKey(db,user,scope) {
+  await db.query(`DELETE FROM ${legacyScopes[scope].table} WHERE user_id=$1`,[user]);
 }

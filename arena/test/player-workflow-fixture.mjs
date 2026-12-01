@@ -39,7 +39,7 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
     assert.equal(response.status,status);
     return response.json();
   }
-  const issue=async(p,path)=>(await json(web(p,path,'POST',{}),201)).token;
+  const key=async(p,action='prepare')=>(await json(web(p,'/api/ai-key/'+action,'POST',{}),200)).token;
   const example=JSON.stringify(EXAMPLE);
   const quiet=JSON.stringify({...EXAMPLE,rules:[],fallback:{move:'hold',shoot:'never'}});
   const validate=source=>machine('/api/v1/strategies/validate',{body:{source}});
@@ -56,16 +56,15 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   assert.equal(valid.ruleVersion,RULE_VERSION);
   assert.equal((await validate('invalid')).status,422);
   assert.equal((await validate(' '.repeat(33000))).status,413);
-  const uploadKey=await issue(owner,'/api/upload-key'),oldReader=await issue(owner,'/api/history-key');
-  const uploadStatus=await json(web(owner,'/api/upload-key'),200);
-  assert.ok(uploadStatus.key.createdAt && !JSON.stringify(uploadStatus).includes(uploadKey));
+  const firstKey=await key(owner);
+  const keyStatus=await json(web(owner,'/api/ai-key'),200);
+  assert.ok(keyStatus.key.createdAt && !JSON.stringify(keyStatus).includes(firstKey));
   assert.equal((await upload(undefined)).status,401);
-  assert.equal((await upload(oldReader)).status,401);
   assert.equal((await web(owner,uploads,'POST',{source:example})).status,401);
-  assert.equal((await machine(history,{key:uploadKey})).status,401);
-  assert.equal((await machine(drafts,{key:uploadKey})).status,401);
-  assert.equal((await upload(uploadKey,'invalid')).status,422);
-  const {draft}=await json(upload(uploadKey),201);
+  assert.deepEqual((await json(machine(history,{key:firstKey}),200)).matches,[]);
+  assert.equal((await machine(drafts,{key:firstKey})).status,401);
+  assert.equal((await upload(firstKey,'invalid')).status,422);
+  const {draft}=await json(upload(firstKey),201);
   assert.equal(draft.digest,valid.digest);
   assert.ok(!Object.hasOwn(draft,'strategy'));
   const fromPage=await json(web(owner,drafts,'POST',{source:JSON.stringify(EXAMPLE,null,2)}),201);
@@ -83,13 +82,11 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   const defending=await localTank(leader,quiet,'榜首坦克');
   const attacker=await localTank(third,example,'挑战坦克');
   assert.equal((await bind(owner,draft,{tank:defending.tank.id})).status,404);
-  const nextUpload=await issue(owner,'/api/upload-key');
-  assert.equal((await upload(uploadKey)).status,401);
-  assert.equal((await machine(history,{key:oldReader})).status,200);
-  const reader=await issue(owner,'/api/history-key');
-  assert.equal((await machine(history,{key:oldReader})).status,401);
-  assert.equal((await upload(nextUpload)).status,201);
-  const visitorReader=await issue(leader,'/api/history-key');
+  const reader=await key(owner,'rotate');
+  assert.equal((await upload(firstKey)).status,401);
+  assert.equal((await machine(history,{key:firstKey})).status,401);
+  assert.equal((await upload(reader)).status,201);
+  const visitorReader=await key(leader);
   const batch=(p,binding,requestId)=>web(p,batchPath,'POST',{tank:binding.tank.id,version:binding.version.id,requestId});
   const standing=async()=>({
     board:(await json(request('/api/leaderboard?by=wins'),200)).rows,
@@ -139,7 +136,7 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   assert.equal((await batch(owner,defending,requestId)).status,409);
   assert.equal((await web(leader,'/api/matches/'+second.id+'/replay')).status,404);
   assert.equal((await machine(history+'/'+second.id+'/replay',{key:visitorReader})).status,404);
-  assert.equal((await machine(history+'/'+second.id+'/replay',{key:nextUpload})).status,401);
+  assert.equal((await machine(history+'/'+second.id+'/replay',{key:firstKey})).status,401);
   const replay=await json(web(owner,'/api/matches/'+second.id+'/replay'),200);
   assert.equal(inspectReplay(replay).digest,second.digest);
 
@@ -196,13 +193,11 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   assert.deepEqual(exported.match,trained);
   assert.equal(inspectReplay(exported.replay).digest,second.digest);
   const text=JSON.stringify(exported);
-  for(const secret of [nextUpload,reader,defending.version.id,owner.cookie.split('=')[1],'incomingImpactMs','"fallback"']) assert.ok(!text.includes(secret));
-  const improved=await json(upload(nextUpload,quiet),201);
+  for(const secret of [firstKey,reader,defending.version.id,owner.cookie.split('=')[1],'incomingImpactMs','"fallback"']) assert.ok(!text.includes(secret));
+  const improved=await json(upload(reader,quiet),201);
   const revision=await json(bind(owner,improved.draft,{tank:own.tank.id}),201);
   assert.notEqual(revision.version.id,own.version.id);
-  assert.equal((await web(owner,'/api/history-key','DELETE')).status,200);
+  assert.equal((await web(owner,'/api/ai-key','DELETE')).status,200);
   assert.equal((await machine(history,{key:reader})).status,401);
-  assert.equal((await upload(nextUpload,quiet)).status,201);
-  assert.equal((await web(owner,'/api/upload-key','DELETE')).status,200);
-  assert.equal((await upload(nextUpload,quiet)).status,401);
+  assert.equal((await upload(reader,quiet)).status,401);
 }

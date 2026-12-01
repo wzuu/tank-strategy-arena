@@ -1,6 +1,8 @@
 坦克策略竞技场 · AI 策略与个人训练数据 API v1
 
-此说明可公开访问。所有相对地址均基于本站。请在 HTTPS 请求头中提供玩家授予的相应密钥，分享文档时只分享 /training-api 的地址。
+此说明可公开访问，地址为 /training-api。玩家在策略工作台 /workbench 主动点击「复制 AI 提示词」，可将含有当前 AI 密钥的提示词交给所选 AI。客户端仅在请求本站 HTTPS 接口时使用 Authorization 请求头提供密钥。公开说明地址可以单独分享。
+
+收到提示词后，先读取 GET /api/rules 的规则，再用 type=all 查询个人训练记录，按需下载回放。没有历史时可依据规则、示例与玩家目标生成首份策略。校验并上传草稿后，将草稿 ID 告知玩家，由玩家回到 /workbench 绑定。排位竞技场位于 /，对战历史位于 /history，赛季榜单位于 /leaderboard。
 
 创建与上传策略
 
@@ -10,7 +12,7 @@
 
 GET 返回 version、text、schema、example 和完整创建提示词 prompt。生成符合当前 schema 的 JSON 后，可以匿名校验。两个 POST 均使用 Content-Type: application/json，请求体为 {"source":"序列化后的策略 JSON 字符串"}。单份策略原文最大 32 KiB。校验成功返回 200 和 valid、ruleVersion、digest。校验失败会返回 422 和字段位置，超长返回 413。
 
-向玩家索取本人在网页上签发的「策略上传密钥」，在草稿提交请求加 Authorization: Bearer <策略上传密钥>。账号由密钥确定。成功返回 201 和 draft（id、rule_version、digest、created_at）。重复提交相同内容复用同一草稿。示例使用 Python 3 标准库，读取本机 strategy.json：
+草稿提交和训练数据读取使用同一把 AI 密钥。将站点地址和凭据放入客户端环境变量 TSA_ORIGIN 与 TSA_AI_TOKEN，在草稿提交请求加 Authorization: Bearer <AI 密钥>。账号由密钥确定。成功返回 201 和 draft（id、rule_version、digest、created_at）。重复提交相同内容复用同一草稿。以下 Python 3 标准库示例读取本机 strategy.json。
 
   import json, os
   from pathlib import Path
@@ -26,17 +28,17 @@ GET 返回 version、text、schema、example 和完整创建提示词 prompt。�
       with urlopen(Request(origin + path, data=data, headers=headers), timeout=30) as res:
           return json.load(res)
   submit("/api/v1/strategies/validate")
-  print(submit("/api/v1/strategy-drafts", os.environ["TSA_UPLOAD_TOKEN"])["draft"]["id"])
+  print(submit("/api/v1/strategy-drafts", os.environ["TSA_AI_TOKEN"])["draft"]["id"])
 
-提交后由玩家在首页选中草稿、命名坦克或选择已有坦克，再绑定策略版本。上传密钥只授予本人草稿提交权。
+提交后由玩家在 /workbench 选中自己的草稿，命名新坦克或选择已有坦克并绑定。绑定正式策略、发起排位和管理账号使用网页登录会话。
 
-每个账号可同时保留一把上传密钥和一把历史只读密钥。两者仅在签发时显示原文，分别轮换或撤销，登出浏览器后继续有效。Google 账号的两种密钥均无固定到期日。纯邀请码账号的两种密钥均在原邀请码到期时失效，即使网页登录会话仍然有效，也无法再签发这两种密钥。
+工作台会在首次复制时准备密钥，刷新页面或再次复制仍为同一把。Google 账号密钥无固定到期日，纯邀请码账号的密钥随原邀请码到期。玩家可在工作台高级设置中单独复制、换发或撤销。旧版单用途凭据按原权限和期限继续工作，首次准备统一密钥保留旧授权。换发或撤销会清除该账号之前的统一密钥和全部旧版授权。
 
 查询与下载训练数据
 
-在「回放 → 我的对战记录」打开「训练数据 API」，签发个人只读密钥并复制到客户端的密钥存储。换发或撤销后，旧历史密钥立即失效。
+玩家可在 /history 查看自己的比赛和练习回放。
 
-请求使用 Authorization: Bearer <个人历史密钥>。下面的示例从环境变量 TSA_ORIGIN 和 TSA_HISTORY_TOKEN 读取站点地址与密钥。可下载本人参与的已结算排位和本人发起且完整保存的练习十局。
+请求使用 Authorization: Bearer <AI 密钥>。可下载本人参与的已结算排位和本人发起且完整保存的十局练习。
 
 1. 查询对战
 
@@ -69,7 +71,7 @@ GET 返回 version、text、schema、example 和完整创建提示词 prompt。�
 
 3. 分页和增量下载示例（Python 3 标准库）
 
-运行前设置 TSA_ORIGIN 和 TSA_HISTORY_TOKEN，并将下例的起止时间换成要下载的 UTC 区间。一个区间内固定 to；全部页与附件成功写入后，保存这个 to 作为下次的起点。任务中断可以重跑相同区间，用比赛 ID 去重。如需涵盖快照之后才提交的结算事务，下次可少量重叠上一时间区间，同样按 ID 去重。
+运行前设置 TSA_ORIGIN 和 TSA_AI_TOKEN，并将下例的起止时间换成要下载的 UTC 区间。一个区间内固定 to。全部页与附件成功写入后，保存这个 to 作为下次的起点。任务中断可以重跑相同区间，用比赛 ID 去重。如需涵盖快照之后才提交的结算事务，下次可少量重叠上一时间区间，同样按 ID 去重。
 
   import json, os
   from pathlib import Path
@@ -77,7 +79,7 @@ GET 返回 version、text、schema、example 和完整创建提示词 prompt。�
   from urllib.request import Request, urlopen
 
   base = os.environ["TSA_ORIGIN"].rstrip("/") + "/api/v1/training/matches"
-  headers = {"Authorization": "Bearer " + os.environ["TSA_HISTORY_TOKEN"]}
+  headers = {"Authorization": "Bearer " + os.environ["TSA_AI_TOKEN"]}
   def read_json(url):
       with urlopen(Request(url, headers=headers), timeout=60) as response:
           return json.load(response)

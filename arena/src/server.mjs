@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {config} from './config.mjs';
 import {pool,transaction} from './db.mjs';
 import {createAuth} from './auth.mjs';
-import {keyStatus,issueKey,identifyKey,revokeKey} from './history-key.mjs';
+import {aiKeyStatus,manageAiKey,identifyKey,legacyKeyStatus,revokeLegacyKey} from './history-key.mjs';
 import {listTrainingMatches,downloadTrainingReplay} from './training.mjs';
 import {digest,HttpError,parseStrategy,strategyData,uuid} from './validation.mjs';
 import {ownedTank,createTank,saveVersion,listDrafts,saveDraft,bindDraft} from './garage.mjs';
@@ -18,8 +18,9 @@ import {RULE_VERSION,AI_PROMPT,RULE_TEXT,EXAMPLE,SCHEMA} from './strategy-spec.m
 import {ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
 
 const assets = new Map([
-  ['/','index.html'],['/style.css','style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],
-  ['/training-api','training-api.txt'],['/history-access.mjs','history-access.mjs'],['/player-guide.mjs','player-guide.mjs'],
+  ...['/','/workbench','/leaderboard','/history'].map(path=>[path,'index.html']),
+  ['/style.css','style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],
+  ['/training-api','training-api.txt'],['/ai-workflow.mjs','ai-workflow.mjs'],['/player-guide.mjs','player-guide.mjs'],
   ...['engine','strategy-spec','validate','release'].map(name=>[`/generated/${name}.mjs`,`generated/${name}.mjs`])
 ]);
 const mime = {html:'text/html',css:'text/css',mjs:'text/javascript',txt:'text/plain'};
@@ -27,8 +28,10 @@ const auth = createAuth(pool,config);
 const participantMatch=`
   SELECT m.id,m.kind,m.season,m.status,m.queued_at,m.queued_at::text AS cursor_time,
     m.completed_at,m.rounds,m.winner_slot,COALESCE(octet_length(m.replay),0)>0 AS has_replay,e.slot,e.tank_name,
-    m.system_opponent,other.tank_name AS opponent,e.rank_before,e.rank_after,e.rating_before,e.rating_after
+    e.tank_id,e.strategy_id,s.digest AS strategy_digest,m.system_opponent,other.tank_name AS opponent,
+    e.rank_before,e.rank_after,e.rating_before,e.rating_after
   FROM entries e JOIN matches m ON m.id=e.match_id
+  JOIN strategies s ON s.id=e.strategy_id
   LEFT JOIN entries other ON other.match_id=m.id AND other.slot<>e.slot
   WHERE e.user_id=$1`;
 
@@ -190,15 +193,20 @@ async function route(req,res) {
   if (path==='/api/practice/batches' && method==='POST') {
     return sendPracticeBatch(res,await createPracticeBatch(pool,user.id,await requestJson(req)));
   }
+  if (path==='/api/ai-key') {
+    if (method==='GET') return json(res,await aiKeyStatus(pool,user.id));
+    if (method==='DELETE') return json(res,await manageAiKey(pool,user.id,'revoke'));
+  }
+  if ((path==='/api/ai-key/prepare' || path==='/api/ai-key/rotate') && method==='POST') {
+    await requestJson(req);
+    return json(res,await manageAiKey(pool,user.id,path.endsWith('/prepare') ? 'prepare' : 'rotate'));
+  }
   if (path==='/api/history-key' || path==='/api/upload-key') {
     const scope=path==='/api/upload-key' ? 'upload' : 'history';
-    if (method==='GET') return json(res,await keyStatus(pool,user.id,scope));
-    if (method==='POST') {
-      await requestJson(req);
-      return json(res,await issueKey(pool,user.id,scope),201);
-    }
+    if (method==='GET') return json(res,await legacyKeyStatus(pool,user.id,scope));
+    if (method==='POST') throw new HttpError(410,'旧密钥已停止签发，请在策略工作台获取统一 AI 密钥。');
     if (method==='DELETE') {
-      await revokeKey(pool,user.id,scope);
+      await revokeLegacyKey(pool,user.id,scope);
       return json(res,{ok:true});
     }
   }
@@ -265,8 +273,8 @@ async function route(req,res) {
     return json(res,{ok:true});
   }
   if (challenges && method==='GET') {
-    const {rows:[match]}=await pool.query(`SELECT m.id,m.status,m.kind,m.system_opponent FROM entries e JOIN matches m ON m.id=e.match_id
-      WHERE e.user_id=$1 AND (e.slot=0 OR m.kind='legacy') AND m.status IN ('queued','running') LIMIT 1`,[user.id]);
+    const {rows:[match]}=await pool.query(participantMatch+` AND (e.slot=0 OR m.kind='legacy')
+      AND m.status IN ('queued','running') LIMIT 1`,[user.id]);
     const result={match:match ? historyView(match) : null,season:SEASON};
     if (path==='/api/queue') result.queue=null;
     return json(res,result);

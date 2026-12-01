@@ -52,7 +52,7 @@ export async function createChallenge(db, user, tank, version) {
       throw new HttpError(503,'排位已暂停。');
     }
     const {rows:[challenger]} = await client.query(`
-      SELECT t.owner_id AS user_id,t.id AS tank_id,t.name AS tank_name,s.id AS strategy_id
+      SELECT t.owner_id AS user_id,t.id AS tank_id,t.name AS tank_name,s.id AS strategy_id,s.digest
       FROM strategies s JOIN tanks t ON t.id=s.tank_id
       WHERE s.id=$1 AND t.id=$2 AND t.owner_id=$3 AND s.rule_version=$4`,[version,tank,user,RULE_VERSION]);
     if (!challenger) throw new HttpError(404,'找不到适用于当前规则的策略。');
@@ -77,9 +77,10 @@ export async function createChallenge(db, user, tank, version) {
       [id,slot,entry.user_id,entry.tank_id,entry.strategy_id,entry.tank_name]);
     }
     await client.query('UPDATE profiles SET ranked_tank_id=$1 WHERE id=$2',[tank,user]);
-    const match = {id,status:'queued',kind};
-    if (!defender) return {...match,system_opponent:doubao.id,opponent:doubao.name};
-    return match;
+    return {
+      id,status:'queued',kind,tank_id:tank,tank_name:challenger.tank_name,strategy_id:version,
+      strategy_digest:challenger.digest,system_opponent:defender ? null : doubao.id,opponent:defender?.tank_name ?? doubao.name
+    };
   });
 }
 

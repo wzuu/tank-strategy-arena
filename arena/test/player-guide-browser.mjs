@@ -3,6 +3,8 @@ import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {EXAMPLE} from '../src/strategy-spec.mjs';
+import {captureClipboard,copyAiPrompt} from './ai-prompt-browser.mjs';
+import {openManualTools} from './next-practice-browser.mjs';
 
 export async function testPlayerGuide(browser,origin) {
   const context=await browser.newContext({viewport:{width:1280,height:800}});
@@ -19,23 +21,16 @@ export async function testPlayerGuide(browser,origin) {
   const responseAt=(path,method='POST')=>page.waitForResponse(r=>
     new URL(r.url()).pathname===path && r.request().method()===method);
   try {
-    await page.goto(origin);
+    await page.addInitScript(captureClipboard);
+    await page.goto(origin+'/workbench');
     await page.locator('#guideGuest').waitFor();
     await page.screenshot({path:join(tmpdir(),'tank-arena-guide-desktop.png')});
-    // Capture only the public prompt and documentation link in this disposable page.
-    await page.evaluate(()=>{
-      window.guideCopy='';
-      Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.guideCopy=text;}}});
-    });
-    await page.getByRole('button',{name:'复制策略创建提示词'}).click();
-    await page.waitForFunction(()=>window.guideCopy.includes('JSON Schema'));
-    await page.getByRole('button',{name:'复制 AI 接口说明地址'}).click();
-    assert.equal(await page.evaluate(()=>window.guideCopy),origin+'/training-api');
     assert.ok((await page.request.get(origin+'/training-api')).ok());
     await page.setViewportSize({width:390,height:844});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
 
     const manual=JSON.stringify(EXAMPLE,null,2);
+    await openManualTools(page);
     await page.locator('#guideImport').click();
     await page.locator('#strategy').fill(manual);
     await page.locator('#saveDraft').click();
@@ -49,18 +44,12 @@ export async function testPlayerGuide(browser,origin) {
     await page.waitForFunction(id=>document.getElementById('draftChoice').value===id,manualId);
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('arena-pending-strategy-draft')),null);
 
-    await page.locator('#guideAuthorize').click();
-    await page.locator('#uploadAccess [data-key=issue]:enabled').click();
-    await page.locator('#uploadToken').waitFor();
-    const key=await page.locator('#uploadToken').inputValue();
+    const key=await copyAiPrompt(page,origin);
     const trained={...EXAMPLE,rules:[]},source=JSON.stringify(trained);
     const uploaded=await fetch(origin+'/api/v1/strategy-drafts',{method:'POST',
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify({source})});
     assert.equal(uploaded.status,201);
     const {draft}=await uploaded.json();
-    await page.locator('#uploadAccess [data-key=revoke]').click();
-    await page.locator('#uploadAccess').getByText('密钥已撤销。',{exact:true}).waitFor();
-    await page.locator('#close-account').click();
     await page.locator('#refreshDrafts').click();
     await page.locator('#draftChoice').selectOption(draft.id);
     await page.locator('#inspectDraft').click();
@@ -100,11 +89,12 @@ export async function testPlayerGuide(browser,origin) {
     const newer=(await (await rebound).json()).version;
     assert.notEqual(newer.id,version.id);
     await page.waitForFunction(id=>document.getElementById('versions').value===id,newer.id);
-    await page.locator('#guideHistory').click();
+    await page.locator('nav a[href="/history"]').click();
     const row=page.locator('#history tr').filter({hasText:name}).filter({hasText:'练习完成'}).first();
     assert.match(await row.textContent(),/不计排位/);
     await row.getByRole('button',{name:'回放'}).click();
-    await page.locator('#historyPanel').waitFor({state:'hidden'});
+    assert.equal(new URL(page.url()).pathname,'/history');
+    await page.waitForFunction(()=>document.querySelectorAll('#round option').length===10);
     await page.locator('#round').selectOption('9');
     await seekEnd();
     const repeated=responseAt('/api/practice/batches');
@@ -115,11 +105,16 @@ export async function testPlayerGuide(browser,origin) {
     assert.equal(batches[2].tank,tank.id);
     assert.equal(batches[2].version,version.id);
     assert.notEqual(batches[2].requestId,batches[1].requestId);
+    await page.locator('nav a[href="/workbench"]').click();
     await page.locator('#guideRank').click();
-    await page.locator('#account[open] #queue').click();
-    await page.locator('#queueStatus').getByText(/Elo.*胜场榜/).waitFor();
-    await page.locator('#close-account').click();
-    await page.locator('#guideHistory').click();
+    const submitted=responseAt('/api/challenges');
+    await page.locator('#queue').click();
+    const ranked=(await (await submitted).json()).match;
+    await page.waitForFunction(async id=>{
+      const response=await fetch('/api/challenges/'+id);
+      return response.ok && (await response.json()).match?.status==='completed';
+    },ranked.id,{polling:250});
+    await page.locator('nav a[href="/history"]').click();
     await page.locator('#history tr').filter({hasText:name}).getByText(/Elo.*胜场榜/).first().waitFor();
     assert.deepEqual(errors,[]);
   } finally {

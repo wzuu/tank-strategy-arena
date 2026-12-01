@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import {EXAMPLE} from '../src/strategy-spec.mjs';
 
+export async function openManualTools(page) {
+  const details=page.locator('#manualTools');
+  await details.waitFor();
+  if (!await details.evaluate(element=>element.open)) await details.locator('summary').first().click();
+}
+
 // The caller has opened a ranked replay as a signed-in player.
 export async function testNextPractice(page) {
   const next=page.getByRole('button',{name:'开始下一局',exact:true,includeHidden:true});
@@ -38,7 +44,9 @@ export async function testNextPractice(page) {
   assert.equal(await next.isVisible(),false);
   await page.route(path,simulate);
   try {
-    await page.getByRole('button',{name:'用示例开战',exact:true}).click();
+    await page.locator('nav a[href="/workbench"]').click();
+    await openManualTools(page);
+    await page.locator('#samplePractice').click();
     await finished(1);
     await page.getByText('暂无榜首，当前对战示例策略',{exact:true}).waitFor();
     await page.locator('#play').click();
@@ -54,11 +62,11 @@ export async function testNextPractice(page) {
     assert.deepEqual(requests[1],requests[0]);
 
     const source=JSON.stringify({...EXAMPLE,rules:[]},null,2);
-    await page.locator('#showStrategy').click();
+    await page.locator('#guideImport').click();
     await page.locator('#strategy').fill(source);
     await page.getByRole('button',{name:'用这份策略练习',exact:true}).click();
     await finished(3);
-    await page.locator('#showStrategy').click();
+    await page.locator('#guideImport').click();
     await page.locator('#fillExample').click();
     await page.locator('#close-workbench').click();
     await next.click();
@@ -68,7 +76,7 @@ export async function testNextPractice(page) {
     assert.deepEqual(requests.slice(2),[{source},{source},{source}]);
     assert.equal(await page.locator('#round option').count(),1);
 
-    await page.locator('#showHistory').click();
+    await page.locator('nav a[href="/history"]').click();
     await page.locator('#history button').first().click();
     await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3);
     await seekEnd();

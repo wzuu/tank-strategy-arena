@@ -7,12 +7,13 @@ export async function testLoginBrowser({base,origin,invite,authorize}) {
   try {
     context=await browser.newContext({viewport:{width:390,height:844}});
     const page=await context.newPage();
-    const starts=[];
+    const starts=[],actions=[];
     await context.route(origin+'/**',async route=>{
       // The browser sees the public HTTPS origin and applies production Cookie rules.
       const request=route.request();
       const {pathname,search}=new URL(request.url());
       if (pathname==='/api/auth/start') starts.push(request.postDataJSON());
+      if (request.method()==='POST' && ['/api/ai-key/prepare','/api/challenges'].includes(pathname)) actions.push(pathname);
       const headers={'X-Real-IP':'192.0.2.14'};
       if (request.method()==='POST') {
         headers.Origin=await request.headerValue('origin');
@@ -28,7 +29,7 @@ export async function testLoginBrowser({base,origin,invite,authorize}) {
       const location=authorize(new URL(route.request().url()));
       await route.fulfill({status:302,headers:{location},body:''});
     });
-    const openLogin=()=>page.getByRole('button',{name:'登录',exact:true}).click();
+    const openLogin=()=>page.locator('#sessionLink').click();
     const google=page.getByRole('button',{name:'使用 Google 登录',exact:true});
     const inviteLogin=page.getByRole('button',{name:'使用邀请码登录',exact:true});
     const input=page.getByLabel('邀请码',{exact:true});
@@ -61,13 +62,16 @@ export async function testLoginBrowser({base,origin,invite,authorize}) {
     await page.getByRole('button',{name:nickname,exact:true}).waitFor();
     await logout();
 
-    for (let attempt=0;attempt<2;attempt++) {
-      await openLogin();
+    for (const path of ['/workbench','/']) {
+      await page.goto(origin+path);
+      await page.locator(path==='/workbench'?'#copyAiPrompt':'#queue').click();
       assert.equal(await input.inputValue(),'');
       await google.click();
       await page.getByRole('button',{name:'OIDC 玩家',exact:true}).waitFor();
+      assert.equal(new URL(page.url()).pathname,path);
       await logout();
     }
+    assert.deepEqual(actions,[]);
     assert.deepEqual(starts,[{},{}]);
   } finally {
     try {
