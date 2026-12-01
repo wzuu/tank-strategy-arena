@@ -58,7 +58,8 @@ export async function encodeVideo(compressed,number,signal,viewerSlot=0) {
       }
       await pipeline(frames(),child.stdin,{signal});
       const [code]=await closed;
-      if (code!==0 || (await stat(output)).size>maxFile) throw new Error('Video encoder failed');
+      if (code!==0) throw Object.assign(new Error('Video encoder exited'),{code:'FFMPEG_EXIT',exitCode:code});
+      if ((await stat(output)).size>maxFile) throw Object.assign(new Error('Video exceeds size limit'),{code:'VIDEO_SIZE'});
       return await readFile(output);
     } finally {
       if (child.exitCode===null && child.signalCode===null) child.kill('SIGKILL');

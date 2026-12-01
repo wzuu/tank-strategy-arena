@@ -110,12 +110,13 @@
         <aside class="side">
           <section class="card loadout">
             <h2 id="loadoutHeading">当前出战</h2>
-            <strong id="arenaTank">正在读取出战信息…</strong><p id="arenaVersion" class="hint"></p>
+            <strong id="arenaTank">正在读取出战信息…</strong>
+            <button id="queue" class="primary" type="button" disabled>开始排位</button>
+            <a id="prepareStrategy" class="btn primary" data-route href="/workbench" hidden>准备出战策略</a>
+            <p id="arenaVersion" class="hint"></p>
             <details id="arenaStrategyDetail" hidden><summary>版本详情</summary><code id="arenaStrategyId"></code></details>
             <p id="arenaOpponent" class="hint"></p>
             <p id="arenaStanding" class="hint" hidden></p>
-            <button id="queue" class="primary" type="button" disabled>开始排位</button>
-            <a id="prepareStrategy" class="btn primary" data-route href="/workbench" hidden>准备出战策略</a>
             <p id="queueStatus" class="notice" role="status"></p>
             <details id="modeRules" hidden><summary>本赛季排位规则</summary><p id="modeRulesText" class="hint"></p></details>
           </section>

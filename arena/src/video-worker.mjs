@@ -39,7 +39,12 @@ export async function processVideo(db,shutdown) {
       await client.query(`UPDATE video_exports SET status='ready',file=$2,file_at=clock_timestamp(),digest=$3,
         covered=CASE WHEN digest=$3 THEN covered ELSE '{}'::int8multirange END
         WHERE id=$1 AND status='encoding' AND reserved_until>clock_timestamp()`,[job.id,file,digest(file)]);
-    } catch {
+    } catch(error) {
+      // Record only bounded diagnostic values; FFmpeg and SQL errors may include private data.
+      const known=['FFMPEG_EXIT','VIDEO_SIZE','ENOENT','EACCES','EPIPE','ENOSPC','ERR_STREAM_PREMATURE_CLOSE'];
+      const failure=known.includes(error?.code)?error.code:'other';
+      console.error(JSON.stringify({event:'video_export_failed',failure,exitCode:Number.isInteger(error?.exitCode)?error.exitCode:null,
+        timedOut:signal.reason?.name==='TimeoutError',aborted:signal.aborted}));
       await client.query("UPDATE video_exports SET status='failed',reserved_until=NULL WHERE id=$1 AND status='encoding'",[job.id]);
     } finally {clearInterval(monitor);}
     return true;

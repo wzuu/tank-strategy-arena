@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import {EXAMPLE} from '../src/strategy-spec.mjs';
 
 export async function testArenaNavigation(browser,origin,device={}) {
-  const viewport=device.isMobile?{width:390,height:844}:{width:1280,height:800};
+  // iPhone 390 × 844 leaves 663 CSS pixels with MobileSafari's toolbars expanded.
+  const mobileViewport={width:390,height:663};
+  const viewport=device.isMobile?mobileViewport:{width:1280,height:800};
   const context=await browser.newContext({...device,viewport});
   const page=await context.newPage();
   const posts=[],errors=[];
@@ -55,11 +57,11 @@ export async function testArenaNavigation(browser,origin,device={}) {
     if (!device.isMobile) {
       const desktopNav=await page.locator('#siteNav').boundingBox();
       assert.ok(desktopNav.y<100);
-      await page.setViewportSize({width:390,height:844});
+      await page.setViewportSize(mobileViewport);
     }
     await page.waitForFunction(()=>getComputedStyle(document.getElementById('siteNav')).position==='fixed');
     const mobileNav=await page.locator('#siteNav').boundingBox();
-    assert.ok(Math.abs(mobileNav.y+mobileNav.height-844)<2);
+    assert.ok(Math.abs(mobileNav.y+mobileNav.height-mobileViewport.height)<2);
     await assertFirstScreen();
     await page.locator('#queue').click();
     const loadTanks=await holdResponse('/api/loadout');

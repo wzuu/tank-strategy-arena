@@ -22,6 +22,9 @@ function end(code,reason) {
 }
 function apiTag(url) {
   const path=url.split('?')[0];
+  if (/^\/api\/videos(?:\/(?:quota|[a-f0-9-]+)(\/file)?)?$/.test(path)) {
+    return path.replace(/[a-f0-9-]{36}/,'job');
+  }
   return ['/api/me','/api/dev-session','/api/loadout','/api/strategies','/api/challenges'].includes(path)?path:null;
 }
 server.on('clientError',(error,socket)=>{

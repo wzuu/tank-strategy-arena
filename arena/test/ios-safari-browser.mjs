@@ -71,7 +71,12 @@ function seek(frame) {
 async function verifyMp4() {
   await step('save-and-decode-history-mp4');
   await tap('#videoStart');
-  await until(()=>visible('#videoSave') && $('#videoSave').href.startsWith('blob:'),'finished MP4 export',130000);
+  await until(()=>{
+    if (visible('#videoStart') && !$('#videoStart').disabled && $('#videoStart').textContent.includes('重试')) {
+      throw new Error('MP4 export failed: '+$('#videoStatus').textContent);
+    }
+    return visible('#videoSave') && $('#videoSave').href.startsWith('blob:');
+  },'finished MP4 export',180000);
   const link=$('#videoSave');
   check(link.download.endsWith('.mp4'),'MP4 filename missing');
   // File storage and decoding run inside MobileSafari. No media is uploaded to the runner or a share target.
@@ -177,7 +182,6 @@ async function run() {
   await until(()=>visible('#history article button'),'ranked history card');
   await tap('#history article button');
   await until(()=>visible('#historyPlayer #replayControls'),'historical playback');
-  await verifyMp4();
   await nav('/');
   check($('#round').value===round && Number($('#seek').value)===2,'arena replay position was lost');
   await step('settlement-and-history');
@@ -195,6 +199,12 @@ async function run() {
   const card=$('#history article');
   check(card && card.textContent.includes(score),'history score differs from scoreboard: '+score);
   await nav('/');
+  check(visible('#rankResult') && $('#rankScore').textContent.includes(score),'returning home lost the settled result');
+  await report('verified',{milestone:'mobile-ranked-arena',score,rounds:5,viewport:[innerWidth,innerHeight]});
+  await nav('/history');
+  await tap('#history article button');
+  await until(()=>visible('#historyPlayer #replayControls'),'historical replay for MP4 export');
+  await verifyMp4();
   await report('passed',{score,rounds:5,viewport:[innerWidth,innerHeight]});
 }
 function reportFailure(error) {

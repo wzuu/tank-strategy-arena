@@ -56,6 +56,17 @@ jobs:
           xcrun simctl launch "$udid" com.apple.mobilesafari || true
       - run: npm ci
       - run: npm run build
+      - name: Verify the H.264 encoder
+        timeout-minutes: 5
+        run: |
+          if ! command -v ffmpeg >/dev/null; then brew install ffmpeg; fi
+          encoder=$(command -v ffmpeg)
+          sample="$RUNNER_TEMP/encoder-check.mp4"
+          dd if=/dev/zero bs=1187840 count=2 2>/dev/null | "$encoder" -v error -nostdin \
+            -f rawvideo -pixel_format rgba -video_size 640x464 -framerate 20 -i pipe:0 -an \
+            -c:v libx264 -preset ultrafast -threads 1 -pix_fmt yuv420p -profile:v baseline -movflags +faststart "$sample"
+          "$encoder" -v error -i "$sample" -f null -
+          echo "FFMPEG_PATH=$encoder" >> "$GITHUB_ENV"
       - name: Build the native Safari download test
         timeout-minutes: 6
         run: |
