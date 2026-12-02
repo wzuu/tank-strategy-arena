@@ -47,13 +47,17 @@
     </div>
     <div class="action-bar-actions">
       <button type="button" class="btn" id="copyAiPromptBar"><svg class="ic" aria-hidden="true"><use href="#i-copy"></use></svg><span>复制 AI 提示词</span></button>
-      <button id="queue" class="btn primary" type="button" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始排位</span></button>
+      <button id="queue" class="btn primary" type="button" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span id="queueLabel">开始排位</span></button>
       <a id="prepareStrategy" class="btn primary" data-route href="/workbench" hidden>准备出战策略</a>
       <button type="button" class="btn" id="sessionLink"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg><span>登录</span></button>
     </div>
   </header>
   <main>
     <section id="arenaPage" class="route-page" aria-labelledby="arenaTitle">
+        <div class="rank-feedback">
+          <p id="queueStatus" class="notice" role="status"></p>
+          <button id="retryArena" type="button" hidden>重新读取出战状态</button>
+        </div>
       <div class="dashboard">
         <div class="dashboard-main">
           <section class="battle-card card" aria-label="对战地图与回放">
@@ -133,8 +137,6 @@
                 </details>
                 <details id="lockedStrategy" class="replay-detail" hidden><summary id="lockedDigest"></summary><p>版本 ID <code id="lockedId"></code></p></details>
                 <details id="roundEvents" class="replay-detail" hidden><summary id="latestRoundResult">已结束局次</summary><ol id="clipEvents"></ol></details>
-                <p id="queueStatus" class="notice" role="status"></p>
-                <button id="retryArena" type="button" hidden>重新读取出战状态</button>
               </section>
             </div>
           </section>

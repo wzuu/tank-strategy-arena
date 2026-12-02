@@ -43,6 +43,9 @@ export async function testRankedThrottle(browser,origin) {
       await page.locator('#queueStatus').getByText('本轮测试暂不创建比赛。',{exact:true}).waitFor();
       // A business refusal must not arm a countdown.
       assert.equal(await page.locator('#queue').isDisabled(),false);
+      assert.equal((await page.locator('#queue').textContent()).trim(),'重试排位');
+      const feedback=await page.locator('#queueStatus').boundingBox();
+      assert.ok(feedback.y+feedback.height<=page.viewportSize().height);
       assert.equal(posts,1);
       throttled=true;
       await page.locator('#queue').click();

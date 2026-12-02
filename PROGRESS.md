@@ -112,3 +112,9 @@ web/worker/video 运行，Web 与数据库 healthy。公网 app.mjs、index.html
 公网 Chromium 1440×900 与 390×844：标题为「排位竞技场 · 坦克策略竞技场」，无横向溢出、0 页面错误；在线上载入 replay-render.mjs 绘制采样，背景 #e7e7e4、墙体 #181818、网格可读。截图为 /tmp/prod-arena-desktop.png 与 /tmp/prod-arena-mobile.png。未进行生产账号登录、具名练习或排位写入验证；iPhone Safari 未真机验证。
 
 环境备注：本机默认 TUN 代理会阻断 22 端口，本次 SSH 通过绑定物理网卡（`ssh -o BindInterface=en1`）直连；未改动服务器网络或 SSH 配置。PR #37（docs/feature-summary）基于旧布局分支，已与 main 冲突，未合并；docs/design/ 仍在其中。
+
+## 2026-12-02 排位匹配和限流反馈回归
+
+PR #41 的远端分支已包含 #40 布局以及最新 main 的布局部署记录。同场次数降为匹配排序偏好，保留每日主动发起上限。首页发起失败时在操作栏下方显示原因，409 将按钮改为「重试排位」，429 显示倒计时并暂停发起。若此前的请求结果未知，冷却后继续以原请求编号确认。
+
+`ARENA_BROWSER_TEST=1 npm test` 51 项全部通过。覆盖小池重复建赛、移动端首屏的 409 反馈、JSON 与 HTML 429、冷却恢复及此前请求丢失响应后用原编号取回比赛。本次代码无新增数据库迁移。

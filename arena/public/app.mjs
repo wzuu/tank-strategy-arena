@@ -59,7 +59,7 @@ async function api(path, method='GET', value, signal, headers={}) {
     failure.status=response.status;
     throw failure;
   }
-  if (response.status===429) throw throttleError(response,data.error);
+  if (response.status===429) throw throttleError(response,data?.error);
   if (!response.ok) throw Object.assign(new Error(data.error || '请求失败。'),{status:response.status});
   return data;
 }
@@ -399,18 +399,21 @@ function showChallenge() {
 
   const wait=throttled()?throttleWait():0;
   $('queue').hidden=!submittingChallenge && !pendingRank && Boolean(needsStrategy || complete);
-  text('queue',submittingChallenge?'正在准备对战':pending?'对战已受理':pendingRank?'确认上次排位':
-    wait?'请等 '+wait+' 秒':'开始排位');
+  const waitLabel=wait?'请等 '+wait+' 秒':'';
+  const retryLabel=challengeError?'重试排位':'';
+  text('queueLabel',submittingChallenge?'正在准备对战':pending?'对战已受理':
+    waitLabel || (pendingRank?'确认上次排位':retryLabel || '开始排位'));
   $('queue').disabled=!accountKnown || retryingArena || submittingChallenge || pending || Boolean(wait) ||
     Boolean(state.user && (!loadoutReady || !challengesKnown || !version));
   $('prepareStrategy').hidden=!needsStrategy;
   $('rankResult').hidden=!finished || submittingChallenge || Boolean(pendingRank);
+  text('rankAgain',waitLabel || retryLabel || '再战一场');
   $('rankAgain').disabled=submittingChallenge || Boolean(wait) || !version;
   $('rankReplay').hidden=!match?.has_replay;
   const label=systemMatchLabel(match) || (match?rankedLabel(match):'排位挑战');
   let message=loadoutChanged?'下一场的出战策略已更新。':'';
   if (submittingChallenge) message='正在准备对战。';
-  else if (wait) message='请求过于频繁，已暂停发起。请等 '+wait+' 秒后重试。';
+  else if (wait) message='请求过于频繁，倒计时结束后可重试。';
   else if (state.user && !challengesKnown) message='正在读取排位状态…';
   else if (match?.status==='queued') message=label+'，已创建，等待服务端模拟。';
   else if (match?.status==='running') message=label+'，正在模拟，结束后自动结算。';
@@ -434,7 +437,8 @@ function showChallenge() {
     text('rankMatchup','');text('rankScore','');text('rankChange','');$('rankRounds').replaceChildren();delete $('rankRounds').dataset.match;
   }
   const readError=identityReadError || loadoutReadError || challengeReadError;
-  text('queueStatus',readError || challengeError || message);
+  const feedback=wait?message:readError || challengeError || message;
+  if ($('queueStatus').textContent!==feedback) text('queueStatus',feedback);
   // A failed launch must be visibly distinct from an idle arena, so mark the
   // status line whenever the last attempt was rejected or throttled.
   $('queueStatus').classList.toggle('bad',Boolean((readError || challengeError) && !wait));
@@ -1074,6 +1078,7 @@ async function submitChallenge() {
   if (throttled()) {showChallenge();return;}
   const loadout=guide.selection();
   if (!loadoutReady || !challengesKnown || !loadout || submittingChallenge || unfinished(state.challenge)) return;
+  const previousRequest=pendingRank;
   challengeError='';
   submittingChallenge=true;
   challengeRequest++;
@@ -1098,10 +1103,9 @@ async function submitChallenge() {
       pendingRank=null;writeStored('pending-rank',null);
       challengeError=error.message;
     } else if(error.status===429) {
-      // The request was rejected before any match was created, so the stored
-      // idempotency key is useless here; clearing it stops the misleading
-      // "confirm the previous launch" prompt.
-      pendingRank=null;writeStored('pending-rank',null);
+      // This attempt was rejected. Keep the key only if an earlier attempt is
+      // still unconfirmed and may have created a match.
+      pendingRank=previousRequest;writeStored('pending-rank',previousRequest);
       beginThrottle(error);
       challengeError='';
     } else if([400,401,403,404,409,422].includes(error.status) || error.message==='排位已暂停。') {

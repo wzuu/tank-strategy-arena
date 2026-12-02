@@ -107,6 +107,8 @@ main{flex:1;min-height:0}
 .card-hd>span{color:var(--muted);font-size:11px}
 
 /* Home dashboard */
+.rank-feedback:has(.notice:not(:empty),button:not([hidden])){margin-bottom:10px}
+.rank-feedback .notice.bad,.rank-feedback .notice.warn{font-weight:700}
 .dashboard{display:grid;grid-template-columns:minmax(0,9fr) minmax(260px,3fr);gap:16px;align-items:start}
 .dashboard-main{min-width:0}
 .dashboard-side{display:grid;gap:14px;min-width:0;position:sticky;top:16px}
