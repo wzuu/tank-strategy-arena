@@ -118,3 +118,11 @@ web/worker/video 运行，Web 与数据库 healthy。公网 app.mjs、index.html
 PR #41 的远端分支已包含 #40 布局以及最新 main 的布局部署记录。同场次数降为匹配排序偏好，保留每日主动发起上限。首页发起失败时在操作栏下方显示原因，409 将按钮改为「重试排位」，429 显示倒计时并暂停发起。若此前的请求结果未知，冷却后继续以原请求编号确认。
 
 `ARENA_BROWSER_TEST=1 npm test` 51 项全部通过。覆盖小池重复建赛、移动端首屏的 409 反馈、JSON 与 HTML 429、冷却恢复及此前请求丢失响应后用原编号取回比赛。本次代码无新增数据库迁移。
+
+## 2026-12-02 发布排位匹配修复并收尾
+
+- PR #41 合并至 main 并发布提交 `8ede8aa9ce7e4405adc44e5c482bbd40eae76723`。合并树与通过 51 项 Chromium 回归的分支树一致。
+- 服务切换前保留旧镜像 `tank-strategy-arena:before-ranked-matchmaking-e1e01ee`，备份目录为 `/var/backups/tank-strategy-arena/20261202T053416Z-ranked-xhjYiO`。数据库和运行配置归档权限为 0600，数据库归档目录可读取。切换前后 profiles=4、strategies=9、matches=53、practice=2，数据库版本为 019。web、worker、video 均运行新镜像，排位已恢复。
+- 管理容器使用数据库所在的内部网络。首次启用时误选 Web 的两张网络，暂停命令未执行。核对旧服务健康后修正网络选择，随后完成切换。
+- 公网健康检查通过，首页 HTML、app.mjs、style.css、replay-render.mjs 与发布版本逐字节一致。Chromium 在 1440×900、390×844、844×390 下检查四个路由，无横向溢出和页面错误。在公网页面通过请求拦截验证首屏 409、JSON 与 HTML 429 和冷却恢复。未用真实生产账号创建排位，iPhone Safari 未真机验证。
+- #39、#38、#32 已以 completed 关闭。仅含三份文档和两条忽略规则的 PR #42 替代 #37，当前待合并。旧 PR #37 已关闭，原分支保留。
