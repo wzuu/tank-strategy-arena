@@ -178,7 +178,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
     assert.equal(await page.locator('#replayControls').isVisible(),false);
     await page.goto(origin+'/training-api');
     await other.locator('#loginPage').waitFor();
-    await other.getByRole('button',{name:'测试账号 B',exact:true}).click();
+    await signIn(other,'b');
     await other.locator('#historyMember').waitFor();
     await page.goBack();
     await page.waitForFunction(()=>document.getElementById('sessionLink')?.textContent.includes('B'));
@@ -210,8 +210,8 @@ export async function navigateTo(page,path) {
 // Signed-out visitors land on a dedicated login screen, so tests sign in first
 // when they need to reach a routed page.
 export async function signIn(page,choice='a') {
-  const signedOut=await page.evaluate(()=>document.body.classList.contains('signed-out'));
-  if (!signedOut) return;
+  await page.locator('body.signed-in, #devLogin:not([hidden])').first().waitFor();
+  if (await page.locator('body.signed-in').count()) return;
   await page.locator(`#devLogin button[data-dev="${choice}"]`).click();
   await page.waitForFunction(()=>document.body.classList.contains('signed-in'));
 }

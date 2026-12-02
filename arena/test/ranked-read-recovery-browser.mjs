@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 
-export async function testRankedReadRecovery(browser,origin) {
+export async function testRankedReadRecovery(browser,origin,cookie) {
   for(const path of ['/api/me','/api/loadout','/api/challenges']) {
     const context=await browser.newContext({viewport:{width:390,height:663}});
+    const [name,value]=cookie.split('=');
+    await context.addCookies([{name,value,url:origin}]);
     const page=await context.newPage();
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     try {
-      await page.goto(origin);
-      assert.equal((await page.request.post(origin+'/api/dev-session',{headers:{Origin:origin},data:{choice:'a'}})).status(),200);
       let failed=true,posts=0;
       if(path!=='/api/challenges') await page.route('**/api/challenges',route=>route.fulfill({json:{match:null}}));
       await page.route('**'+path,route=>{
