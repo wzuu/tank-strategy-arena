@@ -8,6 +8,9 @@ export async function testLoginBrowser({base,origin,invite,authorize}) {
     context=await browser.newContext({viewport:{width:390,height:844}});
     const page=await context.newPage();
     const starts=[],actions=[];
+    // Playwright forwards redirect continuations directly to the network. Give Chromium a
+    // fresh navigation for each hop so the fixture also proxies the public callback and home.
+    const navigation=location=>'<meta http-equiv="refresh" content="0;url='+location.replaceAll('&','&amp;').replaceAll('"','&quot;')+'">';
     await context.route(origin+'/**',async route=>{
       // The browser sees the public HTTPS origin and applies production Cookie rules.
       const request=route.request();
@@ -22,12 +25,15 @@ export async function testLoginBrowser({base,origin,invite,authorize}) {
       const cookies=await context.cookies(request.url());
       headers.Cookie=cookies.map(cookie=>cookie.name+'='+cookie.value).join('; ');
       const response=await route.fetch({url:base+pathname+search,headers,maxRedirects:0});
-      await route.fulfill({response});
+      if(pathname==='/api/auth/callback'){
+        assert.equal(response.status(),303);
+        await route.fulfill({response,status:200,contentType:'text/html',body:navigation(response.headers().location)});
+      }else await route.fulfill({response});
       await response.dispose();
     });
     await context.route('**/authorize?**',async route=>{
       const location=authorize(new URL(route.request().url()));
-      await route.fulfill({status:302,headers:{location},body:''});
+      await route.fulfill({contentType:'text/html',body:navigation(location)});
     });
     // Signed-out visitors land on the login screen directly, so there is no dialog to open.
     const openLogin=async()=>{await page.waitForSelector('#googleLogin');};
