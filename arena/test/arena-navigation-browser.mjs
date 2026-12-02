@@ -70,7 +70,9 @@ export async function testArenaNavigation(browser,origin,device={}) {
     }
     await page.waitForFunction(()=>getComputedStyle(document.getElementById('siteNav')).position==='fixed');
     const mobileNav=await page.locator('#siteNav').boundingBox();
-    assert.ok(Math.abs(mobileNav.y+mobileNav.height-mobileViewport.height)<2);
+    // The tab bar floats as a capsule above the home indicator, so allow a small inset.
+    assert.ok(mobileNav.y+mobileNav.height<=mobileViewport.height,'navigation must stay inside the viewport');
+    assert.ok(mobileViewport.height-(mobileNav.y+mobileNav.height)<40,'navigation must hug the bottom edge');
     await assertFirstScreen();
     await page.locator('#queue').click();
     const loadTanks=await holdResponse('/api/loadout');

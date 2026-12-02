@@ -73,6 +73,10 @@
         </div>
         <a class="loadout-edit" data-route href="/workbench" aria-label="编辑出战策略"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg></a>
       </div>
+      <div class="primary-actions">
+        <button type="button" class="pill-action" id="homeCopyAi"><svg class="ic" aria-hidden="true"><use href="#i-copy"></use></svg><span>复制 AI 提示词</span></button>
+        <a class="pill-action" data-route href="/leaderboard"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg><span>排行榜</span></a>
+      </div>
       <div class="dashboard">
         <div class="dashboard-main">
           <section class="battle-card card" aria-label="对战地图与回放">
@@ -149,17 +153,16 @@
                     <div><span class="eyebrow">本场对阵</span><p id="arenaOpponent">—</p></div>
                     <div><span class="eyebrow">出战版本</span><p id="loadoutHeading">当前出战</p><details id="arenaStrategyDetail" hidden><summary>版本详情</summary><code id="arenaStrategyId"></code></details></div>
                     <details id="modeRules" hidden><summary>本赛季排位规则</summary><p id="modeRulesText" class="hint"></p></details>
+                    <div class="match-details-extra">
+                      <button type="button" id="arenaPractice">练习十局</button>
+                      <a data-route href="/history">对战历史</a>
+                    </div>
                   </div>
                 </details>
                 <details id="lockedStrategy" class="replay-detail" hidden><summary id="lockedDigest"></summary><p>版本 ID <code id="lockedId"></code></p></details>
                 <details id="roundEvents" class="replay-detail" hidden><summary id="latestRoundResult">已结束局次</summary><ol id="clipEvents"></ol></details>
                 <p id="queueStatus" class="notice" role="status"></p>
                 <button id="retryArena" type="button" hidden>重新读取出战状态</button>
-                <div class="home-actions">
-                  <button type="button" class="btn" id="arenaPractice">练习十局</button>
-                  <a class="btn" data-route href="/leaderboard">查看排行榜</a>
-                  <a class="btn" data-route href="/history">对战历史</a>
-                </div>
               </section>
             </div>
           </section>

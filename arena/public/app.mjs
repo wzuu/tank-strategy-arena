@@ -341,6 +341,8 @@ function showChallenge() {
   const finished=complete && (!match.has_replay || (liveId===match.id && liveFinished));
   const needsStrategy=state.user && loadoutReady && challengesKnown && !version && !pending && (!complete || finished);
   const inMatch=pending || complete;
+  // Mobile hides the scoreboard until a match actually exists, keeping the home screen calm.
+  document.body.dataset.match=pending?'live':complete?'finished':'';
   let tankName=tank?.name ?? '尚未提交出战策略';
   if (inMatch) tankName=match.tank_name ?? '正在读取本场坦克';
   else if (!accountKnown || (state.user && !loadoutReady)) tankName='正在读取出战信息…';
@@ -973,6 +975,7 @@ for (const [button,dialog] of [['showRules','rules'],['sessionLink','account'],[
 }
 bind('copyAiPromptBar','click',copyTrainingPrompt,'queueStatus');
 bind('appCopyAi','click',copyTrainingPrompt,'queueStatus');
+bind('homeCopyAi','click',copyTrainingPrompt,'queueStatus');
 bind('fullscreen','click',async ()=>{
   if (document.fullscreenElement) await document.exitFullscreen();
   else if ($('practice').requestFullscreen) await $('practice').requestFullscreen();

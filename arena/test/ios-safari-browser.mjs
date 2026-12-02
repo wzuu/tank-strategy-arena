@@ -61,7 +61,9 @@ function firstScreen() {
   const viewport=window.visualViewport;
   const nav=$('#siteNav').getBoundingClientRect();
   check(getComputedStyle($('#siteNav')).position==='fixed','mobile navigation is not fixed');
-  check(Math.abs(nav.bottom-viewport.height-viewport.offsetTop)<4,'navigation is not at visible bottom: '+JSON.stringify([nav.bottom,viewport.height,viewport.offsetTop]));
+  // The tab bar is a floating capsule, so it sits a little above the safe-area bottom.
+  check(nav.bottom<=viewport.height+viewport.offsetTop+1,'navigation overflows the visible area: '+JSON.stringify([nav.bottom,viewport.height,viewport.offsetTop]));
+  check(viewport.height+viewport.offsetTop-nav.bottom<44,'navigation is not near the bottom: '+JSON.stringify([nav.bottom,viewport.height,viewport.offsetTop]));
   for (const selector of ['#queue','#battle']) {
     const rect=$(selector).getBoundingClientRect();
     check(rect.top>=viewport.offsetTop-1 && rect.bottom<=nav.top+1,

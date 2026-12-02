@@ -287,6 +287,7 @@ th{color:var(--muted);font-size:12px}
 
 /* The mobile loadout strip duplicates the desktop action bar's loadout status. */
 .loadout-strip{display:none}
+.primary-actions{display:none}
 
 /* Responsive */
 @media(max-width:1100px){
@@ -296,217 +297,222 @@ th{color:var(--muted);font-size:12px}
   .route-page{padding:16px 14px}
 }
 
-/* Mobile app shell. The desktop action bar and dashboard are replaced by a native-feeling
-   single-screen layout: title bar, battle canvas, primary action, bottom tab bar. */
+/* Mobile app shell: a calm single-screen layout modelled on native app conventions.
+   Large white space, rounded cards, one black pill action, floating tab bar. */
 .app-bar{display:none}
 
 @media(max-width:959px){
   :root{--canvas:#fff;--bg:#fff}
   body{background:#fff}
-  #appShell{background:#fff}
-  /* The desktop action bar collapses away, but stays in the DOM so the shared
-     bottom tab bar (#siteNav) keeps rendering as its fixed child. */
+  #appShell{background:#fff;min-height:100dvh}
+
+  /* The desktop chrome disappears; the shared tab bar stays in the DOM. */
   .action-bar{display:contents}
   .action-bar>.brand,.action-bar>.loadout-status{display:none}
-  /* The primary ranked action floats above the tab bar as the app's main CTA.
-     It belongs to the arena screen only, so secondary routes hide it. */
-  .action-bar-actions{
-    display:block;position:fixed;z-index:29;
-    inset:auto 16px calc(66px + env(safe-area-inset-bottom,0px));
-    margin:0;pointer-events:none;
-  }
-  .action-bar-actions>*{display:none}
-  body:not([data-route="/"]) .action-bar-actions>#queue,
-  body:not([data-route="/"]) .action-bar-actions>#prepareStrategy{display:none}
-  .action-bar-actions>#queue,.action-bar-actions>#prepareStrategy{
-    display:inline-flex;width:100%;min-height:50px;
-    border-radius:12px;font-size:15px;font-weight:750;
-    box-shadow:0 6px 20px #17171726;pointer-events:auto;
-  }
-  /* Account entry stays visible; it floats beside the app bar's action icons. */
-  .action-bar-actions>#sessionLink{
-    display:inline-flex;position:fixed;z-index:31;
-    top:calc(10px + env(safe-area-inset-top,0px));right:96px;
-    width:36px;min-height:36px;padding:0;border:0;background:transparent;
-    font-size:0;pointer-events:auto;
-  }
-  .action-bar-actions>#sessionLink .ic{width:20px;height:20px}
-  .action-bar-actions>#sessionLink span{display:none}
-  .action-bar-actions>#copyAiPromptBar{display:none}
+
+  /* App bar: quiet title, one icon, nothing else. */
   .app-bar{
     display:flex;align-items:center;gap:10px;
-    padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px;
+    padding:calc(14px + env(safe-area-inset-top,0px)) 20px 6px;
     background:#fff;position:sticky;top:0;z-index:20;
   }
-  .app-bar.app-bar-bordered{border-bottom:1px solid var(--line)}
-  .app-back{display:grid;place-items:center;width:32px;height:32px;margin-left:-6px;border-radius:8px;color:var(--ink);text-decoration:none;flex:none}
+  .app-back{display:grid;place-items:center;width:34px;height:34px;margin-left:-8px;border-radius:10px;color:var(--ink);text-decoration:none;flex:none}
   .app-back:active{background:var(--soft)}
   .app-titles{min-width:0;flex:1}
-  .app-titles strong{display:block;font-size:17px;font-weight:750;letter-spacing:-.02em;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .app-titles small{display:block;color:var(--muted);font-size:12px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .app-titles strong{display:block;font-size:22px;font-weight:750;letter-spacing:-.03em;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .app-titles small{display:none}
   .app-bar-actions{display:flex;gap:6px;flex:none}
-  .app-bar-actions .btn{width:36px;min-height:36px;padding:0;border:0;background:transparent;color:var(--ink)}
+  .app-bar-actions .btn{width:38px;min-height:38px;padding:0;border:0;background:transparent;color:var(--muted);border-radius:10px}
   .app-bar-actions .btn:active{background:var(--soft)}
 
-  #siteNav{position:fixed;z-index:30;inset:auto 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:1px solid var(--line);background:#fff;padding:4px max(5px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom,0px)) max(5px,env(safe-area-inset-left))}
-  #siteNav a{flex-direction:column;justify-content:center;padding:4px 0;min-height:46px;gap:3px;font-size:10px;font-weight:650;color:var(--muted);border-radius:8px}
-  #siteNav a[aria-current=page]{color:var(--ink);background:transparent}
-  #siteNav .ic{width:20px;height:20px;stroke-width:1.6}
+  /* Floating capsule tab bar. */
+  #siteNav{
+    position:fixed;z-index:30;
+    inset:auto 14px calc(10px + env(safe-area-inset-bottom,0px));
+    display:grid;grid-template-columns:repeat(4,1fr);gap:2px;
+    border:1px solid #ececea;border-radius:26px;background:#fff;
+    padding:6px;box-shadow:0 6px 24px #1717171a;
+  }
+  #siteNav a{
+    flex-direction:column;justify-content:center;gap:3px;
+    min-height:46px;padding:5px 0;border-radius:20px;
+    font-size:10px;font-weight:600;color:#9a9a96;background:transparent;
+  }
+  #siteNav a[aria-current=page]{color:var(--ink);background:#f2f2f0}
+  #siteNav .ic{width:19px;height:19px;stroke-width:1.7}
 
-  main{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
-  html{scroll-padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+  main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+  html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 
-  /* Full-bleed white page, no outer padding on the arena screen. */
   .route-page{max-width:none;padding:0}
 
-  /* Loadout strip: who I am and what I am playing, before anything else. */
-  .loadout-strip{
-    display:flex;align-items:center;gap:10px;
-    padding:2px 16px 10px;
-  }
-  .loadout-dot{width:7px;height:7px;border-radius:50%;background:var(--ink);flex:none}
+  /* Loadout: one quiet line under the title. */
+  .loadout-strip{display:flex;align-items:center;gap:8px;padding:2px 20px 14px}
+  .loadout-dot{width:6px;height:6px;border-radius:50%;background:#1f9d55;flex:none}
   .loadout-text{min-width:0;flex:1}
-  .loadout-text strong{display:block;font-size:14px;font-weight:700;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .loadout-text small{display:block;color:var(--muted);font-size:11px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .loadout-text small:empty{display:none}
-  .loadout-edit{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;color:var(--muted);text-decoration:none;flex:none}
-  .loadout-edit:active{background:var(--soft)}
+  .loadout-text strong{display:block;font-size:13px;font-weight:600;color:#6e6e6a;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .loadout-text small{display:none}
+  .loadout-edit{display:none}
+
+  /* The two everyday actions, as equal pill buttons under the loadout line. */
+  .primary-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 20px 18px}
+  .pill-action{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    min-height:48px;padding:0 14px;border-radius:24px;
+    border:1px solid #ececea;background:#f6f6f4;color:var(--ink);
+    font-size:13px;font-weight:650;text-decoration:none;cursor:pointer;
+  }
+  .pill-action:active{background:#ececea}
+  .pill-action .ic{width:17px;height:17px;stroke-width:1.8}
 
   .dashboard{display:flex;flex-direction:column;gap:0}
   .dashboard-main{min-width:0}
   .battle-card{padding:0;border:0;border-radius:0;background:#fff}
   .arena{gap:0}
 
-  /* Scoreboard becomes a compact strip above the canvas. */
-  .scoreboard{padding:0 16px 10px;border:0;border-radius:0;background:#fff}
-  .match-hud{padding-bottom:8px;border-bottom:0;font-size:11px;gap:8px}
-  .match-hud output{font-size:15px;font-weight:700}
+  /* Scoreboard: hidden by default, only meaningful once a match is live. */
+  .scoreboard{
+    display:none;padding:0 20px 12px;border:0;border-radius:0;background:#fff;
+  }
+  body[data-match="live"] .scoreboard,
+  body[data-match="finished"] .scoreboard{display:block}
+  .match-hud{padding-bottom:6px;border-bottom:0;font-size:11px;gap:8px;color:#9a9a96}
+  .match-hud output{font-size:14px;font-weight:650;color:var(--ink)}
   .arena-mode{display:none}
   .teams{padding-top:0;gap:8px}
-  .team{border-inline-start-width:3px;padding-inline:8px}
-  .team strong{font-size:14px}
-  .team small{font-size:10px}
-  .points{font-size:22px;gap:6px}
+  .team{border:0;padding-inline:0;text-align:left}
+  .team.away{text-align:right}
+  .teams.trio .team{text-align:center}
+  .team strong{font-size:13px;font-weight:650}
+  .team small{font-size:10px;color:#9a9a96}
+  .points{font-size:18px;gap:5px;font-weight:700}
   .capture-status{margin-top:4px;padding-top:4px;font-size:11px}
 
-  /* Canvas: light gray, rounded, the visual anchor of the screen. */
-  .stage{padding:0 16px;border:0;background:#fff;border-radius:0;overflow:visible}
+  /* Canvas: the visual anchor. Soft gray, generously rounded. */
+  .stage{padding:0 20px;border:0;background:#fff;border-radius:0;overflow:visible}
   .canvas-wrap{
     width:100%;aspect-ratio:836/532;
-    background:#ededeb;border:0;border-radius:14px;overflow:hidden;
-    box-shadow:0 1px 2px #1717170d;
+    background:#f2f2f0;border:0;border-radius:22px;overflow:hidden;
   }
-  #battle{border-radius:14px}
-  .pill{top:8px;left:8px;border-radius:8px;font-size:10px;padding:3px 7px}
+  #battle{border-radius:22px}
+  .pill{top:10px;left:10px;border-radius:10px;font-size:10px;padding:4px 8px}
 
-  /* Primary action sits directly under the canvas, full width. */
-  /* Replay controls stay collapsed to a single row until the player opens them. */
-  .replay-controls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 16px 0}
+  /* Replay transport: one slim row, everything else behind the expander. */
+  .replay-controls{display:flex;align-items:center;gap:8px;padding:16px 20px 0}
   .replay-controls .btn,.replay-controls>button{
-    min-height:44px;border-radius:10px;font-size:13px;font-weight:700;
-    border:1px solid var(--line);background:#fff;color:var(--ink);
+    min-height:42px;border-radius:12px;font-size:12px;font-weight:600;
+    border:1px solid #ececea;background:#fff;color:var(--ink);padding:0 14px;
   }
   .replay-controls .btn.primary,.replay-controls .btn.active{background:var(--ink);color:#fff;border-color:var(--ink)}
   .replay-controls .btn span{display:inline}
-  .replay-controls .btn{width:auto;padding:0 10px}
-  .replaybar{grid-column:1/-1;order:3;flex:none;width:100%;border:0;background:transparent;padding:0;min-width:0}
-  .replaybar label{font-size:11px}
-  .replay-sound{grid-column:1/-1;order:4;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
-  /* Only the arena home screen collapses the extra replay controls; the workbench
-     player keeps every control visible because that screen exists to inspect replays. */
-  body[data-route="/"] .replay-controls:not([data-expanded="true"]) .replay-sound,
-  body[data-route="/"] .replay-controls:not([data-expanded="true"]) #repeatSample{display:none}
-  body[data-route="/"] .replay-controls:not([data-expanded="true"]){grid-template-columns:1fr auto auto}
-  .replay-controls[data-expanded="true"] .replaybar{grid-column:1/-1}
-  .replay-controls[data-expanded="true"] .replay-sound{grid-column:1/-1}
-  .replay-sound label,.replay-sound output{display:inline}
-  #repeatSample{grid-column:1/-1;order:5}
+  #play{flex:1}
+  #replayMore{width:42px;padding:0}
+  .replaybar{flex:1;min-width:0;border:0;background:transparent;padding:0}
+  .replaybar label{display:none}
+  .replay-sound{flex:1;border:1px solid #ececea;border-radius:12px;padding:6px 10px}
+  /* Only the sample trigger and fullscreen hide behind the expander. Volume and
+     speed are core replay controls and stay reachable without an extra tap. */
+  .replay-controls:not([data-expanded="true"]) #repeatSample,
+  .replay-controls:not([data-expanded="true"]) #fullscreen{display:none}
+  .replay-controls:not([data-expanded="true"]) #play{flex:1}
 
-  .batch-results,.replay-detail,.match-details{margin:12px 16px 0;border-radius:10px}
-  #queueStatus{margin:12px 16px 0}
-  #retryArena{margin:8px 16px 0}
-
-  /* Cards on secondary screens: flat white rows instead of boxed panels. */
-  .card{border-radius:12px}
-  /* The leaderboard lives on its own route on phones; the home screen stays task-focused. */
-  #arenaPage .dashboard-side{padding:0 16px;display:grid;gap:12px}
-  #arenaPage .ranking-card{display:none}
-  .home-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:14px 16px 0}
-  .home-actions .btn{
-    min-height:44px;border-radius:10px;font-size:12px;font-weight:650;
-    border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none;
+  /* Secondary blocks: only when they carry state, and always quiet. */
+  .batch-results,.replay-detail,.match-details{margin:16px 20px 0;border-radius:14px}
+  .match-details{border:1px solid #ececea;padding:0 14px}
+  .match-details>summary{padding:13px 0;font-size:12px;font-weight:600;color:#6e6e6a}
+  .match-details-body{padding:0 0 14px;gap:14px}
+  .match-details-extra{display:flex;gap:8px}
+  .match-details-extra button,.match-details-extra a{
+    flex:1;display:inline-flex;align-items:center;justify-content:center;
+    min-height:40px;border:1px solid #ececea;border-radius:12px;background:#fff;
+    color:var(--ink);font-size:12px;font-weight:600;text-decoration:none;cursor:pointer;
   }
-  .ranking-card{padding:14px 16px;border:1px solid var(--line);border-radius:12px}
+  #queueStatus{margin:12px 20px 0}
+  /* Recovery entry must stay tappable above the floating primary action. */
+  #retryArena{
+    margin:10px 20px 0;border-radius:12px;
+    position:relative;z-index:32;
+  }
+  body:has(#retryArena:not([hidden])) main{padding-bottom:calc(160px + env(safe-area-inset-bottom,0px))}
+
+  /* Primary action: full-width black pill, floating above the tab bar. */
+  .action-bar-actions{
+    display:block;position:fixed;z-index:29;
+    inset:auto 20px calc(84px + env(safe-area-inset-bottom,0px));
+    margin:0;pointer-events:none;
+  }
+  .action-bar-actions>*{display:none}
+  .action-bar-actions>#queue,.action-bar-actions>#prepareStrategy{
+    display:inline-flex;width:100%;min-height:52px;
+    border-radius:26px;font-size:15px;font-weight:650;
+    border:0;background:var(--ink);color:#fff;
+    box-shadow:0 8px 24px #17171733;pointer-events:auto;
+  }
+  .action-bar-actions>#queue:disabled{background:#c9c9c5;box-shadow:none}
+  body:not([data-route="/"]) .action-bar-actions>#queue,
+  body:not([data-route="/"]) .action-bar-actions>#prepareStrategy{display:none}
+
+  /* Account entry: a single quiet icon in the app bar row. */
+  .action-bar-actions>#sessionLink{
+    display:inline-flex;position:fixed;z-index:31;
+    top:calc(14px + env(safe-area-inset-top,0px));right:66px;
+    width:38px;min-height:38px;padding:0;border:0;background:transparent;
+    font-size:0;pointer-events:auto;
+  }
+  .action-bar-actions>#sessionLink .ic{width:20px;height:20px;color:var(--muted)}
+  .action-bar-actions>#sessionLink span{display:none}
+  .action-bar-actions>#copyAiPromptBar{display:none}
+
+  /* Secondary screens: same calm rhythm, no boxes. */
   .page-heading{display:none}
-  .page-flow{max-width:none;padding:0 16px}
+  .page-flow{max-width:none;padding:0 20px}
   .page-flow>.card,.page-flow>#aiWorkflow{margin-bottom:12px}
-  .page-block{padding:14px 16px;border-radius:12px}
-  .page-block>h2{font-size:16px}
+  .page-block{padding:16px 18px;border-radius:18px;border:1px solid #ececea}
+  .page-block>h2{font-size:15px}
+  .card{border-radius:18px}
   .score{padding:0;border:0;background:transparent}
   .score .score-list{grid-template-columns:1fr;gap:0}
-  .score .score-list>li{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 0}
+  .score .score-list>li{border:0;border-bottom:1px solid #f0f0ee;border-radius:0;padding:14px 0}
   .score .score-list>li:last-child{border-bottom:0}
-  .score .card-hd{padding:0 0 10px;border-bottom:1px solid var(--line)}
-  .personal-standing{border-radius:10px;padding:10px 12px}
+  .score .card-hd{padding:0 0 12px;border-bottom:1px solid #f0f0ee}
+  .personal-standing{border-radius:14px;padding:12px 14px;background:#f6f6f4;border-inline-start:0;font-size:12px}
   .history-list{grid-template-columns:1fr;gap:10px}
-  .match-record{border-radius:12px}
-  .history-stats{border-radius:12px;margin-top:12px}
+  .match-record{border-radius:16px;border-color:#ececea}
+  .history-stats{border-radius:16px;border-color:#ececea;margin-top:14px}
   .board-tabs{gap:8px}
-  .board-tabs .btn,.board-tabs button{min-height:36px;border-radius:9px;flex:1}
-  .match-details-body{grid-template-columns:1fr;gap:12px}
+  .board-tabs .btn,.board-tabs button{min-height:38px;border-radius:12px;flex:1;font-size:12px}
+  #arenaPage .dashboard-side{padding:0 20px;display:grid;gap:12px}
+  #arenaPage .ranking-card{display:none}
+  .modal{border-radius:22px;width:calc(100% - 24px);border:0;box-shadow:0 20px 60px #17171733}
+  .m-hd{border-radius:22px 22px 0 0;border-bottom:1px solid #f0f0ee;background:#fff}
+  .rank-wait{border-radius:22px}
   .teams.trio .team strong{font-size:11px}
-  .modal{border-radius:14px;width:calc(100% - 20px)}
-  .m-hd{border-radius:14px 14px 0 0}
-  .rank-wait{border-radius:14px}
 }
 
-/* Very narrow phones: keep the tab labels readable and shrink the title block. */
-@media(max-width:400px){
-  .app-titles strong{font-size:16px}
-  .app-titles small{font-size:11px}
-  .teams{gap:4px}
-  .team strong{font-size:13px}
-  .points{font-size:20px}
-  .replay-controls .btn,.replay-controls>button{font-size:12px;padding:0 6px}
-}
-
-/* Short phones (SE, small Android): tighten vertical rhythm so the arena still fits one screen. */
-@media(max-width:959px) and (max-height:700px){
-  .app-bar{padding:calc(6px + env(safe-area-inset-top,0px)) 16px 6px}
-  .app-titles strong{font-size:16px}
-  .loadout-strip{padding-bottom:6px}
-  .scoreboard{padding-bottom:6px}
-  .match-hud{padding-bottom:5px}
-  .replay-controls{padding-top:8px;gap:6px}
+/* Short phones: keep the arena inside one screen without scrolling. */
+@media(max-width:959px) and (max-height:720px){
+  .app-bar{padding:calc(10px + env(safe-area-inset-top,0px)) 20px 4px}
+  .app-titles strong{font-size:20px}
+  .loadout-strip{padding-bottom:10px}
+  .replay-controls{padding-top:12px}
   .replay-controls .btn,.replay-controls>button{min-height:40px}
-  .home-actions{padding-top:8px}
-  .home-actions .btn{min-height:38px}
-  .action-bar-actions{inset:auto 16px calc(62px + env(safe-area-inset-bottom,0px))}
-  .action-bar-actions>#queue,.action-bar-actions>#prepareStrategy{min-height:44px;font-size:14px}
-  main{padding-bottom:calc(62px + env(safe-area-inset-bottom,0px))}
-  html{scroll-padding-bottom:calc(62px + env(safe-area-inset-bottom,0px))}
-  #siteNav a{min-height:42px}
+  .action-bar-actions{inset:auto 20px calc(78px + env(safe-area-inset-bottom,0px))}
+  .action-bar-actions>#queue,.action-bar-actions>#prepareStrategy{min-height:48px}
+  main{padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+  html{scroll-padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
 }
 
-/* Very small phones (320 wide): the replay bar must stay on one line. */
-@media(max-width:959px) and (max-width:359px){
-  .app-bar{padding:calc(4px + env(safe-area-inset-top,0px)) 12px 4px}
-  .app-titles small{display:none}
-  .loadout-strip{padding-bottom:4px}
-  .loadout-text small{display:none}
-  .scoreboard{padding-bottom:4px}
-  .match-hud{font-size:10px;padding-bottom:4px}
-  .team strong{font-size:12px}
-  .points{font-size:18px}
-  .replay-controls{padding-top:6px;gap:5px}
-  .replay-controls .btn,.replay-controls>button{min-height:36px;font-size:11px;padding:0 4px}
-  .replay-controls:not([data-expanded="true"]){grid-template-columns:1fr auto auto}
-  .replaybar{gap:5px;font-size:10px}
-  .replaybar label{display:none}
-  .home-actions{padding-top:6px;gap:6px}
-  .home-actions .btn{min-height:34px;font-size:11px}
-  #matchDetails{margin-top:6px}
-  .match-details>summary{padding:6px 0;font-size:11px}
+/* Very small phones (320 wide). */
+@media(max-width:359px){
+  .app-bar{padding-inline:16px}
+  .app-titles strong{font-size:18px}
+  .loadout-strip{padding-inline:16px;padding-bottom:8px}
+  .stage{padding-inline:16px}
+  .replay-controls{padding-inline:16px}
+  .replay-controls .btn,.replay-controls>button{font-size:11px;padding:0 8px;min-height:38px}
+  .action-bar-actions{inset:auto 16px calc(76px + env(safe-area-inset-bottom,0px))}
+  .action-bar-actions>#queue,.action-bar-actions>#prepareStrategy{min-height:46px;font-size:14px}
+  .page-flow{padding-inline:16px}
 }
 
 @media(max-height:540px) and (orientation:landscape){
