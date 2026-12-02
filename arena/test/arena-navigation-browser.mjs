@@ -26,7 +26,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
     if (request.method()==='POST' && new URL(request.url()).pathname==='/api/challenges') posts.push(request.postDataJSON());
   });
   page.on('pageerror',error=>errors.push(error.message));
-  const nav=path=>page.locator('#siteNav a[href="'+path+'"]').click();
+  const nav=path=>navigateTo(page,path);
   const responseAt=path=>page.waitForResponse(r=>new URL(r.url()).pathname===path && r.request().method()==='POST');
   async function holdResponse(path) {
     let release;
@@ -40,11 +40,10 @@ export async function testArenaNavigation(browser,origin,device={}) {
     return Number(input.value);
   },frame);
   async function assertFirstScreen() {
-    const navBox=await page.locator('#siteNav').boundingBox();
-    const limit=page.viewportSize().width<960?navBox.y:page.viewportSize().height;
-    for (const id of ['battle','queue']) {
-      const box=await page.locator('#'+id).boundingBox();
-      assert.ok(box && box.width>40 && box.y>=0 && box.y+box.height<=limit,id+' should fit above the navigation');
+    const limit=page.viewportSize().height;
+    for (const id of ['battle', '#queue:not([hidden]), #prepareStrategy:not([hidden])']) {
+      const box=await page.locator(id==='battle'?'#battle':id).boundingBox();
+      assert.ok(box && box.width>40 && box.y>=0 && box.y+box.height<=limit,id+' should fit on the first screen');
     }
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),page.viewportSize().width);
   }
@@ -62,27 +61,29 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await page.goto(origin);
     assert.ok(await page.locator('#queue').isDisabled());
     loadIdentity();
-    await assertFirstScreen();
-    if (!device.isMobile) {
-      const desktopNav=await page.locator('#siteNav').boundingBox();
-      assert.ok(desktopNav.y<100);
-      await page.setViewportSize(mobileViewport);
-    }
-    await page.waitForFunction(()=>getComputedStyle(document.getElementById('siteNav')).position==='fixed');
-    const mobileNav=await page.locator('#siteNav').boundingBox();
-    assert.ok(Math.abs(mobileNav.y+mobileNav.height-mobileViewport.height)<2);
-    await assertFirstScreen();
-    await page.locator('#queue').click();
+    await page.locator('#loginPage').waitFor();
+    assert.equal(await page.locator('#appShell').isVisible(),false);
     const loadTanks=await holdResponse('/api/loadout');
     await page.getByRole('button',{name:'测试账号 C',exact:true}).click();
     await page.waitForFunction(()=>document.getElementById('sessionLink')?.textContent.includes('C'));
     assert.ok(await page.locator('#queue').isDisabled());
     assert.equal(await page.locator('#prepareStrategy').isVisible(),false);
     loadTanks();
+    await page.locator('#workbenchPage').waitFor({state:'hidden'});
+    if (!device.isMobile) {
+      const desktopNav=await page.locator('#siteNav').boundingBox();
+      assert.ok(desktopNav.y<100);
+      await page.setViewportSize(mobileViewport);
+    }
     await page.locator('#prepareStrategy').waitFor();
     assert.deepEqual(posts,[]);
-    await page.locator('#prepareStrategy').click();
-    assert.equal(new URL(page.url()).pathname,'/workbench');
+    await openDrawer(page);
+    const drawerBox=await page.locator('#siteNav').boundingBox();
+    assert.ok(drawerBox && drawerBox.width>200);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>!document.body.classList.contains('drawer-open'));
+    await assertFirstScreen();
+    await nav('/workbench');
     assert.match(await page.locator('#guideSelection').textContent(),/尚无出战策略可复制或导出/);
     assert.equal(await page.locator('#currentVersionActions').isVisible(),false);
     await page.locator('#guideImport').click();
@@ -167,16 +168,17 @@ export async function testArenaNavigation(browser,origin,device={}) {
     assert.equal(next.participants.length,3);
     await settledMatch(page,origin,next.id);
     const other=await context.newPage();
+    await other.setViewportSize(mobileViewport);
     await other.goto(origin+'/history');
     await other.locator('#historyMember').waitFor();
-    await other.locator('#sessionLink').click();
-    await other.locator('#logout').click();
+    await other.locator('#appAvatar').click();
+    await other.locator('#accountLogout').click();
     await page.waitForFunction(()=>document.getElementById('arenaTank')?.textContent==='尚未登录');
     assert.equal(await page.locator('#rankResult').isVisible(),false);
     assert.equal(await page.locator('#replayControls').isVisible(),false);
     await page.goto(origin+'/training-api');
-    await other.locator('#historyLogin').click();
-    await other.getByRole('button',{name:'测试账号 B',exact:true}).click();
+    await other.locator('#loginPage').waitFor();
+    await signIn(other,'b');
     await other.locator('#historyMember').waitFor();
     await page.goBack();
     await page.waitForFunction(()=>document.getElementById('sessionLink')?.textContent.includes('B'));
@@ -187,4 +189,29 @@ export async function testArenaNavigation(browser,origin,device={}) {
   } finally {
     await context.close();
   }
+}
+
+// Phones navigate through a slide-in drawer; desktop keeps the inline nav bar.
+async function isPhone(page) {
+  return page.evaluate(()=>getComputedStyle(document.querySelector('.app-bar')).display!=='none');
+}
+export async function openDrawer(page) {
+  if (!await isPhone(page)) return;
+  if (await page.evaluate(()=>document.body.classList.contains('drawer-open'))) return;
+  await page.locator('#appMenu').click();
+  await page.waitForFunction(()=>document.body.classList.contains('drawer-open'));
+}
+export async function navigateTo(page,path) {
+  await openDrawer(page);
+  await page.locator('#siteNav a[href="'+path+'"]').click();
+  await page.waitForFunction(target=>location.pathname===target,path);
+}
+
+// Signed-out visitors land on a dedicated login screen, so tests sign in first
+// when they need to reach a routed page.
+export async function signIn(page,choice='a') {
+  await page.locator('body.signed-in, #devLogin:not([hidden])').first().waitFor();
+  if (await page.locator('body.signed-in').count()) return;
+  await page.locator(`#devLogin button[data-dev="${choice}"]`).click();
+  await page.waitForFunction(()=>document.body.classList.contains('signed-in'));
 }

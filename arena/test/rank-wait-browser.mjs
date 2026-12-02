@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {navigateTo} from './arena-navigation-browser.mjs';
 
 const frame=tick=>({tick,tanks:[[0,100,100,0,true,0,null],[1,400,250,2,true,0,null]],powerups:[],bullets:[],lasers:[]});
 const rounds=Array.from({length:5},(_,i)=>({width:836,height:532,winner:i<4?0:1,outcome:'elimination',
@@ -173,7 +174,7 @@ export async function testRankWaitBrowser(browser,origin) {
       });
       await page.locator('#rankResult').waitFor();
       assert.equal(await page.locator('#rankMatchup').textContent(),label+' · '+tank.name+' 对 '+opponent);
-      await page.locator('#siteNav a[href="/history"]').click();
+      await navigateTo(page,'/history');
       const card=page.locator('#history article').first();
       await card.waitFor();
       assert.equal(await card.locator('.record-type').textContent(),label);

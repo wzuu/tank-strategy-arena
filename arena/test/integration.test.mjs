@@ -13,6 +13,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import EmbeddedPostgres from 'embedded-postgres';
 import {stopLocalDatabase} from '../src/stop-local-database.mjs';
 import pg from 'pg';
+import {navigateTo,signIn} from './arena-navigation-browser.mjs';
 import {EXAMPLE,LEGACY_EXAMPLE} from '../src/strategy-spec.mjs';
 
 async function availablePort() {
@@ -275,7 +276,9 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
           await route.continue();
         });
         try {
-          await delayed.goto(origin+'/workbench',{waitUntil:'commit'});
+          const [name,value]=a.split('=');
+          await delayed.context().addCookies([{name,value,url:origin}]);
+          await delayed.goto(origin+'/workbench',{waitUntil:'domcontentloaded'});
           await openManualTools(delayed);
           const sampleResponse=delayed.waitForResponse(r=>new URL(r.url()).pathname==='/api/practice');
           await delayed.locator('#samplePractice').click();
@@ -298,9 +301,6 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
           await delayed.locator('#repeatSample').click();
           await delayed.getByText('榜单对手不足，已用内置策略补足',{exact:true}).waitFor();
           assert.equal(await delayed.locator('#battleNames strong').nth(1).textContent(),'示例对手');
-          await delayed.locator('#sessionLink').click();
-          await delayed.getByRole('button',{name:'测试账号 A',exact:true}).waitFor();
-          await delayed.locator('#close-account').click();
           const response=delayed.waitForResponse(r=>new URL(r.url()).pathname==='/api/rules');
           resumeRules();
           assert.ok((await response).ok());
@@ -313,8 +313,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         const pageErrors=[];
         page.on('pageerror',error=>pageErrors.push(error.message));
         await page.goto(origin+'/workbench');
-        await page.locator('#sessionLink').click();
-        await page.getByText('测试账号 A',{exact:true}).click();
+        await page.getByRole('button',{name:'测试账号 A',exact:true}).click();
         await page.getByRole('button',{name:'测试玩家 A',exact:true}).waitFor();
         await page.reload();
         await page.getByRole('button',{name:'测试玩家 A',exact:true}).waitFor();
@@ -331,11 +330,11 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         assert.deepEqual((await editorRequest).postDataJSON(),{source:editorSource});
         await page.locator('#replayControls').waitFor();
         assert.equal(await page.locator('#round option').count(),1);
-        await page.locator('nav a[href="/history"]').click();
+        await navigateTo(page,'/history');
         await page.getByRole('button',{name:'回放',exact:true}).first().click();
         await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3);
         assert.equal(await page.locator('#board script').count(),0);
-        await page.locator('nav a[href="/workbench"]').click();
+        await navigateTo(page,'/workbench');
         await openManualTools(page);
         await page.locator('#guideImport').click();
         await page.locator('#strategy').fill('bad json');
@@ -344,8 +343,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await page.keyboard.press('Escape');
         const second=await browser.newPage();
         await second.goto(origin+'/workbench');
-        await second.locator('#sessionLink').click();
-        await second.getByText('测试账号 B',{exact:true}).click();
+        await second.getByRole('button',{name:'测试账号 B',exact:true}).click();
         await second.getByRole('button',{name:'测试玩家 B',exact:true}).waitFor();
         await openManualTools(second);
         await second.locator('#guideImport').click();
@@ -353,7 +351,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await second.locator('#submitStrategy').click();
         await second.locator('#guideFeedback').getByText(/出战策略已更新/).waitFor();
         await second.close();
-        await page.locator('nav a[href="/history"]').click();
+        await navigateTo(page,'/history');
         await page.getByRole('button',{name:'回放',exact:true}).first().click();
         await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3);
         await page.locator('#speed').click();
@@ -363,6 +361,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         assert.deepEqual(pageErrors,[]);
         const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
         await mobile.goto(origin+'/workbench');
+        await signIn(mobile,'b');
         assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth===window.innerWidth),true);
         await openManualTools(mobile);
         await mobile.locator('#showRules').click();
@@ -448,7 +447,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
       try {
         await (await import('./replay-effects-browser.mjs')).testReplayEffectsBrowser(browser,origin);
         await (await import('./replay-audio-browser.mjs')).testReplayAudioBrowser(browser,origin);
-        await (await import('./ranked-read-recovery-browser.mjs')).testRankedReadRecovery(browser,origin);
+        await (await import('./ranked-read-recovery-browser.mjs')).testRankedReadRecovery(browser,origin,a);
         await (await import('./ranked-throttle-browser.mjs')).testRankedThrottle(browser,origin);
         await (await import('./rank-wait-browser.mjs')).testRankWaitBrowser(browser,origin);
         await (await import('./points-display-browser.mjs')).testPointsDisplay(browser,origin);

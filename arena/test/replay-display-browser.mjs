@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {navigateTo} from './arena-navigation-browser.mjs';
 
 // A defender's replay exercises reversed slots and late capture without depending on a random matchup.
 export async function testReplayDisplay(page) {
@@ -36,7 +37,7 @@ export async function testReplayDisplay(page) {
   },String(number));
   const center=()=>page.locator('#battle').evaluate(canvas=>Array.from(canvas.getContext('2d').getImageData(400,220,1,1).data));
   try {
-    await page.locator('#siteNav a[href="/history"]').click();
+    await navigateTo(page,'/history');
     await page.locator('#historyFilters [data-type=practice]').click();
     await page.locator('#historyStatus').getByText('还没有练习记录。').waitFor();
     await page.locator('#historyFilters [data-type=ranked]').click();

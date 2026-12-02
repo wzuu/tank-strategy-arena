@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.mjs"></script>
 </head>
-<body>
+<body class="signed-out">
 <svg class="sprite" width="0" height="0" aria-hidden="true"><symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
 <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></symbol>
 <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17" cy="18" r="2.2"/></symbol>
@@ -26,11 +26,38 @@
 <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 0 1-8 0z"/><path d="M8 6H4v2a3 3 0 0 0 4 3M16 6h4v2a3 3 0 0 1-4 3M12 14v4M8 20h8"/></symbol>
 <symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 8h12v12H8zM4 16V4h12"/></symbol>
 <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
 <symbol id="i-tank" viewBox="0 0 42 21">
 <rect x="2" y="2" width="31" height="4" rx="1.5" fill="#27272a"/><rect x="2" y="15" width="31" height="4" rx="1.5" fill="#27272a"/>
 <rect x="4" y="5" width="27" height="11" rx="3" fill="currentColor" stroke="#111" stroke-width="1.2"/>
 <rect x="18" y="8.5" width="22" height="4" rx="1.2" fill="#27272a" stroke="#111" stroke-width="1"/>
 <circle cx="17" cy="10.5" r="4.6" fill="currentColor" stroke="#111" stroke-width="1.5"/></symbol></svg>
+  <section id="loginPage" class="login-page" aria-label="登录">
+    <div class="login-inner">
+      <div class="login-brand">
+        <span class="login-mark"><svg aria-hidden="true"><use href="#i-tank"></use></svg></span>
+        <h1>坦克策略竞技场</h1>
+        <p>用策略指挥坦克，参加三人积分排位。</p>
+      </div>
+      <div class="login-actions">
+        <button id="googleLogin" type="button" class="login-primary">使用 Google 登录</button>
+        <form id="inviteLogin" class="login-form">
+          <label for="invite">邀请码</label>
+          <input id="invite" type="password" required autocomplete="off" spellcheck="false" placeholder="输入邀请码">
+          <button type="submit" class="login-secondary">使用邀请码登录</button>
+        </form>
+        <div id="devLogin" class="login-dev" hidden>
+          <button type="button" data-dev="a">测试账号 A</button>
+          <button type="button" data-dev="b">测试账号 B</button>
+          <button type="button" data-dev="c">测试账号 C</button>
+        </div>
+        <button id="retryLogin" type="button" hidden>重新读取登录状态</button>
+        <p id="accountFeedback" class="login-feedback" role="status"></p>
+      </div>
+    </div>
+  </section>
 <div id="appShell">
   <header class="action-bar">
     <a class="brand" data-route href="/"><span class="brand-mark"><svg class="tk" aria-hidden="true"><use href="#i-tank"></use></svg></span><span class="brand-text"><strong>坦克策略竞技场</strong><small>TANK STRATEGY ARENA</small></span></a>
@@ -40,20 +67,44 @@
       <a data-route href="/history"><svg class="ic" aria-hidden="true"><use href="#i-history"></use></svg>对战历史</a>
       <a data-route href="/leaderboard"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg>排行榜</a>
     </nav>
+    <button type="button" class="btn drawer-logout" id="logout" hidden><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span>退出登录</span></button>
     <div class="loadout-status" id="loadoutStatus">
       <i class="ready-dot" aria-hidden="true"></i>
       <span><b id="arenaTank">正在读取出战信息…</b></span>
       <span id="arenaVersion" class="loadout-version"></span>
     </div>
-    <div class="action-bar-actions">
+    <div class="action-bar-actions" id="desktopActions">
       <button type="button" class="btn" id="copyAiPromptBar"><svg class="ic" aria-hidden="true"><use href="#i-copy"></use></svg><span>复制 AI 提示词</span></button>
-      <button id="queue" class="btn primary" type="button" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span id="queueLabel">开始排位</span></button>
-      <a id="prepareStrategy" class="btn primary" data-route href="/workbench" hidden>准备出战策略</a>
+
       <button type="button" class="btn" id="sessionLink"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg><span>登录</span></button>
     </div>
   </header>
+  <header class="app-bar">
+    <button type="button" class="app-menu" id="appMenu" aria-label="打开菜单" aria-expanded="false" aria-controls="siteNav">
+      <svg class="ic" aria-hidden="true"><use href="#i-menu"></use></svg>
+    </button>
+    <button type="button" class="app-avatar" id="appAvatar" aria-label="账号" hidden>
+      <span id="appAvatarText">?</span>
+    </button>
+  </header>
+  <div class="app-drawer-backdrop" id="appDrawerBackdrop" hidden></div>
   <main>
     <section id="arenaPage" class="route-page" aria-labelledby="arenaTitle">
+      <div class="hero-panel" id="heroPanel">
+        <div class="hero-meta">
+          <span class="hero-eyebrow">当前出战</span>
+          <strong id="heroTank">正在读取出战信息…</strong>
+          <small id="heroVersion"></small>
+        </div>
+        <div class="hero-actions" id="heroActions">
+          <button id="queue" class="hero-cta" type="button" disabled hidden>
+            <svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span id="queueLabel">开始排位</span>
+          </button>
+          <button id="prepareStrategy" class="hero-cta" type="button" hidden>
+            <svg class="ic" aria-hidden="true"><use href="#i-copy"></use></svg><span>复制 AI 提示词</span>
+          </button>
+        </div>
+      </div>
         <div class="rank-feedback">
           <p id="queueStatus" class="notice" role="status"></p>
           <button id="retryArena" type="button" hidden>重新读取出战状态</button>
@@ -96,8 +147,9 @@
                     <button type="button" class="btn primary batch-next" id="repeatBatch" hidden>再练十局</button>
                   </div>
                 </div>
-                <div class="replay-controls" aria-label="战场工具栏">
+                <div class="replay-controls" aria-label="战场工具栏" id="replayControlsBar">
                   <button type="button" class="btn active keep" id="play" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>播放</span></button>
+                  <button type="button" class="btn keep" id="replayMore" aria-expanded="false" aria-controls="replayControls" aria-label="展开回放控件"><svg class="ic" aria-hidden="true"><use href="#i-more"></use></svg></button>
                   <button type="button" class="btn keep" id="speed" aria-label="切换回放倍速"><svg class="ic" aria-hidden="true"><use href="#i-ff"></use></svg><span>1x</span></button>
                   <div class="replaybar" id="replayControls" hidden>
                     <label for="round">局次</label><select id="round" disabled></select>
@@ -133,6 +185,10 @@
                     <div><span class="eyebrow">本场对阵</span><p id="arenaOpponent">—</p></div>
                     <div><span class="eyebrow">出战版本</span><p id="loadoutHeading">当前出战</p><details id="arenaStrategyDetail" hidden><summary>版本详情</summary><code id="arenaStrategyId"></code></details></div>
                     <details id="modeRules" hidden><summary>本赛季排位规则</summary><p id="modeRulesText" class="hint"></p></details>
+                    <div class="match-details-extra">
+                      <button type="button" id="arenaPractice">练习十局</button>
+                      <a data-route href="/history">对战历史</a>
+                    </div>
                   </div>
                 </details>
                 <details id="lockedStrategy" class="replay-detail" hidden><summary id="lockedDigest"></summary><p>版本 ID <code id="lockedId"></code></p></details>
@@ -261,6 +317,13 @@
     </section>
   </main>
 </div>
+<dialog id="sessionDialog" aria-labelledby="sessionTitle">
+  <header class="m-hd"><h2 id="sessionTitle">账号</h2><form method="dialog"><button type="submit" autofocus>关闭</button></form></header>
+  <div class="m-bd">
+    <button id="accountLogout" type="button">退出登录</button>
+    <p id="sessionFeedback" role="status"></p>
+  </div>
+</dialog>
 <dialog id="workbench" class="modal " aria-labelledby="workbenchTitle">
   <header class="m-hd"><h2 id="workbenchTitle"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg>策略工作台</h2><form method="dialog"><button  class="btn sq" id="close-workbench" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
   <div class="m-bd"><div class="row wrap">
@@ -282,22 +345,6 @@
 <dialog id="rules" class="modal " aria-labelledby="rulesTitle">
   <header class="m-hd"><h2 id="rulesTitle"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg>固定规则</h2><form method="dialog"><button  class="btn sq" id="close-rules" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
   <div class="m-bd"><p id="rulesText" class="rule-text"></p><p id="rulesStatus" class="notice" role="status"></p></div></dialog>
-<dialog id="account" class="modal " aria-labelledby="accountTitle">
-  <header class="m-hd"><h2 id="accountTitle"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg>账号</h2><form method="dialog"><button  class="btn sq" id="close-account" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
-  <div class="m-bd"><div class="row wrap account-head"><p id="accountStatus">登录后保存策略和参加排位。</p><button type="button" class="btn " id="logout" hidden><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span>退出</span></button></div>
-        <fieldset id="loginOptions" class="stack" aria-label="登录方式" hidden>
-          <button id="googleLogin" type="button" class="primary">使用 Google 登录</button>
-          <form id="inviteLogin" class="stack">
-            <label for="invite">邀请码</label>
-            <input id="invite" type="password" required autocomplete="off" spellcheck="false">
-            <button type="submit">使用邀请码登录</button>
-          </form>
-        </fieldset>
-        <div id="devLogin" class="row wrap" hidden>
-          <button type="button" data-dev="a">测试账号 A</button>
-          <button type="button" data-dev="b">测试账号 B</button>
-          <button type="button" data-dev="c">测试账号 C</button>
-        </div>
-        <p id="accountFeedback" class="notice" role="status"></p></div></dialog>
+
 </body>
 </html>

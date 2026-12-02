@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 
-export async function testRankedReadRecovery(browser,origin) {
+export async function testRankedReadRecovery(browser,origin,cookie) {
   for(const path of ['/api/me','/api/loadout','/api/challenges']) {
     const context=await browser.newContext({viewport:{width:390,height:663}});
+    const [name,value]=cookie.split('=');
+    await context.addCookies([{name,value,url:origin}]);
     const page=await context.newPage();
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     try {
-      await page.goto(origin);
-      assert.equal((await page.request.post(origin+'/api/dev-session',{headers:{Origin:origin},data:{choice:'a'}})).status(),200);
       let failed=true,posts=0;
       if(path!=='/api/challenges') await page.route('**/api/challenges',route=>route.fulfill({json:{match:null}}));
       await page.route('**'+path,route=>{
@@ -21,11 +21,13 @@ export async function testRankedReadRecovery(browser,origin) {
         return route.continue();
       });
       await page.goto(origin);
-      await page.locator('#retryArena').waitFor();
-      assert.match(await page.locator('#queueStatus').textContent(),/读取.*失败/);
+      const retry=page.locator(path==='/api/me'?'#retryLogin':'#retryArena');
+      await retry.waitFor();
+      const feedback=path==='/api/me'?'#accountFeedback':'#queueStatus';
+      assert.match(await page.locator(feedback).textContent(),/读取.*失败|测试读取失败/);
       assert.ok(await page.locator('#queue').isDisabled());
       failed=false;
-      await page.locator('#retryArena').click();
+      await retry.click();
       await page.waitForFunction(()=>!document.getElementById('queue').disabled);
       await page.locator('#retryArena').waitFor({state:'hidden'});
       if(path==='/api/challenges') {

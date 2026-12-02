@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {navigateTo} from './arena-navigation-browser.mjs';
 
 export async function testPersonalizationBrowser(browser,origin,{token,all,ranked,practice}) {
   const context=await browser.newContext({viewport:{width:390,height:663}});
@@ -29,7 +30,7 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     assert.deepEqual(await preview(),[[18,154,68],[253,124,50]]);
     assert.equal(await page.locator('#versionList > details').count(),5);
     assert.equal(await page.locator('#guideBatch,#guideRank').count(),0);
-    await page.locator('nav a[href="/history"]').click();
+    await navigateTo(page,'/history');
     await page.locator('#historyStats').evaluate(el=>{el.open=true;});
     const totals=async(label,data)=>{
       await page.locator('#statsTotals').getByText(label+' · 共 '+data.games+' 场　'+data.wins+' 胜 / '+data.draws+' 平 / '+data.losses+' 负').waitFor();
@@ -63,19 +64,21 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     assert.equal(await page.locator('#statsData').isVisible(),false);
     await context.clearCookies();
     await page.goto(origin+'/workbench');
+    // Signed-out visitors see the login screen first; sign in there.
     const login=async()=>{
-      await page.locator('#guideLogin').click();
       await page.getByRole('button',{name:'测试账号 A',exact:true}).click();
+      await page.waitForFunction(()=>document.body.classList.contains('signed-in'));
       await page.locator('#colorPanel').waitFor();
-    await page.locator('#colorPanel').evaluate(el=>{el.open=true;});
+      await page.locator('#colorPanel').evaluate(el=>{el.open=true;});
     };
     await login();
     await select('tank','#185a7e');await select('bullet','#ffba43');
     await page.locator('#saveColors').click();
     await page.locator('#colorFeedback').getByText(/已保存/).waitFor();
-    await page.locator('#sessionLink').click();
-    await page.locator('#logout').click();
-    await page.locator('#guideGuest').waitFor();
+    await page.setViewportSize({width:390,height:663});
+    await page.locator('#appAvatar').click();
+    await page.locator('#accountLogout').click();
+    await page.locator('#loginPage').waitFor();
     await login();
     assert.equal(await page.locator('#tankColor').inputValue(),'#185a7e');
     assert.equal(await page.locator('#bulletColor').inputValue(),'#ffba43');

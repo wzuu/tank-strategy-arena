@@ -59,18 +59,23 @@ async function tap(selector) {
 }
 function firstScreen() {
   const viewport=window.visualViewport;
-  const nav=$('#siteNav').getBoundingClientRect();
-  check(getComputedStyle($('#siteNav')).position==='fixed','mobile navigation is not fixed');
-  check(Math.abs(nav.bottom-viewport.height-viewport.offsetTop)<4,'navigation is not at visible bottom: '+JSON.stringify([nav.bottom,viewport.height,viewport.offsetTop]));
-  for (const selector of ['#queue','#battle']) {
-    const rect=$(selector).getBoundingClientRect();
-    check(rect.top>=viewport.offsetTop-1 && rect.bottom<=nav.top+1,
-      selector+' is outside the usable first screen: '+JSON.stringify({top:rect.top,bottom:rect.bottom,nav:nav.top}));
-  }
-  check(hittable($('#queue')),'rank button is covered');
+  const menu=$('#appMenu').getBoundingClientRect();
+  check(menu.width>0 && menu.height>0,'menu button is missing');
+  check(menu.top>=viewport.offsetTop-1,'menu button is above the visible area');
+  // The drawer holds navigation, so the page itself must not carry a tab bar.
+  check(!document.body.classList.contains('drawer-open'),'drawer should start closed');
+  const hero=$('.hero-panel').getBoundingClientRect();
+  check(hero.top>=viewport.offsetTop-1 && hero.top<viewport.height,'hero panel is not on the first screen');
+  const action=$('#queue').hidden?$('#prepareStrategy'):$('#queue');
+  const rect=action.getBoundingClientRect();
+  check(rect.top>=viewport.offsetTop-1 && rect.bottom<=viewport.height+viewport.offsetTop,
+    'primary action is outside the usable first screen: '+JSON.stringify({top:rect.top,bottom:rect.bottom}));
+  check(hittable(action),'primary action is covered');
   check(document.documentElement.scrollWidth<=document.documentElement.clientWidth,'page overflows horizontally');
 }
 async function nav(path) {
+  await tap('#appMenu');
+  await until(()=>document.body.classList.contains('drawer-open'),'drawer open');
   await tap('#siteNav a[href="'+path+'"]');
   await until(()=>location.pathname===path && $('#siteNav a[aria-current="page"]').pathname===path,path);
 }

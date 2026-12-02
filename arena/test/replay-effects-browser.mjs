@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {signIn} from './arena-navigation-browser.mjs';
 import {EXAMPLE,LEGACY_EXAMPLE} from '../src/strategy-spec.mjs';
 import {simulateRound} from '../public/generated/engine-duel-v2.mjs';
 
@@ -14,6 +15,7 @@ export async function testReplayEffectsBrowser(browser,origin) {
   try {
     await page.route('**/api/practice',async r=>{requests++;await r.fulfill({json:{fallback:true,replay:clip}});});
     await page.goto(origin+'/workbench');
+    await signIn(page,'a');
     const details=page.locator('#manualTools');
     if(!await details.evaluate(el=>el.open)) await details.locator('summary').first().click();
     await page.locator('#samplePractice').click();

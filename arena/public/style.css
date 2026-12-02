@@ -289,6 +289,8 @@ th{color:var(--muted);font-size:12px}
 .selectors label{display:grid;gap:4px;min-width:0}
 .selectors select{width:100%;min-width:0}
 
+/* The mobile loadout strip duplicates the desktop action bar's loadout status. */
+
 /* Responsive */
 @media(max-width:1100px){
   .action-bar{padding-inline:17px;gap:14px}
@@ -296,53 +298,255 @@ th{color:var(--muted);font-size:12px}
   .dashboard{grid-template-columns:minmax(0,1fr) minmax(260px,3fr);gap:13px}
   .route-page{padding:16px 14px}
 }
+
+/* Mobile app shell: drawer navigation, one rounded hero panel, one primary action. */
+.app-bar,.hero-panel{display:none}
+.app-drawer,.app-drawer-backdrop,.drawer-logout{display:none}
+
 @media(max-width:959px){
-  .action-bar{padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px;gap:8px;flex-wrap:wrap}
-  .brand-text{display:none}
-  .brand-mark{width:30px;height:30px}
-  .action-bar-actions{margin-left:auto;gap:6px}
-  #copyAiPromptBar span{display:none}
-  #copyAiPromptBar{width:38px;padding:0}
-  #siteNav{position:fixed;z-index:30;inset:auto 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:1px solid var(--line-strong);background:var(--paper);padding:3px max(5px,env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom,0px)) max(5px,env(safe-area-inset-left))}
-  #siteNav a{flex-direction:column;justify-content:center;padding:4px 0;min-height:45px;gap:2px;font-size:11px}
-  #siteNav .ic{width:17px;height:17px}
-  main{padding-bottom:calc(65px + env(safe-area-inset-bottom,0px))}
-  html{scroll-padding-bottom:calc(65px + env(safe-area-inset-bottom,0px))}
-  .dashboard{grid-template-columns:1fr;gap:12px}
-  .dashboard-side{position:static}
-  .route-page{padding:12px 10px}
-  .page-heading{margin-bottom:12px}
-  .score .score-list{grid-template-columns:1fr}
-  .score{padding:12px}
-  .match-details-body{grid-template-columns:1fr}
-  .teams{gap:6px}
-  .team{padding-inline:5px}
-  .scoreboard{padding:8px 10px}
+  :root{--canvas:#fff;--bg:#fff;--panel-soft:#f3f4f5}
+  body{background:#fff}
+  #appShell{background:#fff;min-height:100dvh}
+
+  /* Desktop chrome disappears entirely on phones; navigation lives in the drawer. */
+  /* Desktop chrome is hidden, but #siteNav stays rendered as the drawer's nav list. */
+  .action-bar{display:contents}
+  .action-bar>.brand,.action-bar>.loadout-status,.action-bar-actions{display:none}
+  #siteNav{
+    display:flex;flex-direction:column;gap:2px;
+    position:fixed;z-index:41;inset:0 auto 0 0;
+    width:min(78vw,300px);height:100dvh;
+    padding:calc(76px + env(safe-area-inset-top,0px)) 12px calc(20px + env(safe-area-inset-bottom,0px));
+    background:#fff;border:0;box-shadow:0 0 40px #17171726;
+    transform:translateX(-100%);transition:transform .22s ease-out;
+  }
+  body.drawer-open #siteNav{transform:none}
+  #siteNav a{
+    display:flex;flex-direction:row;align-items:center;gap:12px;
+    min-height:50px;padding:0 12px;border-radius:12px;
+    color:#3a3a38;text-decoration:none;font-size:15px;font-weight:550;
+  }
+  #siteNav a[aria-current=page]{background:#f3f4f5;color:var(--ink);font-weight:650}
+  #siteNav .ic{display:block;width:20px;height:20px;stroke-width:1.7;color:#8a8a86}
+  #siteNav a[aria-current=page] .ic{color:var(--ink)}
+  /* Logout sits at the bottom of the same drawer, above the home indicator. */
+  .drawer-logout{
+    position:fixed;z-index:42;inset:auto 12px calc(20px + env(safe-area-inset-bottom,0px)) 12px;
+    display:flex;align-items:center;justify-content:center;gap:8px;
+    width:min(78vw,300px);min-height:48px;padding:0 14px;
+    border:0;border-radius:12px;background:#f3f4f5;color:var(--ink);
+    font-size:14px;font-weight:600;
+    transform:translateX(-100%);transition:transform .22s ease-out;
+  }
+  body.drawer-open .drawer-logout{transform:none}
+  .drawer-logout .ic{width:16px;height:16px;color:#8a8a86}
+
+  /* App bar: round menu button on the left, round avatar on the right. */
+  .app-bar{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:calc(12px + env(safe-area-inset-top,0px)) 20px 8px;
+    background:#fff;position:sticky;top:0;z-index:20;
+  }
+  .app-menu{
+    display:grid;place-items:center;width:44px;height:44px;flex:none;
+    border:0;border-radius:50%;background:#f3f4f5;color:var(--ink);
+    padding:0;cursor:pointer;
+  }
+  .app-menu:active{background:#e8e9ea}
+  .app-menu .ic{width:20px;height:20px;stroke-width:1.9}
+  .app-avatar{
+    display:grid;place-items:center;width:44px;height:44px;flex:none;
+    border:0;border-radius:50%;background:#171717;color:#fff;
+    font-size:15px;font-weight:650;padding:0;cursor:pointer;
+  }
+  .app-avatar:active{background:#353535}
+
+  /* Drawer */
+  .app-drawer-backdrop{
+    display:block;position:fixed;inset:0;z-index:40;
+    background:#1717174d;
+  }
+  .app-drawer{
+    display:flex;flex-direction:column;
+    position:fixed;z-index:41;inset:0 auto 0 0;
+    width:min(78vw,300px);background:#fff;
+    padding:calc(18px + env(safe-area-inset-top,0px)) 0 calc(18px + env(safe-area-inset-bottom,0px));
+    box-shadow:0 0 40px #17171726;
+    animation:drawer-in .22s ease-out;
+  }
+  @keyframes drawer-in{from{transform:translateX(-100%)}to{transform:none}}
+  .app-drawer-head{padding:0 22px 20px}
+  .app-drawer-head strong{display:block;font-size:17px;font-weight:700;letter-spacing:-.02em}
+  .app-drawer-head small{display:block;color:#9a9a96;font-size:12px;margin-top:2px}
+  .app-drawer-nav{display:grid;gap:2px;padding:0 12px}
+  .app-drawer-nav a{
+    display:flex;align-items:center;gap:12px;
+    min-height:50px;padding:0 12px;border-radius:12px;
+    color:#3a3a38;text-decoration:none;font-size:15px;font-weight:550;
+  }
+  .app-drawer-nav a[aria-current=page]{background:#f3f4f5;color:var(--ink);font-weight:650}
+  .app-drawer-nav .ic{width:20px;height:20px;stroke-width:1.7;color:#8a8a86}
+  .app-drawer-nav a[aria-current=page] .ic{color:var(--ink)}
+  .app-drawer-foot{margin-top:auto;padding:12px}
+  .app-drawer-action{
+    display:flex;align-items:center;gap:10px;width:100%;
+    min-height:48px;padding:0 14px;border:0;border-radius:12px;
+    background:#f3f4f5;color:var(--ink);font-size:14px;font-weight:600;cursor:pointer;
+  }
+  .app-drawer-action .ic{width:18px;height:18px;color:#8a8a86}
+
+  main{padding-bottom:calc(28px + env(safe-area-inset-bottom,0px))}
+  .route-page{max-width:none;padding:0}
+
+  /* Hero panel: the single rounded card that carries loadout and the primary action. */
+  .hero-panel{
+    display:flex;flex-direction:column;gap:18px;
+    margin:8px 16px 0;padding:20px;
+    background:#f3f4f5;border-radius:22px;
+  }
+  .hero-meta{display:grid;gap:4px;min-width:0}
+  .hero-eyebrow{color:#8a8a86;font-size:11px;font-weight:600;letter-spacing:.02em}
+  .hero-meta strong{
+    font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1.25;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .hero-meta small{color:#8a8a86;font-size:12px;line-height:1.3}
+  .hero-meta small:empty{display:none}
+  .hero-actions{display:grid}
+  .hero-cta{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    width:100%;min-height:52px;padding:0 20px;
+    border:0;border-radius:16px;background:#171717;color:#fff;
+    font-size:15px;font-weight:650;cursor:pointer;
+  }
+  .hero-cta:active{background:#353535}
+  .hero-cta:disabled{background:#c9cacb;cursor:not-allowed}
+  .hero-cta .ic{width:18px;height:18px;stroke-width:2}
+
+  /* Battle area sits under the hero panel, still on the light canvas. */
+  .dashboard{display:flex;flex-direction:column;gap:0;margin-top:16px}
+  .dashboard-main{min-width:0}
+  .battle-card{padding:0;border:0;border-radius:0;background:#fff}
+  .arena{gap:0}
+
+  .scoreboard{display:none;padding:0 16px 12px;border:0;border-radius:0;background:#fff}
+  body[data-match="live"] .scoreboard,
+  body[data-match="finished"] .scoreboard{display:block}
+  .match-hud{padding-bottom:6px;border-bottom:0;font-size:11px;gap:8px;color:#9a9a96}
+  .match-hud output{font-size:14px;font-weight:650;color:var(--ink)}
   .arena-mode{display:none}
-  .replay-sound label,.replay-sound output{display:none}
+  .teams{padding-top:0;gap:8px}
+  .team{border:0;padding-inline:0;text-align:left}
+  .team.away{text-align:right}
+  .teams.trio .team{text-align:center}
+  .team strong{font-size:13px;font-weight:650}
+  .team small{font-size:10px;color:#9a9a96}
+  .points{font-size:18px;gap:5px;font-weight:700}
+  .capture-status{margin-top:4px;padding-top:4px;font-size:11px}
+
+  .stage{padding:0 16px;border:0;background:#fff;border-radius:0;overflow:visible}
+  /* The frame owns the rounded gray background; the canvas paints inside it with
+     its own inset so no wall or tank is clipped by the corner radius. */
+  .canvas-wrap{
+    width:100%;aspect-ratio:836/532;
+    background:#f3f4f5;border:0;border-radius:20px;
+    padding:8px;box-sizing:border-box;
+  }
+  #battle{display:block;width:100%;height:100%;border-radius:14px;background:#e7e7e4}
+  .pill{top:10px;left:10px;border-radius:10px;font-size:10px;padding:4px 8px}
+
+  .replay-controls{display:flex;align-items:center;gap:8px;padding:14px 16px 0}
+  .replay-controls .btn,.replay-controls>button{
+    min-height:44px;border-radius:14px;font-size:12px;font-weight:600;
+    border:1px solid #ececed;background:#fff;color:var(--ink);padding:0 14px;
+  }
+  .replay-controls .btn.primary,.replay-controls .btn.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .replay-controls .btn span{display:inline}
+  #play{flex:1}
+  #replayMore{width:44px;padding:0}
+  .replaybar{flex:1;min-width:0;border:0;background:transparent;padding:0}
+  .replaybar label{display:none}
+  .replay-sound{flex:1;border:1px solid #ececed;border-radius:14px;padding:6px 10px}
+  .replay-controls:not([data-expanded="true"]) #repeatSample,
+  .replay-controls:not([data-expanded="true"]) #fullscreen{display:none}
+
+  .batch-results,.replay-detail,.match-details{margin:14px 16px 0;border-radius:16px}
+  .match-details{border:1px solid #ececed;padding:0 14px}
+  .match-details>summary{padding:13px 0;font-size:12px;font-weight:600;color:#6e6e6a}
+  .match-details-body{padding:0 0 14px;gap:14px}
+  .match-details-extra{display:flex;gap:8px}
+  .match-details-extra button,.match-details-extra a{
+    flex:1;display:inline-flex;align-items:center;justify-content:center;
+    min-height:42px;border:1px solid #ececed;border-radius:14px;background:#fff;
+    color:var(--ink);font-size:12px;font-weight:600;text-decoration:none;cursor:pointer;
+  }
+  #queueStatus{margin:12px 16px 0}
+  #retryArena{margin:10px 16px 0;border-radius:14px;position:relative;z-index:32}
+
+  /* Secondary screens keep the same calm rhythm. */
+  .page-heading{display:none}
+  .page-flow{max-width:none;padding:0 16px}
+  .page-flow>.card,.page-flow>#aiWorkflow{margin-bottom:12px}
+  .page-block{padding:16px 18px;border-radius:20px;border:1px solid #ececed}
+  .page-block>h2{font-size:15px}
+  .card{border-radius:20px}
+  .score{padding:0;border:0;background:transparent}
+  .score .score-list{grid-template-columns:1fr;gap:0}
+  .score .score-list>li{border:0;border-bottom:1px solid #f0f0ee;border-radius:0;padding:14px 0}
+  .score .score-list>li:last-child{border-bottom:0}
+  .score .card-hd{padding:0 0 12px;border-bottom:1px solid #f0f0ee}
+  .personal-standing{border-radius:14px;padding:12px 14px;background:#f3f4f5;border-inline-start:0;font-size:12px}
+  .history-list{grid-template-columns:1fr;gap:10px}
+  .match-record{border-radius:16px;border-color:#ececed}
+  .history-stats{border-radius:16px;border-color:#ececed;margin-top:14px}
+  .board-tabs{gap:8px}
+  .board-tabs .btn,.board-tabs button{min-height:38px;border-radius:12px;flex:1;font-size:12px}
+  #arenaPage .dashboard-side{padding:0 16px;display:grid;gap:12px}
+  #arenaPage .ranking-card{display:none}
+  .modal{border-radius:24px;width:calc(100% - 28px);border:0;box-shadow:0 20px 60px #17171733}
+  .m-hd{border-radius:24px 24px 0 0;border-bottom:1px solid #f0f0ee;background:#fff}
+  .rank-wait{border-radius:20px}
+  .teams.trio .team strong{font-size:11px}
 }
-@media(max-width:560px){
-  .action-bar-actions{gap:4px}
-  #sessionLink{max-width:70px;padding-inline:6px}
-  .replay-controls .btn span{display:none}
-  .replay-controls .btn{width:36px;padding:0}
-  .m-bd{padding:12px}
-  .history-list{grid-template-columns:1fr}
+
+/* Short phones: keep everything above the fold. */
+@media(max-width:959px) and (max-height:720px){
+  .app-bar{padding:calc(8px + env(safe-area-inset-top,0px)) 16px 6px}
+  .app-menu,.app-avatar{width:40px;height:40px}
+  .hero-panel{margin-top:6px;padding:16px;gap:14px;border-radius:20px}
+  .hero-meta strong{font-size:18px}
+  .hero-cta{min-height:46px;border-radius:14px;font-size:14px}
+  .dashboard{margin-top:12px}
+  .replay-controls{padding-top:12px}
 }
+
+@media(max-width:359px){
+  .app-bar{padding-inline:14px}
+  .hero-panel{margin-inline:12px;padding:14px}
+  .hero-meta strong{font-size:17px}
+  .stage{padding-inline:12px}
+  .replay-controls{padding-inline:12px}
+  .page-flow{padding-inline:12px}
+}
+
 @media(max-height:540px) and (orientation:landscape){
-  .action-bar{position:relative;padding:4px 10px;min-height:0}
+  .app-bar,.hero-panel{display:none}
+  .action-bar{display:flex;position:relative;padding:4px 10px;min-height:0}
   #siteNav{position:static;inset:auto;display:flex;flex:1 0 auto;flex-direction:row;border-top:0;padding:0;background:transparent;z-index:auto}
-  #siteNav a{flex-direction:row;min-height:32px;padding:4px 8px;font-size:11px}
+  #siteNav a{flex-direction:row;min-height:32px;padding:4px 8px;font-size:11px;color:var(--muted)}
   #siteNav .ic{display:none}
   main{padding-bottom:0}
   html{scroll-padding-bottom:0}
   .brand-text,.loadout-status{display:none}
-  body[data-route="/"] .route-page{padding:6px}
-  body[data-route="/"] .dashboard{grid-template-columns:minmax(0,1fr) 210px;gap:8px}
-  body[data-route="/"] .stage{aspect-ratio:auto;height:calc(100dvh - 150px);min-height:140px}
-  body[data-route="/"] .dashboard-side{max-height:calc(100dvh - 60px);overflow:auto}
-  body[data-route="/"] .scoreboard{padding:5px 8px}
-  .replay-controls{padding:0}
+  .route-page{padding:6px}
+  .dashboard{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:8px}
+  .dashboard-side{padding:0}
+  .stage{aspect-ratio:auto;height:calc(100dvh - 150px);min-height:140px}
+  .canvas-wrap{border-radius:10px}
+  .dashboard-side{max-height:calc(100dvh - 60px);overflow:auto}
+  .scoreboard{padding:5px 8px}
+  .replay-controls{padding:0;display:flex;flex-wrap:wrap}
+  .replaybar{order:0;flex:1}
 }
 @media(prefers-reduced-motion:no-preference){
   .wait-teams strong:first-child{animation:wait-entry .28s ease-out}
@@ -354,3 +558,27 @@ th{color:var(--muted);font-size:12px}
   @keyframes wait-dot{50%{opacity:.35;transform:translateY(-2px)}}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+#sessionDialog:modal{overscroll-behavior:contain}
+#sessionDialog::backdrop{overflow:hidden;overscroll-behavior:contain}
+
+/* Login screen: replaces the app shell until a session exists. */
+.login-page{display:none}
+body.signed-out .login-page{display:flex;min-height:100dvh;align-items:center;justify-content:center;padding:24px}
+body.signed-out #appShell{display:none}
+.login-inner{width:100%;max-width:360px}
+.login-brand{text-align:center;margin-bottom:36px}
+.login-mark{display:inline-grid;place-items:center;width:64px;height:64px;border-radius:20px;background:#171717;color:#fff;margin-bottom:20px}
+.login-mark svg{width:38px;height:19px;color:#fff}
+.login-brand h1{font-size:24px;font-weight:700;letter-spacing:-.03em;margin:0 0 8px}
+.login-brand p{color:#8a8a86;font-size:14px;line-height:1.5;margin:0}
+.login-actions{display:grid;gap:12px}
+.login-page .login-primary{min-height:54px;border:0;border-radius:27px;background:#171717;color:#fff;font-size:16px;font-weight:650;cursor:pointer}
+.login-page .login-primary:active{background:#353535}
+.login-form{display:grid;gap:10px;margin-top:4px}
+.login-form label{font-size:12px;color:#8a8a86;font-weight:600}
+.login-page .login-form input{min-height:52px;padding:0 18px;border:1px solid #e4e5e6;border-radius:16px;background:#f3f4f5;font-size:15px}
+.login-page .login-secondary{min-height:52px;border:1px solid #e4e5e6;border-radius:26px;background:#fff;color:#171717;font-size:15px;font-weight:600;cursor:pointer}
+.login-dev{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.login-page .login-dev button{flex:1;min-height:44px;border:1px solid #e4e5e6;border-radius:14px;background:#fff;color:#171717;font-size:13px;font-weight:600;cursor:pointer}
+.login-feedback{color:#8a8a86;font-size:13px;text-align:center;min-height:18px}

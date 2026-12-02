@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {installReplayAudioProbe} from './replay-audio-probe.mjs';
+import {navigateTo,signIn} from './arena-navigation-browser.mjs';
 
 export async function testReplayAudioBrowser(browser,origin) {
   const frame={tanks:[[0,25,35,0,true,0],[1,65,45,0,true,0]],bullets:[],powerups:[],lasers:[]};
@@ -16,6 +17,7 @@ export async function testReplayAudioBrowser(browser,origin) {
       await page.route('**/api/practice',r=>r.fulfill({json:{fallback:true,replay:clip}}));
       const open=async()=>{
         await page.goto(origin+'/workbench');
+        await signIn(page,'a');
         assert.equal(await page.evaluate(()=>window.arenaAudioProbe.context),null);
         if (!await page.locator('#manualTools').evaluate(el=>el.open)) await page.locator('#manualTools summary').first().click();
         await page.locator('#samplePractice').click();
@@ -45,7 +47,7 @@ export async function testReplayAudioBrowser(browser,origin) {
       assert.equal(await page.evaluate(()=>window.arenaAudioProbe.context),null);
       await page.locator('#replayMute').click();
       await page.waitForFunction(()=>window.arenaAudioProbe.peak>.001);
-      await page.locator('#siteNav a[href="/history"]').click();
+      await navigateTo(page,'/history');
       await quiet();
       assert.deepEqual(errors,[]);
     } finally {await context.close();}

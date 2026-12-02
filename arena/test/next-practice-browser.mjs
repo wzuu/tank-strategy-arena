@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {EXAMPLE} from '../src/strategy-spec.mjs';
+import {navigateTo} from './arena-navigation-browser.mjs';
 
 export async function openManualTools(page) {
   const details=page.locator('#manualTools');
@@ -44,7 +45,7 @@ export async function testNextPractice(page) {
   assert.equal(await next.isVisible(),false);
   await page.route(path,simulate);
   try {
-    await page.locator('nav a[href="/workbench"]').click();
+    await navigateTo(page,'/workbench');
     await openManualTools(page);
     await page.locator('#samplePractice').click();
     await finished(1);
@@ -76,7 +77,7 @@ export async function testNextPractice(page) {
     assert.deepEqual(requests.slice(2),[{source},{source},{source}]);
     assert.equal(await page.locator('#round option').count(),1);
 
-    await page.locator('nav a[href="/history"]').click();
+    await navigateTo(page,'/history');
     await page.locator('#history button').first().click();
     await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3);
     await seekEnd();

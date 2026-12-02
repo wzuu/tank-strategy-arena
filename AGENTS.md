@@ -4,6 +4,8 @@
 
 ## 0. 当前状态
 
+- 手机端独立登录页和首页改版通过视觉验收与 51 项 Chromium 回归，见 PR #49。后续手机排位显示和坦克配置由 #43 跟进。
+
 - #39 已完成。PR #41 已合并并部署 8ede8aa，排位已恢复。同场次数由硬过滤改为排序偏好，发起错误与 429 倒计时在首页操作栏下方可见。Chromium 全套 51 项通过，验收及回滚信息见 PROGRESS.md。
 - 电脑端布局按设计提案重构（issue #38）；PR #40 已合并（e1e01ee）并部署至 https://tank.3kkk.cn。首页为顶部操作栏 + 战场卡 + 排行榜侧栏；其余三页保留结构、统一视觉令牌；回放 canvas 同步为浅色地图、黑色墙体、细网格与深色子弹。
 - 2026-12-02 布局发布验证：`ARENA_BROWSER_TEST=1 npm test` 51 项通过；公网 app.mjs、style.css、replay-render.mjs 与发布版本逐字节一致；桌面 1440×900、手机 390×844 无横向溢出、0 页面错误；线上 canvas 采样底色 #e7e7e4、墙体 #181818；部署前后 profiles=4、strategies=8、matches=53、practice=2 不变；排位已恢复。iPhone Safari 未真机验证。
