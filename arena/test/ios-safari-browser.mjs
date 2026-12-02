@@ -239,7 +239,7 @@ async function run() {
   check($('#arenaMode').textContent.includes('三人积分排位'),'expected a three-player ranked season');
   check($('#lockedId').textContent.trim().length>0,'locked strategy detail is empty');
   const controls=['#play','#speed','#round','#replayMore'].map(s=>$(s).getBoundingClientRect());
-  check(controls.every(r=>Math.abs(r.top-controls[0].top)<3),'main controls wrap to another line');
+  check(controls.every(r=>Math.abs(r.top-controls[0].top)<3),'main control bounds '+JSON.stringify(controls.map(r=>[r.x,r.top,r.width,r.height])));
   check($('#seek').getBoundingClientRect().top>=controls[0].bottom-1,'progress not on a separate row');
   await tap('#play');check($('#modeBadge').textContent==='已暂停' && !visible('#mobileRankNext'),'pause offered a rematch');
   await tap('#play');await tap('#speed');

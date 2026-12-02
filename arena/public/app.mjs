@@ -881,7 +881,7 @@ function pickRound(index) {
   videoDownload.select(route==='/history' && clipMatch ? {user:state.user.id,matchId:clipMatch.id,round:index+1} : null);
   state.frame=0;
   battleState='';
-  text('roundLabel','第 '+(index+1)+' / '+state.clip.rounds.length+' 局');
+  text('roundLabel','第 '+(index+1)+' / '+(state.clip.total??state.clip.rounds.length)+' 局');
   const round=state.clip.rounds[index];
   replayTime=createReplayTimeline(round);
   if(director.active){director.round(index,round);director.timing(replayTime,0);}

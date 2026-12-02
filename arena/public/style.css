@@ -865,7 +865,9 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
  body[data-live-battle] #arenaPlayer #practice>:is(.scoreboard,#replayControlsBar,#matchDetails){display:block!important;width:100%}
  body[data-live-battle] #arenaPlayer #practice>#replayControlsBar{display:grid!important}
  #arenaPlayer #replayControlsBar{grid-template-columns:1fr auto 1fr auto;align-items:center;gap:6px}
- #arenaPlayer #replayControlsBar :is(button,select){min-height:40px;border-radius:9px;padding:4px 8px}
+ #arenaPlayer #replayControlsBar :is(#play,#speed,#round,#replayMore){box-sizing:border-box;height:44px;min-height:44px;margin:0;border-radius:9px;padding:4px 8px}
+ #arenaPlayer #round{appearance:none;-webkit-appearance:none;border:1px solid #ccc;background:linear-gradient(45deg,transparent 50%,#444 50%) right 13px center / 5px 5px no-repeat,linear-gradient(135deg,#444 50%,transparent 50%) right 8px center / 5px 5px no-repeat,#fff;color:#171717}
+ #arenaPlayer .scoreboard{order:0}#arenaPlayer #stage{order:1}#arenaPlayer #replayControlsBar{order:2}#arenaPlayer #battleLedger{order:3}#arenaPlayer #matchDetails{order:4}
  #arenaPlayer #play{grid-column:1;grid-row:1}#arenaPlayer #speed{grid-column:2;grid-row:1}
  #arenaPlayer #round{grid-column:3;grid-row:1;width:100%}#arenaPlayer #replayMore{grid-column:4;grid-row:1}
  #arenaPlayer #replayControls:not([hidden]){display:contents}#arenaPlayer #seek{grid-column:1/-1;width:100%}
