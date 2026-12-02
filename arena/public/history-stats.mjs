@@ -33,7 +33,7 @@ function draw(totals,months) {
   const {ctx,width}=canvasContext('trendChart',136);
   const baseline=108,margin=27,plot=width-margin-4,band=plot/months.length;
   const high=months.reduce((max,row)=>Math.max(max,row.games),1);
-  ctx.fillStyle='#444';
+  ctx.fillStyle=getComputedStyle($('trendChart')).color;
   ctx.font='11px system-ui';
   ctx.fillText(String(high),0,14);
   ctx.fillText('0',0,baseline+2);
@@ -49,7 +49,7 @@ function draw(totals,months) {
       y-=height;
     }
     if (i===0 || i===months.length-1) {
-      ctx.fillStyle='#444';
+      ctx.fillStyle=getComputedStyle($('trendChart')).color;
       ctx.textAlign=months.length===1?'center':i===0?'left':'right';
       ctx.fillText(month.month,months.length===1?margin+plot/2:i===0?margin:width,130);
     }
