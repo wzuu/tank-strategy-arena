@@ -73,6 +73,20 @@ async function nextStrategyName(client,user){
     ORDER BY n LIMIT 1`,[user,MAX_STRATEGIES]);
   return available.name;
 }
+function fieldError(field,message){
+  return new HttpError(422,message,{code:'invalid_field',field,rule:message});
+}
+export function validateFileFields(body,requireSource=false){
+  for(const key of ['name','versionName']){
+    if(body[key]===undefined)continue;
+    try{displayName(body[key]);}catch(error){throw fieldError(key,error.message);}
+  }
+  if(body.versionName!==undefined && !/[\p{Script=Han}]/u.test(body.versionName))throw fieldError('versionName','策略版本名须包含中文以体现打法。');
+  if(body.style!==undefined && !styles.includes(body.style))throw fieldError('style','策略类型应为进攻型、防守型或均衡型。');
+  if(requireSource||body.source!==undefined){
+    try{return strategyData(body.source);}catch(error){if(error instanceof HttpError)error.details={field:'source',code:'invalid_field',rule:error.message};throw error;}
+  }
+}
 export async function editInTransaction(client,user,kind,id,method,body){
   if (kind==='tanks') {
     let versionId;
@@ -114,7 +128,7 @@ export async function editInTransaction(client,user,kind,id,method,body){
     await client.query('DELETE FROM strategy_drafts WHERE user_id=$1 AND id=$2',[user,id]);
     return {id};
   }
-  const data=!old || body.source!==undefined ? strategyData(body.source) : null;
+  const data=validateFileFields(body,!old);
   const parsed=data?JSON.parse(data.strategy):old.strategy;
   if(!id)await requireFileSpace(client,user);
   const name=displayName(body.name??old?.name??await nextStrategyName(client,user));

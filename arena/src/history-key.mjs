@@ -1,7 +1,7 @@
 import {createHmac,randomBytes} from 'node:crypto';
 import {config} from './config.mjs';
 import {transaction} from './db.mjs';
-import {HttpError,digest} from './validation.mjs';
+import {HttpError,digest,displayName} from './validation.mjs';
 
 // Google accounts can have a used invitation from an earlier release. Only direct-invite
 // accounts are bound to the original invite's expiry.
@@ -76,16 +76,49 @@ export async function manageAiKey(db,user,operation,enableSubmission=false) {
   });
 }
 
+const personalPrefix='tsa_personal_';
+function personalToken(user,nonce){
+  return personalPrefix+createHmac('sha256',config.aiKeySecret).update('personal-key/v1:').update(user).update(nonce).digest('base64url');
+}
+export async function personalKeys(db,user,method,id,body={}){
+  const status=await aiKeyStatus(db,user);
+  if(method==='GET'){
+    const {rows:keys}=await db.query('SELECT id,name,created_at FROM personal_ai_keys WHERE user_id=$1 ORDER BY created_at,id',[user]);
+    return {keys,canIssue:status.canIssue,expiresAt:status.accessExpiresAt,hasOldKeys:Boolean(status.key||status.hasLegacy)};
+  }
+  if(method==='DELETE'){
+    const result=await db.query('DELETE FROM personal_ai_keys WHERE user_id=$1 AND id=$2',[user,id]);
+    if(!result.rowCount)throw new HttpError(404,'找不到此密钥。');
+    return {ok:true};
+  }
+  if(!status.canIssue)throw new HttpError(403,'邀请码已过期。');
+  if(id){
+    const {rows:[key]}=await db.query('SELECT nonce,digest FROM personal_ai_keys WHERE user_id=$1 AND id=$2',[user,id]);
+    if(!key)throw new HttpError(404,'找不到此密钥。');
+    const token=personalToken(user,key.nonce);
+    if(digest(token)!==key.digest)throw new HttpError(503,'密钥暂时无法恢复。');
+    return {token};
+  }
+  const name=displayName(body.name),nonce=randomBytes(32),token=personalToken(user,nonce);
+  const {rows:[key]}=await db.query('INSERT INTO personal_ai_keys(user_id,name,nonce,digest) VALUES($1,$2,$3,$4) RETURNING id,name,created_at',[user,name,nonce,digest(token)]);
+  return key;
+}
 export async function identifyKey(db,header,scope='history') {
   const bearer=/^Bearer ([a-zA-Z0-9_-]+)$/i.exec(header ?? '');
   if (!bearer) return null;
   const token=bearer[1];
+  if(token.startsWith(personalPrefix)){
+    if(scope==='connect'||scope==='ranked')return null;
+    const {rows:[key]}=await db.query(`SELECT k.user_id,k.nonce ${accountAccess}
+      JOIN personal_ai_keys k ON k.user_id=p.id WHERE k.digest=$1 AND ${allowed}`,[digest(token)]);
+    return key&&personalToken(key.user_id,key.nonce)===token?key.user_id:null;
+  }
   if(token.startsWith('tsa_tool_')) {
     if(scope==='connect')return null;
     const {rows:[g]}=await db.query(`SELECT g.user_id,g.scopes ${accountAccess} JOIN tool_grants g ON g.user_id=p.id WHERE p.tool_mode AND g.status='active' AND g.digest=$1 AND ${allowed}`,[digest(token)]);
     if(!g)return null;
     const needed=({unified:'simulate',submit:'strategies',upload:'strategies'})[scope]??scope;
-    if(!g.scopes.includes(needed))throw new HttpError(403,'此工具未获准执行该操作。');
+    if(!g.scopes.includes(needed))throw new HttpError(403,'此工具未获准执行该操作。',{code:'missing_scope',missingScopes:[needed],settings:'/workbench'});
     if(scope==='submit'&&!g.scopes.includes('tanks'))throw new HttpError(403,'应用出战策略需要策略和坦克权限。');
     return g.user_id;
   }

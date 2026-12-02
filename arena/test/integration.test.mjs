@@ -343,7 +343,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await signIn(mobile,'b');
         assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth===window.innerWidth),true);
         await mobile.locator('#accessTab').click();
-        await mobile.locator('#copyAiKey').waitFor();
+        await mobile.locator('#createPersonalKey').waitFor();
         assert.equal(await mobile.locator('#fileLibrary').isVisible(),false);
         await mobile.screenshot({path:join(tmpdir(),'tank-arena-mobile.png'),fullPage:true});
       } finally {await browser.close();}

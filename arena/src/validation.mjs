@@ -4,9 +4,10 @@ import {strategyError} from '../public/strategy-error.mjs';
 import {LIMITS} from './strategy-spec.mjs';
 
 export class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, details={}) {
     super(message);
     this.status = status;
+    this.details = details;
   }
 }
 export const digest = value => createHash('sha256').update(value).digest('hex');

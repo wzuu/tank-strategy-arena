@@ -20,7 +20,7 @@ export async function copyAiPrompt(page,origin) {
   await page.waitForFunction(n=>window.arenaTestClipboard.length>n,before);
   const prompt=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
   assert.ok(prompt.includes(origin+'/training-api')&&prompt.includes(origin+'/strategy-prompt'));
-  assert.doesNotMatch(prompt,/tsa_ai_|tsa_tool_|Authorization: Bearer/);
+  assert.doesNotMatch(prompt,/tsa_(?:personal|ai|tool)_|Authorization: Bearer/);
 }
 export async function approveTool(page,name,scopes) {
   const origin=new URL(page.url()).origin;
@@ -35,19 +35,21 @@ export async function approveTool(page,name,scopes) {
 export async function testAiPromptBrowser(page,origin) {
   await page.addInitScript(captureClipboard,true);
   let preparations=0;
-  const observe=r=>{if(r.url().endsWith('/api/ai-key/prepare'))preparations++;};
+  const observe=r=>{if(r.method()==='POST' && r.url().includes('/api/personal-keys'))preparations++;};
   page.on('request',observe);
   try{
     await page.goto(origin+'/workbench');await copyAiPrompt(page,origin);await copyAiPrompt(page,origin);
     assert.equal(preparations,0);
-    await page.locator('#copyAiKey').click();
+    await page.locator('#personalKeyName').fill('教练');
+    await page.locator('#createPersonalKey').click();
+    const row=page.locator('.tool-entry').filter({hasText:'教练'});
+    await row.getByText('复制密钥').click();
     await page.getByText('已复制我的 API 密钥。',{exact:true}).waitFor();
     const first=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
-    assert.match(first,/^tsa_ai_/);
-    await page.locator('#copyAiKey').click();
-    await page.waitForFunction(n=>window.arenaTestClipboard.length>=n,4);
+    assert.match(first,/^tsa_personal_/);
+    await row.getByText('复制密钥').click();
+    await page.waitForFunction(()=>window.arenaTestClipboard.length>=4);
     assert.equal(await page.evaluate(()=>window.arenaTestClipboard.at(-1)),first);
-
-    await page.request.delete(origin+'/api/ai-key',{headers:{origin}});
+    page.once('dialog',d=>d.accept());await row.getByText('撤销').click();await row.waitFor({state:'hidden'});
   }finally{page.off('request',observe);}
 }

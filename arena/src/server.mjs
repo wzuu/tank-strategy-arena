@@ -1,5 +1,5 @@
 import {requestAccess,claimAccess,manageAccess} from './tool-access.mjs';
-import {editInTransaction,collection,editCollection,revisions} from './collection.mjs';
+import {editInTransaction,collection,editCollection,revisions,validateFileFields} from './collection.mjs';
 import {practiceOpponents} from './training-opponents.mjs';
 import {createServer} from 'node:http';
 import {createReadStream} from 'node:fs';
@@ -9,7 +9,7 @@ import {pathToFileURL} from 'node:url';
 import {config} from './config.mjs';
 import {pool,transaction} from './db.mjs';
 import {createAuth} from './auth.mjs';
-import {aiKeyStatus,manageAiKey,identifyKey,legacyKeyStatus,revokeLegacyKey} from './history-key.mjs';
+import {personalKeys,aiKeyStatus,manageAiKey,identifyKey,legacyKeyStatus,revokeLegacyKey} from './history-key.mjs';
 import {listTrainingMatches,downloadTrainingReplay} from './training.mjs';
 import {createSimulation,readSimulation,downloadSimulation,simulationVersions} from './simulation-jobs.mjs';
 import {videoQuota,videoInfo,reserveVideo,cancelVideo,deliverVideo} from './video-exports.mjs';
@@ -133,13 +133,20 @@ async function route(req,res) {
   }
   const claim=path.match(/^\/api\/v1\/access\/([^/]+)\/claim$/);
   if(method==='POST' && claim)return json(res,await claimAccess(pool,requiredId(claim[1]),(await requestJson(req)).requestSecret));
+  if(method==='POST' && (path==='/api/v1/account/challenges' || (path==='/api/challenges' && req.headers.authorization)))
+    throw new HttpError(403,'只有玩家可以在网页发起正式排位。',{code:'player_only'});
+  if(method==='POST' && path==='/api/v1/collection/files/validate'){
+    await throttle('validate:'+remoteKey(req),60);
+    const body=await requestJson(req);validateFileFields(body,true);
+    return json(res,{valid:true});
+  }
   if(path.startsWith('/api/v1/account/')){
     const tail=path.slice('/api/v1/account'.length);
     const scope=/^\/collection\/(files|tanks)(?:\/[^/]+(?:\/versions)?)?$/.exec(tail);
-    const needed=scope?(scope[1]==='files'?'strategies':'tanks'):(/^\/challenges\/[^/]+$/.test(tail)?'ranked':({'/practice/batches':'practice','/challenges':'ranked','/loadout':'tanks','/me':'tanks','/history':'history','/history/stats':'history','/historical-strategies':'strategies'})[tail]);
+    const needed=scope?(scope[1]==='files'?'strategies':'tanks'):(/^\/challenges\/[^/]+$/.test(tail)?'ranked':({'/leaderboard':'history','/practice/batches':'practice','/challenges':'ranked','/loadout':'tanks','/me':'tanks','/history':'history','/history/stats':'history','/historical-strategies':'strategies'})[tail]);
     if(!needed)throw new HttpError(404,'找不到账号接口。');
     toolUser=await identifyKey(pool,req.headers.authorization,needed);
-    if(!toolUser)throw new HttpError(401,'需要独立工具授权。');
+    if(!toolUser)throw new HttpError(401,'需要玩家提供有效的个人 API 密钥。',{code:'invalid_key',settings:'/workbench',missingScopes:[needed]});
     path='/api'+tail;
   }
   const simulation=path.match(/^\/api\/v1\/simulations(?:\/([^/]+)(\/replay)?)?$/);
@@ -163,7 +170,7 @@ async function route(req,res) {
   }
   if (method==='GET' && path==='/api/leaderboard') {
     const by=url.searchParams.get('by');
-    const user=await auth.identify(req);
+    const user=toolUser?{id:toolUser}:await auth.identify(req);
     return json(res,{season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,...await leaderboard(pool,by,user?.id,url.searchParams.get('season') ?? SEASON)});
   }
   if (method==='POST' && path==='/api/v1/strategies') {
@@ -268,6 +275,15 @@ async function route(req,res) {
     return json(res,{ok:true});
   }
   if(path==='/api/historical-strategies' && method==='GET')return json(res,{items:(await pool.query('SELECT * FROM legacy_strategy_imports WHERE owner_id=$1 ORDER BY created_at DESC,id',[user.id])).rows});
+  const personal=path.match(/^\/api\/personal-keys(?:\/([^/]+)(\/copy)?)?$/);
+  if(personal && !toolUser){
+    const [,raw,copy]=personal,id=raw?requiredId(raw):null;
+    if(!id && ['GET','POST'].includes(method) || id && (method==='POST'&&copy || method==='DELETE'&&!copy)){
+      res.setHeader('Cache-Control','no-store');
+      if(method==='POST' && !id)await throttle('personal-key:'+user.id,60);
+      return json(res,await personalKeys(pool,user.id,method,id,method==='POST'?await requestJson(req):{}),method==='POST'&&!id?201:200);
+    }
+  }
   const grants=path.match(/^\/api\/tools(?:\/([^/]+))?$/);
   if(grants && (method==='GET'&&!grants[1] || ['DELETE','POST'].includes(method)&&grants[1])){
     return json(res,await manageAccess(pool,user.id,grants[1]?requiredId(grants[1]):null,method));
@@ -452,7 +468,7 @@ async function route(req,res) {
 export const server=createServer({requestTimeout:12000,headersTimeout:8000},(req,res)=>{
   route(req,res).catch(error=>{
     if (res.headersSent) return res.destroy();
-    if (error instanceof HttpError) return json(res,{error:error.message},error.status);
+    if (error instanceof HttpError) return json(res,{error:error.message,...(error.status===401?{code:'unauthorized',settings:'/workbench'}:{}),...error.details},error.status);
     // Keep uploaded strategies, cookies, database strings and OIDC details out of logs.
     console.error('arena_request_error',/^[A-Z0-9]{5}$/.test(error.code)?error.code:'unknown');
     return json(res,{error:'服务暂不可用。'},503);

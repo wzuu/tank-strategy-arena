@@ -10,6 +10,23 @@ export async function testCollection({postgres,origin,request}){
   const web=(url,method='GET',body)=>request(url,{method,body,cookie});
   const machine=(url,key,method='GET',body)=>fetch(origin+url,{method,headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
   async function ok(response,status=200){const r=await response;const data=await r.json();assert.equal(r.status,status,data.error);return data;}
+  const basePath='/api/personal-keys';
+  const credentials=[];
+  for(const name of ['教练甲','教练乙']){
+    const key=await ok(web(basePath,'POST',{name}),201);
+    const {token}=await ok(web(basePath+'/'+key.id+'/copy','POST',{}));
+    credentials.push({id:key.id,token});
+    await ok(machine('/api/v1/account/collection/files',token));
+    await ok(machine('/api/v1/account/challenges',token,'POST',{}),403);
+  }
+  await ok(web(basePath+'/'+credentials[0].id,'DELETE'));
+  await ok(machine('/api/v1/account/collection/files',credentials[0].token),401);
+  await ok(machine('/api/v1/account/collection/files',credentials[1].token));
+  const bad={versionName:'U2',source:JSON.stringify(EXAMPLE)};
+  for(const endpoint of ['/api/v1/collection/files/validate','/api/v1/account/collection/files']){
+    const rejected=await ok(machine(endpoint,endpoint.endsWith('validate')?'':credentials[1].token,'POST',bad),422);
+    assert.equal(rejected.field,'versionName');assert.equal(rejected.code,'invalid_field');
+  }
   const {token:master}=await ok(web('/api/ai-key/prepare','POST',{}));
   async function grant(scopes){
     const approval=await ok(machine('/api/v1/access',master,'POST',{name:'同名工具',scopes}),201);
@@ -28,7 +45,8 @@ export async function testCollection({postgres,origin,request}){
   await ok(machine(base+'files/'+f.id,a.token,'PATCH',{name:'守点',style:'均衡型',source:JSON.stringify({...EXAMPLE,rules:[]})}));
   const versions=(await ok(machine(base+'files/'+f.id+'/versions',a.token))).versions;
   assert.equal(versions.length,2);assert.equal(versions[1].id,f.revision);
-  const match=await ok(machine('/api/v1/account/challenges',a.token,'POST',{}),202);
+  await ok(machine('/api/v1/account/challenges',a.token,'POST',{}),403);
+  const match=await ok(web('/api/challenges','POST',{}),202);
   const locked=(await postgres.query('SELECT file_revision,skin FROM entries WHERE match_id=$1 AND slot=0',[match.match.id])).rows[0];
   assert.deepEqual(locked,{file_revision:versions[0].id,skin:'forge'});
   const batch=await ok(machine('/api/v1/account/practice/batches',a.token,'POST',{requestId:randomUUID()}));

@@ -91,7 +91,7 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
   assert.equal((await machine(keyPath,reader.token)).status,401);
   assert.equal((await machine('/api/history',reader.token)).status,401);
   assert.equal((await machine('/api/challenges',reader.token,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
-    body:JSON.stringify({tank:at,version:av})})).status,401);
+    body:JSON.stringify({tank:at,version:av})})).status,403);
   const opponent=await authorize(b,await issue(b));
   const outsider=await authorize(c,await issue(c));
   assert.deepEqual((await page(outsider.token)).matches,[]);
