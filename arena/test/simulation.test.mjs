@@ -16,7 +16,7 @@ import {ACTIVE_SEASON} from '../src/ranking-mode.mjs';
 import {simulateRound as simulateDuel} from '../public/generated/engine-duel-v2.mjs';
 import {simulateRound} from '../public/generated/engine.mjs';
 import doubao from '../src/doubao2.1.json' with {type:'json'};
-import {EXAMPLE,RULE_VERSION} from '../src/strategy-spec.mjs';
+import {EXAMPLE,LEGACY_EXAMPLE,RULE_VERSION} from '../src/strategy-spec.mjs';
 import {digest,strategyData} from '../src/validation.mjs';
 import {processSimulationRound,runSimulationQueue} from '../src/simulation-queue.mjs';
 import {verifyMobilityApi} from './mobility-api-fixture.mjs';
@@ -88,6 +88,30 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     const rules=await (await fetch(origin+'/api/rules')).json();
     assert.ok(rules.example.rules.some(rule=>rule.do.move==='capture'));
     const source=JSON.stringify(rules.example),initial=await countState();
+    await t.test('strategy rule cap agrees across documentation, validation and background trials',async()=>{
+      const {token}=await account();
+      const guide=await (await fetch(origin+'/training-api')).text();
+      for (const text of [rules.text,rules.prompt,prompt,guide]) assert.match(text,/48 条规则/);
+      const check=source=>fetch(origin+'/api/v1/strategies/validate',{method:'POST',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({source})});
+      const candidate=(count,example)=>JSON.stringify({...example,rules:Array(count).fill(example.rules[0])});
+      for (const [schema,example] of [[rules.schema.then,LEGACY_EXAMPLE],[rules.schema.else,EXAMPLE]]) {
+        assert.equal(schema.properties.rules.maxItems,48);
+        for (const count of [24,25,48]) assert.equal((await expect(check(candidate(count,example)),200)).valid,true);
+        const over=candidate(49,example);
+        assert.match((await expect(check(over),422)).error,/rules.*48 条/);
+        assert.match((await expect(call(token,'',{source:over}),422)).error,/rules.*48 条/);
+      }
+      const invalidRules={...EXAMPLE,rules:[{...EXAMPLE.rules[0],when:Array(5).fill(EXAMPLE.rules[0].when[0])}]};
+      await expect(check(JSON.stringify(invalidRules)),422);
+      await expect(check(source.padEnd(32769)),413);
+      const full=candidate(48,EXAMPLE);
+      const {digest}=await expect(check(full),200);
+      const trial=await expect(call(token,'',{source:full,seeds:[27]}),202);
+      assert.equal(trial.candidateDigest,digest);
+      assert.equal(await processSimulationRound(worker),true);
+      assert.equal((await expect(call(token,'/'+trial.id),200)).status,'completed');
+    });
     for (const [table,prefix] of [['strategy_upload_keys','tsa_upload_'],['history_api_keys','tsa_hist_']]) {
       const old=prefix+randomBytes(32).toString('base64url');
       await admin.query('INSERT INTO '+table+' (user_id,digest) VALUES($1,$2)',[a.id,digest(old)]);

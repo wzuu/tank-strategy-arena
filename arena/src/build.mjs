@@ -63,9 +63,13 @@ core=core.replace("      type: 'missile',","      type: 'missile', targetSlot:ga
   .replace('if (t.id === m.ownerId && m.age < 0.7)', 'if (m.targetSlot!=null && t.id!==m.targetSlot) continue;\n    if (t.id === m.ownerId && m.age < 0.7)')
   .replace('gameState.lasers.push({ points: res.points','gameState.lasers.push({ownerId:tank.id, points: res.points');
 const engine=prelude+core+'\n'+adapter+'\nexport {simulateRound,createArenaGrid,advanceObjective,selectAction,createStreetMap,roundPlaces,resolveTarget};\n';
-// Match formats and visual effects have their own metadata. Keep the existing v2
-// season when its game physics and strategy rules are byte-for-byte identical.
-const physicsHash=createHash('sha256').update(engine.replaceAll('\r\n','\n')).update(JSON.stringify([GAME_RULES,LIMITS,SCHEMA])).digest('hex');
+// The rule count cap only governs submission. Retain the original fingerprint
+// input for that field so in-flight matches and trials keep their engine version.
+const fingerprintLimits={...LIMITS,rules:24};
+const fingerprintSchema=structuredClone(SCHEMA);
+for (const branch of [fingerprintSchema.then,fingerprintSchema.else])
+  branch.properties.rules.maxItems=fingerprintLimits.rules;
+const physicsHash=createHash('sha256').update(engine.replaceAll('\r\n','\n')).update(JSON.stringify([GAME_RULES,fingerprintLimits,fingerprintSchema])).digest('hex');
 const version=physicsHash==='7e519880edadd062f982e6e75841cef35c57bb60b422cdc13ea8ba2bf9118886'
   ? '63f038a4ce248490caaab827' : physicsHash.slice(0,24);
 const ajv = new Ajv2020({strict: true, allErrors: false, ownProperties: true, code: {source: true, esm: true}});
