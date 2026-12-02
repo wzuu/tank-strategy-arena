@@ -5,7 +5,7 @@ const tankColors=[['#b85d3b','#7a3a22'],['#6b539b','#423163'],['#287a64','#174d4
 const weaponLabels={shotgun:'散弹',laser:'激光',missile:'导弹',gatling:'加特林'};
 
 export function paintBattle(ctx,width,height,round,frame,players,effect=null,colors=null) {
-  ctx.fillStyle='#12212b';
+  ctx.fillStyle='#e6e6e6';
   ctx.fillRect(0,0,width,height);
   if (!frame) return;
   ctx.save();
@@ -69,7 +69,7 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
     ctx.fillText(label,x,Math.max(14,y-21),140);
   }
   for(const [x,y,r,type,owner] of frame.bullets) {
-    ctx.fillStyle=colors?.[owner]?.bullet ?? (type==='missile'?'#dc2626':'#eef8e8');
+    ctx.fillStyle=colors?.[owner]?.bullet ?? (type==='missile'?'#dc2626':'#111');
     ctx.beginPath();
     ctx.arc(x,y,r,0,Math.PI*2);
     ctx.fill();
@@ -93,7 +93,7 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
     ctx.lineWidth=3;
     ctx.stroke();
   }
-  ctx.strokeStyle='#89b4b1';
+  ctx.strokeStyle='#1a1a1a';
   ctx.lineWidth=6;
   ctx.lineCap='square';
   ctx.beginPath();

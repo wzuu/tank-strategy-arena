@@ -18,11 +18,10 @@ export async function checkVersionExport(page,controls,version,expected) {
   assert.equal(await download.failure(),null);
   const file=Buffer.concat(chunks);
   assert.equal(file.toString(),text);
-  await page.locator('#guideImport').click();
+  await page.locator('#strategy').focus();
   await page.locator('#upload').setInputFiles({name,mimeType:'application/json',buffer:file});
   await page.locator('#strategyStatus').getByText('文件已导入。',{exact:true}).waitFor();
   assert.deepEqual(JSON.parse(await page.locator('#strategy').inputValue()),expected);
-  await page.locator('#close-workbench').click();
 }
 
 export async function checkExportFailures(page) {

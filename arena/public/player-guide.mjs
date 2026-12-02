@@ -136,6 +136,7 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
     displayed=fingerprint;
     $('currentVersionDetail').hidden=!version;
     const current=versions.find(v=>v.id===version?.id) ?? version;
+    if(current?.strategy && !$('strategy').value.trim()) setStrategy(current.strategy);
     $('currentVersionActions').hidden=!current;
     $('currentVersionActions').replaceChildren(...(current?[versionActions(current)]:[]));
     $('currentVersionBody').replaceChildren(...(current?[versionBody(current)]:[]));
@@ -211,7 +212,7 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
       await loadLoadout();
       submission=null;
       if (pending()) sessionStorage.removeItem(pendingKey);
-      $('workbench').close();
+      $('strategy').blur();
       feedback('出战策略已更新 · '+result.tank.name+' · '+result.version.digest.slice(0,8)+'。');
       $('guideSelection').focus();
     } finally {

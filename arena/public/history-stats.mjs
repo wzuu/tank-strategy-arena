@@ -1,4 +1,4 @@
-const series=[['wins','#197354'],['draws','#ad7217'],['losses','#a64850']];
+const series=[['wins','#333333'],['draws','#999999'],['losses','#dddddd']];
 const $=id=>document.getElementById(id);
 
 function calendarMonths(rows) {

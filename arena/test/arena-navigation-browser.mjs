@@ -65,7 +65,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await assertFirstScreen();
     if (!device.isMobile) {
       const desktopNav=await page.locator('#siteNav').boundingBox();
-      assert.ok(desktopNav.y<100);
+      assert.ok(desktopNav.x<112 && desktopNav.width<=112,'desktop navigation remains in the side rail');
       await page.setViewportSize(mobileViewport);
     }
     await page.waitForFunction(()=>getComputedStyle(document.getElementById('siteNav')).position==='fixed');
@@ -85,7 +85,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
     assert.equal(new URL(page.url()).pathname,'/workbench');
     assert.match(await page.locator('#guideSelection').textContent(),/尚无出战策略可复制或导出/);
     assert.equal(await page.locator('#currentVersionActions').isVisible(),false);
-    await page.locator('#guideImport').click();
+    await page.locator('#strategy').focus();
     await page.locator('#strategy').fill(JSON.stringify(EXAMPLE));
     const submitting=responseAt('/api/strategies');
     await page.locator('#submitStrategy').click();

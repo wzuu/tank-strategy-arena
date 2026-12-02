@@ -62,13 +62,12 @@ export async function testNextPractice(page) {
     assert.deepEqual(requests[1],requests[0]);
 
     const source=JSON.stringify({...EXAMPLE,rules:[]},null,2);
-    await page.locator('#guideImport').click();
+    await page.locator('#strategy').focus();
     await page.locator('#strategy').fill(source);
     await page.getByRole('button',{name:'用这份策略练习',exact:true}).click();
     await finished(3);
-    await page.locator('#guideImport').click();
+    await page.locator('#strategy').focus();
     await page.locator('#fillExample').click();
-    await page.locator('#close-workbench').click();
     await next.click();
     await page.getByText('练习场正忙，请稍后重试。',{exact:true}).waitFor();
     await next.click();

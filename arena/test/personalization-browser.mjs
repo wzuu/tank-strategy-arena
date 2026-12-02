@@ -30,6 +30,7 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     assert.equal(await page.locator('#versionList > details').count(),5);
     assert.equal(await page.locator('#guideBatch,#guideRank').count(),0);
     await page.locator('nav a[href="/history"]').click();
+    await page.locator('#historyStats>summary').click();
     const totals=async(label,data)=>{
       await page.locator('#statsTotals').getByText(label+' · 共 '+data.games+' 场　'+data.wins+' 胜 / '+data.draws+' 平 / '+data.losses+' 负').waitFor();
     };
@@ -42,6 +43,7 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
         return canvas.clientWidth>240 && canvas.width>=canvas.clientWidth;
       });
     }
+    await page.locator('#historyStats').evaluate(el=>{el.open=true;});
     await page.locator('#historyFilters [data-type=practice]').click();
     await totals('练习',practice);
     await page.locator('#history article').first().getByRole('button',{name:'回放'}).click();
@@ -57,6 +59,7 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     await page.locator('#statsDetails summary').click();
     assert.deepEqual(await page.locator('#statsMonths tr').first().locator('th,td').allTextContents(),['2020-10','30','10','10','10']);
     await page.route('**/api/history/stats?type=practice',r=>r.fulfill({json:{totals:{games:0,wins:0,draws:0,losses:0},months:[]}}),{times:1});
+    await page.locator('#historyStats').evaluate(el=>{el.open=true;});
     await page.locator('#historyFilters [data-type=practice]').click();
     await page.locator('#statsStatus').getByText('当前筛选没有已完成的对战。').waitFor();
     assert.equal(await page.locator('#statsData').isVisible(),false);

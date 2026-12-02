@@ -60,13 +60,14 @@ export function makeMatchCard(item,{when,result,change,play}) {
   card.append(header,node('h2',item.tank_name+' 对 '+item.opponent));
   const summary=node('div',null,'record-score');
   summary.append(node('strong',result.score),node('span',result.result));
-  card.append(summary,node('p',change,'hint rating-change'));
+  card.append(summary);
   const rounds=item.rounds ?? [];
-  if (rounds.length) {
+  if (rounds.length || change) {
     const players=item.participants?.map(p=>p.name) ?? (item.slot===1?[item.opponent,item.tank_name]:[item.tank_name,item.opponent]);
     const detail=node('details'),list=node('ol');
     list.append(...roundLines(rounds,players));
-    detail.append(node('summary','查看 '+rounds.length+' 局结果'),list);
+    detail.className='record-detail';
+    detail.append(node('summary',rounds.length?'详情 · '+rounds.length+' 局':'积分详情'),node('p',change,'hint rating-change'),list);
     card.append(detail);
   }
   if (item.status==='completed' && item.has_replay) {

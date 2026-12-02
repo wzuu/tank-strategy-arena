@@ -34,6 +34,13 @@ function buttonLabel(id,label,icon) {
   if (icon) button.querySelector('use').setAttribute('href','#i-'+icon);
 }
 function showDialog(id) {
+  if(id==='workbench') {
+    for(const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+    navigate('/workbench');
+    $('workbench').scrollIntoView({block:'start',behavior:'smooth'});
+    $('strategy').focus({preventScroll:true});
+    return;
+  }
   for (const dialog of document.querySelectorAll('dialog[open]')) {
     if (dialog.id!==id) dialog.close();
   }
@@ -879,8 +886,10 @@ async function practice(source) {
   text('battleStatus','正在模拟练习。');
   try {
     const result=await requestClip('/api/practice','POST',{source});
-    if (result) loadClip(result.replay,result.fallback?'示例练习':'榜首练习',
-      result.fallback?'榜单对手不足，已用内置策略补足':'',source);
+    if (result) {
+      loadClip(result.replay,result.fallback?'示例练习':'榜首练习',result.fallback?'榜单对手不足，已用内置策略补足':'',source);
+      $('workbenchPlayer').scrollIntoView({block:'start'});
+    }
   } catch(error) {
     text('battleStatus',error instanceof TypeError?'无法连接练习服务，请重试。':error.message);
   } finally {
@@ -896,6 +905,12 @@ function samplePractice() {
 bind('fillExample','click',()=>setStrategy(EXAMPLE),'strategyStatus');
 bind('samplePractice','click',samplePractice,'battleStatus');
 bind('repeatSample','click',samplePractice,'battleStatus');
+bind('arenaPractice','click',()=>{
+  if(!state.user) return showDialog('account');
+  const selected=guide.selection();
+  if(!selected) return navigate('/workbench');
+  return startBatch(selected);
+},'queueStatus');
 bind('nextPractice','click',()=>practice(practiceSource),'battleStatus');
 bind('nextBatchRound','click',()=>playBatchRound(state.round+1),'battleStatus');
 bind('repeatBatch','click',()=>startBatch(activeBatch),'battleStatus');
@@ -950,7 +965,6 @@ bind('strategyForm','submit',async e=>{
   try {source=readStrategy();strategyError();}
   catch(error){showStrategyError(error.message);return;}
   if (e.submitter?.id!=='strategyPractice') return guide.submit(source);
-  $('workbench').close();
   return practice(source);
 },'strategyStatus');
 async function login(e) {

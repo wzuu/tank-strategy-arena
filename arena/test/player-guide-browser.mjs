@@ -34,11 +34,11 @@ export async function testPlayerGuide(browser,origin) {
 
     const manual=JSON.stringify(EXAMPLE,null,2);
     await openManualTools(page);
-    await page.locator('#guideImport').click();
+    await page.locator('#strategy').focus();
     await page.locator('#strategy').fill(manual);
     await page.locator('#submitStrategy').click();
     await page.locator('#close-account').click();
-    await page.locator('#workbench[open]').waitFor();
+    await page.locator('#workbenchPage #workbench').waitFor();
     assert.equal(await page.locator('#strategy').inputValue(),manual);
     const manualResponse=responseAt('/api/strategies');
     await page.locator('#submitStrategy').click();
@@ -162,7 +162,9 @@ export async function testPlayerGuide(browser,origin) {
     assert.ok(Number.isInteger(own.pointsBefore) && Number.isInteger(own.pointsAfter));
     await page.locator('nav a[href="/history"]').click();
     await page.locator('#historyFilters [data-type=ranked]').click();
-    await page.locator('#history article').filter({hasText:name}).getByText('我方积分 '+own.pointsBefore+' → '+own.pointsAfter,{exact:false}).first().waitFor();
+    const changedRecord=page.locator('#history article').filter({hasText:name}).filter({hasText:'我方积分 '+own.pointsBefore+' → '+own.pointsAfter}).first();
+    await changedRecord.locator('.record-detail>summary').click();
+    await changedRecord.getByText('我方积分 '+own.pointsBefore+' → '+own.pointsAfter,{exact:false}).waitFor();
     await testReplayDisplay(page);
     assert.deepEqual(errors,[]);
   } finally {

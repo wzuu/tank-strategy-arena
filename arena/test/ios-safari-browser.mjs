@@ -217,7 +217,7 @@ async function run() {
   await until(()=>visible('#prepareStrategy'),'new player without a strategy');
   await tap('#prepareStrategy');
   await until(()=>visible('#guideGuest')===false && visible('#guideMember'),'member workbench');
-  await tap('#guideImport');
+  await tap('#strategy');
   await tap('#fillExample');
   await tap('#submitStrategy');
   await until(()=>visible('#currentVersionActions') || actionError?.control==='strategyForm','published default strategy',30000);
