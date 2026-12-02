@@ -743,6 +743,7 @@ function mountRoute(path) {
   route=path;
   crown.route(address);
   document.body.dataset.route=path;
+  placeReplayLabels();
   if(path!=='/') { $('rankWaiting').hidden=true;schedulePendingRead(); }
   for (const [url,entry] of pages) $(entry.id).hidden=url!==path;
   for (const link of $('siteNav').querySelectorAll('a')) {
@@ -787,7 +788,14 @@ document.addEventListener('click',event=>{
 });
 window.addEventListener('popstate',()=>mountRoute(location.pathname));
 window.addEventListener('pagehide',savePosition);
-function phoneRank(){return route==='/' && matchMedia('(max-width:959px)').matches;}
+const phoneScreen=matchMedia('(max-width:959px)');
+function placeReplayLabels(){
+  const outside=phoneScreen.matches && (route==='/' || route==='/history');
+  const host=document.querySelector(outside?'#practice .scoreboard':'#practice .canvas-wrap');
+  host.append($('replayLabel'),$('battleStatus'));
+}
+phoneScreen.addEventListener('change',placeReplayLabels);
+function phoneRank(){return route==='/' && phoneScreen.matches;}
 function draw() {
   const clip=state.clip ?? sampleClip;
   const round=clip?.rounds[state.round];
@@ -841,6 +849,7 @@ function start() {
   if (!state.clip || animation) return;
   const round=state.clip.rounds[state.round];
   if ((!director.active || phoneRank()) && replayMs>=replayTime.durationMs) {
+    if(director.active){director.round(state.round,round);director.timing(replayTime,0);liveFinished=false;showChallenge();}
     state.frame=0;
     replayMs=0;
     for (const id of ['nextPractice','nextBatchRound','repeatBatch']) $(id).hidden=true;

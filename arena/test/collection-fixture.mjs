@@ -17,7 +17,7 @@ export async function testCollection({postgres,origin,request}){
     const {token}=await ok(web(basePath+'/'+key.id+'/copy','POST',{}));
     credentials.push({id:key.id,token});
     await ok(machine('/api/v1/account/collection/files',token));
-    await ok(machine('/api/v1/account/challenges',token,'POST',{}),403);
+    for(const path of ['/api/v1/account/challenges','/api/challenges','/api/queue'])await ok(machine(path,token,'POST',{}),403);
   }
   await ok(web(basePath+'/'+credentials[0].id,'DELETE'));
   await ok(machine('/api/v1/account/collection/files',credentials[0].token),401);
@@ -49,7 +49,7 @@ export async function testCollection({postgres,origin,request}){
     await ok(web('/api/tools/'+approval.id,'POST',{}));
     return {id:approval.id,...await ok(poll())};
   }
-  const a=await grant(['strategies','tanks','ranked','practice','history']),b=await grant(['history']);
+  const a=await grant(['strategies','tanks','practice','history']),b=await grant(['history']);
   const base='/api/v1/account/collection/';
   await ok(machine(base+'files',master),401);await ok(machine(base+'files',b.token),403);
   const source=JSON.stringify(EXAMPLE),f=await ok(machine(base+'files',a.token,'POST',{name:'C2',style:'防守型',source}));

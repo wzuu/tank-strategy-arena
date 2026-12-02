@@ -3,7 +3,7 @@ import {transaction} from './db.mjs';
 import {digest,displayName,HttpError} from './validation.mjs';
 import {identifyKey,aiKeyStatus} from './history-key.mjs';
 
-export const toolScopes=['history','strategies','tanks','practice','ranked','simulate'];
+export const toolScopes=['history','strategies','tanks','practice','simulate'];
 const locked=async(client,user)=>client.query('SELECT pg_advisory_xact_lock(hashtext($1),7)',[user]);
 export async function requestAccess(db,header,{name,scopes}) {
   if(!Array.isArray(scopes)||!scopes.length||scopes.some(s=>!toolScopes.includes(s)))throw new HttpError(422,'请选择有效的工具权限。');

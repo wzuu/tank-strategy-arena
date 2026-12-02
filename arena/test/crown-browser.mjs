@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 export async function testCrown(browser,origin){
   const context=await browser.newContext();
   const page=await context.newPage(),posts=[];
-  const files=Array.from({length:50},(_,i)=>({id:String(i+1),name:'战术 '+(i+1),style:'均衡型',compatible:true,targeting:'最近存活敌方',strategy:{}}));
+  const files=Array.from({length:50},(_,i)=>({id:String(i+1),name:'战术 '+(i+1),style:'均衡型',compatible:true,modified_at:'2026-12-02T06:35:00Z',editor_kind:i?'ai':'player',editor_model:i?'模型 v2':null,targeting:'最近存活敌方',strategy:{}}));
   const rows=Array.from({length:12},(_,i)=>({rank:i+1,tank_name:'榜单坦克'+(i+1),points:120-i,games:1,wins:0,type:'player',nickname:'参赛者'}));
   await page.route('**/api/**',async route=>{
     const path=new URL(route.request().url()).pathname;
@@ -60,6 +60,10 @@ export async function testCrown(browser,origin){
           await last.click();
           assert.equal(await last.getAttribute('aria-pressed'),'true');
           assert.equal(await page.locator('#fileLibrary .collection-editor').getByLabel('名称',{exact:true}).inputValue(),'战术 50');
+          const editorInfo=page.locator('#fileLibrary .editor-heading small');
+          assert.match(await editorInfo.innerText(),/修改者 AI · 模型 v2/);
+          await page.locator('#fileLibrary .collection-items button').first().click();
+          assert.match(await editorInfo.innerText(),/修改者 本人/);
           await page.locator('#accessTab').click();
           await page.locator('#refreshTools').waitFor();
           assert.equal(await page.locator('#aiHome summary').count(),0);

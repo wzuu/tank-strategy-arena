@@ -133,7 +133,7 @@ async function route(req,res) {
   }
   const claim=path.match(/^\/api\/v1\/access\/([^/]+)\/claim$/);
   if(method==='POST' && claim)return json(res,await claimAccess(pool,requiredId(claim[1]),(await requestJson(req)).requestSecret));
-  if(method==='POST' && (path==='/api/v1/account/challenges' || (path==='/api/challenges' && req.headers.authorization)))
+  if(method==='POST' && (path==='/api/v1/account/challenges' || (['/api/challenges','/api/queue'].includes(path) && req.headers.authorization)))
     throw new HttpError(403,'只有玩家可以在网页发起正式排位。',{code:'player_only'});
   if(method==='POST' && path==='/api/v1/collection/files/validate'){
     await throttle('validate:'+remoteKey(req),60);
