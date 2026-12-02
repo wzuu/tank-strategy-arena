@@ -98,7 +98,16 @@ jobs:
           bash test/ios-services.sh > "$RUNNER_TEMP/arena-ios.log" 2>&1 &
           harness=$!
           trap 'kill -TERM "$harness" 2>/dev/null || true; wait "$harness" || true' EXIT
-          curl --fail --silent --show-error --retry 90 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/health
+          # A fresh runner may install PostgreSQL and initialize its cluster before HTTP starts.
+          for attempt in {1..240}; do
+            if curl -fs http://127.0.0.1:4174/health; then break; fi
+            if ! kill -0 "$harness" 2>/dev/null || [ "$attempt" = 240 ]; then
+              cat "$RUNNER_TEMP/arena-ios.log"
+              if [ -f "$RUNNER_TEMP/safari-ios.log" ]; then cat "$RUNNER_TEMP/safari-ios.log"; fi
+              exit 1
+            fi
+            sleep 1
+          done
           for attempt in 1 2 3 4; do
             if xcrun simctl openurl "$IOS_DEVICE" 'http://127.0.0.1:4174/'; then break; fi
             if grep -q '"stage"' "$RUNNER_TEMP/safari-ios.log"; then break; fi
