@@ -1,5 +1,5 @@
 import {requestAccess,claimAccess,manageAccess} from './tool-access.mjs';
-import {editInTransaction,collection,editCollection,revisions,validateFileFields} from './collection.mjs';
+import {editInTransaction,collection,editCollection,revisions,validateFileFields,aiEditor} from './collection.mjs';
 import {practiceOpponents} from './training-opponents.mjs';
 import {createServer} from 'node:http';
 import {createReadStream} from 'node:fs';
@@ -137,7 +137,7 @@ async function route(req,res) {
     throw new HttpError(403,'只有玩家可以在网页发起正式排位。',{code:'player_only'});
   if(method==='POST' && path==='/api/v1/collection/files/validate'){
     await throttle('validate:'+remoteKey(req),60);
-    const body=await requestJson(req);validateFileFields(body,true);
+    const body=await requestJson(req);validateFileFields(body,true);aiEditor(body);
     return json(res,{valid:true});
   }
   if(path.startsWith('/api/v1/account/')){
@@ -180,8 +180,8 @@ async function route(req,res) {
       throw new HttpError(401,'请提供有效的统一 AI 密钥。');
     }
     await throttle('publish:'+user,30);
-    const {source,requestId}=await requestJson(req);
-    return json(res,await submitStrategy(pool,user,{source,requestId}),201);
+    const body=await requestJson(req);
+    return json(res,await submitStrategy(pool,user,{source:body.source,requestId:body.requestId},aiEditor(body)),201);
   }
   if (method==='POST' && path==='/api/v1/strategies/validate') {
     await throttle('validate:'+remoteKey(req),60);
@@ -196,8 +196,8 @@ async function route(req,res) {
       throw new HttpError(401,'请提供有效的策略上传密钥。');
     }
     await throttle('upload:'+userId,30);
-    const {source}=await requestJson(req);
-    const draft=await saveDraft(pool,userId,strategyData(source));
+    const body=await requestJson(req);
+    const draft=await saveDraft(pool,userId,strategyData(body.source),aiEditor(body));
     return json(res,{draft},201);
   }
   const training=path.match(/^\/api\/v1\/training\/matches(?:\/([^/]+)\/replay)?$/);
@@ -301,7 +301,8 @@ async function route(req,res) {
     }
     if(!versions && (method==='POST'&&!id || ['PATCH','DELETE'].includes(method)&&id)){
       await throttle('library:'+user.id,60);
-      return json(res,await editCollection(pool,user.id,kind,id,method,method==='DELETE'?{}:await requestJson(req)));
+      const body=method==='DELETE'?{}:await requestJson(req);
+      return json(res,await editCollection(pool,user.id,kind,id,method,body,toolUser&&kind==='files'?aiEditor(body):undefined));
     }
     throw new HttpError(404,'未找到操作。');
   }

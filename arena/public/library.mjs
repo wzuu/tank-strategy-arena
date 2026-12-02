@@ -137,7 +137,14 @@ export function library({state,api,reload}){
         finally{pending=false;for(const b of controls.children)b.disabled=false;}
       }
       form.onsubmit=e=>{e.preventDefault();update(item?'PATCH':'POST');};
-      editor.replaceChildren(title,form);
+      const heading=node('header');heading.className='editor-heading';heading.append(title);
+      if(item && fileMode){
+        const editorName=item.editor_kind==='player'?'本人':item.editor_kind==='system'?'系统':item.editor_kind==='ai'?(item.editor_model?'AI · '+item.editor_model:'AI（版本未知）'):'未知';
+        const timestamp=item.modified_at?new Date(item.modified_at):null;
+        const when=timestamp && Number.isFinite(timestamp.valueOf())?timestamp.toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}):'未知';
+        const meta=node('small');meta.append(node('span','最后修改时间 '+when),node('span','修改者 '+editorName));heading.append(meta);
+      }
+      editor.replaceChildren(heading,form);
       if(focus)name.focus();
     }
   }

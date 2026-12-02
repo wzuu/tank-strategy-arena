@@ -22,11 +22,11 @@ function targetDescription(strategy){
   const explicit=['other1','other2'].filter(t=>targets.has(t)).map(t=>'另一方 '+t.slice(-1));
   return explicit.length?'指定目标：'+explicit.join('、')+'；其余默认最近存活敌方':'默认选择最近的存活敌方';
 }
-const filesQuery=`SELECT f.id,f.name,f.style,r.name AS version_name,r.digest,r.id AS revision,r.strategy,r.created_at
+const filesQuery=`SELECT f.id,f.name,f.style,f.modified_at,f.editor_kind,f.editor_model,r.name AS version_name,r.digest,r.id AS revision,r.strategy,r.created_at
  FROM strategy_files f JOIN file_revisions r ON r.id=f.revision_id WHERE f.owner_id=$1 AND NOT f.deleted`;
 export async function giveStarterFiles(client,user){
   for(const {name,style,source} of starterFiles){
-    await editInTransaction(client,user,'files',null,'POST',{name,style,source});
+    await editInTransaction(client,user,'files',null,'POST',{name,style,source},{kind:'system'});
   }
 }
 export async function collection(db,user) {
@@ -56,10 +56,10 @@ async function applyFile(client,tank,f) {
   await client.query('UPDATE tanks SET file_id=$2,active_strategy_id=$3,managed=true WHERE id=$1',[tank,f.id,version.id]);
   return version.id;
 }
-export async function editCollection(db,user,kind,id,method,body) {
+export async function editCollection(db,user,kind,id,method,body,editor) {
   return transaction(db,async client=>{
     await client.query('SELECT pg_advisory_xact_lock(812036)');
-    return editInTransaction(client,user,kind,id,method,body);
+    return editInTransaction(client,user,kind,id,method,body,editor);
   });
 }
 // Writers hold the collection lock while choosing and assigning the next free name.
@@ -87,7 +87,13 @@ export function validateFileFields(body,requireSource=false){
     try{return strategyData(body.source);}catch(error){if(error instanceof HttpError)error.details={field:'source',code:'invalid_field',rule:error.message};throw error;}
   }
 }
-export async function editInTransaction(client,user,kind,id,method,body){
+export function aiEditor(body){
+  const model=body.modelVersion;
+  if(model!==undefined && (typeof model!=='string'||!model.trim()||model.trim().length>120||/[\p{Cc}\p{Cf}]/u.test(model)))
+    throw fieldError('modelVersion','模型名称与版本须为 1 至 120 个可见字符。');
+  return {kind:'ai',model:model?.trim()??null};
+}
+export async function editInTransaction(client,user,kind,id,method,body,editor={kind:'player'}){
   if (kind==='tanks') {
     let versionId;
     if(!id && body.skin===undefined)body={...body,skin:'dawn'};
@@ -116,7 +122,7 @@ export async function editInTransaction(client,user,kind,id,method,body){
     await requireFileSpace(client,user);
     const f=(await client.query("INSERT INTO strategy_files(owner_id,name,style) VALUES($1,$2,'均衡型') RETURNING id",[user,await nextStrategyName(client,user)])).rows[0];
     const r=(await client.query('INSERT INTO file_revisions(file_id,name,digest,strategy,created_at) VALUES($1,$2,$3,$4,$5) RETURNING id',[f.id,a.name,a.digest,a.strategy,a.created_at])).rows[0];
-    await client.query('UPDATE strategy_files SET revision_id=$2 WHERE id=$1',[f.id,r.id]);
+    await client.query('UPDATE strategy_files SET revision_id=$2,editor_kind=$3,editor_model=$4 WHERE id=$1',[f.id,r.id,editor.kind,editor.model??null]);
     await client.query('UPDATE legacy_strategy_imports SET file_id=$2 WHERE id=$1',[a.id,f.id]);
     return f;
   }
@@ -143,7 +149,7 @@ export async function editInTransaction(client,user,kind,id,method,body){
     if(!/[\p{Script=Han}]/u.test(versionName))throw new HttpError(422,'请给策略版本起一个体现打法的中文名称。');
     if(old?.digest!==data.hash||old.version_name!==versionName)revision=(await client.query('INSERT INTO file_revisions(file_id,name,strategy,digest) VALUES($1,$2,$3,$4) RETURNING id',[id,versionName,data.strategy,data.hash])).rows[0].id;
   }
-  await client.query('UPDATE strategy_files SET name=$2,style=$3,revision_id=$4,modified_at=now() WHERE id=$1',[id,name,style,revision]);
+  await client.query('UPDATE strategy_files SET name=$2,style=$3,revision_id=$4,modified_at=CASE WHEN $5 THEN clock_timestamp() ELSE modified_at END,editor_kind=$6,editor_model=$7 WHERE id=$1',[id,name,style,revision,Boolean(old),editor.kind,editor.model??null]);
   if(revision!==old?.revision){
     const {rows}=await client.query('SELECT id FROM tanks WHERE file_id=$1 AND NOT archived ORDER BY id',[id]);
     for(const tank of rows)await applyFile(client,tank.id,{id,strategy:parsed});

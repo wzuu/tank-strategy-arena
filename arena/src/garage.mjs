@@ -38,13 +38,13 @@ export async function listDrafts(db,user) {
     WHERE user_id=$1 AND rule_version=ANY($2) ORDER BY created_at DESC,id`,[user,COMPATIBLE_RULE_VERSIONS])).rows;
 }
 
-export async function saveDraft(db,user,{strategy,hash,ruleVersion}) {
+export async function saveDraft(db,user,{strategy,hash,ruleVersion},editor) {
   return transaction(db,async client=>{
     await client.query('SELECT pg_advisory_xact_lock(812036)');
     const {rows:[existing]}=await client.query(
       `SELECT ${draftMetadata} FROM strategy_drafts WHERE user_id=$1 AND digest=$2`,[user,hash]);
     if (existing) return existing;
-    const file=await editInTransaction(client,user,'files',null,'POST',{source:strategy});
+    const file=await editInTransaction(client,user,'files',null,'POST',{source:strategy},editor);
     return (await client.query(`INSERT INTO strategy_drafts(id,user_id,rule_version,digest,strategy)
       VALUES($1,$2,$3,$4,$5::jsonb) RETURNING ${draftMetadata}`,[file.id,user,ruleVersion,hash,strategy])).rows[0];
   });
@@ -112,7 +112,7 @@ export function trimHistory(client,tank) {
   return client.query('SELECT trim_strategy_history($1,$2)',[tank,COMPATIBLE_RULE_VERSIONS]);
 }
 
-export async function submitStrategy(db,user,{source,draftId,requestId}) {
+export async function submitStrategy(db,user,{source,draftId,requestId},editor) {
   if (requestId!==undefined && !uuid(requestId)) throw new HttpError(422,'requestId 须为 UUID。');
   return transaction(db,async client=>{
     // Challenge creation and rank snapshots also read or change the designated tank.
@@ -147,7 +147,7 @@ export async function submitStrategy(db,user,{source,draftId,requestId}) {
       const title=describe(JSON.parse(data.strategy));
       const file=await editInTransaction(client,user,'files',current.file_id,'POST',{
         source:data.strategy,versionName:title
-      });
+      },editor);
       await client.query('UPDATE tanks SET file_id=$2,managed=true WHERE id=$1',[tank.id,file.id]);
     }
     const version=await saveVersion(client,tank.id,data);

@@ -859,8 +859,8 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
  #arenaPage .hero-panel{background:none;border:0;box-shadow:none;padding-block:6px}
  body[data-match=""] #arenaPage .battle-card,body:not([data-playing-round]) #arenaPage #matchDetails{display:none}
  #arenaPlayer .stage,#arenaPlayer #stage .canvas-wrap{padding:0;height:auto;max-height:none;aspect-ratio:auto}
- #arenaPlayer #stage .canvas-wrap{aspect-ratio:836/532;border:0;border-radius:0;background:#f3f4f5}
- #arenaPlayer #battle{display:block;height:auto;width:100%;aspect-ratio:836/532;background:#f3f4f5;border-radius:0}
+ #arenaPlayer #stage .canvas-wrap{aspect-ratio:auto;border:0;border-radius:0;background:#f3f4f5}
+ #arenaPlayer #battle{display:block;height:auto;width:100%;aspect-ratio:auto;background:#f3f4f5;border-radius:0}
  body[data-live-battle] #arenaPlayer #practice{display:flex;flex-direction:column}
  body[data-live-battle] #arenaPlayer #practice>:is(.scoreboard,#replayControlsBar,#matchDetails){display:block!important;width:100%}
  body[data-live-battle] #arenaPlayer #practice>#replayControlsBar{display:grid!important}
@@ -871,10 +871,13 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
  #arenaPlayer #replayControls:not([hidden]){display:contents}#arenaPlayer #seek{grid-column:1/-1;width:100%}
  #arenaPlayer #replaySound{grid-column:1/-1}#arenaPlayer #replayControlsBar:not([data-expanded=true]) #replaySound{display:none}
  #arenaPlayer #battleTools,#arenaPlayer #battleEnd>:not(#mobileRankNext),#arenaPage #rankAgain{display:none}
- #arenaPlayer #mobileRankNext{display:inline-flex}#arenaPlayer #battleEnd{background:transparent;backdrop-filter:none;align-content:center;justify-items:center}
+ #arenaPlayer #mobileRankNext{display:inline-flex;background:#17242b;color:white;padding:12px 20px;border:1px solid #c6a369;border-radius:10px}#arenaPlayer #battleEnd{background:transparent;backdrop-filter:none;align-content:center;justify-items:center}
  body[data-live-battle][data-route="/"] #arenaPage>.dashboard>.dashboard-side:has(#rankResult:not([hidden])){display:block!important}
  body[data-live-battle] #arenaPage .dashboard-side .ranking-card{display:none}
  #arenaPlayer #stage .canvas-wrap:has(#rankWaiting:not([hidden])){display:flex;flex-direction:column;aspect-ratio:auto}
  #arenaPlayer #rankWaiting:not([hidden]){position:static;order:-1;padding:10px;min-height:80px}
  #arenaPlayer .canvas-wrap:has(#rankWaiting:not([hidden])) #battleEnd,#arenaPlayer #battleEnd::before{display:none}
 }
+
+.editor-heading,.editor-heading small{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 16px}
+.editor-heading{justify-content:space-between}.editor-heading small{margin-left:auto;color:var(--muted);overflow-wrap:anywhere}

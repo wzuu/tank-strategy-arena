@@ -27,6 +27,20 @@ export async function testCollection({postgres,origin,request}){
     const rejected=await ok(machine(endpoint,endpoint.endsWith('validate')?'':credentials[1].token,'POST',bad),422);
     assert.equal(rejected.field,'versionName');assert.equal(rejected.code,'invalid_field');
   }
+  const activeKey=credentials[1].token;
+  const fieldUrl='/api/v1/account/collection/files';
+  const sourceFile=await ok(machine(fieldUrl,activeKey,'POST',{source:JSON.stringify(EXAMPLE),modelVersion:'Model v1'}));
+  const fileUrl='/api/collection/files/'+sourceFile.id;
+  const created=await ok(web(fileUrl));
+  assert.equal(created.modified_at,created.created_at);
+  assert.equal(created.editor_kind,'ai');assert.equal(created.editor_model,'Model v1');
+  await ok(web(fileUrl,'PATCH',{name:'手动修改',modelVersion:'忽略'}));
+  const savedByPlayer=await ok(web(fileUrl));assert.equal(savedByPlayer.editor_kind,'player');assert.equal(savedByPlayer.editor_model,null);
+  await ok(machine(fieldUrl+'/'+sourceFile.id,activeKey,'PATCH',{modelVersion:'Model v2',style:'防守型'}));
+  const savedByAI=await ok(web(fileUrl));assert.equal(savedByAI.editor_model,'Model v2');
+  await ok(machine(fieldUrl+'/'+sourceFile.id,activeKey,'PATCH',{modelVersion:'Model v3',style:'无效'}),422);
+  assert.deepEqual(await ok(web(fileUrl)),savedByAI);
+  await ok(web(fileUrl,'DELETE'));
   const {token:master}=await ok(web('/api/ai-key/prepare','POST',{}));
   async function grant(scopes){
     const approval=await ok(machine('/api/v1/access',master,'POST',{name:'同名工具',scopes}),201);
