@@ -6,15 +6,17 @@ import {findSystemOpponent} from './system-opponents.mjs';
 const compareId=(a,b)=>a<b?-1:a>b?1:0;
 const pairId=(a,b)=>a<b?a+'|'+b:b+'|'+a;
 
-// Score candidates over the full season. Search the most human-filled legal
-// lineups first, pruning more distant pairs after a legal one has been found.
+// Score candidates over the full season. Search the most human-filled lineups
+// first, pruning more distant pairs after a legal one has been found. Recent
+// meetings only lower a lineup's priority; they never remove it from the pool,
+// so a small season keeps producing matches instead of starving.
 export function choosePair(entries,initiator,points,meetings) {
   const met=(a,b)=>meetings.get(pairId(a,b)) ?? 0;
   const groups=[[],[]];
   for (const entry of entries) {
     if (entry.id===initiator) continue;
     const recent=met(entry.id,initiator);
-    if (recent<3) groups[entry.bot_key?1:0].push({...entry,gap:Math.abs(entry.points-points),recent});
+    groups[entry.bot_key?1:0].push({...entry,gap:Math.abs(entry.points-points),recent});
   }
   for (const group of groups) group.sort((a,b)=>a.gap-b.gap || a.recent-b.recent || compareId(a.id,b.id));
   for (const [left,right] of [[groups[0],groups[0]],[groups[0],groups[1]],[groups[1],groups[1]]]) {
@@ -26,7 +28,6 @@ export function choosePair(entries,initiator,points,meetings) {
         const b=right[j],gap=a.gap+b.gap;
         if (best && gap>best.gap) break;
         const shared=met(a.id,b.id);
-        if (shared>=3) continue;
         const recent=a.recent+b.recent+shared,pair=a.id<b.id?[a,b]:[b,a];
         if (!best || (gap-best.gap || recent-best.recent || compareId(pair[0].id,best.pair[0].id) ||
             compareId(pair[1].id,best.pair[1].id))<0) best={gap,recent,pair};
@@ -52,8 +53,9 @@ export async function trioOpponents(client,initiator,points,qualification=false)
     SELECT least(a,b) AS a,greatest(a,b) AS b,count(*)::int AS n FROM pairs GROUP BY least(a,b),greatest(a,b)`,[POINTS_SEASON]);
   const meetings=new Map(recent.map(row=>[pairId(row.a,row.b),row.n]));
   if (qualification) {
+    // Qualification always uses the same two baseline robots. Repeating them is
+    // the point of a fixed baseline, so recent meetings never block it.
     const fixed=['doubao2.1-v1','muse1.3-v1'].map(findSystemOpponent);
-    if (fixed.some(bot=>meetings.get(pairId(initiator,'system:'+bot.key))>=3)) return null;
     return fixed.map(bot=>({bot_key:bot.key,bot_version:bot.id,tank_name:bot.name}));
   }
   const {rows}=await client.query(`

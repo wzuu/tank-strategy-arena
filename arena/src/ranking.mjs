@@ -61,7 +61,7 @@ export async function createScheduledBotMatch(client,botKey) {
 export async function createChallenge(db, user, tank, version, key) {
   const id=key===undefined?randomUUID():rankedRequestId(user,key);
   return transaction(db, async client => {
-    // Opposite-direction challenges share the same pair cap.
+    // Serialize match creation with settlement so ranking snapshots stay consistent.
     await client.query('SELECT pg_advisory_xact_lock(812036)');
     if(key!==undefined) {
       const {rows:[original]}=await client.query('SELECT tank_id,strategy_id FROM entries WHERE match_id=$1 AND user_id=$2 AND slot=0',[id,user]);
