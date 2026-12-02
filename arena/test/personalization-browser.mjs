@@ -30,6 +30,7 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     assert.equal(await page.locator('#versionList > details').count(),5);
     assert.equal(await page.locator('#guideBatch,#guideRank').count(),0);
     await page.locator('nav a[href="/history"]').click();
+    await page.locator('#historyStats').evaluate(el=>{el.open=true;});
     const totals=async(label,data)=>{
       await page.locator('#statsTotals').getByText(label+' · 共 '+data.games+' 场　'+data.wins+' 胜 / '+data.draws+' 平 / '+data.losses+' 负').waitFor();
     };

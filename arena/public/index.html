@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light">
   <title>坦克策略竞技场</title>
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.mjs"></script>
@@ -24,109 +24,129 @@
 <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
 <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
 <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 0 1-8 0z"/><path d="M8 6H4v2a3 3 0 0 0 4 3M16 6h4v2a3 3 0 0 1-4 3M12 14v4M8 20h8"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 8h12v12H8zM4 16V4h12"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/></symbol>
 <symbol id="i-tank" viewBox="0 0 42 21">
 <rect x="2" y="2" width="31" height="4" rx="1.5" fill="#27272a"/><rect x="2" y="15" width="31" height="4" rx="1.5" fill="#27272a"/>
 <rect x="4" y="5" width="27" height="11" rx="3" fill="currentColor" stroke="#111" stroke-width="1.2"/>
 <rect x="18" y="8.5" width="22" height="4" rx="1.2" fill="#27272a" stroke="#111" stroke-width="1"/>
 <circle cx="17" cy="10.5" r="4.6" fill="currentColor" stroke="#111" stroke-width="1.5"/></symbol></svg>
 <div id="appShell">
-  <header class="topbar">
-    <a class="brand" data-route href="/"><svg class="tk brand-tank" aria-hidden="true"><use href="#i-tank"></use></svg><strong>坦克策略竞技场</strong></a>
+  <header class="action-bar">
+    <a class="brand" data-route href="/"><span class="brand-mark"><svg class="tk" aria-hidden="true"><use href="#i-tank"></use></svg></span><span class="brand-text"><strong>坦克策略竞技场</strong><small>TANK STRATEGY ARENA</small></span></a>
     <nav id="siteNav" aria-label="主导航">
       <a data-route href="/" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg>竞技场</a>
       <a data-route href="/workbench"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg>策略工作台</a>
       <a data-route href="/history"><svg class="ic" aria-hidden="true"><use href="#i-history"></use></svg>对战历史</a>
       <a data-route href="/leaderboard"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg>排行榜</a>
     </nav>
-    <button type="button" class="btn" id="sessionLink"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg><span>登录</span></button>
+    <div class="loadout-status" id="loadoutStatus">
+      <i class="ready-dot" aria-hidden="true"></i>
+      <span><b id="arenaTank">正在读取出战信息…</b></span>
+      <span id="arenaVersion" class="loadout-version"></span>
+    </div>
+    <div class="action-bar-actions">
+      <button type="button" class="btn" id="copyAiPromptBar"><svg class="ic" aria-hidden="true"><use href="#i-copy"></use></svg><span>复制 AI 提示词</span></button>
+      <button id="queue" class="btn primary" type="button" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始排位</span></button>
+      <a id="prepareStrategy" class="btn primary" data-route href="/workbench" hidden>准备出战策略</a>
+      <button type="button" class="btn" id="sessionLink"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg><span>登录</span></button>
+    </div>
   </header>
   <main>
     <section id="arenaPage" class="route-page" aria-labelledby="arenaTitle">
-      <div class="arena-title"><h1 id="arenaTitle">排位竞技场</h1><span id="arenaMode" class="hint"></span></div>
-      <div class="layout">
-        <div id="arenaPlayer" class="player-host">
-          <section id="practice" class="arena" aria-label="战场">
-            <div class="scoreboard" aria-label="本场比分">
-              <div class="match-hud"><span id="modeBadge" class="badge">待开始</span><span id="roundLabel"></span><span id="drawCount"></span><output id="clock" for="seek" class="mono">0:00.0</output></div>
-              <div class="teams">
-                <div class="team"><strong id="team0">我方坦克</strong><small id="status0"></small></div>
-                <div class="points"><b id="points0">—</b><span>:</span><b id="points1">—</b><span class="third-score" hidden>:</span><b class="third-score" id="points2" hidden>—</b></div>
-                <div class="team away"><strong id="team1">等待对手</strong><small id="status1"></small></div>
-                <div class="team third-team" hidden><strong id="team2"></strong><small id="status2"></small></div>
-              </div>
-              <p id="captureStatus" class="capture-status" hidden></p>
-            </div>
-            <div class="stage" id="stage">
-              <div class="canvas-wrap">
-                <canvas id="battle" width="836" height="532" aria-label="坦克对战画面"></canvas>
-                <div id="rankWaiting" class="rank-wait" hidden>
-                  <div id="waitTeams" class="wait-teams" hidden aria-label="本场对阵">
-                    <strong id="waitOwn"></strong><span aria-hidden="true">VS</span><strong id="waitOpponent"></strong><strong id="waitThird" hidden></strong>
+      <div class="dashboard">
+        <div class="dashboard-main">
+          <section class="battle-card card" aria-label="对战地图与回放">
+            <div id="arenaPlayer" class="player-host">
+              <section id="practice" class="arena" aria-label="战场">
+                <div class="scoreboard" aria-label="本场比分">
+                  <div class="match-hud"><span id="modeBadge" class="badge">待开始</span><span id="roundLabel"></span><span id="drawCount"></span><span id="arenaMode" class="arena-mode"></span><output id="clock" for="seek" class="mono">0:00.0</output></div>
+                  <div class="teams">
+                    <div class="team"><strong id="team0">我方坦克</strong><small id="status0"></small></div>
+                    <div class="points"><b id="points0">—</b><span>:</span><b id="points1">—</b><span class="third-score" hidden>:</span><b class="third-score" id="points2" hidden>—</b></div>
+                    <div class="team away"><strong id="team1">等待对手</strong><small id="status1"></small></div>
+                    <div class="team third-team" hidden><strong id="team2"></strong><small id="status2"></small></div>
                   </div>
-                  <p id="waitTitle" role="status"></p>
-                  <div class="wait-pulse" aria-hidden="true"><i></i><i></i><i></i></div>
-                  <p id="waitDetail" class="hint" hidden></p>
-                  <div class="wait-actions">
-                    <button id="waitRetryReplay" type="button" hidden>重新加载本场回放</button>
-                    <button id="waitRetryMatch" type="button" hidden>重新发起排位</button>
-                    <a id="waitHistory" data-route href="/history" hidden>前往对战历史</a>
+                  <p id="captureStatus" class="capture-status" hidden></p>
+                </div>
+                <div class="stage" id="stage">
+                  <div class="canvas-wrap">
+                    <canvas id="battle" width="836" height="532" aria-label="坦克对战画面"></canvas>
+                    <div id="rankWaiting" class="rank-wait" hidden>
+                      <div id="waitTeams" class="wait-teams" hidden aria-label="本场对阵">
+                        <strong id="waitOwn"></strong><span aria-hidden="true">VS</span><strong id="waitOpponent"></strong><strong id="waitThird" hidden></strong>
+                      </div>
+                      <p id="waitTitle" role="status"></p>
+                      <div class="wait-pulse" aria-hidden="true"><i></i><i></i><i></i></div>
+                      <p id="waitDetail" class="hint" hidden></p>
+                      <div class="wait-actions">
+                        <button id="waitRetryReplay" type="button" hidden>重新加载本场回放</button>
+                        <button id="waitRetryMatch" type="button" hidden>重新发起排位</button>
+                        <a id="waitHistory" data-route href="/history" hidden>前往对战历史</a>
+                      </div>
+                    </div>
+                    <span id="replayLabel" class="pill" hidden></span>
+                    <p id="battleStatus" class="pill battle-status" role="status" hidden></p>
+                    <button type="button" class="btn primary" id="nextPractice" hidden><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始下一局</span></button>
+                    <button type="button" class="btn primary batch-next" id="nextBatchRound" hidden>播放下一局回放</button>
+                    <button type="button" class="btn primary batch-next" id="repeatBatch" hidden>再练十局</button>
                   </div>
                 </div>
-                <span id="replayLabel" class="pill" hidden></span>
-                <p id="battleStatus" class="pill battle-status" role="status" hidden></p>
-                <button type="button" class="btn primary" id="nextPractice" hidden><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始下一局</span></button>
-                <button type="button" class="btn primary batch-next" id="nextBatchRound" hidden>播放下一局回放</button>
-                <button type="button" class="btn primary batch-next" id="repeatBatch" hidden>再练十局</button>
-              </div>
+                <div class="replay-controls" aria-label="战场工具栏">
+                  <button type="button" class="btn active keep" id="play" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>播放</span></button>
+                  <button type="button" class="btn keep" id="speed" aria-label="切换回放倍速"><svg class="ic" aria-hidden="true"><use href="#i-ff"></use></svg><span>1x</span></button>
+                  <div class="replaybar" id="replayControls" hidden>
+                    <label for="round">局次</label><select id="round" disabled></select>
+                    <input id="seek" type="range" min="0" max="0" value="0" aria-label="回放进度" disabled>
+                  </div>
+                  <div id="replaySound" class="replay-sound" role="group" aria-label="回放音效" hidden>
+                    <button id="replayMute" type="button" aria-label="静音" aria-pressed="false">静音</button>
+                    <label for="replayVolume">音量</label>
+                    <input id="replayVolume" type="range" min="0" max="100" step="1" value="45">
+                    <output id="volumePercent" for="replayVolume">45%</output>
+                  </div>
+                  <button type="button" class="btn " id="fullscreen" aria-label="全屏"><svg class="ic" aria-hidden="true"><use href="#i-expand"></use></svg><span>全屏</span></button>
+                  <button type="button" id="repeatSample">用示例开战</button>
+                </div>
+                <section class="batch-results" id="batchResults" aria-label="十局练习结果" hidden>
+                  <strong id="batchScore"></strong>
+                  <div id="batchRounds" class="row wrap"></div>
+                </section>
+                <section id="videoTools" class="replay-detail" hidden aria-label="本局视频">
+                  <p id="videoQuota" class="hint"></p>
+                  <div class="row wrap">
+                    <button id="videoStart" type="button">下载本局视频</button>
+                    <a id="videoSave" class="btn primary" hidden>保存 MP4</a>
+                    <button id="videoShare" type="button" hidden>分享视频</button>
+                    <button id="videoCancel" type="button" hidden>取消导出</button>
+                    <button id="videoNew" type="button" hidden>重新下载（另计一次）</button>
+                  </div>
+                  <p id="videoStatus" class="hint" role="status"></p>
+                </section>
+                <details id="matchDetails" class="match-details">
+                  <summary>对局详情</summary>
+                  <div class="match-details-body">
+                    <div><span class="eyebrow">本场对阵</span><p id="arenaOpponent">—</p></div>
+                    <div><span class="eyebrow">出战版本</span><p id="loadoutHeading">当前出战</p><details id="arenaStrategyDetail" hidden><summary>版本详情</summary><code id="arenaStrategyId"></code></details></div>
+                    <details id="modeRules" hidden><summary>本赛季排位规则</summary><p id="modeRulesText" class="hint"></p></details>
+                  </div>
+                </details>
+                <details id="lockedStrategy" class="replay-detail" hidden><summary id="lockedDigest"></summary><p>版本 ID <code id="lockedId"></code></p></details>
+                <details id="roundEvents" class="replay-detail" hidden><summary id="latestRoundResult">已结束局次</summary><ol id="clipEvents"></ol></details>
+                <p id="queueStatus" class="notice" role="status"></p>
+                <button id="retryArena" type="button" hidden>重新读取出战状态</button>
+              </section>
             </div>
-            <nav class="toolbar" aria-label="战场工具栏">
-              <button type="button" class="btn active keep" id="play" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>播放</span></button>
-              <button type="button" class="btn keep" id="speed" aria-label="切换回放倍速"><svg class="ic" aria-hidden="true"><use href="#i-ff"></use></svg><span>1x</span></button>
-              <button type="button" class="btn " id="fullscreen" aria-label="全屏"><svg class="ic" aria-hidden="true"><use href="#i-expand"></use></svg><span>全屏</span></button>
-            </nav>
-            <section class="batch-results" id="batchResults" aria-label="十局练习结果" hidden>
-              <strong id="batchScore"></strong>
-              <div id="batchRounds" class="row wrap"></div>
-            </section>
-            <div class="replaybar" id="replayControls" hidden>
-              <label for="round">局次</label><select id="round" disabled></select>
-              <input id="seek" type="range" min="0" max="0" value="0" aria-label="回放进度" disabled>
-              <button type="button" id="repeatSample">用示例开战</button>
-            </div>
-            <div id="replaySound" class="replay-sound" role="group" aria-label="回放音效" hidden>
-              <button id="replayMute" type="button" aria-label="静音" aria-pressed="false">静音</button>
-              <label for="replayVolume">音量</label>
-              <input id="replayVolume" type="range" min="0" max="100" step="1" value="45">
-              <output id="volumePercent" for="replayVolume">45%</output>
-            </div>
-            <details id="lockedStrategy" class="replay-detail" hidden><summary id="lockedDigest"></summary><p>版本 ID <code id="lockedId"></code></p></details>
-            <section id="videoTools" class="replay-detail" hidden aria-label="本局视频">
-              <p id="videoQuota" class="hint"></p>
-              <div class="row wrap">
-                <button id="videoStart" type="button">下载本局视频</button>
-                <a id="videoSave" class="btn primary" hidden>保存 MP4</a>
-                <button id="videoShare" type="button" hidden>分享视频</button>
-                <button id="videoCancel" type="button" hidden>取消导出</button>
-                <button id="videoNew" type="button" hidden>重新下载（另计一次）</button>
-              </div>
-              <p id="videoStatus" class="hint" role="status"></p>
-            </section>
-            <details id="roundEvents" class="replay-detail" hidden><summary id="latestRoundResult">已结束局次</summary><ol id="clipEvents"></ol></details>
           </section>
         </div>
-        <aside class="side">
-          <section class="card loadout">
-            <h2 id="loadoutHeading">当前出战</h2>
-            <strong id="arenaTank">正在读取出战信息…</strong>
-            <button id="queue" class="primary" type="button" disabled>开始排位</button>
-            <a id="prepareStrategy" class="btn primary" data-route href="/workbench" hidden>准备出战策略</a>
-            <p id="arenaVersion" class="hint"></p>
-            <details id="arenaStrategyDetail" hidden><summary>版本详情</summary><code id="arenaStrategyId"></code></details>
-            <p id="arenaOpponent" class="hint"></p>
-            <p id="arenaStanding" class="hint" hidden></p>
-            <p id="queueStatus" class="notice" role="status"></p>
-            <button id="retryArena" type="button" hidden>重新读取出战状态</button>
-            <details id="modeRules" hidden><summary>本赛季排位规则</summary><p id="modeRulesText" class="hint"></p></details>
+        <aside class="dashboard-side" aria-label="对战详情">
+          <section class="ranking-card card" aria-labelledby="homeRankingTitle">
+            <div class="ranking-head"><h2 id="homeRankingTitle">排行榜</h2><span id="homeRankingSeason" class="eyebrow">当前赛季</span></div>
+            <p id="arenaStanding" class="my-standing" role="status" hidden></p>
+            <p id="homeStanding" class="my-standing" role="status"></p>
+            <ol id="homeBoard" class="score-list rank-list"></ol>
+            <p id="homeBoardStatus" class="empty" role="status"></p>
+            <div class="ranking-foot"><details><summary>计分规则</summary><p class="hint">每局分别与另外两名玩家比较名次，领先 +1、落后 −1、并列 0；三局累计净分决定整场名次。</p></details></div>
           </section>
           <section id="rankResult" class="card" hidden>
             <h2>本场结算</h2>
@@ -137,17 +157,18 @@
             <p id="nextLoadout" class="hint"></p>
             <div class="row wrap"><button id="rankAgain" type="button" class="primary">再战一场</button><button id="rankReplay" type="button">重播本场</button></div>
           </section>
-          <section class="card battle-card" id="currentBattle" hidden aria-labelledby="battleNamesTitle">
-            <div class="card-hd"><h2 id="battleNamesTitle"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg> 本场坦克</h2></div>
+          <details class="battle-card card" id="currentBattle" hidden aria-labelledby="battleNamesTitle">
+            <summary id="battleNamesTitle"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg> 本场坦克</summary>
             <ul id="battleNames" class="score-list"></ul>
-          </section>
+          </details>
         </aside>
       </div>
+      <h1 id="arenaTitle" class="visually-hidden">排位竞技场</h1>
     </section>
     <section id="workbenchPage" class="route-page page-flow" aria-labelledby="guideTitle" hidden>
-      <h1 id="guideTitle">策略工作台</h1><p class="page-kicker">准备策略、练习验证，再进入排位</p>
+      <header class="page-heading"><div><span class="eyebrow">STRATEGY LAB</span><h1 id="guideTitle">策略工作台</h1></div><a data-route href="/" class="btn">前往竞技场</a></header>
       <section id="playerGuide" class="card page-block">
-        <h2>当前出战策略</h2>
+        <span class="eyebrow">当前出战版本</span>
         <div id="guideGuest"><p>登录后可提交策略，保存为下一场排位与练习的出战版本。</p><button id="guideLogin" type="button">登录竞技场</button></div>
         <div id="guideMember" class="stack" hidden>
           <p id="guideSelection" tabindex="-1"></p>
@@ -191,7 +212,7 @@
       <div id="workbenchPlayer" class="player-host replay-host" hidden></div>
     </section>
     <section id="leaderboardPage" class="route-page page-flow" aria-labelledby="leaderTitle" hidden>
-      <h1 id="leaderTitle">排行榜</h1><p class="page-kicker">本赛季三人自由对战积分</p>
+      <header class="page-heading"><div><span class="eyebrow">SEASON RANKING</span><h1 id="leaderTitle">排行榜</h1></div><a class="btn" data-route href="/">返回竞技场</a></header>
       <section class="card score" id="standings" aria-labelledby="boardTitle">
         <div class="card-hd"><h2 id="boardTitle"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg> <span id="rankingTitle">赛季榜单</span></h2><span id="boardMode"></span></div>
         <label id="seasonChoice" hidden>赛季 <select id="boardSeason"></select></label>
@@ -206,15 +227,18 @@
       </section>
     </section>
     <section id="historyPanel" class="route-page page-flow" aria-labelledby="historyPanelTitle" hidden>
-      <h1 id="historyPanelTitle">对战历史</h1><p class="page-kicker">查看战绩、回放与复盘</p>
+      <header class="page-heading"><div><span class="eyebrow">MATCH ARCHIVE</span><h1 id="historyPanelTitle">对战历史</h1></div><a class="btn" data-route href="/">开始下一场</a></header>
       <div id="historyGuest" class="card page-block"><p>登录后可查看个人排位和练习。</p><button id="historyLogin" type="button">登录账号</button></div>
       <div id="historyMember" class="card page-block" hidden>
         <p class="hint">回放仅参赛玩家可见。可前往<a data-route href="/workbench">策略工作台</a>授权 AI 复盘。</p>
         <div id="historyFilters" class="board-tabs" aria-label="记录类型">
           <button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="ranked" aria-pressed="false">排位</button><button type="button" data-type="practice" aria-pressed="false">练习</button>
         </div>
-        <section id="historyStats" class="history-stats" aria-labelledby="statsHeading">
-          <h2 id="statsHeading">战绩统计</h2>
+        <div id="history" class="history-list"></div>
+        <p id="historyStatus" class="notice" role="status"></p>
+        <button id="more" type="button" hidden>加载更早的比赛</button>
+        <details id="historyStats" class="history-stats" aria-labelledby="statsHeading">
+          <summary id="statsHeading">展开战绩统计</summary>
           <p class="hint">统计全部已完成的整场对战，按上海时间归入结算月份。排位包含主动和被动场次。十局练习合计一场。三人对战独得第一为胜，并列第一为平，其余为负。</p>
           <p id="statsStatus" class="notice" role="status"></p>
           <button id="statsRetry" type="button" hidden>重试统计</button>
@@ -229,10 +253,7 @@
               <tbody id="statsMonths"></tbody>
             </table></details>
           </div>
-        </section>
-        <div id="history" class="history-list"></div>
-        <p id="historyStatus" class="notice" role="status"></p>
-        <button id="more" type="button" hidden>加载更早的比赛</button>
+        </details>
       </div>
       <div id="historyPlayer" class="player-host replay-host" hidden></div>
     </section>

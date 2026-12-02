@@ -1,4 +1,4 @@
-function trainingPrompt(origin,token) {
+export function trainingPrompt(origin,token) {
   return [
     '请为我在坦克策略竞技场设计并试跑候选策略，比较结果，说明推荐的最终版本。',
     '先打开公开接口说明 '+origin+'/training-api，再从 '+origin+'/api/rules 获取当前规则、JSON Schema 和示例。按 rankingMode 和 rankedRounds 确认本赛季赛制，三人训练比较候选方累计净分、独得第一和并列第一次数。',
