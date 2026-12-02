@@ -60,6 +60,7 @@ export async function testPlayerGuide(browser,origin) {
     await page.locator('#currentVersionDetail summary').click();
     assert.deepEqual(JSON.parse(await page.locator('#currentVersionBody pre').textContent()),trained);
     const old=page.locator('#versionList details').filter({hasText:baseline.version.digest.slice(0,8)}).first();
+    await page.locator('#versionPanel').evaluate(el=>{el.open=true;});
     await old.locator('summary').click();
     await old.locator('pre').waitFor();
     assert.ok((await old.textContent()).includes(baseline.version.id));
