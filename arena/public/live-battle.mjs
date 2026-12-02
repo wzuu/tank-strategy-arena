@@ -102,7 +102,7 @@ export function liveBattle({audio,next,leave,finished}){
       speed=defaults.speed;audio.configure(defaults);controls();
     },
     round(i,round){
-      current=i;done=i;killIndex=0;holdUntil=0;deadline=0;clearTimeout(timer);
+      $('battleEnd').hidden=true;current=i;done=i;killIndex=0;holdUntil=0;deadline=0;clearTimeout(timer);
       kills=(round.events??[]).filter(e=>e.type==='kill' && e.tick<=round.frames.at(-1).tick).sort((a,b)=>a.tick-b.tick);
       call('');ledger();
     },

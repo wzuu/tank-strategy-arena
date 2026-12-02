@@ -235,7 +235,7 @@ async function run() {
   await until(()=>visible('#arenaPlayer #battleLedger') && $('#battleRows').children.length===3,'three settled qualification rounds',90000);
   check($('#arenaMode').textContent.includes('三人积分排位'),'expected a three-player ranked season');
   check($('#lockedId').textContent.trim().length>0,'locked strategy detail is empty');
-  await tap('#battleSpeed');
+  await tap('#speed');
   const round=$('#round').value;
   await nav('/history');
   await tap('#historyFilters [data-type="practice"]');
@@ -247,8 +247,8 @@ async function run() {
   await nav('/');
   check($('#round').value===round,'arena round was lost');
   await step('settlement-and-history');
-  await tap('#battleSpeed');await tap('#battleSpeed');await tap('#battleSpeed');
-  await until(()=>visible('#battleEnd'),'rank result',360000);
+  await tap('#speed');await tap('#speed');await tap('#speed');
+  await until(()=>visible('#mobileRankNext'),'rank result',360000);
   check($('#battleRows').querySelectorAll('small').length===3,'three round results missing');
   check($('#battleChange').textContent.includes('我方积分 100 →'),'qualification points missing');
   const score=$('#rankScore').textContent.match(/（([^）]+)）/)[1];

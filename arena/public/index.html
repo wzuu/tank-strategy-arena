@@ -86,7 +86,7 @@
       <svg class="ic" aria-hidden="true"><use href="#i-menu"></use></svg>
     </button>
     <button type="button" class="app-avatar" id="appAvatar" aria-label="账号" hidden>
-      <span id="appAvatarText">?</span>
+      <img id="appAvatarImage" alt="" referrerpolicy="no-referrer" hidden><span id="appAvatarText">?</span>
     </button>
   </header>
   <div class="app-drawer-backdrop" id="appDrawerBackdrop" hidden></div>
@@ -137,7 +137,7 @@
                   <div class="canvas-wrap">
                     <canvas id="battle" width="836" height="532" aria-label="坦克对战画面"></canvas>
                     <strong id="battleCall" class="battle-call" role="status" hidden></strong>
-                    <div id="battleEnd" class="battle-end" role="status" hidden><span>全场结束</span><strong id="battleVerdict"></strong><p id="battleTotals"></p><small id="battleChange"></small><button type="button" id="battleLeave">返回大厅</button></div>
+                    <div id="battleEnd" class="battle-end" role="status" hidden><span>全场结束</span><strong id="battleVerdict"></strong><p id="battleTotals"></p><small id="battleChange"></small><button type="button" id="mobileRankNext">开始新排位</button><button type="button" id="battleLeave">返回大厅</button></div>
                     <div id="rankWaiting" class="rank-wait" hidden>
                       <div id="waitTeams" class="wait-teams" hidden aria-label="本场对阵">
                         <strong id="waitOwn"></strong><span aria-hidden="true">VS</span><strong id="waitOpponent"></strong><strong id="waitThird" hidden></strong>

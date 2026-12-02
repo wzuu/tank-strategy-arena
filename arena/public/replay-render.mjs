@@ -12,7 +12,7 @@ const MAP_WALL='#81938c';
 // with the canvas so the web view and the exported video keep the same framing.
 const MAP_INSET_RATIO=0.02;
 
-export function paintBattle(ctx,width,height,round,frame,players,effect=null,colors=null,labelScale=1) {
+export function paintBattle(ctx,width,height,round,frame,players,effect=null,colors=null,labelScale=1,light=false) {
   // The wrapper supplies the rounded, padded frame; the canvas paints the arena inside it.
   ctx.clearRect(0,0,width,height);
   if (!frame) return;
@@ -20,7 +20,7 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
   ctx.save();
   ctx.translate(inset,inset);
   ctx.scale((width-inset*2)/round.width,(height-inset*2)/round.height);
-  paintTerrain(ctx,round);
+  paintTerrain(ctx,round,light);
   paintObjective(ctx,round,frame);
   for(const [x,y,type] of frame.powerups) {
     ctx.fillStyle='#cfcfcb';
@@ -172,7 +172,15 @@ function paintVehicle(ctx,color,dark,skin,rotation,weapon,slot){
   ctx.fillStyle=frost?'#d3fcff':forge?'#ffba75':'#9be1e1';ctx.fillRect(3,-2,2,1.5);
 }
 const terrainCache=new WeakMap();
-function paintTerrain(ctx,round){
+function paintTerrain(ctx,round,light){
+  if(light){
+    ctx.fillStyle='#f3f4f5';ctx.fillRect(0,0,round.width,round.height);
+    ctx.strokeStyle='#d3d7da';ctx.lineWidth=1;ctx.beginPath();
+    for(let x=0;x<=round.width;x+=38){ctx.moveTo(x,0);ctx.lineTo(x,round.height);}
+    for(let y=0;y<=round.height;y+=38){ctx.moveTo(0,y);ctx.lineTo(round.width,y);}
+    ctx.stroke();ctx.strokeStyle='#111';ctx.lineWidth=9;ctx.beginPath();
+    for(const [x,y,xx,yy] of round.walls){ctx.moveTo(x,y);ctx.lineTo(xx,yy);}ctx.stroke();return;
+  }
   let layer=terrainCache.get(round);
   if(!layer){
     layer=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(round.width,round.height):

@@ -74,3 +74,4 @@ GRANT SELECT, UPDATE(file_id) ON legacy_strategy_imports TO arena_api;
 GRANT UPDATE(onboarding_pending) ON profiles TO arena_api;
 
 GRANT UPDATE (opening_round) ON matches TO arena_worker;
+GRANT UPDATE(avatar_url) ON profiles TO arena_api;

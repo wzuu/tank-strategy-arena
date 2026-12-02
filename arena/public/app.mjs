@@ -393,6 +393,7 @@ function showChallenge() {
   $('rankResult').hidden=!finished || submittingChallenge || Boolean(pendingRank);
   text('rankAgain',waitLabel || retryLabel || '再战一场');
   $('rankAgain').disabled=submittingChallenge || Boolean(wait) || !version;
+  $('mobileRankNext').disabled=$('rankAgain').disabled;
   $('rankReplay').hidden=!match?.has_replay;
   const label=systemMatchLabel(match) || (match?rankedLabel(match):'排位挑战');
   let message=loadoutChanged?'下一场的出战策略已更新。':'';
@@ -568,6 +569,11 @@ async function initAccount() {
   if (user) {
     const initial=(user.nickname || '?').trim().slice(0,1).toUpperCase();
     text('appAvatarText',initial);
+    const image=$('appAvatarImage');
+    image.hidden=true;
+    image.onload=()=>{image.hidden=false;};
+    image.onerror=()=>{image.hidden=true;};
+    if(user.avatar_url)image.src=user.avatar_url;else image.removeAttribute('src');
     $('appAvatar').title=user.nickname;
   }
   text('accountFeedback',user?'':'登录后保存策略和参加排位。');
@@ -681,7 +687,9 @@ async function openLiveMatch() {
     if(!Array.isArray(clip.rounds) || !clip.rounds.length || clip.rounds.some(r=>!r.frames?.length))
       throw new Error('对局数据尚不可用。');
     if(isLivePlayer() && state.clip.provisional && !partial){
-      state.clip.rounds=clip.rounds;state.clip.provisional=false;clipMatch=match;
+      state.clip.rounds=clip.rounds;
+      $('round').replaceChildren(...clip.rounds.map((_,i)=>option(i,'第 '+(i+1)+' 局')));$('round').value=state.round;
+      state.clip.provisional=false;clipMatch=match;
       director.update(true,rankingChange(match));showChallenge();return;
     }
     clip.provisional=partial;clip.total=match.round_count??clip.rounds.length;
@@ -779,6 +787,7 @@ document.addEventListener('click',event=>{
 });
 window.addEventListener('popstate',()=>mountRoute(location.pathname));
 window.addEventListener('pagehide',savePosition);
+function phoneRank(){return route==='/' && matchMedia('(max-width:959px)').matches;}
 function draw() {
   const clip=state.clip ?? sampleClip;
   const round=clip?.rounds[state.round];
@@ -789,8 +798,8 @@ function draw() {
     if(canvas.width!==width){canvas.width=width;canvas.height=Math.round(width*532/836);}
   }else if(canvas.width!==836){canvas.width=836;canvas.height=532;}
   paintBattle(ctx,canvas.width,canvas.height,round,frame,state.clip?.players,effect,state.clip?.colors,
-    director.active?Math.max(1,Math.min(1.85,640/(canvas.clientWidth || 836))):1);
-  if (!frame || director.active) return;
+    director.active?Math.max(1,Math.min(1.85,640/(canvas.clientWidth || 836))):1,phoneRank());
+  if (!frame || (director.active && !phoneRank())) return;
   $('seek').value=state.frame;
   text('clock',clockTime(frame.tick));
   if (!state.clip) return;
@@ -823,13 +832,14 @@ function stop(cutSound=true) {
   cancelAnimationFrame(animation);
   if (cutSound) replayAudio.silence();
   animation=0;
+  if(phoneRank() && state.clip)text('modeBadge','已暂停');
   buttonLabel('play','播放','play');
 }
 function start() {
   if(state.clip)document.body.setAttribute('data-playing-round','');
   if (!state.clip || animation) return;
   const round=state.clip.rounds[state.round];
-  if (!director.active && replayMs>=replayTime.durationMs) {
+  if ((!director.active || phoneRank()) && replayMs>=replayTime.durationMs) {
     state.frame=0;
     replayMs=0;
     for (const id of ['nextPractice','nextBatchRound','repeatBatch']) $(id).hidden=true;
@@ -839,7 +849,7 @@ function start() {
   let last=performance.now();
   const render=now=>{
     const elapsed=Math.max(0,now-last);last=now;
-    const next=Math.min(replayTime.durationMs,replayMs+(director.active?director.speed*Math.min(200,elapsed):speed*elapsed));
+    const next=Math.min(replayTime.durationMs,replayMs+(director.active?(phoneRank()?speed:director.speed)*Math.min(200,elapsed):speed*elapsed));
     replayMs=director.active?director.frame(now,replayMs,next):next;
     const tick=replayTime.tickAt(replayMs);
     while(state.frame+1<round.frames.length && round.frames[state.frame+1].tick<=tick+.00001) state.frame++;
@@ -851,6 +861,7 @@ function start() {
       if(director.active)director.endRound();
     }
   };
+  if(phoneRank())text('modeBadge','播放中');
   buttonLabel('play','暂停','pause');
   animation=requestAnimationFrame(render);
 }
@@ -920,8 +931,8 @@ function loadClip(clip,label,status='',source=null,batch=null,position={},match=
   draw();
   if(director.active){
     director.timing(replayTime,replayMs);
-    if(replayMs>=replayTime.durationMs && (liveFinished || position.finished || position.playing===false))director.endRound();
-    else start();
+    if(replayMs>=replayTime.durationMs && (liveFinished || position.finished))director.endRound();
+    else if(position.playing!==false)start();
   }else if(position.playing!==false)start();
 }
 function previewArena() {
@@ -1065,14 +1076,18 @@ document.addEventListener('fullscreenchange',()=>{
   buttonLabel('fullscreen',active?'退出全屏':'全屏',active?'shrink':'expand');
   $('fullscreen').setAttribute('aria-label',active?'退出全屏':'全屏');
 });
-bind('round','change',e=>activeBatch?playBatchRound(Number(e.target.value)):pickRound(Number(e.target.value)),'battleStatus');
+bind('round','change',e=>{
+  if(isLivePlayer()){liveFinished=false;showChallenge();}
+  if(activeBatch)playBatchRound(Number(e.target.value));else pickRound(Number(e.target.value));
+},'battleStatus');
 bind('seek','input',e=>{
   stop();
+  if(director.active){director.round(state.round,state.clip.rounds[state.round]);liveFinished=false;showChallenge();}
   state.frame=Number(e.target.value);
   const round=state.clip.rounds[state.round];
   replayMs=state.frame===round.frames.length-1?replayTime.durationMs:replayTime.timeAt(round.frames[state.frame].tick);
+  if(director.active)director.timing(replayTime,replayMs);
   draw();
-
 },'battleStatus');
 async function login(e) {
   e.preventDefault();
@@ -1202,6 +1217,7 @@ bind('waitRetryReplay','click',async()=>{
   showChallenge();
   await openLiveMatch();
 },'queueStatus');
+bind('mobileRankNext','click',submitChallenge,'queueStatus');
 bind('rankAgain','click',submitChallenge,'queueStatus');
 bind('rankReplay','click',()=>{
   if (!isLivePlayer()) return;

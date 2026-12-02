@@ -114,8 +114,12 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await nav('/');
     await page.locator('#arenaPlayer #battleLedger').waitFor({timeout:30000});
     assert.equal(await page.locator('#battleRows li').count(),rounds);
-    assert.equal(await page.locator('#play').isVisible(),false);
-    await page.locator('#battleSpeed').click();
+    assert.equal(await page.locator('#play').isVisible(),true);
+    await page.locator('#play').click();
+    assert.equal(await page.locator('#modeBadge').textContent(),'已暂停');
+    assert.ok(await page.locator('#mobileRankNext').isHidden());
+    await page.locator('#play').click();
+    await page.locator('#speed').click();
     await page.waitForFunction(()=>document.querySelector('#battleRows li:nth-child(2)').hasAttribute('aria-current'));
     await nav('/history');
     const row=page.locator('#history article').filter({hasText:tank.name}).first();
@@ -127,7 +131,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await page.reload();
     await page.locator('#arenaPlayer #battleLedger').waitFor();
     assert.equal(await page.locator('#round').inputValue(),'1');
-    await page.locator('#battleEnd').waitFor();
+    await page.locator('#mobileRankNext').waitFor();
     assert.ok(['胜利','平局','落败'].includes(await page.locator('#battleVerdict').textContent()));
     assert.equal(await page.locator('#battleRows small').count(),rounds);
     assert.match(await page.locator('#battleChange').textContent(),/我方积分 100 → .*排名 未上榜 →/);
@@ -148,10 +152,9 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await nav('/');
     await page.waitForFunction(expected=>document.getElementById('arenaStanding').textContent.includes(expected),score);
     assert.match(await page.locator('#arenaMode').textContent(),/三人积分排位/);
-    await page.locator('#battleLeave').click();
     assert.deepEqual(posts,[{}]);
     const again=responseAt('/api/challenges');
-    await page.locator('#queue').click();
+    await page.locator('#mobileRankNext').click();
     const againResponse=await again;
     assert.equal(againResponse.status(),202);
     const next=(await againResponse.json()).match;
