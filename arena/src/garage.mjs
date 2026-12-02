@@ -95,12 +95,13 @@ export function visibleVersionsSql({summary=false,includeSource=false}={}) {
 
 export async function getLoadout(db,user,summary=false,tankId=null) {
   const chosen=tankId?'SELECT id,name,active_strategy_id,managed,skin,file_id FROM tanks WHERE owner_id=$1 AND NOT archived AND id=$3':selectedTankSql('$1','$2');
-  const {rows}=await db.query(`SELECT t.id AS tank_id,t.name,t.skin,v.* FROM (${chosen}) t
+  const {rows}=await db.query(`SELECT t.id AS tank_id,t.name,t.skin,f.name AS file_name,v.* FROM (${chosen}) t
+    LEFT JOIN strategy_files f ON f.id=t.file_id
     LEFT JOIN LATERAL (${visibleVersionsSql({summary,includeSource:!summary})}) v ON true
     ORDER BY v.current DESC,v.created_at DESC,v.id`,
     tankId?[user,COMPATIBLE_RULE_VERSIONS,tankId]:[user,COMPATIBLE_RULE_VERSIONS]);
   const tank=rows.length ? {id:rows[0].tank_id,name:rows[0].name,...(rows[0].skin?{skin:rows[0].skin}:{})} : null;
-  const versions=rows.filter(row=>row.id).map(({tank_id,name,skin,current,...version})=>version);
+  const versions=rows.filter(row=>row.id).map(({tank_id,name,skin,file_name,current,...version})=>current && file_name?{...version,file_name}:version);
   const version=rows[0]?.current?versions[0]:null;
   if (summary) return {tank,version};
   return {tank,version,versions};
@@ -144,7 +145,7 @@ export async function submitStrategy(db,user,{source,draftId,requestId}) {
     if(!current.file_id || current.digest!==data.hash){
       const title=describe(JSON.parse(data.strategy));
       const file=await editInTransaction(client,user,'files',current.file_id,'POST',{
-        source:data.strategy,versionName:title,...(!current.file_id?{name:title}:{})
+        source:data.strategy,versionName:title
       });
       await client.query('UPDATE tanks SET file_id=$2,managed=true WHERE id=$1',[tank.id,file.id]);
     }

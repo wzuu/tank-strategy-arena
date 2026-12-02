@@ -206,27 +206,22 @@ async function run() {
   check(navigator.maxTouchPoints>0 && screen.width<screen.height,'Expected a portrait touch device');
   if (sessionStorage.getItem('ios-test-login')!=='requested') {
     await step('guest-first-screen');
-    await until(()=>!$('#queue').disabled,'guest rank button');
-    firstScreen();
-    await nav('/history');
-    check(visible('#historyGuest'),'guest history missing');
-    await nav('/leaderboard');
-    await nav('/');
-    await tap('#queue');
-    check($('#account').open,'rank did not open login');
+    await until(()=>visible('#loginPage'),'guest login');
+    check(!visible('#appShell'),'guest shell should be hidden');
     sessionStorage.setItem('ios-test-login','requested');
     await tap('#devLogin button[data-dev="a"]');
     return; // Development login reloads the real page.
   }
   await step('empty-loadout-and-workbench');
   await until(()=>visible('#prepareStrategy'),'new player without a strategy');
-  await tap('#prepareStrategy');
-  await until(()=>visible('#guideGuest')===false && visible('#guideMember'),'member workbench');
-  await tap('#guideImport');
-  await tap('#fillExample');
-  await tap('#submitStrategy');
-  await until(()=>visible('#currentVersionActions') || actionError?.control==='strategyForm','published default strategy',30000);
-  check(visible('#currentVersionActions'),'The strategy form reported an error');
+  await nav('/tanks');
+  await tap('#tankLibrary .action-group button');
+  const form='#collectionDialog:modal ';
+  $(form+'input').value='测试车';
+  const file=$(form+'select');file.selectedIndex=1;
+  check(Boolean(file.value),'starter strategy missing');
+  await tap(form+'button[type=submit]');
+  await until(()=>!visible(form.trim())&&visible('#tankLibrary article'),'saved tank');
   await nav('/');
   await until(()=>visible('#queue') && !$('#queue').disabled,'prepared player rank button');
   window.scrollTo(0,0);

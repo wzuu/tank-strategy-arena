@@ -27,7 +27,8 @@ export async function testLegacyUpgrade(admin,connectionString,migrate) {
     const entries=await db.query('SELECT * FROM entries ORDER BY slot');
     await migrate(db);
     await migrate(db);
-    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows.map(row=>row.version),[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21]);
+    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows.map(row=>row.version),[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22]);
+    assert.deepEqual((await db.query("SELECT DISTINCT name FROM strategy_files")).rows,[{name:"策略1"}]);
     assert.equal((await db.query('SELECT 1 FROM queue')).rowCount,0);
     assert.deepEqual((await db.query('SELECT id,status,kind FROM matches')).rows,[{id:match,status:'queued',kind:'legacy'}]);
     const unknown={tank_color:null,bullet_color:null,match_place:null,match_score:null,bot_key:null,bot_version:null,rank_before:null,rank_after:null,rating_before:null,rating_after:null,decision_review:null,points_before:null,points_after:null};
@@ -92,7 +93,8 @@ export async function testLegacyUpgrade(admin,connectionString,migrate) {
       await migrate(v10);
       const imported=await v10.query('SELECT digest FROM legacy_strategy_imports WHERE owner_id=$1 AND file_id IS NOT NULL ORDER BY digest::int',[owner]);
       assert.deepEqual(imported.rows.map(x=>Number(x.digest)),Array.from({length:48},(_,i)=>53+i));
-      assert.equal((await v10.query('SELECT id FROM strategy_files WHERE owner_id=$1',[owner])).rowCount,50);
+      const renamed=await v10.query('SELECT name FROM strategy_files WHERE owner_id=$1',[owner]);
+      assert.deepEqual(new Set(renamed.rows.map(f=>f.name)),new Set(Array.from({length:50},(_,i)=>'策略'+(i+1))));
       assert.equal((await v10.query('SELECT id FROM legacy_strategy_imports WHERE owner_id=$1 AND file_id IS NULL',[owner])).rowCount,52);
     } finally {await v10.end();}
     await testSeasonArchives(db,migrate);

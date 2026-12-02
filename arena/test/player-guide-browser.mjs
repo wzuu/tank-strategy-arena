@@ -4,10 +4,8 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {EXAMPLE} from '../src/strategy-spec.mjs';
 import {captureClipboard,copyAiPrompt,approveTool} from './ai-prompt-browser.mjs';
-import {openManualTools} from './next-practice-browser.mjs';
 import {testReplayDisplay} from './replay-display-browser.mjs';
 import {navigateTo,settledMatch,signIn} from './arena-navigation-browser.mjs';
-import {checkExportFailures,checkVersionExport} from './strategy-export-browser.mjs';
 
 export async function testPlayerGuide(browser,origin) {
   const context=await browser.newContext({viewport:{width:1280,height:800}});
@@ -35,41 +33,16 @@ export async function testPlayerGuide(browser,origin) {
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
 
     const manual=JSON.stringify(EXAMPLE,null,2);
-    await openManualTools(page);
-    await page.locator('#guideImport').click();
-    await page.locator('#strategy').fill(manual);
-    const manualResponse=responseAt('/api/strategies');
-    await page.locator('#submitStrategy').click();
-    const baseline=await (await manualResponse).json();
-    await page.locator('#currentVersionActions').waitFor();
-    assert.equal(await page.locator('#workbenchPage').getByRole('button',{name:'练习十局',exact:true}).count(),0);
-    assert.equal(await page.locator('#workbenchPage').getByRole('link',{name:'返回竞技场',exact:true}).count(),0);
-    assert.equal(await page.evaluate(()=>sessionStorage.getItem('arena-pending-strategy-submit')),null);
-
+    await page.locator('#filesTab').waitFor();
+    assert.deepEqual(await page.getByRole('tab').allTextContents(),['策略管理','AI 接入']);
     await copyAiPrompt(page,origin);
     const key=await approveTool(page,'验收客户端',['strategies','tanks']);
-    const trained={...EXAMPLE,rules:[]},source=JSON.stringify(trained);
-    const uploaded=await fetch(origin+'/api/v1/strategies',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
-      body:JSON.stringify({source,requestId:randomUUID()})});
-    assert.ok(uploaded.ok);
-    const {tank,version}=await uploaded.json(),name=tank.name;
-    assert.equal(tank.id,baseline.tank.id);
-    await page.waitForFunction(id=>document.querySelector('#currentVersionBody')?.textContent.includes(id),version.id);
-    await page.locator('#currentVersionDetail summary').click();
-    assert.deepEqual(JSON.parse(await page.locator('#currentVersionBody pre').textContent()),trained);
-    const old=page.locator('#versionList details').first();
-    await page.locator('#versionPanel').evaluate(el=>{el.open=true;});
-    await old.locator('summary').click();
-    await old.locator('pre').waitFor();
-    assert.ok((await old.textContent()).includes(baseline.version.id));
-    const snapshot=async()=>JSON.stringify(await (await page.request.get(origin+'/api/loadout')).json());
-    const beforeExport=await snapshot();
-    await page.setViewportSize({width:1280,height:800});
-    await checkVersionExport(page,page.locator('#currentVersionActions'),version,trained);
-    await page.setViewportSize({width:390,height:663});
-    await checkVersionExport(page,old.locator('[role=group]'),baseline.version,EXAMPLE);
-    await checkExportFailures(page);
-    assert.equal(await snapshot(),beforeExport);
+    const headers={Authorization:'Bearer '+key,'Content-Type':'application/json'};
+    const post=async(path,data)=>{const r=await fetch(origin+'/api/v1/account/collection/'+path,{method:'POST',headers,body:JSON.stringify(data)});assert.ok(r.ok);return r.json();};
+    const file=await post('files',{source:manual,name:'守点',style:'防守型'});
+    const name='练习车 '+randomUUID().slice(0,5);
+    const tank=await post('tanks',{name,fileId:file.id,ranked:true});
+    const version={id:tank.versionId};
     const batchId=await page.evaluate(async()=>{
       const response=await fetch('/api/practice/batches',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({requestId:crypto.randomUUID()})});
@@ -94,37 +67,13 @@ export async function testPlayerGuide(browser,origin) {
     await page.screenshot({path:join(tmpdir(),'tank-arena-guide-practice-mobile.png')});
     await navigateTo(page,'/workbench');
 
-    const {draft}=await page.evaluate(async source=>{
-      const response=await fetch('/api/strategy-drafts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source})});
-      if (!response.ok) throw new Error('Could not create the existing draft fixture: '+response.status);
-      return response.json();
-    },manual);
-    await navigateTo(page,'/tanks');
-    await page.locator('#tankLibrary article').getByRole('button',{name,exact:true}).click();
-    await page.getByLabel('绑定策略').selectOption(draft.id);
-    await page.locator('#tankLibrary').getByRole('button',{name:'保存',exact:true}).click();
-    await page.waitForFunction(async id=>(await (await fetch('/api/loadout')).json()).version.id!==id,version.id);
-    const newer=await page.evaluate(async()=>(await (await fetch('/api/loadout')).json()).version);
+    await page.locator('#filesTab').click();
+    await page.getByRole('button',{name:'【防守型】守点',exact:true}).click();
+    const editor=page.locator('#collectionDialog:modal');
+    await editor.getByLabel('策略内容').fill(JSON.stringify({...EXAMPLE,rules:[]}));
+    await editor.getByRole('button',{name:'保存'}).click();await editor.waitFor({state:'hidden'});
+    const newer=(await (await page.request.get(origin+'/api/loadout')).json()).version;
     assert.notEqual(newer.id,version.id);
-    await navigateTo(page,'/workbench');
-    await openManualTools(page);
-    const archived=await page.evaluate(async ({source,name})=>{
-      async function post(path,data) {
-        const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-        if (!response.ok) throw new Error('Could not prepare other tank: '+response.status);
-        return response.json();
-      }
-      const {tank}=await post('/api/tanks',{name});
-      const {version}=await post('/api/tanks/'+tank.id+'/strategies',{source});
-      return {tank,version};
-    },{source:manual,name:'旧坦克 '+randomUUID().slice(0,8)});
-    await page.locator('#otherGarage > summary').click();
-    await page.locator('#otherTank').selectOption(archived.tank.id);
-    await page.locator('#otherVersions summary').first().click();
-    await page.locator('#otherVersions pre').first().waitFor();
-    assert.ok((await page.locator('#otherVersions').textContent()).includes(archived.version.id));
-    await checkVersionExport(page,page.locator('#otherVersions [role=group]').first(),archived.version,EXAMPLE);
-    assert.ok((await page.locator('#guideSelection').textContent()).includes(newer.version_name));
     await navigateTo(page,'/history');
     await page.locator('#historyFilters [data-type=practice]').click();
     const row=page.locator('#history article').filter({hasText:name}).filter({hasText:'练习完成'}).first();

@@ -7,23 +7,18 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
   const page=await context.newPage();
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
-  const select=(kind,color)=>page.locator('#'+kind+'Color').evaluate((input,value)=>{
-    input.value=value;
-    input.dispatchEvent(new Event('input',{bubbles:true}));
-  },color);
   try {
     await page.goto(origin+'/workbench');
     await navigateTo(page,'/tanks');
     const tank=page.locator('#tankLibrary article button').first();
     await tank.click();
-    await page.getByLabel('皮肤及配套子弹').selectOption('frost');
-    await page.locator('#tankLibrary').getByRole('button',{name:'保存',exact:true}).click();
-    await page.locator('#tankLibrary article').filter({hasText:'霜境前哨'}).first().waitFor();
-    await page.reload();await tank.click();assert.equal(await page.getByLabel('皮肤及配套子弹').inputValue(),'frost');
+    await page.locator('#collectionDialog [data-skin=frost]').click();
+    await page.locator('#collectionDialog').getByRole('button',{name:'保存',exact:true}).click();
+    await page.locator('#tankLibrary').getByAltText('霜境前哨').first().waitFor();
+    await page.reload();await tank.click();assert.equal(await page.locator('#collectionDialog [aria-pressed=true]').getAttribute('data-skin'),'frost');
+    await page.keyboard.press('Escape');
     await navigateTo(page,'/workbench');
-    await page.waitForFunction(()=>document.querySelectorAll('#versionList > details').length===5);
-    assert.equal(await page.locator('#versionList > details').count(),5);
-    assert.equal(await page.locator('#guideBatch,#guideRank').count(),0);
+    assert.equal(await page.locator('#versionList').count(),0);
     await navigateTo(page,'/history');
     await page.locator('#historyStats').evaluate(el=>{el.open=true;});
     const totals=async(label,data)=>{
@@ -66,15 +61,15 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
       await page.locator('#tankLibrary article button').first().click();
     };
     await login();
-    await page.getByLabel('皮肤及配套子弹').selectOption('forge');
-    await page.locator('#tankLibrary').getByRole('button',{name:'保存',exact:true}).click();
-    await page.locator('#tankLibrary article').filter({hasText:'赤炉之心'}).first().waitFor();
+    await page.locator('#collectionDialog [data-skin=forge]').click();
+    await page.locator('#collectionDialog').getByRole('button',{name:'保存',exact:true}).click();
+    await page.locator('#tankLibrary').getByAltText('赤炉之心').first().waitFor();
     await page.setViewportSize({width:390,height:663});
     await page.locator('#appAvatar').click();
     await page.locator('#accountLogout').click();
     await page.locator('#loginPage').waitFor();
     await login();
-    assert.equal(await page.getByLabel('皮肤及配套子弹').inputValue(),'forge');
+    assert.equal(await page.locator('#collectionDialog [aria-pressed=true]').getAttribute('data-skin'),'forge');
     assert.deepEqual(errors,[]);
   } finally {await context.close();}
 }

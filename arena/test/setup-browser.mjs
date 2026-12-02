@@ -31,7 +31,7 @@ export async function testSetupBrowser(browser,origin,postgres){
       assert.ok(prompt.includes('/strategy-prompt')&&prompt.includes('守点反击')&&!prompt.includes('tsa_ai_'));
       await page.locator('#setupReturn').click();
       await page.locator('#setupStatus').getByText(/还没收到新策略/).waitFor();
-      await step('tank');await page.locator('#setupName').fill('晨星');await page.locator('#setupCreate').click();
+      await step('tank');await page.locator('#setupCreate').click();await page.locator('#setupName').fill('晨星');await page.locator('#setupCreateForm .primary').click();
       await page.locator('#setupSkins [data-skin=frost]').click();await step('file');
       const fileId=await page.locator('#setupFile option').filter({hasText:'守距反击'}).getAttribute('value');
       await page.locator('#setupFile').selectOption(fileId);await step('apply');
@@ -51,7 +51,7 @@ export async function testSetupBrowser(browser,origin,postgres){
         const {files}=await api('files','GET');for(const f of files)await api('files/'+f.id,'DELETE');
         await api('tanks','POST',{name:'备用坦克'});
       });
-      await page.reload();await step('file');await page.locator('#setupFileDetail').getByText(/当前没有策略文件/).waitFor();
+      await page.reload();await step('file');await page.locator('#setupFileDetail').getByText(/当前没有策略/).waitFor();
       await step('ai');await page.locator('#aiSettings summary').click();await page.locator('#copyAiKey').getByText(/生成并复制/).waitFor();
       await page.locator('#copyAiKey').click();await page.locator('#aiFeedback').getByText(/已复制我的/).waitFor();
       const master=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
@@ -64,7 +64,7 @@ export async function testSetupBrowser(browser,origin,postgres){
       await page.locator('#setupReturn').click();await page.locator('#setupStatus').getByText(/还没收到/).waitFor();
       const uploaded=await post('/api/v1/account/collection/files',{name:'月下守望',style:'防守型',source:JSON.stringify(EXAMPLE)},token);assert.equal(uploaded.status,200);
       const file=await uploaded.json();
-      await page.locator('#setupRefresh').click();await page.locator('#setupStatus').getByText(/已收到：月下守望/).waitFor();
+      await page.locator('#setupRefresh').click();await page.locator('#setupStatus').getByText(/已收到：【防守型】月下守望/).waitFor();
       assert.equal((await postgres.query('SELECT file_id FROM tanks WHERE id=$1',[snapshot.tank_id])).rows[0].file_id,null);
       await page.locator('#setupFile').selectOption(file.id);await step('apply');await page.locator('#setupApply').click();
       await page.locator('#setupSaved').getByText(/晨星.*霜境前哨.*月下守望/).waitFor();

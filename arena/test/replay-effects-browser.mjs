@@ -1,3 +1,4 @@
+import {playSample} from './next-practice-browser.mjs';
 import assert from 'node:assert/strict';
 import {signIn} from './arena-navigation-browser.mjs';
 import {EXAMPLE,LEGACY_EXAMPLE} from '../src/strategy-spec.mjs';
@@ -14,12 +15,9 @@ export async function testReplayEffectsBrowser(browser,origin) {
   let requests=0;
   try {
     await page.route('**/api/practice',async r=>{requests++;await r.fulfill({json:{fallback:true,replay:clip}});});
-    await page.goto(origin+'/workbench');
+    await page.goto(origin+'/simulation');
     await signIn(page,'a');
-    const details=page.locator('#manualTools');
-    if(!await details.evaluate(el=>el.open)) await details.locator('summary').first().click();
-    if(await page.locator('#samplePractice').isVisible()) await page.locator('#samplePractice').click();
-        else {await page.locator('#guideImport').click();await page.locator('#fillExample').click();await page.locator('#strategyPractice').click();}
+    await playSample(page);
     await page.locator('#replayControls').waitFor();
     const seek=async tick=>{
       const index=round.frames.findLastIndex(f=>f.tick<=tick);

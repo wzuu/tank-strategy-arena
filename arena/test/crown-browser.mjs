@@ -34,10 +34,20 @@ export async function testCrown(browser,origin){
         await page.locator('[data-nav='+target+']').click();
         assert.equal(await launch.textContent(),'返回大厅');
         if(target==='strategy'){
+          const actions=page.locator('#fileLibrary .action-group button');
+          await actions.first().hover();
+          await page.waitForFunction(()=>getComputedStyle(document.querySelector('#fileLibrary button:hover')).backgroundColor==='rgb(36, 72, 82)');
+          const [add,refresh]=await actions.evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect().toJSON()));
+          assert.ok(refresh.x-add.right>=8);
+          const scroller=await page.locator('#appShell>main').evaluate(el=>[el.scrollHeight>el.clientHeight,getComputedStyle(el).scrollbarWidth]);
+          assert.deepEqual(scroller,[true,'thin']);
           await page.locator('#fileLibrary article button').last().focus();
-          assert.equal(await page.evaluate(()=>document.activeElement.textContent),'战术 50');
+          assert.equal(await page.evaluate(()=>document.activeElement.textContent),'【均衡型】战术 50');
           await page.keyboard.press('Enter');
-          await page.locator('#fileLibrary').getByLabel('名称',{exact:true}).waitFor();
+          await page.locator('#collectionDialog:modal').getByLabel('名称',{exact:true}).waitFor();
+          assert.equal(await page.locator('#collectionDialog').getByRole('button',{name:/历史版本|模拟一局|校验策略/}).count(),0);
+          await page.keyboard.press('Escape');
+          assert.equal(await page.evaluate(()=>document.activeElement.textContent),'【均衡型】战术 50');
         }
         await viewportFits();await launch.click();
         await page.locator('#art').waitFor();assert.equal(await launch.textContent(),'开始游戏');

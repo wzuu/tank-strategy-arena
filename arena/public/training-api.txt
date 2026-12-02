@@ -34,7 +34,7 @@ enemyWeapon 用 eq 读取对手当前武器，取值为 normal、shotgun、laser
           return json.load(res)
   submit("/api/v1/strategies/validate", {"source": source})
 
-首次提交成功时，无出战坦克的玩家会获得以昵称命名的默认坦克。已有出战坦克继续沿用，成功响应包含 tank 和 version。下一场默认使用该版本，已锁定的对局继续使用原版本。无效输入保留现有配置。历史文件和版本可在策略管理中查看。排位仍由玩家主动开始。
+首次提交成功时，无出战坦克的玩家会获得以昵称命名的默认坦克。已有出战坦克继续沿用，成功响应包含 tank 和 version。下一场默认使用该版本，已锁定的对局继续使用原版本。无效输入保留现有配置。玩家可在「策略管理」中编辑同一份策略。排位仍由玩家主动开始。
 
 旧客户端可按原权限向 /api/v1/strategy-drafts 上传。兼容响应保留 draft 字段；新上传会创建一个未绑定策略文件并计入 50 份额度。玩家可从坦克管理选择该文件。
 
@@ -168,7 +168,7 @@ rounds 含每局的 seed、spawnOrder（按出生位列出参赛槽位）、plac
 三人练习：POST /api/practice 为单局，POST /api/practice/batches 保持十局。对手取排除本人的榜单前两名，不足时按 doubao2.1、muse1.3 补足并返回 fallback。十局按 ABC/BCA/CAB 循环出生位，累加净分，历史统计按整批独得第一记胜、并列第一记平、其余记负。旧双人练习原样保留。三人练习训练导出每条记录及附件 formatVersion=2；列表外层游标版本仍为 1，须逐条识别。
 
 工具接入与策略文件
-用个人密钥作 Bearer，POST /api/v1/access，提交 name 和 scopes 数组。可选 history、strategies、tanks、practice、ranked、simulate。保存返回的 id 和 requestSecret，请玩家核对申请编号并在策略管理中批准。在 15 分钟内 POST /api/v1/access/{id}/claim，正文 {"requestSecret":"申请返回的私密值"}。pending 时稍后查询，active 时安全保存一次返回的 token，用于后续业务请求。
-GET /api/v1/account/collection/files、/tanks 查询本人资源（tanks 的完整路径为 /api/v1/account/collection/tanks）。在集合 POST 创建，指定 /{id} 后 PATCH 修改、DELETE 删除。文件字段 name、style（进攻型、防守型、均衡型）、versionName、source（JSON 字符串）；按委托给文件贴标签，更新原文件应 PATCH 同一 id。GET files/{id}/versions 查历史。坦克支持 name、skin（dawn/frost/forge）、fileId（null 解除）、ranked。练习用 POST /api/v1/account/practice/batches，排位用 POST /api/v1/account/challenges，沿用网页校验和额度。排位重试请复用 Idempotency-Key。
+用个人密钥作 Bearer，POST /api/v1/access，提交 name 和 scopes 数组。可选 history、strategies、tanks、practice、ranked、simulate。保存返回的 id 和 requestSecret，请玩家核对申请编号并在「AI 接入」中批准。在 15 分钟内 POST /api/v1/access/{id}/claim，正文 {"requestSecret":"申请返回的私密值"}。pending 时稍后查询，active 时安全保存一次返回的 token，用于后续业务请求。
+GET /api/v1/account/collection/files、/tanks 查询本人资源（tanks 的完整路径为 /api/v1/account/collection/tanks）。在集合 POST 创建，指定 /{id} 后 PATCH 修改、DELETE 删除。文件字段 name、style（进攻型、防守型、均衡型）、versionName、source（JSON 字符串）；name 不含风格前缀。新建时省略 name 会分配「策略1」这样的编号，页面自动在名称前显示【风格】。按委托给文件贴标签，更新原文件应 PATCH 同一 id。GET files/{id}/versions 查历史。坦克支持 name、skin（dawn/frost/forge）、fileId（null 解除）、ranked。练习用 POST /api/v1/account/practice/batches，排位用 POST /api/v1/account/challenges，沿用网页校验和额度。排位重试请复用 Idempotency-Key。
 GET /api/v1/account/challenges/{id} 可读取本人的排位进度，GET /api/v1/account/history 及 /api/v1/account/history/stats 可查本人历史及统计。创建练习批次请传 tank、version 和可复用的 requestId。
 按 type=all 分页查本人对局，筛选 match.strategyRef.fileId 与 revisionId，下载回放核对本人槽位和局次，引用实际证据，按风格优化并更新同一文件。旧场可能缺少关联或决策，应如实说明。当前三人赛兼容 v1/v2，默认瞄准最近存活敌人；校验能用与实战效果分开说明。

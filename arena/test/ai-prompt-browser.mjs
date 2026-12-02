@@ -14,6 +14,7 @@ export function captureClipboard(useItems=false) {
   Object.defineProperty(navigator,'clipboard',{configurable:true,value:clipboard});
 }
 export async function copyAiPrompt(page,origin) {
+  await page.locator('#accessTab').click();
   const before=await page.evaluate(()=>window.arenaTestClipboard.length);
   await page.locator('#copyAiPrompt').click();
   await page.waitForFunction(n=>window.arenaTestClipboard.length>n,before);

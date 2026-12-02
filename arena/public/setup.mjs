@@ -1,5 +1,6 @@
-import {paintBattle} from './replay-render.mjs';
-import {skinColors,skinNames} from './skins.mjs';
+import {strategyLabel} from './strategy-label.mjs';
+import {skinPicker} from './skin-picker.mjs';
+import {skinNames} from './skins.mjs';
 const steps=['tank','skin','file','ai','apply'];
 const $=id=>document.getElementById(id);
 const option=(value,text)=>new Option(text,value);
@@ -35,27 +36,26 @@ export function initSetup({state,api,simulate,loadLoadout}){
     store();paint();
   }
   function paint(){
-    const tank=selectedTank(),file=selectedFile(),step=draft.step;
+    const tank=selectedTank(),file=selectedFile(),bound=files.find(f=>f.id===tank?.file_id),step=draft.step;
     for(const panel of $('setupForm').querySelectorAll('[data-panel]'))panel.hidden=panel.dataset.panel!==step;
     for(const b of $('setupSteps').children)b.setAttribute('aria-current',b.dataset.step===step?'step':'false');
     $('setupTank').replaceChildren(option('','请选择坦克'),...tanks.map(t=>option(t.id,t.name)));
     $('setupTank').value=draft.tank??'';
-    $('setupCurrent').textContent=tank?'已保存：'+tank.name+' · '+(skinNames[tank.skin]??'经典外观')+' · '+(tank.file_name??'未绑定'):'创建一辆坦克，或从列表选择已有车辆。';
-    $('setupFile').replaceChildren(option('','请选择策略文件'),...files.map(f=>option(f.id,f.name+' · '+f.style)));
+    $('setupCurrent').textContent=tank?'已保存：'+tank.name+' · '+(skinNames[tank.skin]??'经典外观')+' · '+(bound?strategyLabel(bound):'未绑定'):'创建一辆坦克，或从列表选择已有车辆。';
+    $('setupFile').replaceChildren(option('','请选择策略'),...files.map(f=>option(f.id,strategyLabel(f))));
     $('setupFile').value=draft.file??'';
-    $('setupFileDetail').textContent=file?file.description+(file.compatible?'':' · '+file.reason):files.length?'选择策略可查看打法说明。':'当前没有策略文件，可以请 AI 创建。';
-    for(const b of $('setupSkins').children){
-      b.setAttribute('aria-pressed',String(b.dataset.skin===draft.skin));
-      if(b.dataset.skin==='legacy'){
-        b.hidden=!tank||Boolean(tank.skin);
-        if(!b.hidden)preview(b.querySelector('canvas'),state.user?.colors);
-      }
+    $('setupFileDetail').textContent=file?file.description+(file.compatible?'':' · '+file.reason):files.length?'选择策略可查看打法说明。':'当前没有策略，可以请 AI 创建。';
+    const group=$('setupSkins'),classic=Boolean(tank&&!tank.skin);
+    if(!group.children.length||Boolean(group.querySelector('[data-skin=legacy]'))!==classic||group.dataset.owner!==owner){
+      skinPicker(group,classic?'legacy':draft.skin,skin=>{draft.skin=skin;delete draft.applied;store();paint();},state.user?.colors);
+      group.dataset.owner=owner;
     }
-    $('setupSummary').textContent=[tank?.name??'尚未选择坦克',skinNames[draft.skin]??'经典外观',file?file.name+' · '+file.style:'尚未选择策略'].join(' · ');
+    for(const b of group.children)b.setAttribute('aria-pressed',String(b.dataset.skin===draft.skin));
+    $('setupSummary').textContent=[tank?.name??'尚未选择坦克',skinNames[draft.skin]??'经典外观',file?strategyLabel(file):'尚未选择策略'].join(' · ');
     $('setupApply').disabled=loading||!tank||!file?.compatible;
     const applied=draft.applied;
     const ready=Boolean(applied&&tank&&file&&applied.tank===tank.id&&applied.file===tank.file_id&&applied.file===file.id&&applied.revision===file.revision&&(tank.skin??'legacy')===draft.skin&&applied.skin===draft.skin);
-    $('setupSaved').textContent=ready?'已保存：'+tank.name+' · '+(skinNames[tank.skin]??'经典外观')+' · '+file.name:'';
+    $('setupSaved').textContent=ready?'已保存：'+tank.name+' · '+(skinNames[tank.skin]??'经典外观')+' · '+strategyLabel(file):'';
     $('setupPlay').hidden=!ready;
     $('setupCreate').disabled=loading;
   }
@@ -73,7 +73,7 @@ export function initSetup({state,api,simulate,loadLoadout}){
       if(!selectedFile())draft.file='';
       if(feedback){
         const added=files.filter(f=>!draft.beforeAI?.includes(f.id));
-        $('setupStatus').textContent=draft.beforeAI?(added.length?'已收到：'+added.map(f=>f.name).join('、')+'。请选择要应用的策略。':'还没收到新策略。请确认工具已完成上传，然后再刷新。'):'策略列表已刷新。';
+        $('setupStatus').textContent=draft.beforeAI?(added.length?'已收到：'+added.map(strategyLabel).join('、')+'。请选择要应用的策略。':'还没收到新策略。请确认工具已完成上传，然后再刷新。'):'策略列表已刷新。';
       }
       store();
     }finally{if(serial===sequence){loading=false;paint();}}
@@ -89,22 +89,20 @@ export function initSetup({state,api,simulate,loadLoadout}){
   $('setupTank').onchange=()=>{pickTank(tanks.find(t=>t.id===$('setupTank').value));store();paint();};
   $('setupFile').onchange=()=>{draft.file=$('setupFile').value;delete draft.applied;store();paint();};
   $('setupIntent').oninput=()=>{draft.intent=$('setupIntent').value;store();};
-  function preview(canvas,colors){
-    paintBattle(canvas.getContext('2d'),130,48,{width:130,height:48,walls:[]},{tanks:[[0,33,24,0,true,0,null]],bullets:[[97,24,4,'normal',0]],lasers:[],powerups:[]},null,null,[colors]);
-  }
-  for(const [skin,title] of Object.entries({...skinNames,legacy:'沿用经典外观'})){
-    const button=document.createElement('button'),art=new Image(),canvas=document.createElement('canvas');
-    button.type='button';button.dataset.skin=skin;art.alt='';
-    if(skin!=='legacy')art.src='/art-'+skin+'.webp';
-    canvas.width=130;canvas.height=48;
-    preview(canvas,skinColors(skin));
-    if(skin!=='legacy')button.append(art);
-    button.append(canvas,title);button.onclick=()=>{draft.skin=skin;delete draft.applied;store();paint();};$('setupSkins').append(button);
-  }
-  action('setupCreate',async()=>{
-    const {id}=await api('/api/collection/tanks','POST',{name:$('setupName').value,skin:'dawn'});
-    $('setupName').value='';await refresh({selectId:id});setStep('skin');
-  });
+  const createDialog=$('setupCreateDialog'),createForm=$('setupCreateForm');
+  $('setupCreate').onclick=()=>{$('setupName').value='';$('setupCreateError').textContent='';createDialog.showModal();$('setupName').focus();};
+  $('setupCancel').onclick=()=>createDialog.close();
+  createForm.onsubmit=async event=>{
+    event.preventDefault();
+    if(createForm.inert)return;
+    createForm.inert=true;
+    createDialog.oncancel=e=>e.preventDefault();
+    try{
+      const {id}=await api('/api/collection/tanks','POST',{name:$('setupName').value,skin:'dawn'});
+      createDialog.close();await refresh({selectId:id});setStep('skin');$('setupSkins button').focus();
+    }catch(e){$(createDialog.open?'setupCreateError':'setupStatus').textContent=e.message;}
+    finally{createForm.inert=false;createDialog.oncancel=null;}
+  };
   action('setupCopy',async()=>{
     const intent=$('setupIntent').value.trim();
     if(!intent)throw Error('请先写下想要的打法。');

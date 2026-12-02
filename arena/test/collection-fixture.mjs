@@ -41,6 +41,16 @@ export async function testCollection({postgres,origin,request}){
   const downloaded=await ok(machine('/api/v1/training/matches/'+batch.id+'/replay',b.token));
   assert.deepEqual(downloaded.match.strategyRef,saved.strategyRef);
   assert.equal(downloaded.replay.rounds.length,10);
+  const unnamed=await Promise.all([
+    ok(machine(base+'files',a.token,'POST',{source})),
+    ok(web('/api/collection/files','POST',{source}))
+  ]);
+  assert.deepEqual(unnamed.map(f=>f.name).sort(),['策略1','策略2']);
+  const legacyId=randomUUID();
+  await postgres.query("INSERT INTO legacy_strategy_imports(id,owner_id,name,digest,rule_version,strategy,created_at) VALUES($1,$2,'历史战术 18','old','old',$3,now())",[legacyId,id,EXAMPLE]);
+  const imported=await ok(web('/api/collection/files','POST',{importId:legacyId}));
+  assert.equal((await ok(web('/api/collection/files'))).files.find(f=>f.id===imported.id).name,'策略3');
+  for(const file of [...unnamed,imported])await ok(web('/api/collection/files/'+file.id,'DELETE'));
   // Seed 49 files so the two real endpoint requests race for the final slot.
   await postgres.query("INSERT INTO strategy_files(owner_id,name,style) SELECT $1,'文件'||n,'均衡型' FROM generate_series(1,49) n",[id]);
   const create=()=>machine(base+'files',a.token,'POST',{name:'最后一份',source});

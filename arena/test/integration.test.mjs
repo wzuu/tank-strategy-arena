@@ -265,7 +265,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
 
     if (process.env.ARENA_BROWSER_TEST==='1') await t.test('Chromium desktop and mobile',async()=>{
       const {chromium}=await import('playwright');
-      const {openManualTools,testNextPractice}=await import('./next-practice-browser.mjs');
+      const {playSample,testNextPractice}=await import('./next-practice-browser.mjs');
       const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
       try {
         const delayed=await browser.newPage();
@@ -278,10 +278,9 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         try {
           const [name,value]=a.split('=');
           await delayed.context().addCookies([{name,value,url:origin}]);
-          await delayed.goto(origin+'/workbench',{waitUntil:'domcontentloaded'});
-          await openManualTools(delayed);
+          await delayed.goto(origin+'/simulation',{waitUntil:'domcontentloaded'});
           const sampleResponse=delayed.waitForResponse(r=>new URL(r.url()).pathname==='/api/practice');
-          await delayed.locator('#samplePractice').click();
+          await playSample(delayed);
           const sample=await sampleResponse;
           assert.equal(sample.request().method(),'POST');
           assert.deepEqual(JSON.parse(sample.request().postDataJSON().source),EXAMPLE);
@@ -319,37 +318,27 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await page.getByRole('button',{name:'测试玩家 A',exact:true}).waitFor();
         const {testAiPromptBrowser}=await import('./ai-prompt-browser.mjs');
         await testAiPromptBrowser(page,origin);
-        await openManualTools(page);
-        await page.locator('#guideImport').click();
-        const editorSource=JSON.stringify({...EXAMPLE,rules:[]},null,2);
-        await page.locator('#upload').setInputFiles({name:'strategy.json',mimeType:'application/json',
-          buffer:Buffer.from(editorSource)});
-        await page.waitForFunction(()=>document.querySelector('#strategyStatus').textContent==='文件已导入。');
-        const editorRequest=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/practice');
-        await page.getByText('用这份策略练习',{exact:true}).click();
-        assert.deepEqual((await editorRequest).postDataJSON(),{source:editorSource});
-        await page.locator('#replayControls').waitFor();
-        assert.equal(await page.locator('#round option').count(),1);
+        await page.locator('#filesTab').click();
+        await page.getByRole('button',{name:'新建策略'}).click();
+        const editor=page.locator('#collectionDialog:modal'),source=JSON.stringify({...EXAMPLE,rules:[]},null,2);
+        await editor.locator('input[type=file]').setInputFiles({name:'strategy.json',mimeType:'application/json',buffer:Buffer.from(source)});
+        await page.waitForFunction(expected=>document.querySelector('#collectionDialog textarea').value===expected,source);
+        await editor.getByRole('button',{name:'保存'}).click();await editor.waitFor({state:'hidden'});
         await navigateTo(page,'/history');
         await page.getByRole('button',{name:'回放',exact:true}).first().click();
         await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3);
         assert.equal(await page.locator('#board script').count(),0);
         await navigateTo(page,'/workbench');
-        await openManualTools(page);
-        await page.locator('#guideImport').click();
-        await page.locator('#strategy').fill('bad json');
-        await page.getByText('用这份策略练习',{exact:true}).click();
-        assert.equal(await page.locator('#strategy').getAttribute('aria-invalid'),'true');
+        await page.getByRole('button',{name:'新建策略'}).click();
+        await editor.locator('textarea').fill('bad json');
+        await editor.getByRole('button',{name:'保存'}).click();
+        await editor.getByRole('alert').filter({hasText:/./}).waitFor();
         await page.keyboard.press('Escape');
         const second=await browser.newPage();
-        await second.goto(origin+'/workbench');
-        await second.getByRole('button',{name:'测试账号 B',exact:true}).click();
-        await second.getByRole('button',{name:'测试玩家 B',exact:true}).waitFor();
-        await openManualTools(second);
-        await second.locator('#guideImport').click();
-        await second.locator('#fillExample').click();
-        await second.locator('#submitStrategy').click();
-        await second.locator('#guideFeedback').getByText(/出战策略已更新/).waitFor();
+        await second.goto(origin+'/workbench');await signIn(second,'b');
+        await second.getByRole('button',{name:'新建策略'}).click();
+        await second.locator('#collectionDialog').getByRole('button',{name:'保存'}).click();
+        await second.locator('#fileLibrary').getByRole('button',{name:/【均衡型】策略/}).first().waitFor();
         await second.close();
         await navigateTo(page,'/history');
         await page.getByRole('button',{name:'回放',exact:true}).first().click();
@@ -363,11 +352,9 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await mobile.goto(origin+'/workbench');
         await signIn(mobile,'b');
         assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth===window.innerWidth),true);
-        await openManualTools(mobile);
-        await mobile.locator('#showRules').click();
-        await mobile.locator('#rules[open] #rulesText').waitFor();
-        assert.equal(await mobile.locator('#rulesText').textContent(),(await (await request('/api/rules')).json()).text);
-        await mobile.locator('#close-rules').click();
+        await mobile.locator('#accessTab').click();
+        await mobile.locator('#aiSettings summary').waitFor();
+        assert.equal(await mobile.locator('#fileLibrary').isVisible(),false);
         await mobile.screenshot({path:join(tmpdir(),'tank-arena-mobile.png'),fullPage:true});
       } finally {await browser.close();}
     });

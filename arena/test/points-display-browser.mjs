@@ -60,7 +60,7 @@ export async function testPointsDisplay(browser,origin) {
       }
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),viewport.width);
       await nav('/workbench');
-      await page.locator('#currentVersionActions').waitFor();
+      await page.locator('#filesTab').waitFor();
       await nav('/');
       if(viewport.width>=960)await page.locator('#launch').waitFor();
       else await page.locator('#queue:enabled').waitFor();

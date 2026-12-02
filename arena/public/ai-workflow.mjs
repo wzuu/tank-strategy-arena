@@ -3,11 +3,11 @@ export function trainingPrompt(origin) {
 }
 export function initAiWorkflow(api,{getUser}) {
   const root=document.getElementById('aiWorkflow');
-  root.innerHTML=`<h2>AI 接入</h2><button id="copyAiPrompt">复制 AI 提示词</button>
-  <a href="/strategy-prompt" target="_blank" rel="noopener">阅读最新提示词</a>
+  root.innerHTML=`<div class="action-group"><button id="copyAiPrompt">复制 AI 提示词</button>
+  <a href="/strategy-prompt" target="_blank" rel="noopener">阅读最新提示词</a></div>
   <details id="aiSettings"><summary>密钥与工具授权</summary>
   <p>个人密钥用于发起接入申请。请核对工具名称、申请编号和权限后批准。</p>
-  <button id="copyAiKey">复制我的 API 密钥</button><button id="replaceAiKey">重新生成密钥</button>
+  <div class="action-group"><button id="copyAiKey">复制我的 API 密钥</button><button id="replaceAiKey">重新生成密钥</button></div>
   <p id="aiKeyMeta"></p><div id="toolList"></div></details><p id="aiFeedback" role="status"></p>`;
   const $=id=>root.querySelector('#'+id);
   let serial=0,status=null;

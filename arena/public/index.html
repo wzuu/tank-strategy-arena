@@ -235,10 +235,10 @@
       </nav>
       <div class="card page-block setup-form" id="setupForm">
         <section data-panel="tank"><h2>选择一辆坦克</h2><label>我的坦克<select id="setupTank"></select></label><p id="setupCurrent"></p>
-          <label>新坦克名称<input id="setupName" maxlength="32" autocomplete="off"></label><button id="setupCreate">创建坦克</button>
+          <button id="setupCreate">创建坦克</button>
           <button data-step="skin">继续选皮肤</button></section>
         <section data-panel="skin" hidden><h2>选择皮肤</h2><p>车体和子弹使用同一套外观，应用后生效。</p><div id="setupSkins" class="skin-cards"></div><button data-step="file">继续选策略</button></section>
-        <section data-panel="file" hidden><h2>选择策略</h2><label>我的策略文件<select id="setupFile"></select></label><p id="setupFileDetail"></p><div class="row wrap"><button id="setupRefresh">刷新策略</button><button data-step="ai">用 AI 生成策略</button><button data-step="apply">核对配置</button></div></section>
+        <section data-panel="file" hidden><h2>选择策略</h2><label>我的策略<select id="setupFile"></select></label><p id="setupFileDetail"></p><div class="row wrap"><button id="setupRefresh">刷新策略</button><button data-step="ai">用 AI 生成策略</button><button data-step="apply">核对配置</button></div></section>
         <section data-panel="ai" hidden><h2>请 AI 写一份策略</h2><label>想要什么打法？<textarea id="setupIntent" placeholder="例如，敌人逼近时拉开距离再反击"></textarea></label>
           <button id="setupCopy">复制给 AI 的指令</button><p>已授权的工具可以直接上传。首次使用时，请在下方生成并复制个人 API 密钥，私下交给工具，再刷新申请、核对编号和所需权限并批准。</p>
           <div id="setupAccess"></div><button id="setupReturn">返回并刷新策略</button></section>
@@ -247,57 +247,18 @@
       </div>
     </section>
     <section id="simulationPage" class="route-page page-flow" hidden>
-      <header class="page-heading"><h1>模拟对战</h1><button type="button" id="runSimulation">开始模拟对战</button></header>
+      <header class="page-heading"><h1>模拟对战</h1><div class="action-group"><button type="button" id="runSimulation">开始模拟对战</button><button type="button" id="samplePractice" hidden>用示例试玩一局</button></div></header>
       <div id="simulationPlayer" class="replay-host" hidden></div>
     </section>
     <section id="tankPage" class="route-page page-flow" hidden><h1>坦克管理</h1><div class="card page-block" id="tankLibrary"></div></section>
     <section id="workbenchPage" class="route-page page-flow" aria-labelledby="guideTitle" hidden>
-      <header class="page-heading"><div><span class="eyebrow">STRATEGY LAB</span><h1 id="guideTitle">策略管理</h1></div><a data-route href="/" class="btn">前往竞技场</a></header>
-      <p class="card page-block">当前为三人赛，兼容 v1 与 v2 策略。默认选择最近的存活敌方，指定目标沿用规则中的选择。可在模拟对战中检查实际效果。</p>
-      <section id="fileLibrary" class="card page-block"></section>
-      <section id="playerGuide" class="card page-block">
-        <span class="eyebrow">当前出战版本</span>
-        <div id="guideGuest"><p>登录后可管理策略文件，并为坦克选择下一场使用的策略。</p><button id="guideLogin" type="button">登录竞技场</button></div>
-        <div id="guideMember" class="stack" hidden>
-          <p id="guideSelection" tabindex="-1"></p>
-          <div id="currentVersionActions" hidden></div>
-          <button id="retryVersions" type="button" hidden>重新读取策略版本</button>
-          <details id="currentVersionDetail" hidden><summary>查看当前规则与版本 ID</summary><div id="currentVersionBody"></div></details>
-        </div>
-        <div class="row wrap"><button type="button" id="guideImport">粘贴或导入策略</button></div>
-        <p id="guideFeedback" class="notice" role="status"></p>
-      </section>
-      <details id="versionPanel" class="card page-block" hidden><summary>最近历史版本</summary><p class="hint">每辆坦克最多列出最近 5 个历史版本。</p><p id="versionEmpty" class="hint">暂无旧版本。</p><div id="versionList" class="version-list"></div></details>
-      <details id="colorPanel" class="card page-block" hidden>
-        <summary>坦克配色</summary>
-        <form id="colorForm" class="color-form">
-          <canvas id="colorPreview" width="200" height="64" aria-label="当前选择的坦克与子弹颜色预览"></canvas>
-          <div class="row wrap">
-            <label>坦克颜色 <input id="tankColor" type="color" value="#b85d3b"></label>
-            <label>子弹颜色 <input id="bulletColor" type="color" value="#111111"></label>
-            <button id="saveColors" type="submit">保存配色</button>
-          </div>
-          <p id="colorFeedback" class="notice" role="status"></p>
-        </form>
-      </details>
-      <div id="aiHome"><div id="aiWorkflow" class="card page-block"></div></div>
-      <details id="manualTools" class="card page-block">
-        <summary>更多策略工具</summary>
-        <div class="stack">
-          <div class="row wrap"><button type="button" id="showRules">固定规则</button><button type="button" id="samplePractice">用示例开战</button></div>
-          <p class="hint">原文或示例可试玩一局，不保存。</p>
-          <div id="legacyDrafts" class="stack" hidden><h3>已有草稿</h3>
-            <label for="draftChoice">选择草稿</label><select id="draftChoice"></select>
-            <div class="row wrap"><button id="submitDraft" type="button">提交为出战策略</button><button id="inspectDraft" type="button">查看草稿</button><button id="deleteDraft" type="button">移除草稿</button></div>
-          </div>
-          <details id="otherGarage" hidden>
-            <summary>查看其他已有坦克</summary>
-            <label id="otherTankLabel" class="stack" hidden>坦克<select id="otherTank"></select></label>
-            <p id="otherGarageStatus" class="hint" role="status"></p><div id="otherVersions" class="version-list"></div>
-          </details>
-        </div>
-      </details>
-      <div id="workbenchPlayer" class="player-host replay-host" hidden></div>
+      <header class="page-heading"><h1 id="guideTitle">策略</h1></header>
+      <div id="strategyTabs" role="tablist" aria-label="策略" class="action-group">
+        <button id="filesTab" role="tab" aria-selected="true" aria-controls="fileLibrary">策略管理</button>
+        <button id="accessTab" role="tab" aria-selected="false" aria-controls="aiHome" tabindex="-1">AI 接入</button>
+      </div>
+      <section id="fileLibrary" role="tabpanel" aria-labelledby="filesTab" class="card page-block"></section>
+      <section id="aiHome" role="tabpanel" aria-labelledby="accessTab" hidden><div id="aiWorkflow" class="card page-block"></div></section>
     </section>
     <section id="leaderboardPage" class="route-page page-flow" aria-labelledby="leaderTitle" hidden>
       <header class="page-heading"><div><span class="eyebrow">SEASON RANKING</span><h1 id="leaderTitle">排行榜</h1></div><a class="btn" data-route href="/">返回竞技场</a></header>
@@ -347,6 +308,15 @@
     </section>
   </main>
 </div>
+<dialog id="collectionDialog" class="modal collection-dialog" aria-labelledby="collectionTitle">
+  <h2 id="collectionTitle"></h2><div class="editor-body"></div>
+</dialog>
+<dialog id="setupCreateDialog" class="modal collection-dialog" aria-labelledby="setupCreateTitle">
+  <h2 id="setupCreateTitle">新建坦克</h2>
+  <form id="setupCreateForm" class="library-editor"><label>名称<input id="setupName" maxlength="32" required autocomplete="off"></label>
+    <p id="setupCreateError" class="editor-error" role="alert"></p><div class="action-group editor-actions"><button type="button" id="setupCancel">取消</button><button class="primary">创建</button></div>
+  </form>
+</dialog>
 <dialog id="sessionDialog" aria-labelledby="sessionTitle">
   <header class="m-hd"><h2 id="sessionTitle">账号</h2><form method="dialog"><button type="submit" autofocus>关闭</button></form></header>
   <div class="m-bd">
@@ -354,27 +324,6 @@
     <p id="sessionFeedback" role="status"></p>
   </div>
 </dialog>
-<dialog id="workbench" class="modal " aria-labelledby="workbenchTitle">
-  <header class="m-hd"><h2 id="workbenchTitle"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg>策略工作台</h2><form method="dialog"><button  class="btn sq" id="close-workbench" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
-  <div class="m-bd"><div class="row wrap">
-          <button type="button" id="fillExample">填入示例</button>
-        </div>
-        <form id="strategyForm" class="stack">
-          <label for="strategy">策略 JSON</label>
-          <textarea id="strategy" required spellcheck="false" aria-describedby="strategyHint" rows="12"></textarea>
-          <p id="strategyHint" class="hint">可粘贴 AI 生成的 JSON，或导入 32 KiB 以内的策略文件。</p>
-          <p id="strategyError" class="error" role="alert" hidden></p>
-          <label class="import">导入文件 <input id="upload" type="file" accept=".json,application/json"></label>
-          <div class="row wrap">
-            <button id="submitStrategy" type="submit" class="primary">提交出战策略</button>
-            <button id="strategyPractice" type="submit">用这份策略练习</button>
-          </div>
-          <p id="strategyStatus" class="notice" role="status"></p>
-        </form></div>
-</dialog>
-<dialog id="rules" class="modal " aria-labelledby="rulesTitle">
-  <header class="m-hd"><h2 id="rulesTitle"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg>固定规则</h2><form method="dialog"><button  class="btn sq" id="close-rules" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
-  <div class="m-bd"><p id="rulesText" class="rule-text"></p><p id="rulesStatus" class="notice" role="status"></p></div></dialog>
 
 </body>
 </html>

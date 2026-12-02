@@ -1,15 +1,13 @@
+import {loadoutLabel} from './strategy-label.mjs';
 import {initSetup} from './setup.mjs';
 import {crownLobby} from './crown.mjs';
 import {library} from './library.mjs';
 import {paintBattle} from './replay-render.mjs';
 import {initVideoDownload} from './video-download.mjs';
-import validate from './generated/validate.mjs';
-import {strategyError as describeStrategyError} from './strategy-error.mjs';
-import {EXAMPLE,LIMITS,RULE_TEXT} from './generated/strategy-spec.mjs';
+import {EXAMPLE} from './generated/strategy-spec.mjs';
 import {viewerOrder} from './trio-score.mjs';
 import {initScoreboard,clockTime,lockedVersion,makeMatchCard,rankedLabel,rankingChange,roundLines} from './match-view.mjs';
 import {initAiWorkflow,trainingPrompt} from './ai-workflow.mjs';
-import {initPlayerGuide} from './player-guide.mjs';
 import {initHistoryStats} from './history-stats.mjs';
 import {createReplayTimeline} from './replay-effects.mjs';
 import {createReplayAudio} from './replay-audio.mjs';
@@ -80,31 +78,9 @@ function option(value,label) {
   node.textContent=label;
   return node;
 }
-function strategyError(message='') {
-  const editor=$('strategy');
-  text('strategyError',message);
-  $('strategyError').hidden=!message;
-  editor.setAttribute('aria-invalid',String(Boolean(message)));
-  editor.setAttribute('aria-describedby',message?'strategyHint strategyError':'strategyHint');
-}
-function showStrategyError(message) {
-  strategyError(message);
-  if (matchMedia('(pointer: coarse)').matches) $('strategyError').scrollIntoView({block:'nearest'});
-  else $('strategy').focus();
-}
-function readStrategy() {
-  const source=$('strategy').value;
-  if (new TextEncoder().encode(source).length>LIMITS.bytes) throw new Error('策略文件最大为 32 KiB。');
-  let value;
-  try { value=JSON.parse(source); } catch { throw new Error('请输入有效的 JSON。'); }
-  if (!validate(value)) {
-    throw new Error(describeStrategyError(validate.errors));
-  }
-  return source;
-}
-function setStrategy(value) {
-  $('strategy').value=JSON.stringify(value,null,2);
-  strategyError();
+function selectedLoadout(){
+  const {tank,version}=state.loadout??{};
+  return tank&&version?{tank:tank.id,version:version.id}:null;
 }
 const percent=(wins,games)=>games ? (wins/games*100).toFixed(1)+'%' : '暂无';
 const when=value=>new Date(value).toLocaleString('zh-CN',{hour12:false});
@@ -116,14 +92,13 @@ async function loadLoadout(checkOnly=false) {
   try {
     if (checkOnly && state.loadout && !state.loadoutError) {
       const latest=await api('/api/loadout?summary=1','GET',undefined,AbortSignal.timeout(12000));
-      if (read!==loadRead || replacingAccount || (latest.version?.id===state.loadout.version?.id && JSON.stringify(latest.tank)===JSON.stringify(state.loadout.tank) && latest.version?.version_name===state.loadout.version?.version_name && latest.version?.style===state.loadout.version?.style)) return;
+      if (read!==loadRead || replacingAccount || (latest.version?.id===state.loadout.version?.id && JSON.stringify(latest.tank)===JSON.stringify(state.loadout.tank) && latest.version?.version_name===state.loadout.version?.version_name && latest.version?.style===state.loadout.version?.style && latest.version?.file_name===state.loadout.version?.file_name)) return;
     }
     data=await api('/api/loadout','GET',undefined,AbortSignal.timeout(12000));
   } catch(error) {
     if (read===loadRead && !replacingAccount) {
       state.loadoutError=true;
       loadoutReadError=readFailure('出战策略读取',error);
-      guide.render();
       showChallenge();
     }
     throw error;
@@ -133,7 +108,6 @@ async function loadLoadout(checkOnly=false) {
   loadoutReadError='';
   if (state.loadout && data.version && data.version.id!==state.loadout.version?.id) {
     loadoutChanged=true;
-    text('guideFeedback','出战策略已更新 · '+data.tank.name+' · '+data.version.digest.slice(0,8)+'。');
   }
   state.loadout=data;
   loadoutReady=true;
@@ -391,9 +365,9 @@ function showChallenge() {
   // The hero panel mirrors the desktop loadout line.
   text('heroTank',tankName);
   const digest=inMatch?match.strategy_digest:version?.digest;
-  text('arenaVersion',digest?(inMatch?(match.version_name??'本场出战策略'):version?.version_name??'出战策略'):inMatch?'':state.user?'在工作台提交策略后即可出战。':'登录后使用自己的坦克参加排位。');
-  text('heroVersion',digest?((inMatch?match.version_name:version?.version_name)??'本场出战策略'):state.user?(version?'':'还没有出战策略'):'登录后可参加排位');
-  text('nextLoadout',tank && version?'再战使用 '+tank.name+' · '+(version.version_name??'出战策略'):'');
+  text('arenaVersion',digest?(inMatch?(match.version_name??'本场出战策略'):loadoutLabel(version)):inMatch?'':state.user?'在坦克管理中绑定策略后即可出战。':'登录后使用自己的坦克参加排位。');
+  text('heroVersion',digest?((inMatch?match.version_name:loadoutLabel(version))??'本场出战策略'):state.user?(version?'':'还没有出战策略'):'登录后可参加排位');
+  text('nextLoadout',tank && version?'再战使用 '+tank.name+' · '+loadoutLabel(version):'');
   const strategyId=inMatch?match.strategy_id:version?.id;
   $('arenaStrategyDetail').hidden=!strategyId;
   text('arenaStrategyId',strategyId ?? '');
@@ -413,6 +387,7 @@ function showChallenge() {
     waitLabel || (pendingRank?'确认上次排位':retryLabel || '开始排位'));
   $('queue').disabled=!accountKnown || retryingArena || submittingChallenge || pending || Boolean(wait) ||
     !loadoutReady || !challengesKnown || !version;
+  $('samplePractice').hidden=!hasStrategy;
   $('prepareStrategy').hidden=hasStrategy || !loadoutReady;
   $('rankResult').hidden=!finished || submittingChallenge || Boolean(pendingRank);
   text('rankAgain',waitLabel || retryLabel || '再战一场');
@@ -460,7 +435,6 @@ function showChallenge() {
   showRankWaiting(match);
   showHomeStanding();
   schedulePendingRead();
-  guide.render();
 }
 function schedulePendingRead(delay=1000) {
   const pending=state.challenge?.status==='queued' || state.challenge?.status==='running';
@@ -604,8 +578,7 @@ async function initAccount() {
       const id=sessionStorage.getItem('arena-challenge:'+user.id);
       if (id) state.challenge={id};
     } catch { /* Storage can be unavailable in private browsing. */ }
-    await Promise.all([loadLoadout(),refreshHistory(),refreshChallenge(),guide.refreshDrafts(),refreshBoard()]);
-    await guide.resumeDraft();
+    await Promise.all([loadLoadout(),refreshHistory(),refreshChallenge(),refreshBoard()]);
   }
   showChallenge();
   if (route==='/workbench') aiWorkflow.refresh();
@@ -627,7 +600,7 @@ let batchRequest=null;
 const pages=new Map([
   ['/',{id:'arenaPage',host:'arenaPlayer'}],
   ['/setup',{id:'setupPage'}],['/simulation',{id:'simulationPage',host:'simulationPlayer'}],['/modes',{id:'modesPage'}],['/tanks',{id:'tankPage'}],
-  ['/workbench',{id:'workbenchPage',host:'workbenchPlayer'}],
+  ['/workbench',{id:'workbenchPage'}],
   ['/leaderboard',{id:'leaderboardPage'}],
   ['/history',{id:'historyPanel',host:'historyPlayer'}]
 ]);
@@ -728,6 +701,7 @@ function mountRoute(path) {
   if (route) {
     if (state.clip) views.set(route,{clip:state.clip,label:clipLabel,status:clipStatus,source:practiceSource,batch:activeBatch,position:position(),match:clipMatch});
     savePosition();
+    for (const modal of document.querySelectorAll('.collection-dialog[open]')) modal.close();
     if (route==='/workbench' || route==='/setup') aiWorkflow.reset();
     if(route==='/setup')$('aiHome').append($('aiWorkflow'));
     if (clipRequest) {
@@ -759,7 +733,7 @@ function mountRoute(path) {
   if(path==='/setup')openSetup();
   if(['/workbench','/tanks'].includes(path))refreshLibrary();
   if (path==='/workbench') aiWorkflow.refresh();
-  if (state.user && (path==='/' || path==='/workbench')) loadLoadout(true).catch(error=>text('guideFeedback',error.message));
+  if (state.user && (path==='/' || path==='/workbench')) loadLoadout(true).catch(error=>text('queueStatus',error.message));
   if (path==='/leaderboard' || (path==='/' && boardSeason)) refreshBoard().catch(error=>text('boardStatus',error.message));
   if (path==='/') {
     if (!previewStarted) previewArena();
@@ -889,7 +863,7 @@ function loadClip(clip,label,status='',source=null,batch=null,position={},match=
   practiceSource=source;
   activeBatch=batch;
   state.clip=clip;
-  $('repeatSample').hidden=route!=='/workbench';
+  $('repeatSample').hidden=route!=='/simulation';
   $('replayLabel').hidden=false;
   $('replayControls').hidden=false;
   $('replaySound').hidden=false;
@@ -955,8 +929,7 @@ async function requestClip(path,method,value,timeout=45000) {
 async function startBatch(choice) {
   if (state.batchPending) return;
   if (!choice?.tank || !choice.version) {
-    text('guideFeedback','请先提交出战策略，再开始十局练习。');
-    $('playerGuide').scrollIntoView();
+    text('battleStatus','请先在坦克管理中绑定策略。');
     return;
   }
   if (!batchRequest || batchRequest.tank!==choice.tank || batchRequest.version!==choice.version) {
@@ -965,37 +938,29 @@ async function startBatch(choice) {
   $(pages.get(route).host).hidden=false;
   state.batchPending=true;
   $('repeatBatch').disabled=true;
-  guide.render();
-  text('guideFeedback','正在模拟十局，完成后将保存到个人历史。');
   text('battleStatus','正在模拟十局。');
   try {
     const result=await requestClip('/api/practice/batches','POST',batchRequest,330000);
-    if (!result) {
-      text('guideFeedback','可重试以读取本次十局练习。');
-      return;
-    }
+    if (!result) return;
     batchRequest=null;
     const locked={tank:result.tank_id ?? choice.tank,version:result.strategy_id ?? choice.version};
     loadClip(result.replay,'十局练习',result.fallback?'榜单对手不足，已用内置策略补足':'',null,locked,{},result);
-    text('guideFeedback','十局练习已保存到个人历史，可回放或交给 AI 复盘。');
     $('practice').scrollIntoView({block:'start'});
     $('play').focus({preventScroll:true});
     refreshHistory().catch(error=>text('historyStatus',error.message));
   } catch(error) {
     const message=error.message+' 可重试本次练习。';
-    text('guideFeedback',message);
     text('battleStatus',message);
   } finally {
     state.batchPending=false;
     $('repeatBatch').disabled=false;
-    guide.render();
   }
 }
 async function practice(source) {
   if (practicePending || source===null) return;
   practicePending=true;
   $(pages.get(route).host).hidden=false;
-  const buttons=['samplePractice','repeatSample','strategyPractice','nextPractice'];
+  const buttons=['runSimulation','samplePractice','repeatSample','nextPractice'];
   if (!state.clip) buttons.push('play');
   for (const id of buttons) $(id).disabled=true;
   text('battleStatus','正在模拟练习。');
@@ -1015,7 +980,6 @@ async function practice(source) {
 function samplePractice() {
   return practice(JSON.stringify(EXAMPLE));
 }
-bind('fillExample','click',()=>setStrategy(EXAMPLE),'strategyStatus');
 bind('samplePractice','click',samplePractice,'battleStatus');
 bind('repeatSample','click',samplePractice,'battleStatus');
 bind('nextPractice','click',()=>practice(practiceSource),'battleStatus');
@@ -1032,8 +996,8 @@ bind('replayMore','click',()=>{
 // Home-screen practice entry: reuse the same ten-round batch flow as the workbench.
 bind('arenaPractice','click',()=>{
   if (!state.user) return showLogin();
-  const selected=guide.selection();
-  if (!selected) return navigate('/workbench');
+  const selected=selectedLoadout();
+  if (!selected) return navigate('/setup');
   return startBatch(selected);
 },'queueStatus');
 bind('play','click',()=>animation?stop():start(),'battleStatus');
@@ -1049,9 +1013,7 @@ async function copyTrainingPrompt() {
   await navigator.clipboard.writeText(trainingPrompt(location.origin));
   text('queueStatus','已复制公开接入说明。');
 }
-for (const [button,dialog] of [['showRules','rules'],['historyLogin','rules']]) {
-  bind(button,'click',()=>showDialog(dialog));
-}
+bind('historyLogin','click',showLogin);
 bind('copyAiPromptBar','click',copyTrainingPrompt,'queueStatus');
 bind('fullscreen','click',async ()=>{
   if (document.fullscreenElement) await document.exitFullscreen();
@@ -1072,29 +1034,6 @@ bind('seek','input',e=>{
   draw();
   if (isLivePlayer() && state.round===state.clip.rounds.length-1 && state.frame===Number($('seek').max)) finishLiveMatch();
 },'battleStatus');
-bind('strategy','input',()=>{strategyError();text('strategyStatus','');},'strategyStatus');
-bind('upload','change',async e=>{
-  const file=e.target.files[0];
-  e.target.value='';
-  if (!file) return;
-  if (!/\.json$/i.test(file.name) || file.size>LIMITS.bytes) {
-    showStrategyError('请选择 32 KiB 以内的 JSON 文件。');
-    return;
-  }
-  text('strategyStatus','正在读取文件…');
-  $('strategy').value=await file.text();
-  try {readStrategy();strategyError();text('strategyStatus','文件已导入。');}
-  catch(error) {showStrategyError(error.message);}
-},'strategyStatus');
-bind('strategyForm','submit',async e=>{
-  e.preventDefault();
-  let source;
-  try {source=readStrategy();strategyError();}
-  catch(error){showStrategyError(error.message);return;}
-  if (e.submitter?.id!=='strategyPractice') return guide.submit(source);
-  $('workbench').close();
-  return practice(source);
-},'strategyStatus');
 async function login(e) {
   e.preventDefault();
   const google=e.currentTarget.id==='googleLogin';
@@ -1140,7 +1079,7 @@ async function submitChallenge() {
   if (!accountKnown) return;
   if (!state.user) return showLogin();
   if (throttled()) {showChallenge();return;}
-  const loadout=guide.selection();
+  const loadout=selectedLoadout();
   if (!loadoutReady || !challengesKnown || !loadout || submittingChallenge || unfinished(state.challenge)) return;
   const previousRequest=pendingRank;
   challengeError='';
@@ -1249,8 +1188,25 @@ bind('historyFilters','click',async event=>{
   await refreshHistory();
 },'historyStatus');
 bind('more','click',()=>refreshHistory(true),'historyStatus');
-const guide=initPlayerGuide({state,api,bind,option,when,showDialog,setStrategy,loadLoadout});
-const collectionUi=library({state,api,reload:()=>loadLoadout(),simulate:practice});
+const strategyTabs=[...$('strategyTabs').querySelectorAll('[role=tab]')];
+function selectTab(tab){
+  for(const button of strategyTabs){
+    const selected=button===tab;
+    button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
+    $(button.getAttribute('aria-controls')).hidden=!selected;
+  }
+  if(tab.id==='accessTab')aiWorkflow.refresh();
+}
+for(const tab of strategyTabs){
+  tab.onclick=()=>selectTab(tab);
+  tab.onkeydown=e=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+    e.preventDefault();
+    const next=e.key==='Home'?strategyTabs[0]:e.key==='End'?strategyTabs[1]:strategyTabs.find(t=>t!==tab);
+    selectTab(next);next.focus();
+  };
+}
+const collectionUi=library({state,api,reload:()=>loadLoadout()});
 function refreshLibrary(){collectionUi.render(route).catch(e=>text(route==='/workbench'?'fileLibrary':'tankLibrary',e.message));}
 const setup=initSetup({state,api,loadLoadout,simulate:choice=>{navigate('/simulation');return startBatch(choice);}});
 async function dismissSetup(){
@@ -1267,10 +1223,10 @@ function openSetup(){
 $('skipSetup').onclick=()=>dismissSetup().catch(error=>text('setupInviteStatus',error.message));
 const crown=crownLobby({state,navigate,dismissSetup,login:showLogin,startRank:()=>{
   if(!loadoutReady||!challengesKnown){retryArenaRead();return;}
-  if(!state.loadout?.version){navigate('/workbench');return;}
+  if(!state.loadout?.version){navigate('/setup');return;}
   if(!unfinished(state.challenge))void submitChallenge();
 },startSim:runSimulation});
-function runSimulation(){return state.loadout?.version?startBatch(guide.selection()):samplePractice();}
+function runSimulation(){return state.loadout?.version?startBatch(selectedLoadout()):samplePractice();}
 bind('runSimulation','click',runSimulation,'battleStatus');
 $('guestPrompt').onclick=()=>navigator.clipboard.writeText(trainingPrompt(location.origin)).then(()=>text('accountFeedback','已复制公开接入说明。'),()=>text('accountFeedback','复制失败，请直接打开提示词。'));
 const stats=initHistoryStats(api,state);
@@ -1297,8 +1253,6 @@ function positionRankAction() {
 mobileLayout.addEventListener('change',positionRankAction);
 positionRankAction();
 mountRoute(location.pathname);
-$('samplePractice').disabled=false;
-text('rulesText',RULE_TEXT);
 const pageUrl=new URL(location.href);
 if (pageUrl.searchParams.get('login')==='failed') {
   showLogin();
@@ -1310,9 +1264,8 @@ refreshBoard().catch(error=>text('boardStatus',error.message));
 api('/api/rules').then(rules=>{
   state.rules=rules;
   showRankingMode(rules);
-  text('rulesText',rules.text);
   showChallenge();
-}).catch(error=>text('rulesStatus',error.message));
+}).catch(error=>text('queueStatus',error.message));
 function accountReadFailed(error) {
   text('accountFeedback',error.message);
   if(!accountKnown) identityReadError=readFailure('登录状态读取',error);

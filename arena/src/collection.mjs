@@ -61,6 +61,13 @@ export async function editCollection(db,user,kind,id,method,body) {
     return editInTransaction(client,user,kind,id,method,body);
   });
 }
+// Writers hold the collection lock while choosing and assigning the next free name.
+async function nextStrategyName(client,user){
+  const {rows:[available]}=await client.query(`SELECT '策略'||n AS name FROM generate_series(1,51) AS n
+    WHERE NOT EXISTS(SELECT FROM strategy_files WHERE owner_id=$1 AND NOT deleted AND name='策略'||n)
+    ORDER BY n LIMIT 1`,[user]);
+  return available.name;
+}
 export async function editInTransaction(client,user,kind,id,method,body){
   if (kind==='tanks') {
     let versionId;
@@ -89,7 +96,7 @@ export async function editInTransaction(client,user,kind,id,method,body){
     if(a.file_id)return {id:a.file_id};
     const {rows:[count]}=await client.query('SELECT count(*)::int AS n FROM strategy_files WHERE owner_id=$1 AND NOT deleted',[user]);
     if(count.n>=50)throw new HttpError(409,'每个账号最多保存 50 个策略文件。');
-    const f=(await client.query("INSERT INTO strategy_files(owner_id,name,style) VALUES($1,$2,'均衡型') RETURNING id",[user,a.name])).rows[0];
+    const f=(await client.query("INSERT INTO strategy_files(owner_id,name,style) VALUES($1,$2,'均衡型') RETURNING id",[user,await nextStrategyName(client,user)])).rows[0];
     const r=(await client.query('INSERT INTO file_revisions(file_id,name,digest,strategy,created_at) VALUES($1,$2,$3,$4,$5) RETURNING id',[f.id,a.name,a.digest,a.strategy,a.created_at])).rows[0];
     await client.query('UPDATE strategy_files SET revision_id=$2 WHERE id=$1',[f.id,r.id]);
     await client.query('UPDATE legacy_strategy_imports SET file_id=$2 WHERE id=$1',[a.id,f.id]);
@@ -105,7 +112,7 @@ export async function editInTransaction(client,user,kind,id,method,body){
   }
   const data=!old || body.source!==undefined ? strategyData(body.source) : null;
   const parsed=data?JSON.parse(data.strategy):old.strategy;
-  const name=displayName(body.name??old?.name??describe(parsed));
+  const name=displayName(body.name??old?.name??await nextStrategyName(client,user));
   const style=body.style??old?.style??'均衡型';
   if(!styles.includes(style))throw new HttpError(422,'策略类型应为进攻型、防守型或均衡型。');
   if(!id){

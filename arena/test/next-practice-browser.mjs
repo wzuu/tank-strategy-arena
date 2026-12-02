@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import {EXAMPLE} from '../src/strategy-spec.mjs';
 import {navigateTo} from './arena-navigation-browser.mjs';
 
-export async function openManualTools(page) {
-  const details=page.locator('#manualTools');
-  await details.waitFor();
-  if (!await details.evaluate(element=>element.open)) await details.locator('summary').first().click();
+export async function playSample(page){
+  const explicit=page.locator('#samplePractice');
+  await page.locator('body.signed-in').waitFor();
+  await (await explicit.isVisible()?explicit:page.locator('#runSimulation')).click();
 }
 
 // The caller has opened a ranked replay as a signed-in player.
@@ -45,9 +45,8 @@ export async function testNextPractice(page) {
   assert.equal(await next.isVisible(),false);
   await page.route(path,simulate);
   try {
-    await navigateTo(page,'/workbench');
-    await openManualTools(page);
-    await page.locator('#samplePractice').click();
+    await page.goto(new URL('/simulation',page.url()).href);
+    await playSample(page);
     await finished(1);
     await page.getByText('榜单对手不足，已用内置策略补足',{exact:true}).waitFor();
     await page.locator('#play').click();
@@ -62,14 +61,8 @@ export async function testNextPractice(page) {
     assert.deepEqual(requests[0],{source:JSON.stringify(EXAMPLE)});
     assert.deepEqual(requests[1],requests[0]);
 
-    const source=JSON.stringify({...EXAMPLE,rules:[]},null,2);
-    await page.locator('#guideImport').click();
-    await page.locator('#strategy').fill(source);
-    await page.getByRole('button',{name:'用这份策略练习',exact:true}).click();
-    await finished(3);
-    await page.locator('#guideImport').click();
-    await page.locator('#fillExample').click();
-    await page.locator('#close-workbench').click();
+    const source=JSON.stringify(EXAMPLE);
+    await next.click();await finished(3);
     await next.click();
     await page.getByText('练习场正忙，请稍后重试。',{exact:true}).waitFor();
     await next.click();

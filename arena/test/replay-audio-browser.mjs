@@ -1,3 +1,4 @@
+import {playSample} from './next-practice-browser.mjs';
 import assert from 'node:assert/strict';
 import {installReplayAudioProbe} from './replay-audio-probe.mjs';
 import {navigateTo,signIn} from './arena-navigation-browser.mjs';
@@ -16,12 +17,10 @@ export async function testReplayAudioBrowser(browser,origin) {
       page.on('pageerror',e=>errors.push(e.message));
       await page.route('**/api/practice',r=>r.fulfill({json:{fallback:true,replay:clip}}));
       const open=async()=>{
-        await page.goto(origin+'/workbench');
+        await page.goto(origin+'/simulation');
         await signIn(page,'a');
         assert.equal(await page.evaluate(()=>window.arenaAudioProbe.context),null);
-        if (!await page.locator('#manualTools').evaluate(el=>el.open)) await page.locator('#manualTools summary').first().click();
-        if(await page.locator('#samplePractice').isVisible()) await page.locator('#samplePractice').click();
-        else {await page.locator('#guideImport').click();await page.locator('#fillExample').click();await page.locator('#strategyPractice').click();}
+        await playSample(page);
         await page.locator('#replaySound').waitFor();
       };
       await open();

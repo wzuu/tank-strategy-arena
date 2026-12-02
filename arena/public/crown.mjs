@@ -1,3 +1,4 @@
+import {loadoutLabel} from './strategy-label.mjs';
 import {trainingPrompt} from './ai-workflow.mjs';
 import {markup,symbols} from './crown-view.mjs';
 export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup}){
@@ -26,8 +27,8 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
     btn.textContent=state.user?.nickname??'登录';
     q('.profile h2').textContent=state.user?.nickname??'游客';
     q('.ready').textContent=v?'就绪':'待整备';q('.load-field strong').textContent=t?.name??'未选择坦克';
-    q('.load-field:last-child strong').textContent=v?.version_name??(v?'出战策略':'未绑定');
-    q('.load-field small').textContent=v?.style??'';
+    q('.load-field:last-child strong').textContent=v?loadoutLabel(v):'未绑定';
+    q('.load-field small').textContent=v?.file_name?'':v?.style??'';
     const skin=t?.skin;
     let image=q('.veh-case img');
     if(skin){if(!image){image=document.createElement('img');q('.veh-case').append(image);}image.src='/art-'+skin+'.webp';image.alt=slides.find(s=>s[0]===skin)?.[1]??'';}else image?.remove();
