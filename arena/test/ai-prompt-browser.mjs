@@ -40,14 +40,14 @@ export async function testAiPromptBrowser(page,origin) {
   try{
     await page.goto(origin+'/workbench');await copyAiPrompt(page,origin);await copyAiPrompt(page,origin);
     assert.equal(preparations,0);
-    await page.locator('#aiSettings summary').click();await page.locator('#copyAiKey').click();
+    await page.locator('#copyAiKey').click();
     await page.getByText('已复制我的 API 密钥。',{exact:true}).waitFor();
     const first=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
     assert.match(first,/^tsa_ai_/);
     await page.locator('#copyAiKey').click();
     await page.waitForFunction(n=>window.arenaTestClipboard.length>=n,4);
     assert.equal(await page.evaluate(()=>window.arenaTestClipboard.at(-1)),first);
-    await page.locator('#aiSettings summary').click();
+
     await page.request.delete(origin+'/api/ai-key',{headers:{origin}});
   }finally{page.off('request',observe);}
 }

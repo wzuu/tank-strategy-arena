@@ -1248,7 +1248,7 @@ for(const tab of strategyTabs){
 }
 const collectionUi=library({state,api,reload:()=>loadLoadout()});
 function refreshLibrary(){collectionUi.render(route).catch(e=>text(route==='/workbench'?'fileLibrary':'tankLibrary',e.message));}
-const setup=initSetup({state,api,loadLoadout,simulate:choice=>{navigate('/simulation');return startBatch(choice);}});
+const setup=initSetup({state,api,loadLoadout,refreshAccess:()=>aiWorkflow.refresh(),simulate:choice=>{navigate('/simulation');return startBatch(choice);}});
 async function dismissSetup(){
   if(!state.onboarding)return;
   await api('/api/onboarding/dismiss','POST',{});

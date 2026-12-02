@@ -50,21 +50,20 @@ export async function testCrown(browser,origin){
         assert.match(await room.locator('.room-banner').evaluate(el=>getComputedStyle(el).backgroundImage),/art-(frost|forge|dawn)/);
         assert.equal(await launch.textContent(),'返回大厅');
         if(target==='strategy'){
-          const actions=page.locator('#fileLibrary .action-group button');
-          await actions.first().hover();
-          await page.waitForFunction(()=>getComputedStyle(document.querySelector('#fileLibrary button:hover')).backgroundColor==='rgb(36, 72, 82)');
-          const [add,refresh]=await actions.evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect().toJSON()));
-          assert.ok(refresh.x-add.right>=8);
-          const scroller=await page.locator('#appShell>main').evaluate(el=>[el.scrollHeight>el.clientHeight,getComputedStyle(el).scrollbarWidth]);
-          assert.deepEqual(scroller,[true,'thin']);
-          await page.locator('#fileLibrary article button').last().focus();
-          assert.equal(await page.evaluate(()=>document.activeElement.textContent),'【均衡型】战术 50');
-          await page.keyboard.press('Enter');
-          await page.locator('#collectionDialog:modal').getByLabel('名称',{exact:true}).waitFor();
-          assert.equal(await page.locator('#collectionDialog').getByRole('button',{name:/历史版本|模拟一局|校验策略/}).count(),0);
-          await page.keyboard.press('Escape');
-          assert.equal(await page.evaluate(()=>document.activeElement.textContent),'【均衡型】战术 50');
+          await page.locator('#fileLibrary .collection-items button').last().waitFor();
+          assert.ok(await page.getByRole('button',{name:'新建策略'}).isDisabled());
+          const last=page.locator('#fileLibrary .collection-items button').last();
+          await last.click();
+          assert.equal(await last.getAttribute('aria-pressed'),'true');
+          assert.equal(await page.locator('#fileLibrary .collection-editor').getByLabel('名称',{exact:true}).inputValue(),'战术 50');
+          await page.locator('#accessTab').click();
+          await page.locator('#refreshTools').waitFor();
+          assert.equal(await page.locator('#aiHome summary').count(),0);
+          await page.locator('#filesTab').click();
+
         }
+        const fits=await page.locator('#appShell>main').evaluate(el=>el.scrollHeight<=el.clientHeight+1);
+        assert.ok(fits,target+' must fit the desktop workspace');
         await viewportFits();await launch.click();
         await page.locator('#art').waitFor();assert.equal(await launch.textContent(),'开始游戏');
       }

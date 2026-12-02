@@ -69,9 +69,9 @@ export async function testPlayerGuide(browser,origin) {
 
     await page.locator('#filesTab').click();
     await page.getByRole('button',{name:'【防守型】守点',exact:true}).click();
-    const editor=page.locator('#collectionDialog:modal');
+    const editor=page.locator('#appShell .collection-editor:visible');
     await editor.getByLabel('策略内容').fill(JSON.stringify({...EXAMPLE,rules:[]}));
-    await editor.getByRole('button',{name:'保存'}).click();await editor.waitFor({state:'hidden'});
+    await editor.getByRole('button',{name:'保存'}).click();await page.locator('#fileLibrary .collection-feedback').getByText('已保存。').waitFor();
     const newer=(await (await page.request.get(origin+'/api/loadout')).json()).version;
     assert.notEqual(newer.id,version.id);
     await navigateTo(page,'/history');

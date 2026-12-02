@@ -36,7 +36,7 @@ enemyWeapon 用 eq 读取对手当前武器，取值为 normal、shotgun、laser
 
 首次提交成功时，无出战坦克的玩家会获得以昵称命名的默认坦克。已有出战坦克继续沿用，成功响应包含 tank 和 version。下一场默认使用该版本，已锁定的对局继续使用原版本。无效输入保留现有配置。玩家可在「策略管理」中编辑同一份策略。排位仍由玩家主动开始。
 
-旧客户端可按原权限向 /api/v1/strategy-drafts 上传。兼容响应保留 draft 字段；新上传会创建一个未绑定策略文件并计入 50 份额度。玩家可从坦克管理选择该文件。
+旧客户端可按原权限向 /api/v1/strategy-drafts 上传。兼容响应保留 draft 字段；新上传会创建一个未绑定策略文件并计入每账号 10 份策略额度（坦克上限为 5 辆）。玩家可从坦克管理选择该文件。
 
 个人密钥用于申请接入。重新生成会令旧值、全部工具授权和待批准申请失效。邀请码账号最晚到原邀请码到期。
 
@@ -169,6 +169,6 @@ rounds 含每局的 seed、spawnOrder（按出生位列出参赛槽位）、plac
 
 工具接入与策略文件
 用个人密钥作 Bearer，POST /api/v1/access，提交 name 和 scopes 数组。可选 history、strategies、tanks、practice、ranked、simulate。保存返回的 id 和 requestSecret，请玩家核对申请编号并在「AI 接入」中批准。在 15 分钟内 POST /api/v1/access/{id}/claim，正文 {"requestSecret":"申请返回的私密值"}。pending 时稍后查询，active 时安全保存一次返回的 token，用于后续业务请求。
-GET /api/v1/account/collection/files、/tanks 查询本人资源（tanks 的完整路径为 /api/v1/account/collection/tanks）。在集合 POST 创建，指定 /{id} 后 PATCH 修改、DELETE 删除。文件字段 name、style（进攻型、防守型、均衡型）、versionName、source（JSON 字符串）；name 不含风格前缀。新建时省略 name 会分配「策略1」这样的编号，页面自动在名称前显示【风格】。按委托给文件贴标签，更新原文件应 PATCH 同一 id。GET files/{id}/versions 查历史。坦克支持 name、skin（dawn/frost/forge）、fileId（null 解除）、ranked。练习用 POST /api/v1/account/practice/batches，排位用 POST /api/v1/account/challenges，沿用网页校验和额度。排位重试请复用 Idempotency-Key。
+GET /api/v1/account/collection/files、/tanks 查询本人资源（tanks 的完整路径为 /api/v1/account/collection/tanks）。在集合 POST 创建，指定 /{id} 后 PATCH 修改、DELETE 删除。每个账号最多创建 10 份策略和 5 辆坦克。达到上限时创建返回 409，已有资源仍可修改。文件字段 name、style（进攻型、防守型、均衡型）、versionName、source（JSON 字符串）；name 不含风格前缀。新建时省略 name 会分配「策略1」这样的编号，页面自动在名称前显示【风格】。按委托给文件贴标签，更新原文件应 PATCH 同一 id。GET files/{id}/versions 查历史。坦克支持 name、skin（dawn/frost/forge）、fileId（null 解除）、ranked。练习用 POST /api/v1/account/practice/batches，排位用 POST /api/v1/account/challenges，沿用网页校验和额度。排位重试请复用 Idempotency-Key。
 GET /api/v1/account/challenges/{id} 可读取本人的排位进度，GET /api/v1/account/history 及 /api/v1/account/history/stats 可查本人历史及统计。创建练习批次请传 tank、version 和可复用的 requestId。
 按 type=all 分页查本人对局，筛选 match.strategyRef.fileId 与 revisionId，下载回放核对本人槽位和局次，引用实际证据，按风格优化并更新同一文件。旧场可能缺少关联或决策，应如实说明。当前三人赛兼容 v1/v2，默认瞄准最近存活敌人；校验能用与实战效果分开说明。

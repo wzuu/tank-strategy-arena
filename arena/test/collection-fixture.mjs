@@ -51,10 +51,20 @@ export async function testCollection({postgres,origin,request}){
   const imported=await ok(web('/api/collection/files','POST',{importId:legacyId}));
   assert.equal((await ok(web('/api/collection/files'))).files.find(f=>f.id===imported.id).name,'策略3');
   for(const file of [...unnamed,imported])await ok(web('/api/collection/files/'+file.id,'DELETE'));
-  // Seed 49 files so the two real endpoint requests race for the final slot.
-  await postgres.query("INSERT INTO strategy_files(owner_id,name,style) SELECT $1,'文件'||n,'均衡型' FROM generate_series(1,49) n",[id]);
-  const create=()=>machine(base+'files',a.token,'POST',{name:'最后一份',source});
-  assert.deepEqual((await Promise.all([create(),create()])).map(r=>r.status).sort(),[200,409]);
+  // Seed 9 files so the two real endpoint requests race for the final slot.
+  await postgres.query("INSERT INTO strategy_files(owner_id,name,style) SELECT $1,'文件'||n,'均衡型' FROM generate_series(1,9) n",[id]);
+  const finalFile={name:'最后一份',source};
+  assert.deepEqual((await Promise.all([machine(base+'files',a.token,'POST',finalFile),web('/api/collection/files','POST',finalFile)])).map(r=>r.status).sort(),[200,409]);
+  const extraArchive=randomUUID();
+  await postgres.query("INSERT INTO legacy_strategy_imports(id,owner_id,name,digest,rule_version,strategy,created_at) VALUES($1,$2,'旧策略','old','old',$3,now())",[extraArchive,id,EXAMPLE]);
+  await ok(web('/api/collection/files','POST',{importId:extraArchive}),409);
+  for(const name of ['丙','丁'])await ok(web('/api/collection/tanks','POST',{name}));
+  const finalTank={name:'最后一辆'};
+  assert.deepEqual((await Promise.all([web('/api/collection/tanks','POST',finalTank),machine(base+'tanks',a.token,'POST',finalTank)])).map(r=>r.status).sort(),[200,409]);
+  await ok(web('/api/collection/tanks/'+left.id,'PATCH',{name:'满额仍可编辑'}));
+  await ok(web('/api/collection/tanks/'+left.id,'DELETE'));
+  await ok(machine(base+'tanks',a.token,'POST',{name:'替补'}));
+
   await ok(web('/api/tools/'+a.id,'DELETE'));await ok(machine(base+'tanks',a.token),401);
   await ok(machine('/api/v1/training/matches',b.token));await ok(machine('/api/v1/training/matches',master),401);
   const pending=await ok(machine('/api/v1/access',master,'POST',{name:'等待中',scopes:['history']}),201);

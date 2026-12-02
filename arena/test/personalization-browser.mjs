@@ -10,12 +10,12 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
   try {
     await page.goto(origin+'/workbench');
     await navigateTo(page,'/tanks');
-    const tank=page.locator('#tankLibrary article button').first();
+    const tank=page.locator('#tankLibrary .collection-items button').first();
     await tank.click();
-    await page.locator('#collectionDialog [data-skin=frost]').click();
-    await page.locator('#collectionDialog').getByRole('button',{name:'保存',exact:true}).click();
-    await page.locator('#tankLibrary').getByAltText('霜境前哨').first().waitFor();
-    await page.reload();await tank.click();assert.equal(await page.locator('#collectionDialog [aria-pressed=true]').getAttribute('data-skin'),'frost');
+    await page.locator('#appShell .collection-editor [data-skin=frost]').click();
+    await page.locator('#appShell .collection-editor').getByRole('button',{name:'保存',exact:true}).click();
+    await page.locator('#tankLibrary .collection-items').getByAltText('霜境前哨').first().waitFor();
+    await page.reload();await tank.click();assert.equal(await page.locator('#tankLibrary .skin-cards [aria-pressed=true]').getAttribute('data-skin'),'frost');
     await page.keyboard.press('Escape');
     await navigateTo(page,'/workbench');
     assert.equal(await page.locator('#versionList').count(),0);
@@ -58,18 +58,18 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
       await page.getByRole('button',{name:'测试账号 A',exact:true}).click();
       await page.waitForFunction(()=>document.body.classList.contains('signed-in'));
       await navigateTo(page,'/tanks');
-      await page.locator('#tankLibrary article button').first().click();
+      await page.locator('#tankLibrary .collection-items button').first().click();
     };
     await login();
-    await page.locator('#collectionDialog [data-skin=forge]').click();
-    await page.locator('#collectionDialog').getByRole('button',{name:'保存',exact:true}).click();
-    await page.locator('#tankLibrary').getByAltText('赤炉之心').first().waitFor();
+    await page.locator('#appShell .collection-editor [data-skin=forge]').click();
+    await page.locator('#appShell .collection-editor').getByRole('button',{name:'保存',exact:true}).click();
+    await page.locator('#tankLibrary .collection-items').getByAltText('赤炉之心').first().waitFor();
     await page.setViewportSize({width:390,height:663});
     await page.locator('#appAvatar').click();
     await page.locator('#accountLogout').click();
     await page.locator('#loginPage').waitFor();
     await login();
-    assert.equal(await page.locator('#collectionDialog [aria-pressed=true]').getAttribute('data-skin'),'forge');
+    assert.equal(await page.locator('#tankLibrary .skin-cards [aria-pressed=true]').getAttribute('data-skin'),'forge');
     assert.deepEqual(errors,[]);
   } finally {await context.close();}
 }

@@ -1,3 +1,4 @@
+import {MAX_STRATEGIES} from '../public/collection-limits.mjs';
 import {starterFiles} from './starter-strategies.mjs';
 import {transaction} from './db.mjs';
 import {HttpError,displayName,strategyData,uuid} from './validation.mjs';
@@ -62,10 +63,14 @@ export async function editCollection(db,user,kind,id,method,body) {
   });
 }
 // Writers hold the collection lock while choosing and assigning the next free name.
+async function requireFileSpace(client,user){
+  const {rows:[count]}=await client.query('SELECT count(*)::int AS n FROM strategy_files WHERE owner_id=$1 AND NOT deleted',[user]);
+  if(count.n>=MAX_STRATEGIES)throw new HttpError(409,'每个账号最多保存 '+MAX_STRATEGIES+' 个策略。');
+}
 async function nextStrategyName(client,user){
-  const {rows:[available]}=await client.query(`SELECT '策略'||n AS name FROM generate_series(1,51) AS n
+  const {rows:[available]}=await client.query(`SELECT '策略'||n AS name FROM generate_series(1,$2::int) AS n
     WHERE NOT EXISTS(SELECT FROM strategy_files WHERE owner_id=$1 AND NOT deleted AND name='策略'||n)
-    ORDER BY n LIMIT 1`,[user]);
+    ORDER BY n LIMIT 1`,[user,MAX_STRATEGIES]);
   return available.name;
 }
 export async function editInTransaction(client,user,kind,id,method,body){
@@ -94,8 +99,7 @@ export async function editInTransaction(client,user,kind,id,method,body){
     const {rows:[a]}=await client.query('SELECT * FROM legacy_strategy_imports WHERE owner_id=$1 AND id=$2',[user,body.importId]);
     if(!a)throw new HttpError(404,'找不到历史策略。');
     if(a.file_id)return {id:a.file_id};
-    const {rows:[count]}=await client.query('SELECT count(*)::int AS n FROM strategy_files WHERE owner_id=$1 AND NOT deleted',[user]);
-    if(count.n>=50)throw new HttpError(409,'每个账号最多保存 50 个策略文件。');
+    await requireFileSpace(client,user);
     const f=(await client.query("INSERT INTO strategy_files(owner_id,name,style) VALUES($1,$2,'均衡型') RETURNING id",[user,await nextStrategyName(client,user)])).rows[0];
     const r=(await client.query('INSERT INTO file_revisions(file_id,name,digest,strategy,created_at) VALUES($1,$2,$3,$4,$5) RETURNING id',[f.id,a.name,a.digest,a.strategy,a.created_at])).rows[0];
     await client.query('UPDATE strategy_files SET revision_id=$2 WHERE id=$1',[f.id,r.id]);
@@ -112,12 +116,11 @@ export async function editInTransaction(client,user,kind,id,method,body){
   }
   const data=!old || body.source!==undefined ? strategyData(body.source) : null;
   const parsed=data?JSON.parse(data.strategy):old.strategy;
+  if(!id)await requireFileSpace(client,user);
   const name=displayName(body.name??old?.name??await nextStrategyName(client,user));
   const style=body.style??old?.style??'均衡型';
   if(!styles.includes(style))throw new HttpError(422,'策略类型应为进攻型、防守型或均衡型。');
   if(!id){
-    const {rows:[count]}=await client.query('SELECT count(*)::int AS n FROM strategy_files WHERE owner_id=$1 AND NOT deleted',[user]);
-    if(count.n>=50)throw new HttpError(409,'每个账号最多保存 50 个策略文件。');
     id=(await client.query('INSERT INTO strategy_files(owner_id,name,style) VALUES($1,$2,$3) RETURNING id',[user,name,style])).rows[0].id;
   }
   let revision=old?.revision;

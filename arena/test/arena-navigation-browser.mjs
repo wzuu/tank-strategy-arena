@@ -75,11 +75,11 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await assertFirstScreen();
     await nav('/workbench');
     await page.getByRole('button',{name:'新建策略'}).click();
-    const dialog=page.locator('#collectionDialog:modal');
+    const dialog=page.locator('#appShell .collection-editor:visible');
     await dialog.getByLabel('策略内容').fill(JSON.stringify(EXAMPLE));
     const fileRequest=responseAt('/api/collection/files');
     await dialog.getByRole('button',{name:'保存'}).click();
-    const file=await (await fileRequest).json();await dialog.waitFor({state:'hidden'});
+    const file=await (await fileRequest).json();await page.locator('#fileLibrary .collection-feedback').getByText('已保存。').waitFor();
     await nav('/tanks');
     await page.getByRole('button',{name:'创建坦克'}).click();
     await dialog.getByLabel('名称',{exact:true}).fill('测试玩家 C');
@@ -87,7 +87,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
     const tankRequest=responseAt('/api/collection/tanks');
     await dialog.getByRole('button',{name:'保存'}).click();
     const createdTank=await (await tankRequest).json();
-    await dialog.waitFor({state:'hidden'});
+    await page.locator('#tankLibrary .collection-feedback').getByText('已保存。').waitFor();
     const tank={id:createdTank.id,name:'测试玩家 C'};
     await nav('/');
     assert.equal(new URL(page.url()).pathname,'/');

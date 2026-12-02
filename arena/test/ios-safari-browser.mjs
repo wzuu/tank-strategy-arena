@@ -216,12 +216,12 @@ async function run() {
   await until(()=>visible('#prepareStrategy'),'new player without a strategy');
   await nav('/tanks');
   await tap('#tankLibrary .action-group button');
-  const form='#collectionDialog:modal ';
+  const form='#tankLibrary .collection-editor ';
   $(form+'input').value='测试车';
   const file=$(form+'select');file.selectedIndex=1;
   check(Boolean(file.value),'starter strategy missing');
   await tap(form+'button[type=submit]');
-  await until(()=>!visible(form.trim())&&visible('#tankLibrary article'),'saved tank');
+  await until(()=>$('#tankLibrary .collection-feedback').textContent==='已保存。','saved tank');
   await nav('/');
   await until(()=>visible('#queue') && !$('#queue').disabled,'prepared player rank button');
   window.scrollTo(0,0);

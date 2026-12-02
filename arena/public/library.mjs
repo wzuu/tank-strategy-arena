@@ -1,6 +1,7 @@
 import {EXAMPLE,LIMITS} from './generated/strategy-spec.mjs';
 import {strategyLabel,nextStrategyName} from './strategy-label.mjs';
 import {skinPicker} from './skin-picker.mjs';
+import {MAX_TANKS,MAX_STRATEGIES} from './collection-limits.mjs';
 import {skinNames} from './skins.mjs';
 
 function node(tag,text){
@@ -21,7 +22,7 @@ function button(label,click){
 }
 
 export function library({state,api,reload}){
-  const dialog=document.getElementById('collectionDialog');
+  const selection=new Map();
   let sequence=0;
   async function render(path,focusId){
     const fileMode=path==='/workbench',kind=fileMode?'files':'tanks';
@@ -31,35 +32,58 @@ export function library({state,api,reload}){
     const [files,tanks]=await Promise.all(['files','tanks'].map(async k=>(await api('/api/collection/'+k))[k]));
     if(seq!==sequence||location.pathname!==path||state.user?.id!==owner)return;
     const items=fileMode?files:tanks;
-    const list=node('div'),actions=node('div'),notice=node('p');
-    list.className='library-list';actions.className='action-group';notice.setAttribute('role','status');
-    const add=button(fileMode?'新建策略':'创建坦克',()=>edit(null));
-    const refresh=button('刷新',async()=>{try{await render(path);}catch(e){notice.textContent=e.message;}});
-    actions.append(add,refresh);
-    area.replaceChildren(actions,notice,list);
-    let focusTarget=add;
+    const limit=fileMode?MAX_STRATEGIES:MAX_TANKS,unit=fileMode?'份策略':'辆坦克';
+    const key=owner+'/'+kind;
+    const list=node('div'),rail=node('aside'),toolbar=node('header'),editor=node('section'),notice=node('p');
+    rail.className='collection-rail';list.className='collection-items';toolbar.className='collection-heading';
+    editor.className='collection-editor';editor.setAttribute('aria-label',fileMode?'策略编辑':'坦克编辑');
+    notice.className='collection-feedback';notice.setAttribute('role','status');
+    const buttons=new Map();let dirty=false,pending=false,selected=null;
+    const allowChange=()=>!pending && (!dirty || confirm('放弃尚未保存的修改？'));
+    const add=button(fileMode?'新建策略':'创建坦克',()=>{if(allowChange())edit(null,true);});
+    add.disabled=items.length>=limit;
+    const refresh=button('刷新',async()=>{if(allowChange())try{await render(path,selected?.id);}catch(e){notice.textContent=e.message;}});
+    const actions=node('div');actions.className='action-group';actions.append(add,refresh);
+    toolbar.append(node('strong',fileMode?'我的策略':'我的坦克'),node('span',items.length+' / '+limit+' '+unit),actions);
+    const panes=node('div');panes.className='collection-panes';
+    rail.setAttribute('aria-label',fileMode?'策略列表':'坦克列表');rail.append(list);panes.append(rail,editor);
+    area.replaceChildren(toolbar,panes,notice);
     for(const item of items){
-      const b=button(fileMode?strategyLabel(item):item.name,()=>edit(item));
-      const row=node('article');
-      if(!fileMode && item.skin){
-        const image=new Image(76,42);image.src='/art-'+item.skin+'.webp';image.alt=skinNames[item.skin];row.append(image);
-      }
-      const bound=files.find(f=>f.id===item.file_id);
-      row.append(b,node('span',fileMode?(item.compatible?item.description:'需修改：'+item.reason):(bound?strategyLabel(bound):'未绑定策略')));
-      list.append(row);
-      if(item.id===focusId)focusTarget=b;
+      const b=button('',()=>{if(selected?.id!==item.id && allowChange())edit(item);});
+      const title=fileMode?strategyLabel(item):item.name;
+      b.setAttribute('aria-label',title);
+      if(fileMode){
+        const styleTag=node('span',item.style??'均衡型');styleTag.className='strategy-style';styleTag.dataset.style=item.style??'均衡型';
+        b.append(styleTag,node('strong',title.slice(title.indexOf('】')+1)));
+      }else b.append(node('strong',title));
+      if(!fileMode){
+        const bound=files.find(f=>f.id===item.file_id);
+        b.append(node('small',(item.ranked?'出战 · ':'')+(bound?strategyLabel(bound):'未绑定策略')));
+        if(skinNames[item.skin]){
+          const image=new Image();image.src='/art-'+item.skin+'.webp';image.alt=skinNames[item.skin];b.prepend(image);
+        }
+      }else if(!item.compatible)b.append(node('small','需要修正'));
+      buttons.set(item.id,b);list.append(b);
     }
-    if(!items.length)list.append(node('p',fileMode?'暂无策略。':'暂无坦克。'));
-    if(focusId!==undefined)focusTarget.focus();
-
-    function edit(item){
-      const title=document.getElementById('collectionTitle');
-      title.textContent=(item?'编辑':'新建')+(fileMode?'策略':'坦克');
-      const form=node('form');form.className='library-editor';
+    if(!items.length)list.append(node('p',fileMode?'暂无策略':'暂无坦克'));
+    const initial=items.find(i=>i.id===(focusId??selection.get(key)))??items[0];
+    function idle(){
+      dirty=false;selected=null;editor.replaceChildren(node('p',fileMode?'新建一份策略开始编辑。':'创建一辆坦克开始配置。'));
+      add.setAttribute('aria-pressed','false');
+    }
+    if(initial)edit(initial);else idle();
+    if(focusId!==undefined)(buttons.get(focusId)??add).focus({preventScroll:true});
+    function edit(item,focus=false){
+      selected=item;dirty=false;notice.textContent='';
+      if(item)selection.set(key,item.id);
+      for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(id===item?.id));
+      add.setAttribute('aria-pressed',String(!item));
+      const title=node('h2',(item?'编辑':'新建')+(fileMode?'策略':'坦克'));
+      const form=node('form');form.className='library-editor '+(fileMode?'file-editor':'tank-editor');form.oninput=()=>{dirty=true;};
       const name=node('input');
       const suggested=fileMode?nextStrategyName(files):'';
       name.required=true;name.maxLength=32;name.value=item?.name??suggested;
-      form.append(field('名称',name));
+      const fields=node('div');fields.className='editor-fields';fields.append(field('名称',name));form.append(fields);
       let payload;
       const error=node('p');error.className='editor-error';error.setAttribute('role','alert');
       if(fileMode){
@@ -71,18 +95,20 @@ export function library({state,api,reload}){
           const file=upload.files[0];if(!file)return;
           try{
             if(file.size>LIMITS.bytes)throw Error('策略文件最大为 32 KiB。');
-            source.value=await file.text();error.textContent='';
+            source.value=await file.text();dirty=true;error.textContent='';
           }catch(e){error.textContent=e.message;}
         };
-        form.append(field('策略风格',style),field('策略内容',source),field('导入 JSON',upload));
+        if(item && !item.compatible)form.append(node('p',item.reason));
+        fields.append(field('策略风格',style));
+        form.append(field('策略内容',source),field('导入 JSON',upload));
         payload=()=>({...(!item&&name.value===suggested?{}:{name:name.value}),style:style.value,...(!item||source.value!==initial?{source:source.value}:{})});
       }else{
         const file=select([['','未绑定'],...files.map(f=>[f.id,strategyLabel(f)])],item?.file_id);
         let skin=item?item.skin??'legacy':'dawn';
-        const cards=node('div');skinPicker(cards,skin,key=>{skin=key;},state.user?.colors);
+        const cards=node('div');skinPicker(cards,skin,key=>{skin=key;dirty=true;},state.user?.colors);
         const ranked=node('input');ranked.type='checkbox';ranked.checked=Boolean(item?.ranked);ranked.disabled=ranked.checked;
         const rankedLabel=field('设为出战坦克',ranked);rankedLabel.className='checkbox-field';
-        form.append(field('绑定策略',file),cards,rankedLabel);
+        fields.append(field('绑定策略',file));form.append(cards,rankedLabel);
         payload=()=>({
           name:name.value,
           ...(file.value!==(item?.file_id??'')?{fileId:file.value||null}:{}),
@@ -91,28 +117,28 @@ export function library({state,api,reload}){
       }
       const controls=node('div');controls.className='action-group editor-actions';
       const save=node('button','保存');save.type='submit';save.className='primary';
-      const cancel=button('取消',()=>dialog.close());
+      const cancel=button('取消',()=>{const back=item??items.find(i=>i.id===selection.get(key))??initial;if(back)edit(back);else idle();});
       if(item)controls.append(button('删除',()=>{if(confirm('删除「'+item.name+'」？'))update('DELETE');}));
       controls.append(cancel,save);
       form.append(error,controls);
       const url='/api/collection/'+kind+(item?'/'+item.id:'');
-      let pending=false;
+
       async function update(method){
         if(pending)return;
         pending=true;error.textContent='';
         for(const b of controls.children)b.disabled=true;
         try{
           const result=await api(url,method,method==='DELETE'?undefined:payload());
-          if(state.user?.id!==owner||location.pathname!==path||!dialog.contains(form))return;
-          dialog.close();
+          if(state.user?.id!==owner||location.pathname!==path||!form.isConnected)return;
+          dirty=false;
           await Promise.all([reload(),render(path,method==='DELETE'?null:result.id)]);
-        }catch(e){(dialog.open?error:notice).textContent=e.message;}
+          if(location.pathname===path)area.querySelector('[role=status]').textContent=method==='DELETE'?'已删除。':'已保存。';
+        }catch(e){(form.isConnected?error:area.querySelector('[role=status]')??notice).textContent=e.message;}
         finally{pending=false;for(const b of controls.children)b.disabled=false;}
       }
       form.onsubmit=e=>{e.preventDefault();update(item?'PATCH':'POST');};
-      dialog.oncancel=e=>{if(pending)e.preventDefault();};
-      dialog.querySelector('.editor-body').replaceChildren(form);
-      dialog.showModal();name.focus();
+      editor.replaceChildren(title,form);
+      if(focus)name.focus();
     }
   }
   return {render};

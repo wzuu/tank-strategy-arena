@@ -1,3 +1,4 @@
+import {MAX_TANKS} from '../public/collection-limits.mjs';
 import {editInTransaction,describe} from './collection.mjs';
 import {randomUUID} from 'node:crypto';
 import {HttpError,displayName,strategyData,uuid} from './validation.mjs';
@@ -13,9 +14,9 @@ export async function ownedTank(db,id,user) {
 export async function createTank(client,user,name,{reuseWhenFull=false}={}) {
   const cleanName=displayName(name);
   await client.query('SELECT pg_advisory_xact_lock(hashtext($1),2)',[user]);
-  if ((await client.query('SELECT count(*)::int AS count FROM tanks WHERE owner_id=$1 AND NOT archived',[user])).rows[0].count>=20) {
+  if ((await client.query('SELECT count(*)::int AS count FROM tanks WHERE owner_id=$1 AND NOT archived',[user])).rows[0].count>=MAX_TANKS) {
     if (reuseWhenFull) return (await client.query('SELECT id,name FROM tanks WHERE owner_id=$1 AND NOT archived ORDER BY created_at,id LIMIT 1',[user])).rows[0];
-    throw new HttpError(409,'每个账号最多创建 20 辆坦克。');
+    throw new HttpError(409,'每个账号最多创建 '+MAX_TANKS+' 辆坦克。');
   }
   return (await client.query('INSERT INTO tanks(id,owner_id,name) VALUES($1,$2,$3) RETURNING id,name',
     [randomUUID(),user,cleanName])).rows[0];

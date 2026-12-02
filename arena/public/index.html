@@ -239,19 +239,18 @@
     <section id="setupPage" class="route-page page-flow room-page" hidden>
       <header class="room-banner page-heading"><svg class="ic room-icon" aria-hidden="true"><use href="#i-shield"></use></svg><h1>新手配置</h1><a class="btn" data-route href="/">返回大厅</a></header>
       <div class="room-content">
-        <nav id="setupSteps" class="setup-steps" aria-label="配置步骤">
-          <button data-step="tank">选坦克</button><button data-step="skin">选皮肤</button><button data-step="file">选策略</button><button data-step="ai">AI 接入</button><button data-step="apply">应用与模拟</button>
-        </nav>
+        <p id="setupProgress" class="setup-progress" aria-live="polite"></p>
         <div class="card page-block setup-form" id="setupForm">
           <section data-panel="tank"><h2>选择一辆坦克</h2><label>我的坦克<select id="setupTank"></select></label><p id="setupCurrent"></p>
             <button id="setupCreate">创建坦克</button>
-            <button data-step="skin">继续选皮肤</button></section>
-          <section data-panel="skin" hidden><h2>选择皮肤</h2><p>车体和子弹使用同一套外观，应用后生效。</p><div id="setupSkins" class="skin-cards"></div><button data-step="file">继续选策略</button></section>
-          <section data-panel="file" hidden><h2>选择策略</h2><label>我的策略<select id="setupFile"></select></label><p id="setupFileDetail"></p><div class="row wrap"><button id="setupRefresh">刷新策略</button><button data-step="ai">用 AI 生成策略</button><button data-step="apply">核对配置</button></div></section>
+            </section>
+          <section data-panel="skin" hidden><h2>选择皮肤</h2><p>车体和子弹使用同一套外观，应用后生效。</p><div id="setupSkins" class="skin-cards"></div></section>
+          <section data-panel="file" hidden><h2>选择策略</h2><label>我的策略<select id="setupFile"></select></label><p id="setupFileDetail"></p><div class="row wrap"><button id="setupRefresh">刷新策略</button><button data-step="ai">用 AI 生成策略</button></div></section>
           <section data-panel="ai" hidden><h2>请 AI 写一份策略</h2><label>想要什么打法？<textarea id="setupIntent" placeholder="例如，敌人逼近时拉开距离再反击"></textarea></label>
             <button id="setupCopy">复制给 AI 的指令</button><p>已授权的工具可以直接上传。首次使用时，请在下方生成并复制个人 API 密钥，私下交给工具，再刷新申请、核对编号和所需权限并批准。</p>
             <div id="setupAccess"></div><button id="setupReturn">返回并刷新策略</button></section>
           <section data-panel="apply" hidden><h2>应用与模拟</h2><p id="setupSummary"></p><button id="setupApply">应用到这辆坦克</button><p id="setupSaved"></p><button id="setupPlay" hidden>用这套配置开始模拟</button></section>
+          <div class="setup-navigation"><button id="setupBack" type="button">上一步</button><button id="setupNext" type="button" class="primary">下一步</button></div>
           <p id="setupStatus" role="status"></p>
         </div>
       </div>
@@ -329,9 +328,6 @@
     </section>
   </main>
 </div>
-<dialog id="collectionDialog" class="modal collection-dialog" aria-labelledby="collectionTitle">
-  <h2 id="collectionTitle"></h2><div class="editor-body"></div>
-</dialog>
 <dialog id="setupCreateDialog" class="modal collection-dialog" aria-labelledby="setupCreateTitle">
   <h2 id="setupCreateTitle">新建坦克</h2>
   <form id="setupCreateForm" class="library-editor"><label>名称<input id="setupName" maxlength="32" required autocomplete="off"></label>

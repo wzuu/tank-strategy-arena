@@ -310,10 +310,10 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await testAiPromptBrowser(page,origin);
         await page.locator('#filesTab').click();
         await page.getByRole('button',{name:'新建策略'}).click();
-        const editor=page.locator('#collectionDialog:modal'),source=JSON.stringify({...EXAMPLE,rules:[]},null,2);
+        const editor=page.locator('#appShell .collection-editor:visible'),source=JSON.stringify({...EXAMPLE,rules:[]},null,2);
         await editor.locator('input[type=file]').setInputFiles({name:'strategy.json',mimeType:'application/json',buffer:Buffer.from(source)});
-        await page.waitForFunction(expected=>document.querySelector('#collectionDialog textarea').value===expected,source);
-        await editor.getByRole('button',{name:'保存'}).click();await editor.waitFor({state:'hidden'});
+        await page.waitForFunction(expected=>document.querySelector('#appShell .collection-editor textarea').value===expected,source);
+        await editor.getByRole('button',{name:'保存'}).click();await page.locator('#fileLibrary .collection-feedback').getByText('已保存。').waitFor();
         await navigateTo(page,'/history');
         await page.getByRole('button',{name:'回放',exact:true}).first().click();
         await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3);
@@ -327,7 +327,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         const second=await browser.newPage();
         await second.goto(origin+'/workbench');await signIn(second,'b');
         await second.getByRole('button',{name:'新建策略'}).click();
-        await second.locator('#collectionDialog').getByRole('button',{name:'保存'}).click();
+        await second.locator('#appShell .collection-editor').getByRole('button',{name:'保存'}).click();
         await second.locator('#fileLibrary').getByRole('button',{name:/【均衡型】策略/}).first().waitFor();
         await second.close();
         await navigateTo(page,'/history');
@@ -343,7 +343,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await signIn(mobile,'b');
         assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth===window.innerWidth),true);
         await mobile.locator('#accessTab').click();
-        await mobile.locator('#aiSettings summary').waitFor();
+        await mobile.locator('#copyAiKey').waitFor();
         assert.equal(await mobile.locator('#fileLibrary').isVisible(),false);
         await mobile.screenshot({path:join(tmpdir(),'tank-arena-mobile.png'),fullPage:true});
       } finally {await browser.close();}
