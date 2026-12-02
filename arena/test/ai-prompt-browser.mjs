@@ -85,8 +85,8 @@ export async function testAiPromptBrowser(page,origin) {
     await page.getByRole('button',{name:'测试玩家 A',exact:true}).waitFor();
     assert.equal(preparations,initialCount);
     assert.ok((await copyAiPrompt(page,origin))===first);
-    await page.locator('#appMenu').click();
-    await page.getByRole('button',{name:'退出登录',exact:true}).click();
+    await page.locator('#sessionLink').click();
+    await page.locator('#accountLogout').click();
     await page.waitForSelector('#googleLogin');
     const calls=preparations;
     const copies=await page.evaluate(()=>window.arenaTestClipboard.length);

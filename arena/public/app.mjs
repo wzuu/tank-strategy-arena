@@ -39,6 +39,14 @@ function showDialog(id) {
   }
   if (!$(id).open) $(id).showModal();
 }
+// The reverse proxy answers bursts with its own 429 page, so a rate limit can
+// arrive without a JSON body. Surface it as a throttle with a wait time instead
+// of a generic format error.
+function throttleError(response,message) {
+  const header=Number(response.headers.get('retry-after'));
+  const wait=Number.isFinite(header) && header>0 ? header : 60;
+  return Object.assign(new Error(message || '请求过于频繁，请稍后重试。'),{status:429,retryAfter:wait});
+}
 async function api(path, method='GET', value, signal, headers={}) {
   const response=await fetch(path,{method,signal,headers:value===undefined ? headers : {...headers,'Content-Type':'application/json'},
     body:value===undefined ? undefined : JSON.stringify(value)});
@@ -46,8 +54,12 @@ async function api(path, method='GET', value, signal, headers={}) {
   try {data=await response.json();}
   catch(cause) {
     if (cause.name==='AbortError') throw cause;
-    throw Object.assign(new Error('服务响应格式异常（HTTP '+response.status+'），请重试。',{cause}),{status:response.status});
+    if (response.status===429) throw throttleError(response);
+    const failure=new Error('服务响应格式异常（HTTP '+response.status+'），请重试。',{cause});
+    failure.status=response.status;
+    throw failure;
   }
+  if (response.status===429) throw throttleError(response,data?.error);
   if (!response.ok) throw Object.assign(new Error(data.error || '请求失败。'),{status:response.status});
   return data;
 }
@@ -254,8 +266,33 @@ let pendingRank=null;
 let waitingSince=0,replayFailure=null,progressError='',pendingTimer=0,readingPending=false;
 let accountKnown=false,loadoutReady=false,replacingAccount=false,accountCheck=null;
 let identityReadError='',loadoutReadError='',challengeReadError='',retryingArena=false;
+let throttleUntil=0,throttleTimer=0;
 function readFailure(label,error) {
   return label+'失败，请重新读取。'+(error.name==='TimeoutError'?'请求超时。':error.message || '');
+}
+// A throttle is temporary, so the arena owns the countdown instead of asking the
+// player to retry a request that is bound to fail again immediately.
+function throttled() {
+  return throttleUntil>Date.now();
+}
+function throttleWait() {
+  return Math.max(1,Math.ceil((throttleUntil-Date.now())/1000));
+}
+function beginThrottle(error) {
+  const seconds=Math.min(600,Math.max(1,Number(error.retryAfter) || 60));
+  throttleUntil=Date.now()+seconds*1000;
+  clearInterval(throttleTimer);
+  // Tick every second so the countdown visibly moves; stop as soon as it ends.
+  throttleTimer=setInterval(()=>{
+    if(!throttled()) clearThrottle();
+    showChallenge();
+  },1000);
+}
+function clearThrottle() {
+  if(!throttleUntil) return;
+  throttleUntil=0;
+  clearInterval(throttleTimer);
+  throttleTimer=0;
 }
 const identitySignal='arena-active-account';
 function announceAccount(user) {
@@ -339,7 +376,6 @@ function showChallenge() {
   const pending=Boolean(unfinished(match));
   const complete=match?.status==='completed';
   const finished=complete && (!match.has_replay || (liveId===match.id && liveFinished));
-  const needsStrategy=state.user && loadoutReady && challengesKnown && !version && !pending && (!complete || finished);
   const inMatch=pending || complete;
   // Mobile hides the scoreboard until a match actually exists, keeping the home screen calm.
   document.body.dataset.match=pending?'live':complete?'finished':'';
@@ -365,20 +401,24 @@ function showChallenge() {
     scoreboard.clear(own,inMatch?match.opponent:null,seats);
   }
 
-  // The hero panel shows exactly one primary action: ranked when a strategy exists,
-  // otherwise the AI prompt that produces one.
   const hasStrategy=Boolean(version) || inMatch;
-  $('queue').hidden=hasStrategy ? (!submittingChallenge && !pendingRank && !complete) : true;
-  text('queue',submittingChallenge?'正在准备对战':pending?'对战已受理':pendingRank?'确认上次排位':'开始排位');
-  $('queue').disabled=!accountKnown || retryingArena || submittingChallenge || pending || Boolean(state.user && (!loadoutReady || !challengesKnown || !version));
-  $('prepareStrategy').hidden=hasStrategy;
-  $('prepareStrategy').textContent=state.user?'复制 AI 提示词':'登录并获取策略';
+  const wait=throttled()?throttleWait():0;
+  $('queue').hidden=!hasStrategy || (!submittingChallenge && !pendingRank && finished && !wait);
+  const waitLabel=wait?'请等 '+wait+' 秒':'';
+  const retryLabel=challengeError?'重试排位':'';
+  text('queueLabel',submittingChallenge?'正在准备对战':pending?'对战已受理':
+    waitLabel || (pendingRank?'确认上次排位':retryLabel || '开始排位'));
+  $('queue').disabled=!accountKnown || retryingArena || submittingChallenge || pending || Boolean(wait) ||
+    !loadoutReady || !challengesKnown || !version;
+  $('prepareStrategy').hidden=hasStrategy || !loadoutReady;
   $('rankResult').hidden=!finished || submittingChallenge || Boolean(pendingRank);
-  $('rankAgain').disabled=submittingChallenge || !version;
+  text('rankAgain',waitLabel || retryLabel || '再战一场');
+  $('rankAgain').disabled=submittingChallenge || Boolean(wait) || !version;
   $('rankReplay').hidden=!match?.has_replay;
   const label=systemMatchLabel(match) || (match?rankedLabel(match):'排位挑战');
   let message=loadoutChanged?'下一场的出战策略已更新。':'';
   if (submittingChallenge) message='正在准备对战。';
+  else if (wait) message='请求过于频繁，倒计时结束后可重试。';
   else if (state.user && !challengesKnown) message='正在读取排位状态…';
   else if (match?.status==='queued') message=label+'，已创建，等待服务端模拟。';
   else if (match?.status==='running') message=label+'，正在模拟，结束后自动结算。';
@@ -402,9 +442,16 @@ function showChallenge() {
     text('rankMatchup','');text('rankScore','');text('rankChange','');$('rankRounds').replaceChildren();delete $('rankRounds').dataset.match;
   }
   const readError=identityReadError || loadoutReadError || challengeReadError;
-  text('queueStatus',readError || challengeError || message);
+  const feedback=wait?message:readError || challengeError || message;
+  if ($('queueStatus').textContent!==feedback) text('queueStatus',feedback);
+  // A failed launch must be visibly distinct from an idle arena, so mark the
+  // status line whenever the last attempt was rejected or throttled.
+  $('queueStatus').classList.toggle('bad',Boolean((readError || challengeError) && !wait));
+  $('queueStatus').classList.toggle('warn',Boolean(wait));
   $('retryArena').hidden=!readError && !retryingArena;
   $('retryArena').disabled=retryingArena;
+  $('retryLogin').hidden=accountKnown || (!identityReadError && !retryingArena);
+  $('retryLogin').disabled=retryingArena;
   text('retryArena',retryingArena?'正在重新读取…':'重新读取出战状态');
   showRankWaiting(match);
   showHomeStanding();
@@ -474,6 +521,8 @@ async function refreshChallenge() {
   await openLiveMatch();
   } catch(error) {
     if(request===challengeRequest) {
+      // A burst limit on a read is transient; the poll retries it. Only launch
+      // attempts own the countdown, so a background read never locks the arena.
       challengeReadError=readFailure('排位状态读取',error);
       showChallenge();
     }
@@ -532,6 +581,7 @@ async function initAccount() {
   // Desktop keeps the account button in the action bar; phones show a round avatar.
   buttonLabel('sessionLink',user?user.nickname:'登录');
   $('appAvatar').hidden=!user;
+  $('logout').hidden=!user;
   if (user) {
     const initial=(user.nickname || '?').trim().slice(0,1).toUpperCase();
     text('appAvatarText',initial);
@@ -1048,12 +1098,15 @@ bind('devLogin','click',async e=>{
   const choice=e.target.dataset.dev;
   if (choice) {await api('/api/dev-session','POST',{choice});location.reload();}
 });
-const logoutButton=$('logout');
-if (logoutButton) bind('logout','click',async()=>{
+async function logout() {
   await api('/api/auth/logout','POST',{});
   announceAccount(null);
   reloadAccount();
-});
+}
+bind('logout','click',logout,'sessionFeedback');
+bind('accountLogout','click',logout,'sessionFeedback');
+bind('sessionLink','click',()=>showDialog('sessionDialog'),'sessionFeedback');
+bind('appAvatar','click',()=>showDialog('sessionDialog'),'sessionFeedback');
 // Signed-out visitors see a dedicated login screen instead of the app shell.
 function showLogin() {
   document.body.classList.add('signed-out');
@@ -1064,8 +1117,10 @@ function showLogin() {
 async function submitChallenge() {
   if (!accountKnown) return;
   if (!state.user) return showLogin();
+  if (throttled()) {showChallenge();return;}
   const loadout=guide.selection();
   if (!loadoutReady || !challengesKnown || !loadout || submittingChallenge || unfinished(state.challenge)) return;
+  const previousRequest=pendingRank;
   challengeError='';
   submittingChallenge=true;
   challengeRequest++;
@@ -1078,18 +1133,27 @@ async function submitChallenge() {
     }
     const {match}=await api('/api/challenges','POST',{},AbortSignal.timeout(15000),{'Idempotency-Key':pendingRank.key});
     if (replacingAccount) return;
+    clearThrottle();
     rememberChallenge(match);
     pendingRank=null;
     writeStored('pending-rank',null);
     // Fetch the accepted match immediately. Fast jobs can already have a replay.
     clearTimeout(pendingTimer);pendingTimer=0;
   } catch(error) {
-    if([400,401,403,404,409,422].includes(error.status) || error.message==='排位已暂停。' ||
-      (error.status===429 && error.message.includes('主动发起'))) {
+    if(error.status===429 && error.message.includes('主动发起')) {
+      // The daily launch cap is a business rule, not a burst throttle.
       pendingRank=null;writeStored('pending-rank',null);
       challengeError=error.message;
-    } else if(error.status===429) challengeError=error.message+' 可稍后确认上次排位。';
-    else challengeError=pendingRank?'暂未确认排位请求。可重试上次请求，以同一编号确认结果。':'暂时无法确认登录状态，请重新发起排位。';
+    } else if(error.status===429) {
+      // This attempt was rejected. Keep the key only if an earlier attempt is
+      // still unconfirmed and may have created a match.
+      pendingRank=previousRequest;writeStored('pending-rank',previousRequest);
+      beginThrottle(error);
+      challengeError='';
+    } else if([400,401,403,404,409,422].includes(error.status) || error.message==='排位已暂停。') {
+      pendingRank=null;writeStored('pending-rank',null);
+      challengeError=error.message;
+    } else challengeError=pendingRank?'暂未确认排位请求。可重试上次请求，以同一编号确认结果。':'暂时无法确认登录状态，请重新发起排位。';
   } finally {
     submittingChallenge=false;
     schedulePendingRead(0);
@@ -1097,7 +1161,7 @@ async function submitChallenge() {
     void openLiveMatch();
   }
 }
-bind('retryArena','click',async()=>{
+async function retryArenaRead() {
   if(retryingArena) return;
   retryingArena=true;showChallenge();
   try {
@@ -1105,7 +1169,9 @@ bind('retryArena','click',async()=>{
     else if(state.user) await Promise.all([loadLoadout(),refreshChallenge()]);
   } catch(error) {accountReadFailed(error);}
   finally {retryingArena=false;showChallenge();}
-},'queueStatus');
+}
+bind('retryArena','click',retryArenaRead,'queueStatus');
+bind('retryLogin','click',retryArenaRead);
 bind('queue','click',submitChallenge,'queueStatus');
 // Without a strategy the hero action becomes the AI prompt that produces one.
 bind('prepareStrategy','click',async()=>{
@@ -1176,6 +1242,16 @@ try {
   sessionStorage.removeItem('arena-login-return');
   if (location.pathname==='/' && pages.has(back)) history.replaceState(null,'',back+location.search);
 } catch { /* Login can still return to the arena when storage is unavailable. */ }
+const mobileLayout=matchMedia('(max-width:959px) and (min-height:541px), (max-width:959px) and (orientation:portrait)');
+function positionRankAction() {
+  const queue=$('queue');
+  const mobile=mobileLayout.matches;
+  queue.className=mobile?'hero-cta':'btn primary';
+  if(mobile) $('heroActions').prepend(queue);
+  else $('desktopActions').insertBefore(queue,$('sessionLink'));
+}
+mobileLayout.addEventListener('change',positionRankAction);
+positionRankAction();
 mountRoute(location.pathname);
 $('samplePractice').disabled=false;
 text('rulesText',RULE_TEXT);
@@ -1202,12 +1278,16 @@ initAccount().catch(accountReadFailed);
 let cycles=0;
 let refreshing=false;
 setInterval(async()=>{
-  if (!state.user || document.hidden || refreshing) return;
+  if (!state.user || document.hidden || refreshing || throttled()) return;
   refreshing=true;
   try {
     if (!await verifyAccount()) return;
     const [,changed]=await Promise.all([pendingTimer || readingPending ? null : refreshChallenge(),refreshHistory(),loadLoadout(true)]);
     if (changed || ++cycles%4===0) await refreshBoard();
-  } catch(error) {text('accountFeedback',error.message);}
+  } catch(error) {
+    // Polling is best effort; a rejected refresh must never blank the arena or
+    // overwrite the visible launch feedback.
+    if (error.status!==429) text('accountFeedback',error.message);
+  }
   finally {refreshing=false;}
 },3000);

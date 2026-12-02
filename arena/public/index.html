@@ -53,6 +53,7 @@
           <button type="button" data-dev="b">测试账号 B</button>
           <button type="button" data-dev="c">测试账号 C</button>
         </div>
+        <button id="retryLogin" type="button" hidden>重新读取登录状态</button>
         <p id="accountFeedback" class="login-feedback" role="status"></p>
       </div>
     </div>
@@ -72,9 +73,9 @@
       <span><b id="arenaTank">正在读取出战信息…</b></span>
       <span id="arenaVersion" class="loadout-version"></span>
     </div>
-    <div class="action-bar-actions">
+    <div class="action-bar-actions" id="desktopActions">
       <button type="button" class="btn" id="copyAiPromptBar"><svg class="ic" aria-hidden="true"><use href="#i-copy"></use></svg><span>复制 AI 提示词</span></button>
-      <button id="queueDesktop" class="btn primary" type="button" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始排位</span></button>
+
       <button type="button" class="btn" id="sessionLink"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg><span>登录</span></button>
     </div>
   </header>
@@ -95,15 +96,19 @@
           <strong id="heroTank">正在读取出战信息…</strong>
           <small id="heroVersion"></small>
         </div>
-        <div class="hero-actions">
+        <div class="hero-actions" id="heroActions">
           <button id="queue" class="hero-cta" type="button" disabled hidden>
-            <svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始排位</span>
+            <svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span id="queueLabel">开始排位</span>
           </button>
           <button id="prepareStrategy" class="hero-cta" type="button" hidden>
             <svg class="ic" aria-hidden="true"><use href="#i-copy"></use></svg><span>复制 AI 提示词</span>
           </button>
         </div>
       </div>
+        <div class="rank-feedback">
+          <p id="queueStatus" class="notice" role="status"></p>
+          <button id="retryArena" type="button" hidden>重新读取出战状态</button>
+        </div>
       <div class="dashboard">
         <div class="dashboard-main">
           <section class="battle-card card" aria-label="对战地图与回放">
@@ -188,8 +193,6 @@
                 </details>
                 <details id="lockedStrategy" class="replay-detail" hidden><summary id="lockedDigest"></summary><p>版本 ID <code id="lockedId"></code></p></details>
                 <details id="roundEvents" class="replay-detail" hidden><summary id="latestRoundResult">已结束局次</summary><ol id="clipEvents"></ol></details>
-                <p id="queueStatus" class="notice" role="status"></p>
-                <button id="retryArena" type="button" hidden>重新读取出战状态</button>
               </section>
             </div>
           </section>
@@ -314,6 +317,13 @@
     </section>
   </main>
 </div>
+<dialog id="sessionDialog" aria-labelledby="sessionTitle">
+  <header class="m-hd"><h2 id="sessionTitle">账号</h2><form method="dialog"><button type="submit" autofocus>关闭</button></form></header>
+  <div class="m-bd">
+    <button id="accountLogout" type="button">退出登录</button>
+    <p id="sessionFeedback" role="status"></p>
+  </div>
+</dialog>
 <dialog id="workbench" class="modal " aria-labelledby="workbenchTitle">
   <header class="m-hd"><h2 id="workbenchTitle"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg>策略工作台</h2><form method="dialog"><button  class="btn sq" id="close-workbench" aria-label="关闭" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span></span></button></form></header>
   <div class="m-bd"><div class="row wrap">

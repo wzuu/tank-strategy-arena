@@ -41,8 +41,8 @@ export async function testArenaNavigation(browser,origin,device={}) {
   },frame);
   async function assertFirstScreen() {
     const limit=page.viewportSize().height;
-    for (const id of ['battle','queue']) {
-      const box=await page.locator('#'+id).boundingBox();
+    for (const id of ['battle', '#queue:not([hidden]), #prepareStrategy:not([hidden])']) {
+      const box=await page.locator(id==='battle'?'#battle':id).boundingBox();
       assert.ok(box && box.width>40 && box.y>=0 && box.y+box.height<=limit,id+' should fit on the first screen');
     }
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),page.viewportSize().width);
@@ -61,33 +61,29 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await page.goto(origin);
     assert.ok(await page.locator('#queue').isDisabled());
     loadIdentity();
-    await assertFirstScreen();
-    if (!device.isMobile) {
-      const desktopNav=await page.locator('#siteNav').boundingBox();
-      assert.ok(desktopNav.y<100);
-      await page.setViewportSize(mobileViewport);
-    }
-    // Phones navigate through a slide-in drawer opened by the round menu button.
-    const drawerClosed=await page.evaluate(()=>!document.body.classList.contains('drawer-open'));
-    assert.ok(drawerClosed,'drawer should start closed');
-    await openDrawer(page);
-    const drawerBox=await page.locator('#siteNav').boundingBox();
-    assert.ok(drawerBox && drawerBox.width>200,'drawer should slide in with the navigation');
-    await page.locator('#appDrawerBackdrop').click({position:{x:5,y:5}});
-    await page.waitForFunction(()=>!document.body.classList.contains('drawer-open'));
-    await assertFirstScreen();
-    await page.locator('#queue').click();
+    await page.locator('#loginPage').waitFor();
+    assert.equal(await page.locator('#appShell').isVisible(),false);
     const loadTanks=await holdResponse('/api/loadout');
     await page.getByRole('button',{name:'测试账号 C',exact:true}).click();
     await page.waitForFunction(()=>document.getElementById('sessionLink')?.textContent.includes('C'));
     assert.ok(await page.locator('#queue').isDisabled());
     assert.equal(await page.locator('#prepareStrategy').isVisible(),false);
     loadTanks();
+    await page.locator('#workbenchPage').waitFor({state:'hidden'});
+    if (!device.isMobile) {
+      const desktopNav=await page.locator('#siteNav').boundingBox();
+      assert.ok(desktopNav.y<100);
+      await page.setViewportSize(mobileViewport);
+    }
     await page.locator('#prepareStrategy').waitFor();
     assert.deepEqual(posts,[]);
-    // Without a strategy the hero action copies the AI prompt instead of navigating.
-    await page.locator('#prepareStrategy').click();
-    assert.equal(new URL(page.url()).pathname,'/');
+    await openDrawer(page);
+    const drawerBox=await page.locator('#siteNav').boundingBox();
+    assert.ok(drawerBox && drawerBox.width>200);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>!document.body.classList.contains('drawer-open'));
+    await assertFirstScreen();
+    await nav('/workbench');
     assert.match(await page.locator('#guideSelection').textContent(),/尚无出战策略可复制或导出/);
     assert.equal(await page.locator('#currentVersionActions').isVisible(),false);
     await page.locator('#guideImport').click();
@@ -172,15 +168,16 @@ export async function testArenaNavigation(browser,origin,device={}) {
     assert.equal(next.participants.length,3);
     await settledMatch(page,origin,next.id);
     const other=await context.newPage();
+    await other.setViewportSize(mobileViewport);
     await other.goto(origin+'/history');
     await other.locator('#historyMember').waitFor();
-    await other.locator('#sessionLink').click();
-    await other.locator('#logout').click();
+    await other.locator('#appAvatar').click();
+    await other.locator('#accountLogout').click();
     await page.waitForFunction(()=>document.getElementById('arenaTank')?.textContent==='尚未登录');
     assert.equal(await page.locator('#rankResult').isVisible(),false);
     assert.equal(await page.locator('#replayControls').isVisible(),false);
     await page.goto(origin+'/training-api');
-    await other.locator('#historyLogin').click();
+    await other.locator('#loginPage').waitFor();
     await other.getByRole('button',{name:'测试账号 B',exact:true}).click();
     await other.locator('#historyMember').waitFor();
     await page.goBack();

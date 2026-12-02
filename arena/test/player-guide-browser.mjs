@@ -6,7 +6,7 @@ import {EXAMPLE} from '../src/strategy-spec.mjs';
 import {captureClipboard,copyAiPrompt} from './ai-prompt-browser.mjs';
 import {openManualTools} from './next-practice-browser.mjs';
 import {testReplayDisplay} from './replay-display-browser.mjs';
-import {settledMatch} from './arena-navigation-browser.mjs';
+import {navigateTo,settledMatch,signIn} from './arena-navigation-browser.mjs';
 import {checkExportFailures,checkVersionExport} from './strategy-export-browser.mjs';
 
 export async function testPlayerGuide(browser,origin) {
@@ -26,7 +26,9 @@ export async function testPlayerGuide(browser,origin) {
   try {
     await page.addInitScript(captureClipboard);
     await page.goto(origin+'/workbench');
-    await page.locator('#guideGuest').waitFor();
+    await page.locator('#loginPage').waitFor();
+    assert.equal(await page.locator('#appShell').isVisible(),false);
+    await signIn(page,'c');
     await page.screenshot({path:join(tmpdir(),'tank-arena-guide-desktop.png')});
     assert.ok((await page.request.get(origin+'/training-api')).ok());
     await page.setViewportSize({width:390,height:844});
@@ -36,13 +38,8 @@ export async function testPlayerGuide(browser,origin) {
     await openManualTools(page);
     await page.locator('#guideImport').click();
     await page.locator('#strategy').fill(manual);
-    await page.locator('#submitStrategy').click();
-    await page.locator('#close-account').click();
-    await page.locator('#workbench[open]').waitFor();
-    assert.equal(await page.locator('#strategy').inputValue(),manual);
     const manualResponse=responseAt('/api/strategies');
     await page.locator('#submitStrategy').click();
-    await page.getByRole('button',{name:'测试账号 C',exact:true}).click();
     const baseline=await (await manualResponse).json();
     await page.locator('#currentVersionActions').waitFor();
     assert.equal(await page.locator('#workbenchPage').getByRole('button',{name:'练习十局',exact:true}).count(),0);

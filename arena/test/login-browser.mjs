@@ -36,7 +36,7 @@ export async function testLoginBrowser({base,origin,invite,authorize}) {
     const input=page.getByLabel('邀请码',{exact:true});
     async function logout() {
       await page.locator('#appMenu').click();
-      await page.getByRole('button',{name:'退出',exact:true}).click();
+      await page.getByRole('button',{name:'退出登录',exact:true}).click();
       await page.waitForSelector('#googleLogin');
     }
 

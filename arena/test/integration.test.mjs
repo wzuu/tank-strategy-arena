@@ -13,6 +13,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import EmbeddedPostgres from 'embedded-postgres';
 import {stopLocalDatabase} from '../src/stop-local-database.mjs';
 import pg from 'pg';
+import {navigateTo,signIn} from './arena-navigation-browser.mjs';
 import {EXAMPLE,LEGACY_EXAMPLE} from '../src/strategy-spec.mjs';
 
 async function availablePort() {
@@ -275,10 +276,9 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
           await route.continue();
         });
         try {
-          // Establish a session first: signed-out visitors only see the login screen.
-          const [cookieName,cookieValue]=a.split('=');
-          await delayed.context().addCookies([{name:cookieName,value:cookieValue,domain:new URL(origin).hostname,path:'/',secure:true,httpOnly:true,sameSite:'Lax'}]);
-          await delayed.goto(origin+'/workbench',{waitUntil:'commit'});
+          const [name,value]=a.split('=');
+          await delayed.context().addCookies([{name,value,url:origin}]);
+          await delayed.goto(origin+'/workbench',{waitUntil:'domcontentloaded'});
           await openManualTools(delayed);
           const sampleResponse=delayed.waitForResponse(r=>new URL(r.url()).pathname==='/api/practice');
           await delayed.locator('#samplePractice').click();
@@ -319,11 +319,6 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await page.getByRole('button',{name:'测试玩家 A',exact:true}).waitFor();
         const {testAiPromptBrowser}=await import('./ai-prompt-browser.mjs');
         await testAiPromptBrowser(page,origin);
-        // That helper finishes signed out; sign back in before using the workbench.
-        if (await page.evaluate(()=>document.body.classList.contains('signed-out'))) {
-          await page.getByRole('button',{name:'测试账号 A',exact:true}).click();
-          await page.waitForFunction(()=>document.body.classList.contains('signed-in'));
-        }
         await openManualTools(page);
         await page.locator('#guideImport').click();
         const editorSource=JSON.stringify({...EXAMPLE,rules:[]},null,2);
@@ -366,6 +361,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         assert.deepEqual(pageErrors,[]);
         const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
         await mobile.goto(origin+'/workbench');
+        await signIn(mobile,'b');
         assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth===window.innerWidth),true);
         await openManualTools(mobile);
         await mobile.locator('#showRules').click();
@@ -452,6 +448,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await (await import('./replay-effects-browser.mjs')).testReplayEffectsBrowser(browser,origin);
         await (await import('./replay-audio-browser.mjs')).testReplayAudioBrowser(browser,origin);
         await (await import('./ranked-read-recovery-browser.mjs')).testRankedReadRecovery(browser,origin);
+        await (await import('./ranked-throttle-browser.mjs')).testRankedThrottle(browser,origin);
         await (await import('./rank-wait-browser.mjs')).testRankWaitBrowser(browser,origin);
         await (await import('./points-display-browser.mjs')).testPointsDisplay(browser,origin);
         await testArenaNavigation(browser,origin);

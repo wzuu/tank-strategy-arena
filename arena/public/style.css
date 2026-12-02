@@ -52,6 +52,8 @@ textarea:user-invalid,textarea[aria-invalid=true]{border-color:#b91c1c}
 .hint,.notice{font-size:12px}
 .notice:not(:empty){margin-top:5px}
 .empty:empty,.notice:empty,.hint:empty{display:none}
+.notice.bad{color:#b91c1c}
+.notice.warn{color:#92400e}
 .rule-text{white-space:pre-line;margin-bottom:12px}
 .row{display:flex;align-items:center;gap:9px}
 .wrap{flex-wrap:wrap}
@@ -105,6 +107,8 @@ main{flex:1;min-height:0}
 .card-hd>span{color:var(--muted);font-size:11px}
 
 /* Home dashboard */
+.rank-feedback:has(.notice:not(:empty),button:not([hidden])){margin-bottom:10px}
+.rank-feedback .notice.bad,.rank-feedback .notice.warn{font-weight:700}
 .dashboard{display:grid;grid-template-columns:minmax(0,9fr) minmax(260px,3fr);gap:16px;align-items:start}
 .dashboard-main{min-width:0}
 .dashboard-side{display:grid;gap:14px;min-width:0;position:sticky;top:16px}
@@ -296,8 +300,8 @@ th{color:var(--muted);font-size:12px}
 }
 
 /* Mobile app shell: drawer navigation, one rounded hero panel, one primary action. */
-.app-bar{display:none}
-.app-drawer,.app-drawer-backdrop{display:none}
+.app-bar,.hero-panel{display:none}
+.app-drawer,.app-drawer-backdrop,.drawer-logout{display:none}
 
 @media(max-width:959px){
   :root{--canvas:#fff;--bg:#fff;--panel-soft:#f3f4f5}
@@ -526,7 +530,7 @@ th{color:var(--muted);font-size:12px}
 }
 
 @media(max-height:540px) and (orientation:landscape){
-  .app-bar{display:none}
+  .app-bar,.hero-panel{display:none}
   .action-bar{display:flex;position:relative;padding:4px 10px;min-height:0}
   #siteNav{position:static;inset:auto;display:flex;flex:1 0 auto;flex-direction:row;border-top:0;padding:0;background:transparent;z-index:auto}
   #siteNav a{flex-direction:row;min-height:32px;padding:4px 8px;font-size:11px;color:var(--muted)}
@@ -554,6 +558,9 @@ th{color:var(--muted);font-size:12px}
   @keyframes wait-dot{50%{opacity:.35;transform:translateY(-2px)}}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+#sessionDialog:modal{overscroll-behavior:contain}
+#sessionDialog::backdrop{overflow:hidden;overscroll-behavior:contain}
 
 /* Login screen: replaces the app shell until a session exists. */
 .login-page{display:none}

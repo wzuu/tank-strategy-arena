@@ -75,9 +75,10 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     await select('tank','#185a7e');await select('bullet','#ffba43');
     await page.locator('#saveColors').click();
     await page.locator('#colorFeedback').getByText(/已保存/).waitFor();
-    await page.locator('#appMenu').click();
-    await page.locator('#logout').click();
-    await page.locator('#guideGuest').waitFor();
+    await page.setViewportSize({width:390,height:663});
+    await page.locator('#appAvatar').click();
+    await page.locator('#accountLogout').click();
+    await page.locator('#loginPage').waitFor();
     await login();
     assert.equal(await page.locator('#tankColor').inputValue(),'#185a7e');
     assert.equal(await page.locator('#bulletColor').inputValue(),'#ffba43');

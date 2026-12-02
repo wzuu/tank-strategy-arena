@@ -44,7 +44,8 @@ export async function testRankWaitBrowser(browser,origin) {
         if(posts===1) await accepting.ready;
         if(mode==='business' && posts===1) return send({error:'暂无可挑战的更高积分对手'},409);
         if(mode==='lost' && posts>1) {
-          assert.equal(keys[1],keys[0]);
+          assert.equal(keys.at(-1),keys[0]);
+          if(posts===2) return route.fulfill({status:429,headers:{'Retry-After':'1'},body:'Too Many Requests'});
           return send({ok:true,match:current()},202);
         }
         status='queued';
@@ -137,14 +138,17 @@ export async function testRankWaitBrowser(browser,origin) {
     await page.getByRole('button',{name:'确认上次排位'}).waitFor();
     assert.equal(posts(),1);
     await page.locator('#queue').click();
+    await page.getByRole('button',{name:/请等 \d+ 秒/}).waitFor();
+    await page.getByRole('button',{name:'确认上次排位'}).click();
     releaseReplay();
     await page.locator('#arenaPlayer #replayControls').waitFor();
-    assert.ok(keys[0] && keys[0]===keys[1]);
+    assert.equal(posts(),3);
+    assert.ok(keys[0] && keys.every(key=>key===keys[0]));
     assert.deepEqual(replays,['wait-match-1']);
   });
   await scenario('business',{width:1280,height:800},'no-preference',async({page,releaseReplay,keys,posts})=>{
     await page.getByText('暂无可挑战的更高积分对手',{exact:true}).waitFor();
-    await page.getByRole('button',{name:'开始排位',exact:true}).click();
+    await page.getByRole('button',{name:'重试排位',exact:true}).click();
     releaseReplay();
     await page.locator('#arenaPlayer #replayControls').waitFor();
     assert.equal(posts(),2);

@@ -21,11 +21,13 @@ export async function testRankedReadRecovery(browser,origin) {
         return route.continue();
       });
       await page.goto(origin);
-      await page.locator('#retryArena').waitFor();
-      assert.match(await page.locator('#queueStatus').textContent(),/读取.*失败/);
+      const retry=page.locator(path==='/api/me'?'#retryLogin':'#retryArena');
+      await retry.waitFor();
+      const feedback=path==='/api/me'?'#accountFeedback':'#queueStatus';
+      assert.match(await page.locator(feedback).textContent(),/读取.*失败|测试读取失败/);
       assert.ok(await page.locator('#queue').isDisabled());
       failed=false;
-      await page.locator('#retryArena').click();
+      await retry.click();
       await page.waitForFunction(()=>!document.getElementById('queue').disabled);
       await page.locator('#retryArena').waitFor({state:'hidden'});
       if(path==='/api/challenges') {
