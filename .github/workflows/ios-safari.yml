@@ -30,7 +30,7 @@ jobs:
           cache: npm
           cache-dependency-path: arena/package-lock.json
       - name: Select and boot a portrait iPhone
-        timeout-minutes: 6
+        timeout-minutes: 9
         run: |
           phone=$(python3 - <<'PY'
           import glob, json, os, subprocess, sys
@@ -66,7 +66,6 @@ jobs:
           echo "IOS_DEVICE=$udid" >> "$GITHUB_ENV"
           xcodebuild -version
           xcrun simctl bootstatus "$udid" -b
-          xcrun simctl launch "$udid" com.apple.mobilesafari || true
       - run: npm ci
       - run: npm run build
       - name: Verify H.264 and AAC-LC encoding
