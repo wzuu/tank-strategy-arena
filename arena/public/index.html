@@ -228,83 +228,96 @@
       <h1 id="arenaTitle" class="visually-hidden">排位竞技场</h1>
     </section>
     <section id="modesPage" class="route-page card" hidden><h1>选择对战模式</h1><a href="/" data-route>返回大厅</a></section>
-    <section id="setupPage" class="route-page page-flow" hidden>
-      <header class="page-heading"><h1>新手配置</h1><a class="btn" data-route href="/">返回大厅</a></header>
-      <nav id="setupSteps" class="setup-steps" aria-label="配置步骤">
-        <button data-step="tank">选坦克</button><button data-step="skin">选皮肤</button><button data-step="file">选策略</button><button data-step="ai">AI 接入</button><button data-step="apply">应用与模拟</button>
-      </nav>
-      <div class="card page-block setup-form" id="setupForm">
-        <section data-panel="tank"><h2>选择一辆坦克</h2><label>我的坦克<select id="setupTank"></select></label><p id="setupCurrent"></p>
-          <button id="setupCreate">创建坦克</button>
-          <button data-step="skin">继续选皮肤</button></section>
-        <section data-panel="skin" hidden><h2>选择皮肤</h2><p>车体和子弹使用同一套外观，应用后生效。</p><div id="setupSkins" class="skin-cards"></div><button data-step="file">继续选策略</button></section>
-        <section data-panel="file" hidden><h2>选择策略</h2><label>我的策略<select id="setupFile"></select></label><p id="setupFileDetail"></p><div class="row wrap"><button id="setupRefresh">刷新策略</button><button data-step="ai">用 AI 生成策略</button><button data-step="apply">核对配置</button></div></section>
-        <section data-panel="ai" hidden><h2>请 AI 写一份策略</h2><label>想要什么打法？<textarea id="setupIntent" placeholder="例如，敌人逼近时拉开距离再反击"></textarea></label>
-          <button id="setupCopy">复制给 AI 的指令</button><p>已授权的工具可以直接上传。首次使用时，请在下方生成并复制个人 API 密钥，私下交给工具，再刷新申请、核对编号和所需权限并批准。</p>
-          <div id="setupAccess"></div><button id="setupReturn">返回并刷新策略</button></section>
-        <section data-panel="apply" hidden><h2>应用与模拟</h2><p id="setupSummary"></p><button id="setupApply">应用到这辆坦克</button><p id="setupSaved"></p><button id="setupPlay" hidden>用这套配置开始模拟</button></section>
-        <p id="setupStatus" role="status"></p>
+    <section id="setupPage" class="route-page page-flow room-page" hidden>
+      <header class="room-banner page-heading"><svg class="ic room-icon" aria-hidden="true"><use href="#i-shield"></use></svg><h1>新手配置</h1><a class="btn" data-route href="/">返回大厅</a></header>
+      <div class="room-content">
+        <nav id="setupSteps" class="setup-steps" aria-label="配置步骤">
+          <button data-step="tank">选坦克</button><button data-step="skin">选皮肤</button><button data-step="file">选策略</button><button data-step="ai">AI 接入</button><button data-step="apply">应用与模拟</button>
+        </nav>
+        <div class="card page-block setup-form" id="setupForm">
+          <section data-panel="tank"><h2>选择一辆坦克</h2><label>我的坦克<select id="setupTank"></select></label><p id="setupCurrent"></p>
+            <button id="setupCreate">创建坦克</button>
+            <button data-step="skin">继续选皮肤</button></section>
+          <section data-panel="skin" hidden><h2>选择皮肤</h2><p>车体和子弹使用同一套外观，应用后生效。</p><div id="setupSkins" class="skin-cards"></div><button data-step="file">继续选策略</button></section>
+          <section data-panel="file" hidden><h2>选择策略</h2><label>我的策略<select id="setupFile"></select></label><p id="setupFileDetail"></p><div class="row wrap"><button id="setupRefresh">刷新策略</button><button data-step="ai">用 AI 生成策略</button><button data-step="apply">核对配置</button></div></section>
+          <section data-panel="ai" hidden><h2>请 AI 写一份策略</h2><label>想要什么打法？<textarea id="setupIntent" placeholder="例如，敌人逼近时拉开距离再反击"></textarea></label>
+            <button id="setupCopy">复制给 AI 的指令</button><p>已授权的工具可以直接上传。首次使用时，请在下方生成并复制个人 API 密钥，私下交给工具，再刷新申请、核对编号和所需权限并批准。</p>
+            <div id="setupAccess"></div><button id="setupReturn">返回并刷新策略</button></section>
+          <section data-panel="apply" hidden><h2>应用与模拟</h2><p id="setupSummary"></p><button id="setupApply">应用到这辆坦克</button><p id="setupSaved"></p><button id="setupPlay" hidden>用这套配置开始模拟</button></section>
+          <p id="setupStatus" role="status"></p>
+        </div>
       </div>
     </section>
     <section id="simulationPage" class="route-page page-flow" hidden>
       <header class="page-heading"><h1>模拟对战</h1><div class="action-group"><button type="button" id="runSimulation">开始模拟对战</button><button type="button" id="samplePractice" hidden>用示例试玩一局</button></div></header>
       <div id="simulationPlayer" class="replay-host" hidden></div>
     </section>
-    <section id="tankPage" class="route-page page-flow" hidden><h1>坦克管理</h1><div class="card page-block" id="tankLibrary"></div></section>
-    <section id="workbenchPage" class="route-page page-flow" aria-labelledby="guideTitle" hidden>
-      <header class="page-heading"><h1 id="guideTitle">策略</h1></header>
-      <div id="strategyTabs" role="tablist" aria-label="策略" class="action-group">
-        <button id="filesTab" role="tab" aria-selected="true" aria-controls="fileLibrary">策略管理</button>
-        <button id="accessTab" role="tab" aria-selected="false" aria-controls="aiHome" tabindex="-1">AI 接入</button>
+    <section id="tankPage" class="route-page page-flow room-page" hidden>
+      <header class="room-banner"><svg class="ic room-icon" aria-hidden="true"><use href="#i-tank"></use></svg><h1>坦克管理</h1></header>
+      <div class="room-content">
+        <div class="card page-block" id="tankLibrary"></div>
       </div>
-      <section id="fileLibrary" role="tabpanel" aria-labelledby="filesTab" class="card page-block"></section>
-      <section id="aiHome" role="tabpanel" aria-labelledby="accessTab" hidden><div id="aiWorkflow" class="card page-block"></div></section>
     </section>
-    <section id="leaderboardPage" class="route-page page-flow" aria-labelledby="leaderTitle" hidden>
-      <header class="page-heading"><div><span class="eyebrow">SEASON RANKING</span><h1 id="leaderTitle">排行榜</h1></div><a class="btn" data-route href="/">返回竞技场</a></header>
-      <section class="card score" id="standings" aria-labelledby="boardTitle">
-        <div class="card-hd"><h2 id="boardTitle"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg> <span id="rankingTitle">赛季榜单</span></h2><span id="boardMode"></span></div>
-        <label id="seasonChoice" hidden>赛季 <select id="boardSeason"></select></label>
-        <div class="board-tabs" id="eloTabs" hidden>
-          <button id="wins" class="btn" type="button" aria-pressed="true">胜场榜</button>
-          <button id="rate" class="btn" type="button" aria-pressed="false">胜率榜</button>
+    <section id="workbenchPage" class="route-page page-flow room-page" aria-labelledby="guideTitle" hidden>
+      <header class="room-banner page-heading"><svg class="ic room-icon" aria-hidden="true"><use href="#i-sliders"></use></svg><h1 id="guideTitle">策略</h1></header>
+      <div class="room-content">
+        <div id="strategyTabs" role="tablist" aria-label="策略" class="action-group">
+          <button id="filesTab" role="tab" aria-selected="true" aria-controls="fileLibrary">策略管理</button>
+          <button id="accessTab" role="tab" aria-selected="false" aria-controls="aiHome" tabindex="-1">AI 接入</button>
         </div>
-        <p id="myStanding" class="personal-standing" role="status"></p>
-        <ol id="board" class="score-list"></ol>
-        <p id="boardStatus" class="empty" role="status"></p>
-        <p class="legend" id="boardLegend"></p>
-      </section>
+        <section id="fileLibrary" role="tabpanel" aria-labelledby="filesTab" class="card page-block"></section>
+        <section id="aiHome" role="tabpanel" aria-labelledby="accessTab" hidden><div id="aiWorkflow" class="card page-block"></div></section>
+      </div>
     </section>
-    <section id="historyPanel" class="route-page page-flow" aria-labelledby="historyPanelTitle" hidden>
-      <header class="page-heading"><div><span class="eyebrow">MATCH ARCHIVE</span><h1 id="historyPanelTitle">对战历史</h1></div><a class="btn" data-route href="/">开始下一场</a></header>
-      <div id="historyGuest" class="card page-block"><p>登录后可查看个人排位和练习。</p><button id="historyLogin" type="button">登录账号</button></div>
-      <div id="historyMember" class="card page-block" hidden>
-        <p class="hint">回放仅参赛玩家可见。可前往<a data-route href="/workbench">策略工作台</a>授权 AI 复盘。</p>
-        <div id="historyFilters" class="board-tabs" aria-label="记录类型">
-          <button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="ranked" aria-pressed="false">排位</button><button type="button" data-type="practice" aria-pressed="false">练习</button>
-        </div>
-        <div id="history" class="history-list"></div>
-        <p id="historyStatus" class="notice" role="status"></p>
-        <button id="more" type="button" hidden>加载更早的比赛</button>
-        <details id="historyStats" class="history-stats" aria-labelledby="statsHeading">
-          <summary id="statsHeading">展开战绩统计</summary>
-          <p class="hint">统计全部已完成的整场对战，按上海时间归入结算月份。排位包含主动和被动场次。十局练习合计一场。三人对战独得第一为胜，并列第一为平，其余为负。</p>
-          <p id="statsStatus" class="notice" role="status"></p>
-          <button id="statsRetry" type="button" hidden>重试统计</button>
-          <div id="statsData" hidden>
-            <p id="statsTotals"></p>
-            <canvas id="resultChart" role="img" aria-label="胜平负分布" aria-describedby="statsTotals"></canvas>
-            <h3>每月战绩</h3>
-            <p class="stats-legend"><span>胜</span><span>平</span><span>负</span></p>
-            <canvas id="trendChart" role="img" aria-label="按上海时间统计每月胜平负场数"></canvas>
-            <details id="statsDetails"><summary>查看每月场数</summary><table>
-              <thead><tr><th>月份</th><th>场数</th><th>胜</th><th>平</th><th>负</th></tr></thead>
-              <tbody id="statsMonths"></tbody>
-            </table></details>
+    <section id="leaderboardPage" class="route-page page-flow room-page" aria-labelledby="leaderTitle" hidden>
+      <header class="room-banner page-heading"><svg class="ic room-icon" aria-hidden="true"><use href="#i-trophy"></use></svg><div><span class="eyebrow">SEASON RANKING</span><h1 id="leaderTitle">排行榜</h1></div><a class="btn" data-route href="/">返回竞技场</a></header>
+      <div class="room-content">
+        <section class="card score" id="standings" aria-labelledby="boardTitle">
+          <div class="card-hd"><h2 id="boardTitle"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg> <span id="rankingTitle">赛季榜单</span></h2><span id="boardMode"></span></div>
+          <label id="seasonChoice" hidden>赛季 <select id="boardSeason"></select></label>
+          <div class="board-tabs" id="eloTabs" hidden>
+            <button id="wins" class="btn" type="button" aria-pressed="true">胜场榜</button>
+            <button id="rate" class="btn" type="button" aria-pressed="false">胜率榜</button>
           </div>
-        </details>
+          <p id="myStanding" class="personal-standing" role="status"></p>
+          <ol id="board" class="score-list"></ol>
+          <p id="boardStatus" class="empty" role="status"></p>
+          <p class="legend" id="boardLegend"></p>
+        </section>
       </div>
-      <div id="historyPlayer" class="player-host replay-host" hidden></div>
+    </section>
+    <section id="historyPanel" class="route-page page-flow room-page" aria-labelledby="historyPanelTitle" hidden>
+      <header class="room-banner page-heading"><svg class="ic room-icon" aria-hidden="true"><use href="#i-history"></use></svg><div><span class="eyebrow">MATCH ARCHIVE</span><h1 id="historyPanelTitle">对战历史</h1></div><a class="btn" data-route href="/">开始下一场</a></header>
+      <div class="room-content">
+        <div id="historyGuest" class="card page-block"><p>登录后可查看个人排位和练习。</p><button id="historyLogin" type="button">登录账号</button></div>
+        <div id="historyMember" class="card page-block" hidden>
+          <p class="hint">回放仅参赛玩家可见。可前往<a data-route href="/workbench">策略工作台</a>授权 AI 复盘。</p>
+          <div id="historyFilters" class="board-tabs" aria-label="记录类型">
+            <button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="ranked" aria-pressed="false">排位</button><button type="button" data-type="practice" aria-pressed="false">练习</button>
+          </div>
+          <div id="history" class="history-list"></div>
+          <p id="historyStatus" class="notice" role="status"></p>
+          <button id="more" type="button" hidden>加载更早的比赛</button>
+          <details id="historyStats" class="history-stats" aria-labelledby="statsHeading">
+            <summary id="statsHeading">展开战绩统计</summary>
+            <p class="hint">统计全部已完成的整场对战，按上海时间归入结算月份。排位包含主动和被动场次。十局练习合计一场。三人对战独得第一为胜，并列第一为平，其余为负。</p>
+            <p id="statsStatus" class="notice" role="status"></p>
+            <button id="statsRetry" type="button" hidden>重试统计</button>
+            <div id="statsData" hidden>
+              <p id="statsTotals"></p>
+              <canvas id="resultChart" role="img" aria-label="胜平负分布" aria-describedby="statsTotals"></canvas>
+              <h3>每月战绩</h3>
+              <p class="stats-legend"><span>胜</span><span>平</span><span>负</span></p>
+              <canvas id="trendChart" role="img" aria-label="按上海时间统计每月胜平负场数"></canvas>
+              <details id="statsDetails"><summary>查看每月场数</summary><table>
+                <thead><tr><th>月份</th><th>场数</th><th>胜</th><th>平</th><th>负</th></tr></thead>
+                <tbody id="statsMonths"></tbody>
+              </table></details>
+            </div>
+          </details>
+        </div>
+        <div id="historyPlayer" class="player-host replay-host" hidden></div>
+      </div>
     </section>
   </main>
 </div>

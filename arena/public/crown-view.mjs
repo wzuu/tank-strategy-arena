@@ -2,9 +2,9 @@ export const markup=`
 <div class="client">
   <header class="command-nav">
     <button class="play-tab" id="launch"><i class="play-insignia"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#sigil-play"/><path class="return-symbol" d="M20 12H4m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></i><b>开始游戏</b><i class="tab-notch"></i></button>
-    <a class="titlemark" href="#/lobby"><svg class="crest"><use href="#sigil-falcon"/></svg><span>坦克策略竞技场</span></a>
+    <a class="titlemark" href="/"><svg class="crest"><use href="#sigil-falcon"/></svg><span>坦克策略竞技场</span></a>
     <div class="nav-engraving" aria-hidden="true"><i></i></div>
-    <nav aria-label="主导航"><a href="#/strategy" data-nav="strategy"><svg aria-hidden="true"><use href="#sigil-crown-strategy"/></svg>策略</a><a href="#/tanks" data-nav="tanks"><svg aria-hidden="true"><use href="#sigil-garage"/></svg>坦克</a><a href="#/history" data-nav="history"><svg aria-hidden="true"><use href="#sigil-history"/></svg>历史</a></nav>
+    <nav aria-label="主导航"><a href="/workbench" data-nav="strategy"><svg aria-hidden="true"><use href="#sigil-crown-strategy"/></svg>策略</a><a href="/tanks" data-nav="tanks"><svg aria-hidden="true"><use href="#sigil-garage"/></svg>坦克</a><a href="/history" data-nav="history"><svg aria-hidden="true"><use href="#sigil-history"/></svg>历史</a></nav>
   </header>
   <main class="workspace">
     <aside class="loadout frame">
@@ -23,23 +23,15 @@ export const markup=`
         <div class="load-rule"><i></i></div>
         <div class="load-field"><span>当前策略</span><strong>未绑定</strong><small><svg><use href="#sigil-wing"/></svg></small></div>
       </section>
-      <a class="gear-link" href="#/tanks"><svg><use href="#sigil-switch"/></svg>调整配置</a>
+      <a class="gear-link" href="/tanks"><svg><use href="#sigil-switch"/></svg>调整配置</a>
     </aside>
-    <section class="mainstack" id="home">
-      <div class="section-heading"><div class="heading-mark"><i></i></div><h1>王冠大厅</h1><div class="engraved"></div></div>
+    <section class="mainstack" id="home" aria-label="战车展廊">
       <div class="showcase">
         <img id="art" src="/art-dawn.webp" alt="熔金曙光战车原画"><div class="photo-vignette"></div><div class="art-border"></div>
         <i class="corner lt"></i><i class="corner rt"></i><i class="corner lb"></i><i class="corner rb"></i>
         <div class="plate-caption"><span>战车展廊</span><h2 id="artname">熔金曙光</h2></div>
         <div class="gallery-controls"><button id="prev" aria-label="上一张"><svg><use href="#sigil-chevron"/></svg></button><span id="pips"><button data-slide="0" aria-label="展示熔金曙光" aria-pressed="true"><i aria-hidden="true"></i></button><button data-slide="1" aria-label="展示霜境前哨" aria-pressed="false"><i aria-hidden="true"></i></button><button data-slide="2" aria-label="展示赤炉之心" aria-pressed="false"><i aria-hidden="true"></i></button></span><button id="next" aria-label="下一张"><svg><use href="#sigil-chevron"/></svg></button></div>
       </div>
-      <section class="deployment frame">
-        <div class="module-head"><h2>对战模式</h2><span class="short-engraving"></span></div>
-        <div class="mode-links">
-          <button class="mode-link ranked" data-pick="rank"><span class="mode-symbol"><svg><use href="#sigil-rank-sigil"/></svg></span><span><strong>排位</strong><small>三人竞技 · 争夺积分</small></span><svg class="arrival"><use href="#sigil-chevron"/></svg></button>
-          <button class="mode-link sim" data-pick="sim"><span class="mode-symbol"><svg><use href="#sigil-sim-sigil"/></svg></span><span><strong>模拟对战</strong><small>策略试练 · 保存复盘</small></span><svg class="arrival"><use href="#sigil-chevron"/></svg></button>
-        </div>
-      </section>
     </section>
     <aside class="standings" id="standings">
       <section class="ladder frame">

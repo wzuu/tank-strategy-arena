@@ -4,6 +4,7 @@ export async function testCrown(browser,origin){
   const context=await browser.newContext();
   const page=await context.newPage(),posts=[];
   const files=Array.from({length:50},(_,i)=>({id:String(i+1),name:'战术 '+(i+1),style:'均衡型',compatible:true,targeting:'最近存活敌方',strategy:{}}));
+  const rows=Array.from({length:12},(_,i)=>({rank:i+1,tank_name:'榜单坦克'+(i+1),points:120-i,games:1,wins:0,type:'player',nickname:'参赛者'}));
   await page.route('**/api/**',async route=>{
     const path=new URL(route.request().url()).pathname;
     if(route.request().method()==='POST')posts.push(path);
@@ -11,7 +12,7 @@ export async function testCrown(browser,origin){
       '/api/me':{user:{id:'crown-test',nickname:'大厅玩家'}},'/api/collection/files':{files},
       '/api/collection/tanks':{tanks:[]},'/api/historical-strategies':{items:[]},
       '/api/loadout':{tank:null,version:null,versions:[]},'/api/challenges':{match:null},
-      '/api/history':{matches:[]},'/api/strategy-drafts':{drafts:[]}
+      '/api/leaderboard':{rows,rankingMode:'trio',rankedRounds:3},'/api/history':{matches:[]},'/api/strategy-drafts':{drafts:[]}
     };
     if(Object.hasOwn(fixtures,path))return route.fulfill({json:fixtures[path]});
     return route.continue();
@@ -27,11 +28,26 @@ export async function testCrown(browser,origin){
     await page.goto(origin);
     await page.locator('body.signed-in').waitFor();
     const launch=page.locator('#launch');
-    for(const [width,height] of [[1280,800],[1440,900],[1920,945]]){
+    for(const [width,height] of [[1024,650],[1280,720],[1440,900],[1920,945]]){
       await page.setViewportSize({width,height});await viewportFits();
+      const home=page.locator('#crown #home');
+      assert.equal(await home.getByRole('button',{name:/排位|模拟对战/}).count(),0);
+      assert.doesNotMatch(await home.innerText(),/王冠大厅|对战模式/);
+      const board=page.locator('#crown .board');
+      await board.getByText('榜单坦克7',{exact:true}).waitFor();
+      const bounds=await board.evaluate(el=>({
+        seventh:el.children[5].getBoundingClientRect().bottom,list:el.getBoundingClientRect().bottom,
+        personal:el.closest('.standings').querySelector('.personal').getBoundingClientRect().bottom
+      }));
+      assert.ok(bounds.seventh<=bounds.list+1 && bounds.personal<=height,JSON.stringify(bounds));
+      await board.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+      assert.ok(await board.evaluate(el=>el.lastElementChild.getBoundingClientRect().bottom<=el.getBoundingClientRect().bottom+1));
+      await board.evaluate(el=>{el.scrollTop=0;});
       await page.locator('#next').click();
-      for(const target of ['strategy','tanks','history','leaderboard']){
-        await page.locator('[data-nav='+target+']').click();
+      for(const target of ['strategy','tanks','history','leaderboard','setup']){
+        await page.locator(target==='setup'?'.setup-link':'[data-nav='+target+']').click();
+        const room=page.locator('.room-page:visible');
+        assert.match(await room.locator('.room-banner').evaluate(el=>getComputedStyle(el).backgroundImage),/art-(frost|forge|dawn)/);
         assert.equal(await launch.textContent(),'返回大厅');
         if(target==='strategy'){
           const actions=page.locator('#fileLibrary .action-group button');
@@ -67,6 +83,7 @@ export async function testCrown(browser,origin){
       const drawer=page.locator('#siteNav');
       await drawer.locator('a[href="/tanks"]').click();
       await page.locator('#tankPage').waitFor();
+      assert.equal(await page.locator('#tankPage .room-icon').isVisible(),false);
       await page.locator('#appMenu').click();
       await drawer.locator('a[href="/"]').click();
     }

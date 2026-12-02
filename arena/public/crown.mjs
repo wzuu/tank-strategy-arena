@@ -23,6 +23,10 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
     document.body.classList.toggle('crown-home',home||modes);
     q('#home').hidden=!home;q('#standings').hidden=!home;q('#modes').hidden=!modes;
     q('#launch').classList.toggle('returning',!home);q('#launch b').textContent=home?'开始游戏':'返回大厅';
+    for(const link of qa('.command-nav nav a')){
+      if(link.pathname===page)link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    }
     const t=state.loadout?.tank,v=state.loadout?.version;
     btn.textContent=state.user?.nickname??'登录';
     q('.profile h2').textContent=state.user?.nickname??'游客';
@@ -41,7 +45,7 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
       if(!seen){
         const strategy=state.loadout.version?.strategy;
         const explicit=/(?:other1|other2)/.test(JSON.stringify(strategy));
-        hint.firstChild.textContent='排位已从双人改为三人，接受 v1 和 v2 策略。'+(v?'当前策略可出战，'+(explicit?'指定目标沿固定槽位选择，目标出局后跳过依赖它的规则。':'默认选择最近的存活敌方。'):'请在坦克管理绑定通过当前校验的策略。')+'可在策略管理校验和模拟实际表现。';
+        hint.firstChild.textContent='排位已从双人改为三人，接受 v1 和 v2 策略。'+(v?'当前策略可出战，'+(explicit?'指定目标沿固定槽位选择，目标出局后跳过依赖它的规则。':'默认选择最近的存活敌方。'):'请在坦克管理绑定通过当前校验的策略。')+'可在模拟对战中查看实际表现。';
         hint.lastChild.onclick=()=>{try{localStorage.setItem(marker,current);}catch{}hint.hidden=true;mobileHint.hidden=true;};
       }
     }else hint.hidden=true;
@@ -58,7 +62,6 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
   q('#prev').onclick=()=>slide(i-1);q('#next').onclick=()=>slide(i+1);
   qa('[data-slide]').forEach(b=>b.onclick=()=>slide(+b.dataset.slide));
   qa('[data-choice]').forEach(b=>b.onclick=()=>select(b.dataset.choice));
-  qa('[data-pick]').forEach(b=>b.onclick=()=>{select(b.dataset.pick);go('/modes');});
   q('#confirm').onclick=()=>{if(mode==='sim'){go('/simulation');startSim();return;}navigate('/battle');battle=true;render('/');if(!state.user){login();return;}startRank();};
   const btn=document.createElement('button');btn.textContent='账号';btn.onclick=()=>document.getElementById('sessionLink').click();q('.command-nav nav').append(btn);
   const copy=document.createElement('button');copy.textContent='复制 AI 提示词';copy.className='gear-link';
