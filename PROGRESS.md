@@ -1,5 +1,11 @@
 # 开发进度
 
+## 2026-12-02 功能总结
+
+按用户要求梳理当前项目功能与已实现能力，输出 docs/summaries/2026-12-02-feature-summary.md。依据分支 codex/issue-32-layout-redesign（HEAD 749ce22）的实际代码、19 个迁移与部署配置，未把计划条目当作已完成事实；文中已标注第 11 节前端页面结构属于未合并的草稿 PR #35，与 main 现状的差异在文档开头写明。
+
+验证方式：通读 src/、public/、test/、迁移与部署文件；实跑不依赖数据库的 5 个测试文件，32 项全部通过（engine 13、engine-trio 6、replay-audio 6、replay-effects 6、replay-colors 1）。需要真实 PostgreSQL 的 integration 与 simulation 测试本轮未重跑，沿用此前记录。
+
 ## 2026-12-02 排位按钮无反馈修复
 
 用户反馈线上已登录后“开始排位没反应”。通过浏览器在已登录场景注入 /api/challenges 503，复现按钮保持 disabled、竞技场仅显示“正在读取排位状态”、实际错误藏在已关闭账号窗口的问题。/api/loadout、/api/me 读取失败也缺少竞技场恢复入口，关键读取未设超时。
