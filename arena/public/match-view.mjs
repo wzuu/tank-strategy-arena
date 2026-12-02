@@ -90,11 +90,11 @@ export function paintObjective(ctx,round,frame) {
   ctx.save();
   ctx.beginPath();
   ctx.arc(goal.x,goal.y,goal.radius,0,2*Math.PI);
-  ctx.fillStyle='#e8b12d55';
+  ctx.fillStyle='#cfcfcb8c';
   ctx.fill();
   ctx.setLineDash([6,4]);
-  ctx.lineWidth=3;
-  ctx.strokeStyle='#825500';
+  ctx.lineWidth=2;
+  ctx.strokeStyle='#555';
   ctx.stroke();
   ctx.restore();
 }

@@ -13,9 +13,9 @@ test('shared web and video painter maps hulls, shells and lasers by absolute slo
   const pixel=(x,y)=>'#'+Buffer.from(ctx.getImageData(x,y,1,1).data.slice(0,3)).toString('hex');
   paintBattle(ctx,canvas.width,canvas.height,round,frame,null,null,colors);
   assert.deepEqual([0,1,2].map(i=>pixel(30+i*60,30)),['#226688','#6b539b','#778833']);
-  assert.deepEqual([0,1,2].map(i=>pixel(30+i*60,64)),['#ff2277','#dc2626','#3388ff']);
+  assert.deepEqual([0,1,2].map(i=>pixel(30+i*60,64)),['#ff2277','#c62828','#3388ff']);
   assert.deepEqual([pixel(30,84),pixel(150,84)],['#3388ff','#ff2277']);
   const legacy={...frame,tanks:frame.tanks.slice(0,2),bullets:[[30,64,4,'normal']],laserOwners:undefined};
   paintBattle(ctx,canvas.width,canvas.height,round,legacy,null);
-  assert.deepEqual([pixel(30,30),pixel(90,30),pixel(30,64),pixel(30,84)],['#b85d3b','#6b539b','#eef8e8','#ef4444']);
+  assert.deepEqual([pixel(30,30),pixel(90,30),pixel(30,64),pixel(30,84)],['#b85d3b','#6b539b','#171717','#ef4444']);
 });

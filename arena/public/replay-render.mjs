@@ -3,21 +3,26 @@ import {paintReplayEffect} from './replay-effects.mjs';
 
 const tankColors=[['#b85d3b','#7a3a22'],['#6b539b','#423163'],['#287a64','#174d40']];
 const weaponLabels={shotgun:'散弹',laser:'激光',missile:'导弹',gatling:'加特林'};
+// Monochrome arena: light grid canvas, near-black walls, matching the desktop layout proposal.
+const MAP_BACKGROUND='#e7e7e4';
+const MAP_GRID='#dbdbd8';
+const MAP_WALL='#181818';
 
 export function paintBattle(ctx,width,height,round,frame,players,effect=null,colors=null) {
-  ctx.fillStyle='#12212b';
+  ctx.fillStyle=MAP_BACKGROUND;
   ctx.fillRect(0,0,width,height);
   if (!frame) return;
   ctx.save();
   ctx.scale(width/round.width,height/round.height);
+  paintGrid(ctx,round);
   paintObjective(ctx,round,frame);
   for(const [x,y,type] of frame.powerups) {
-    ctx.fillStyle='#a1a1aa';
-    ctx.strokeStyle='#27272a';
+    ctx.fillStyle='#cfcfcb';
+    ctx.strokeStyle='#555';
     ctx.lineWidth=1.8;
     ctx.fillRect(x-10.5,y-10.5,21,21);
     ctx.strokeRect(x-10.5,y-10.5,21,21);
-    ctx.fillStyle='#18181b';
+    ctx.fillStyle='#171717';
     ctx.font='700 11px system-ui';
     ctx.textAlign='center';
     ctx.fillText(weaponLabels[type]?.[0] ?? '',x,y+4);
@@ -61,15 +66,16 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
     if (!players) continue;
     ctx.font='700 11px system-ui';
     ctx.textAlign='center';
-    ctx.strokeStyle='#fffffff0';
+    // Light canvas needs a pale halo behind dark text instead of the old white outline.
+    ctx.strokeStyle='#f7f7f5ee';
     ctx.lineWidth=3;
-    ctx.fillStyle=color;
+    ctx.fillStyle='#171717';
     const label=players[id]+(weaponLabels[weapon]?' ['+weaponLabels[weapon]+']':'');
     ctx.strokeText(label,x,Math.max(14,y-21),140);
     ctx.fillText(label,x,Math.max(14,y-21),140);
   }
   for(const [x,y,r,type,owner] of frame.bullets) {
-    ctx.fillStyle=colors?.[owner]?.bullet ?? (type==='missile'?'#dc2626':'#eef8e8');
+    ctx.fillStyle=colors?.[owner]?.bullet ?? (type==='missile'?'#c62828':'#171717');
     ctx.beginPath();
     ctx.arc(x,y,r,0,Math.PI*2);
     ctx.fill();
@@ -93,9 +99,10 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
     ctx.lineWidth=3;
     ctx.stroke();
   }
-  ctx.strokeStyle='#89b4b1';
-  ctx.lineWidth=6;
+  ctx.strokeStyle=MAP_WALL;
+  ctx.lineWidth=9;
   ctx.lineCap='square';
+  ctx.lineJoin='miter';
   ctx.beginPath();
   for(const [x1,y1,x2,y2] of round.walls) {
     ctx.moveTo(x1,y1);
@@ -103,5 +110,20 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
   }
   ctx.stroke();
   paintReplayEffect(ctx,round,frame,effect);
+  ctx.restore();
+}
+
+// Faint cell grid under the maze, matching the proposal's blueprint canvas.
+// Replay rounds expose only width and height; the arena is always an 11x7 maze of square cells.
+function paintGrid(ctx,round) {
+  const cell=round.width/11;
+  if (!Number.isFinite(cell) || cell<=0) return;
+  ctx.save();
+  ctx.strokeStyle=MAP_GRID;
+  ctx.lineWidth=1;
+  ctx.beginPath();
+  for(let x=cell;x<round.width-0.5;x+=cell){ctx.moveTo(x,0);ctx.lineTo(x,round.height);}
+  for(let y=cell;y<round.height-0.5;y+=cell){ctx.moveTo(0,y);ctx.lineTo(round.width,y);}
+  ctx.stroke();
   ctx.restore();
 }
