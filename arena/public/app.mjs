@@ -5,7 +5,7 @@ import {strategyError as describeStrategyError} from './strategy-error.mjs';
 import {EXAMPLE,LIMITS,RULE_TEXT} from './generated/strategy-spec.mjs';
 import {viewerOrder} from './trio-score.mjs';
 import {initScoreboard,clockTime,lockedVersion,makeMatchCard,rankedLabel,rankingChange,roundLines} from './match-view.mjs';
-import {initAiWorkflow} from './ai-workflow.mjs';
+import {initAiWorkflow,trainingPrompt} from './ai-workflow.mjs';
 import {initPlayerGuide} from './player-guide.mjs';
 import {initHistoryStats} from './history-stats.mjs';
 import {createReplayTimeline} from './replay-effects.mjs';
@@ -172,8 +172,16 @@ async function refreshBoard() {
     personal=rank+(score==null?'':' · '+(points?'积分 ':'Elo ')+score);
   }
   text('myStanding',personal);
+  text('homeStanding',personal);
+  const rows=renderBoardRows(data.rows,points);
+  $('board').replaceChildren(...rows.map(row=>row.cloneNode(true)));
+  $('homeBoard').replaceChildren(...rows.slice(0,8));
+  text('boardStatus',data.rows.length?'':'本榜暂时没有符合条件的战绩。');
+  text('homeBoardStatus',data.rows.length?'':'本榜暂时没有符合条件的战绩。');
+}
+function renderBoardRows(rows,points) {
   const colors=['','tank-purple','tank-blue','tank-green','tank-gray'];
-  $('board').replaceChildren(...data.rows.map((item,index)=>{
+  return rows.map((item,index)=>{
     const row=document.createElement('li');
     row.className='score-row';
     const rank=document.createElement('span');
@@ -197,8 +205,7 @@ async function refreshBoard() {
     results.append(rate);
     row.append(rank,tankIcon(colors[index%colors.length]),details,results);
     return row;
-  }));
-  text('boardStatus',data.rows.length?'':'本榜暂时没有符合条件的战绩。');
+  });
 }
 function showHomeStanding() {
   const standing=state.standing;
@@ -932,6 +939,14 @@ bind('speed','click',()=>{
 for (const [button,dialog] of [['showRules','rules'],['sessionLink','account'],['historyLogin','account']]) {
   bind(button,'click',()=>showDialog(dialog));
 }
+bind('copyAiPromptBar','click',async()=>{
+  if (!state.user) return showDialog('account');
+  const clipboard=navigator.clipboard;
+  if (!clipboard?.writeText && !clipboard?.write) throw new Error('浏览器无法使用剪贴板，请在 HTTPS 或本机页面重试。');
+  const {token}=await api('/api/ai-key/prepare','POST',{enableSubmission:true});
+  await clipboard.writeText(trainingPrompt(location.origin,token));
+  text('queueStatus','已复制含个人 AI 密钥的提示词。');
+},'queueStatus');
 bind('fullscreen','click',async ()=>{
   if (document.fullscreenElement) await document.exitFullscreen();
   else if ($('practice').requestFullscreen) await $('practice').requestFullscreen();

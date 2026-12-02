@@ -59,6 +59,10 @@ function draw(totals,months) {
 export function initHistoryStats(api,state) {
   let request=0,key='',shown=null;
   new ResizeObserver(()=>{if (shown) draw(shown.totals,shown.months);}).observe($('statsData'));
+  // Charts need a laid-out box, so redraw whenever the collapsible panel is opened.
+  document.getElementById('historyStats')?.addEventListener('toggle',event=>{
+    if (event.target.open && shown) draw(shown.totals,shown.months);
+  });
   async function refresh(force=false) {
     if (!state.user || location.pathname!=='/history') return;
     const next=state.user.id+'/'+state.historyType;
