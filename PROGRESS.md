@@ -2,7 +2,7 @@
 
 ## 当前
 
-2026-12-02：已接手 #31、#32、#33，代码及 Chromium 回归已完成，已提交 PR #34（https://github.com/wzuu/tank-strategy-arena/pull/34）；Issue #31、#32、#33 已以 completed 关闭，PR #34 尚未合并；已按用户授权将 cbcbbd1 部署到生产。
+2026-12-02：已接手 #31、#32、#33，代码及 Chromium 回归已完成，已提交 PR #34（https://github.com/wzuu/tank-strategy-arena/pull/34）；Issue #31、#32、#33 已以 completed 关闭，PR #34 已合并至 main（5c8c8e1）；已按用户授权将 cbcbbd1 部署到生产。
 
 ## 已实施
 
@@ -22,7 +22,7 @@
 
 ## 下一步
 
-审查 PR #34。iPhone Safari 未真机验证。生产已部署 PR 的 cbcbbd1，服务器 checkout 为 detached HEAD，后续发布应明确指定版本。
+PR #34 已合并，本地 main 已同步。iPhone Safari 未真机验证。生产已部署 PR 的 cbcbbd1，服务器 checkout 为 detached HEAD，后续发布应明确指定版本。
 
 ## 决策
 
@@ -45,3 +45,7 @@
 ## 2026-12-02 关闭已处理 Issue
 
 按用户要求关闭 #31、#32、#33，并通过 GitHub API 核实 state=closed、state_reason=completed。PR #34 仍开放，未执行合并。
+
+## 2026-12-02 合并 PR #34
+
+按用户授权通过 GitHub 正常合并 PR #34，合并前状态 CLEAN、MERGEABLE，无待运行检查。已核实状态 MERGED、合并提交 5c8c8e1782d0039387168b2d87a25643d6f84034；本地 main 已快进同步。此前“PR 未合并”的记录为当时状态，现已更正。生产仍运行已验证的 cbcbbd1，本次合并未重启服务。
