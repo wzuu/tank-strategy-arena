@@ -2,7 +2,7 @@
 
 ## 当前
 
-2026-12-02：已接手 #31、#32、#33，代码及 Chromium 回归已完成，已提交 PR #34（https://github.com/wzuu/tank-strategy-arena/pull/34）；尚未关闭 Issue或合并；已按用户授权将 cbcbbd1 部署到生产。
+2026-12-02：已接手 #31、#32、#33，代码及 Chromium 回归已完成，已提交 PR #34（https://github.com/wzuu/tank-strategy-arena/pull/34）；Issue #31、#32、#33 已以 completed 关闭，PR #34 尚未合并；已按用户授权将 cbcbbd1 部署到生产。
 
 ## 已实施
 
@@ -41,3 +41,7 @@
 - app.mjs、style.css、index.html、training-api.txt 公网内容与本地部署版本逐字节相同。
 - 公网 Chromium：1280×800、390×844、844×390 下四页返回 200、无横向溢出，0 页面错误。匿名单局试玩返回 200、version=2、三名玩家、三方 places/scores。
 - 未进行生产账号登录、具名练习或排位写入验证；iPhone Safari 未真机验证。PR 仍开放，部署不等于已合并。
+
+## 2026-12-02 关闭已处理 Issue
+
+按用户要求关闭 #31、#32、#33，并通过 GitHub API 核实 state=closed、state_reason=completed。PR #34 仍开放，未执行合并。

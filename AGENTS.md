@@ -4,7 +4,7 @@
 
 ## 0. 当前状态
 
-- 用户已确认接手 #31、#32、#33，并已确认具体实施计划。
+- #31、#32、#33 已完成、部署并按用户要求以 completed 关闭；PR #34 仍开放，未合并。
 - 三人训练、四页正式 UI 调整与代码审计已实施，Chromium 全套 50 项通过，PR #34 已提交，普通测试 49 项通过。细节及最终验证见 PROGRESS.md。
 - 当前分支 codex/issues-31-33-training-ui-audit，基于 origin/main 的 7ffd4a1。
 - 019 为新增迁移。已按用户授权将 cbcbbd1 部署至 https://tank.3kkk.cn，019 迁移已应用；iPhone Safari 未真机验证。
