@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import {randomUUID,randomBytes} from 'node:crypto';
+import {EXAMPLE} from '../src/strategy-spec.mjs';
+import {digest} from '../src/validation.mjs';
+import {giveStarterFiles} from '../src/collection.mjs';
+import {captureClipboard} from './ai-prompt-browser.mjs';
+
+export async function testSetupBrowser(browser,origin,postgres){
+  for(const width of [390,1440]){
+    const id=randomUUID(),session=randomBytes(32).toString('base64url');
+    await postgres.query("INSERT INTO profiles(id,subject,nickname,onboarding_pending) VALUES($1,$2,'新玩家',true)",[id,'wizard:'+id]);
+    await giveStarterFiles(postgres,id);
+    await postgres.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 hour')",[digest(session),id]);
+    const context=await browser.newContext({viewport:{width,height:850}});
+    try{
+      await context.addCookies([{url:origin,name:'arena_session',value:session}]);
+      await context.addInitScript(captureClipboard);
+      const page=await context.newPage();
+      await page.goto(origin);
+      const root=width===390?page.locator('#setupInvite'):page.locator('#crown .setup-prompt');
+      await root.getByRole('button',{name:'跳过'}).click();
+      await root.waitFor({state:'hidden'});await page.reload();await page.locator('body.signed-in').waitFor();
+      assert.equal(await root.isVisible(),false);
+      if(width===390){
+        await page.locator('#appMenu').click();await page.locator('#siteNav a[href="/setup"]').click();
+      }else await page.locator('#crown .setup-link').click();
+      const step=name=>page.locator('#setupSteps [data-step='+name+']').click();
+      await step('ai');await page.locator('#setupIntent').fill('需要一份守点反击的策略');
+      await page.locator('#setupCopy').click();
+      const prompt=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
+      assert.ok(prompt.includes('/strategy-prompt')&&prompt.includes('守点反击')&&!prompt.includes('tsa_ai_'));
+      await page.locator('#setupReturn').click();
+      await page.locator('#setupStatus').getByText(/还没收到新策略/).waitFor();
+      await step('tank');await page.locator('#setupName').fill('晨星');await page.locator('#setupCreate').click();
+      await page.locator('#setupSkins [data-skin=frost]').click();await step('file');
+      const fileId=await page.locator('#setupFile option').filter({hasText:'守距反击'}).getAttribute('value');
+      await page.locator('#setupFile').selectOption(fileId);await step('apply');
+      await page.locator('#setupApply').click();await page.locator('#setupSaved').getByText(/晨星.*霜境前哨.*守距反击/).waitFor();
+      const batchPromise=page.waitForResponse(r=>r.url().endsWith('/api/practice/batches'));
+      await page.locator('#setupPlay').click();
+      const batch=await (await batchPromise).json();
+      assert.equal(batch.replay.rounds.length,10);
+      const {rows:[snapshot]}=await postgres.query('SELECT tank_id,file_revision FROM practice_batches WHERE id=$1 AND user_id=$2',[batch.id,id]);
+      assert.equal((await postgres.query('SELECT file_id FROM file_revisions WHERE id=$1',[snapshot.file_revision])).rows[0].file_id,fileId);
+      await page.goto(origin+'/setup');
+      await page.locator('#setupSaved').getByText(/晨星.*霜境前哨/).waitFor();
+      if(width===390)continue;
+      await page.evaluate(async()=>{
+        const api=async(path,method,body)=>{const res=await fetch('/api/collection/'+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!res.ok)throw Error('setup fixture '+res.status);return res.json();};
+        const {tanks}=await api('tanks','GET');await api('tanks/'+tanks[0].id,'PATCH',{fileId:null});
+        const {files}=await api('files','GET');for(const f of files)await api('files/'+f.id,'DELETE');
+        await api('tanks','POST',{name:'备用坦克'});
+      });
+      await page.reload();await step('file');await page.locator('#setupFileDetail').getByText(/当前没有策略文件/).waitFor();
+      await step('ai');await page.locator('#aiSettings summary').click();await page.locator('#copyAiKey').getByText(/生成并复制/).waitFor();
+      await page.locator('#copyAiKey').click();await page.locator('#aiFeedback').getByText(/已复制我的/).waitFor();
+      const master=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
+      const post=(path,body,key)=>fetch(origin+path,{method:'POST',headers:{'Content-Type':'application/json',...(key?{Authorization:'Bearer '+key}:{})},body:JSON.stringify(body)});
+      const request=await (await post('/api/v1/access',{name:'策略助手',scopes:['strategies']},master)).json();
+      await page.locator('#aiSettings').getByText('刷新接入申请').click();
+      page.once('dialog',d=>d.accept());await page.locator('#toolList').getByRole('button',{name:'批准接入'}).click();
+      await page.locator('#toolList').getByRole('button',{name:'停用'}).waitFor();
+      const {token}=await (await post('/api/v1/access/'+request.id+'/claim',{requestSecret:request.requestSecret})).json();
+      await page.locator('#setupReturn').click();await page.locator('#setupStatus').getByText(/还没收到/).waitFor();
+      const uploaded=await post('/api/v1/account/collection/files',{name:'月下守望',style:'防守型',source:JSON.stringify(EXAMPLE)},token);assert.equal(uploaded.status,200);
+      const file=await uploaded.json();
+      await page.locator('#setupRefresh').click();await page.locator('#setupStatus').getByText(/已收到：月下守望/).waitFor();
+      assert.equal((await postgres.query('SELECT file_id FROM tanks WHERE id=$1',[snapshot.tank_id])).rows[0].file_id,null);
+      await page.locator('#setupFile').selectOption(file.id);await step('apply');await page.locator('#setupApply').click();
+      await page.locator('#setupSaved').getByText(/晨星.*霜境前哨.*月下守望/).waitFor();
+      const {rows}=await postgres.query('SELECT name,file_id,skin FROM tanks WHERE owner_id=$1 ORDER BY created_at',[id]);
+      assert.deepEqual(rows.map(t=>t.file_id),[file.id,null]);assert.equal(rows[0].skin,'frost');
+    }finally{await context.close();}
+  }
+}

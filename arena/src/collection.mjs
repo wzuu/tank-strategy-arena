@@ -1,3 +1,4 @@
+import {starterFiles} from './starter-strategies.mjs';
 import {transaction} from './db.mjs';
 import {HttpError,displayName,strategyData,uuid} from './validation.mjs';
 import {createTank,saveVersion} from './garage.mjs';
@@ -22,6 +23,11 @@ function targetDescription(strategy){
 }
 const filesQuery=`SELECT f.id,f.name,f.style,r.name AS version_name,r.digest,r.id AS revision,r.strategy,r.created_at
  FROM strategy_files f JOIN file_revisions r ON r.id=f.revision_id WHERE f.owner_id=$1 AND NOT f.deleted`;
+export async function giveStarterFiles(client,user){
+  for(const {name,style,source} of starterFiles){
+    await editInTransaction(client,user,'files',null,'POST',{name,style,source});
+  }
+}
 export async function collection(db,user) {
   const {rows:files}=await db.query(filesQuery+' ORDER BY f.modified_at DESC,f.id',[user]);
   const {rows:tanks}=await db.query(`SELECT t.id,t.name,t.skin,t.file_id,f.name AS file_name,
@@ -30,7 +36,7 @@ export async function collection(db,user) {
   return {files:files.map(f=>{
     let reason=null;
     try{strategyData(JSON.stringify(f.strategy));}catch(error){reason=error.message;}
-    return {...f,description:describe(f.strategy),compatible:!reason,reason,
+    return {...f,description:starterFiles.find(s=>s.digest===f.digest)?.description??describe(f.strategy),compatible:!reason,reason,
       targeting:targetDescription(f.strategy)};
   }),tanks};
 }
@@ -47,6 +53,7 @@ export async function revisions(db,user,id) {
 async function applyFile(client,tank,f) {
   const version=await saveVersion(client,tank,strategyData(JSON.stringify(f.strategy)));
   await client.query('UPDATE tanks SET file_id=$2,active_strategy_id=$3,managed=true WHERE id=$1',[tank,f.id,version.id]);
+  return version.id;
 }
 export async function editCollection(db,user,kind,id,method,body) {
   return transaction(db,async client=>{
@@ -56,6 +63,7 @@ export async function editCollection(db,user,kind,id,method,body) {
 }
 export async function editInTransaction(client,user,kind,id,method,body){
   if (kind==='tanks') {
+    let versionId;
     if(!id && body.skin===undefined)body={...body,skin:'dawn'};
     const tank=id?(await client.query('SELECT id FROM tanks WHERE id=$1 AND owner_id=$2 AND NOT archived',[id,user])).rows[0]:await createTank(client,user,body.name);
     if (!tank) throw new HttpError(404,'找不到坦克。');
@@ -69,10 +77,10 @@ export async function editInTransaction(client,user,kind,id,method,body){
         await client.query('UPDATE tanks SET skin=$2 WHERE id=$1',[tank.id,body.skin]);
       }
       if (body.fileId===null) await client.query('UPDATE tanks SET managed=true,file_id=NULL,active_strategy_id=NULL WHERE id=$1',[tank.id]);
-      else if(body.fileId!==undefined) await applyFile(client,tank.id,await fileRow(client,user,body.fileId));
+      else if(body.fileId!==undefined) versionId=await applyFile(client,tank.id,await fileRow(client,user,body.fileId));
       if(body.ranked===true) await client.query('UPDATE profiles SET ranked_tank_id=$2 WHERE id=$1',[user,tank.id]);
     }
-    return {id:tank.id};
+    return versionId?{id:tank.id,versionId}:{id:tank.id};
   }
   if(body.importId!==undefined){
     if(!uuid(body.importId)||id)throw new HttpError(422,'无效的历史策略编号。');

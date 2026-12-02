@@ -1,3 +1,4 @@
+import {giveStarterFiles} from './collection.mjs';
 import {randomBytes,randomUUID} from 'node:crypto';
 import * as oidc from 'openid-client';
 import {transaction} from './db.mjs';
@@ -31,7 +32,7 @@ export function createAuth(db, config) {
     const value = readCookie(req,name);
     if (!validToken(value)) return null;
     const {rows:[account]} = await db.query(
-      `SELECT p.id,p.nickname, CASE WHEN p.tank_color IS NOT NULL OR p.bullet_color IS NOT NULL
+      `SELECT p.id,p.nickname,p.onboarding_pending, CASE WHEN p.tank_color IS NOT NULL OR p.bullet_color IS NOT NULL
        THEN jsonb_build_object('tank',p.tank_color,'bullet',p.bullet_color) END AS colors
        FROM sessions s JOIN profiles p ON p.id=s.user_id WHERE s.digest=$1 AND s.expires_at>now()`,
       [digest(value)]);
@@ -78,7 +79,8 @@ export function createAuth(db, config) {
         return establish(tx,code.used_by);
       }
       const id=randomUUID();
-      await tx.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',[id,subject,'玩家 '+id.slice(0,8)]);
+      await tx.query('INSERT INTO profiles(id,subject,nickname,onboarding_pending) VALUES($1,$2,$3,true)',[id,subject,'玩家 '+id.slice(0,8)]);
+      await giveStarterFiles(tx,id);
       await tx.query('UPDATE invites SET used_by=$1 WHERE digest=$2',[id,hash]);
       return establish(tx,id);
     });
@@ -105,7 +107,8 @@ export function createAuth(db, config) {
         const id = randomUUID();
         let nickname = '玩家 ' + id.slice(0,8);
         try { nickname = displayName(claims.preferred_username || claims.name); } catch { /* use generated nickname */ }
-        await tx.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',[id,subject,nickname]);
+        await tx.query('INSERT INTO profiles(id,subject,nickname,onboarding_pending) VALUES($1,$2,$3,true)',[id,subject,nickname]);
+        await giveStarterFiles(tx,id);
         profile = {id};
       }
       return establish(tx,profile.id);
@@ -116,8 +119,9 @@ export function createAuth(db, config) {
   async function devLogin(choice) {
     if (!config.dev || !['a','b','c'].includes(choice)) throw new HttpError(404,'找不到该入口。');
     return transaction(db, async client => {
-      await client.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3) ON CONFLICT(subject) DO NOTHING',
+      const inserted=await client.query('INSERT INTO profiles(id,subject,nickname,onboarding_pending) VALUES($1,$2,$3,true) ON CONFLICT(subject) DO NOTHING RETURNING id',
         [randomUUID(),'local-test-'+choice,'测试玩家 '+choice.toUpperCase()]);
+      if(inserted.rowCount)await giveStarterFiles(client,inserted.rows[0].id);
       const {rows:[user]} = await client.query('SELECT id FROM profiles WHERE subject=$1',['local-test-'+choice]);
       return establish(client,user.id);
     });

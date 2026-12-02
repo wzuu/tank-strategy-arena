@@ -1,3 +1,4 @@
+import {initSetup} from './setup.mjs';
 import {crownLobby} from './crown.mjs';
 import {library} from './library.mjs';
 import {paintBattle} from './replay-render.mjs';
@@ -569,10 +570,12 @@ async function refreshHistory(append=false) {
   return true;
 }
 async function initAccount() {
-  const {user,dev}=await api('/api/me','GET',undefined,AbortSignal.timeout(12000));
+  const {user,dev,onboarding}=await api('/api/me','GET',undefined,AbortSignal.timeout(12000));
   identityReadError='';
   state.user=user;
   state.dev=dev;
+  state.onboarding=Boolean(onboarding);
+  $('setupInvite').hidden=!state.onboarding;
   accountKnown=true;
   announceAccount(user);
   $('devLogin').hidden=Boolean(user) || !dev;
@@ -592,6 +595,7 @@ async function initAccount() {
   }
   text('accountFeedback',user?'':'登录后保存策略和参加排位。');
   if (user) {
+    if(route==='/setup')openSetup();
     if(['/workbench','/tanks'].includes(route))refreshLibrary();
     void stats.refresh();
     pendingRank=readStored('pending-rank');
@@ -622,7 +626,7 @@ let activeBatch=null;
 let batchRequest=null;
 const pages=new Map([
   ['/',{id:'arenaPage',host:'arenaPlayer'}],
-  ['/simulation',{id:'simulationPage',host:'simulationPlayer'}],['/modes',{id:'modesPage'}],['/tanks',{id:'tankPage'}],
+  ['/setup',{id:'setupPage'}],['/simulation',{id:'simulationPage',host:'simulationPlayer'}],['/modes',{id:'modesPage'}],['/tanks',{id:'tankPage'}],
   ['/workbench',{id:'workbenchPage',host:'workbenchPlayer'}],
   ['/leaderboard',{id:'leaderboardPage'}],
   ['/history',{id:'historyPanel',host:'historyPlayer'}]
@@ -724,7 +728,8 @@ function mountRoute(path) {
   if (route) {
     if (state.clip) views.set(route,{clip:state.clip,label:clipLabel,status:clipStatus,source:practiceSource,batch:activeBatch,position:position(),match:clipMatch});
     savePosition();
-    if (route==='/workbench') aiWorkflow.reset();
+    if (route==='/workbench' || route==='/setup') aiWorkflow.reset();
+    if(route==='/setup')$('aiHome').append($('aiWorkflow'));
     if (clipRequest) {
       const old=clipRequest;
       clipRequest=null;
@@ -751,6 +756,7 @@ function mountRoute(path) {
     host.hidden=path!=='/' && !previous;
     if (previous && !(path==='/' && desktopLobby())) loadClip(previous.clip,previous.label,previous.status,previous.source,previous.batch,previous.position,previous.match);
   }
+  if(path==='/setup')openSetup();
   if(['/workbench','/tanks'].includes(path))refreshLibrary();
   if (path==='/workbench') aiWorkflow.refresh();
   if (state.user && (path==='/' || path==='/workbench')) loadLoadout(true).catch(error=>text('guideFeedback',error.message));
@@ -1246,7 +1252,20 @@ bind('more','click',()=>refreshHistory(true),'historyStatus');
 const guide=initPlayerGuide({state,api,bind,option,when,showDialog,setStrategy,loadLoadout});
 const collectionUi=library({state,api,reload:()=>loadLoadout(),simulate:practice});
 function refreshLibrary(){collectionUi.render(route).catch(e=>text(route==='/workbench'?'fileLibrary':'tankLibrary',e.message));}
-const crown=crownLobby({state,navigate,login:showLogin,startRank:()=>{
+const setup=initSetup({state,api,loadLoadout,simulate:choice=>{navigate('/simulation');return startBatch(choice);}});
+async function dismissSetup(){
+  if(!state.onboarding)return;
+  await api('/api/onboarding/dismiss','POST',{});
+  state.onboarding=false;$('setupInvite').hidden=true;crown.render();
+}
+function openSetup(){
+  $('setupAccess').append($('aiWorkflow'));
+  if(!state.user)return;
+  void setup.open();
+  dismissSetup().catch(error=>text('setupStatus',error.message));
+}
+$('skipSetup').onclick=()=>dismissSetup().catch(error=>text('setupInviteStatus',error.message));
+const crown=crownLobby({state,navigate,dismissSetup,login:showLogin,startRank:()=>{
   if(!loadoutReady||!challengesKnown){retryArenaRead();return;}
   if(!state.loadout?.version){navigate('/workbench');return;}
   if(!unfinished(state.challenge))void submitChallenge();

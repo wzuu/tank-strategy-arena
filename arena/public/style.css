@@ -605,3 +605,6 @@ body.signed-out #appShell{display:none}
 @media(min-width:960px){body.signed-in:has(#crown[compact]) #appShell>main{padding:20px 32px}.page-heading .btn[data-route][href="/"]{display:none}}
 
 .skin-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.skin-cards button{display:grid;gap:5px;padding:5px}.skin-cards button[aria-pressed=true]{outline:2px solid #9b7836}.skin-cards img{width:100%;height:auto;max-height:108px;object-fit:cover}
+
+.setup-steps{display:flex;gap:.5rem;flex-wrap:wrap;margin:1rem 0}.setup-steps [aria-current=step],.setup-form [aria-pressed=true]{outline:2px solid #b7924a}.setup-form section{display:grid;gap:.85rem;justify-items:start}.setup-form label{display:grid;gap:.4rem;width:min(100%,34rem)}.setup-form :is(select,input,textarea){width:100%}.setup-form textarea{min-height:5rem}.setup-form .skin-cards{width:min(100%,42rem)}.setup-form .skin-cards canvas{max-width:100%;height:auto}.setup-form #setupAccess{width:100%}#setupAccess #copyAiPrompt{display:none}.setup-invite{margin:1rem;padding:1rem;background:#eee5cf}.setup-invite a{font-weight:700;margin-right:1rem}
+@media(min-width:960px){#setupInvite{display:none}}

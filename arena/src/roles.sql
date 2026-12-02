@@ -70,3 +70,5 @@ GRANT UPDATE(tool_mode) ON profiles TO arena_api;
 GRANT UPDATE(status,digest) ON tool_grants TO arena_api;
 
 GRANT SELECT, UPDATE(file_id) ON legacy_strategy_imports TO arena_api;
+
+GRANT UPDATE(onboarding_pending) ON profiles TO arena_api;

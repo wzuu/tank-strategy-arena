@@ -27,8 +27,8 @@ import {ENGINE_VERSION} from '../public/generated/release.mjs';
 import {ACTIVE_SEASON as SEASON,RANKED_MODE,RANKED_ROUNDS,INITIAL_POINTS} from './ranking-mode.mjs';
 
 const assets = new Map([
-  ...['/','/workbench','/tanks','/modes','/simulation','/battle','/leaderboard','/history'].map(path=>[path,'index.html']),
-  ...['crown.mjs','crown-view.mjs','crown.css','library.mjs','skins.mjs','art-dawn.webp','art-frost.webp','art-forge.webp'].map(name=>['/'+name,name]),
+  ...['/','/workbench','/tanks','/modes','/setup','/simulation','/battle','/leaderboard','/history'].map(path=>[path,'index.html']),
+  ...['crown.mjs','crown-view.mjs','setup.mjs','crown.css','library.mjs','skins.mjs','art-dawn.webp','art-frost.webp','art-forge.webp'].map(name=>['/'+name,name]),
   ['/style.css','style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],['/trio-score.mjs','trio-score.mjs'],['/match-view.mjs','match-view.mjs'],
   ['/strategy-error.mjs','strategy-error.mjs'],['/replay-effects.mjs','replay-effects.mjs'],['/replay-render.mjs','replay-render.mjs'],
   ['/video-download.mjs','video-download.mjs'],['/replay-audio.mjs','replay-audio.mjs'],
@@ -257,8 +257,15 @@ async function route(req,res) {
     return json(res,{ok:true});
   }
   const user=toolUser?{id:toolUser}:await auth.identify(req);
-  if (method==='GET' && path==='/api/me') return json(res,{user,dev:config.dev});
+  if (method==='GET' && path==='/api/me') {
+    const {onboarding_pending,...profile}=user??{};
+    return json(res,{user:user?profile:null,dev:config.dev,...(onboarding_pending?{onboarding:true}:{})});
+  }
   if (!user) throw new HttpError(401,'请先登录。');
+  if(method==='POST' && path==='/api/onboarding/dismiss'){
+    await pool.query('UPDATE profiles SET onboarding_pending=false WHERE id=$1',[user.id]);
+    return json(res,{ok:true});
+  }
   if(path==='/api/historical-strategies' && method==='GET')return json(res,{items:(await pool.query('SELECT * FROM legacy_strategy_imports WHERE owner_id=$1 ORDER BY created_at DESC,id',[user.id])).rows});
   const grants=path.match(/^\/api\/tools(?:\/([^/]+))?$/);
   if(grants && (method==='GET'&&!grants[1] || ['DELETE','POST'].includes(method)&&grants[1])){

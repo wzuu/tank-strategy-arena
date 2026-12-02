@@ -442,13 +442,16 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         TEST_ADMIN_URL:pgUrl('postgres','video_acceptance'),TEST_WORKER_URL:pgUrl('arena_worker_test','video_acceptance')};
       await promisify(execFile)(process.execPath,['test/video-fixture.mjs'],{env});
     });
-    if(process.env.ARENA_BROWSER_TEST==='1') await t.test('ranked arena and strategy workbench in Chromium',async()=>{
+    if(process.env.ARENA_BROWSER_TEST==='1') await t.test('ranked arena and strategy workbench in Chromium',async browserTest=>{
       const {chromium}=await import('playwright');
       const {testPlayerGuide}=await import('./player-guide-browser.mjs');
       const {testArenaNavigation}=await import('./arena-navigation-browser.mjs');
       startWorker();
       const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
       try {
+        await browserTest.test('first tank setup, starter practice and AI upload in desktop and mobile Chromium',async()=>{
+          await (await import('./setup-browser.mjs')).testSetupBrowser(browser,origin,postgres);
+        });
         await (await import('./crown-browser.mjs')).testCrown(browser,origin);
         await (await import('./replay-effects-browser.mjs')).testReplayEffectsBrowser(browser,origin);
         await (await import('./replay-audio-browser.mjs')).testReplayAudioBrowser(browser,origin);

@@ -294,3 +294,5 @@ body{width:100%;height:auto;min-height:100vh;overflow-x:hidden;overflow-y:auto}
 .command-nav nav button{background:#193840;border:1px solid #877955;padding:.45em .8em;color:#ede1bb}
 
 #compatibility{position:absolute;top:10px;left:10px;right:10px;background:#102b32ee;border:1px solid #988054;padding:.55em;color:#eee2bb;font:14px var(--ui);z-index:3}#compatibility button{margin-left:.75em;color:#ead391;background:#24434b;border:1px solid #90794c}
+
+.setup-link,.setup-prompt button{color:#efe3bf;background:#18353f;border:1px solid #9b8053;padding:.4em .8em;cursor:pointer}.setup-link{position:relative;z-index:1;margin:.35rem auto}.setup-prompt{display:flex;gap:.4em;flex-wrap:wrap}.setup-prompt button:first-child{background:#d9c391;color:#142d33;font-weight:700}

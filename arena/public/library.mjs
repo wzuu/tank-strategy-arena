@@ -1,4 +1,3 @@
-const skinNames={dawn:'熔金曙光',frost:'霜境前哨',forge:'赤炉之心'};
 const node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
 function field(label,input){const el=node('label',label);el.append(input);return el;}
 function select(values,current){const s=node('select');for(const [value,label] of values){const o=node('option',label);o.value=value;s.append(o);}s.value=current??'';return s;}
@@ -76,4 +75,4 @@ export function library({state,api,reload,simulate}){
   return {render};
 }
 import {paintBattle} from './replay-render.mjs';
-import {skinColors} from './skins.mjs';
+import {skinColors,skinNames} from './skins.mjs';

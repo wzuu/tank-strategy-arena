@@ -119,7 +119,29 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
       return value;
     }
 
-    const newGoogle=await account(await google('first',true));
+    async function verifyStarterFiles(cookie){
+      const read=async path=>(await fetch(base+path,{headers:{cookie}})).json();
+      const {files}=await read('/api/collection/files');
+      assert.deepEqual(files.map(f=>f.style).sort(),['均衡型','进攻型','防守型'].sort());
+      assert.equal(new Set(files.map(f=>f.digest)).size,3);
+      assert.ok(files.every(f=>f.compatible&&f.description.length>8));
+      const {id:tank}=await (await post('/api/collection/tanks',{name:'入门试车'},cookie)).json();
+      for(const file of files){
+        const bound=await fetch(base+'/api/collection/tanks/'+tank,{method:'PATCH',headers:{Origin:origin,'Content-Type':'application/json',cookie},body:JSON.stringify({fileId:file.id})});
+        assert.equal(bound.status,200);
+        const {versionId:version}=await bound.json();
+        const result=await post('/api/practice/batches',{tank,version,requestId:randomUUID()},cookie);
+        assert.equal(result.status,200);
+        const batch=await result.json();
+        assert.equal(batch.strategy_id,version);assert.equal(batch.replay.rounds.length,10);
+      }
+      const removed=await fetch(base+'/api/collection/files/'+files[0].id,{method:'DELETE',headers:{Origin:origin,cookie}});
+      assert.equal(removed.status,200);
+      return files.filter(f=>f.id!==files[0].id).map(f=>f.id).sort();
+    }
+    const googleCookie=await google('first',true);
+    const newGoogle=await account(googleCookie);
+    await verifyStarterFiles(googleCookie);
     assert.equal(newGoogle.nickname,'OIDC 玩家');
     const legacyId=randomUUID(),tankId=randomUUID();
     await postgres.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',
@@ -174,6 +196,7 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     const [first,second]=await Promise.all([enter(valid),enter(valid)]);
     assert.notEqual(first,second);
     const invited=await account(first);
+    const survivingFiles=await verifyStarterFiles(first);
     assert.ok(invited.id && invited.nickname);
     assert.notEqual(invited.id,newGoogle.id);
     assert.notEqual(invited.id,legacyId);
@@ -189,6 +212,8 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     assert.equal(await account(first),null);
     const relogged=await enter(valid);
     assert.deepEqual(await account(relogged),invited);
+    const afterLogin=await (await fetch(base+'/api/collection/files',{headers:{cookie:relogged}})).json();
+    assert.deepEqual(afterLogin.files.map(f=>f.id).sort(),survivingFiles);
     assert.ok((await (await prepare(relogged)).json()).token===original.token);
     await postgres.query("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE digest=$1",[hash(second.split('=')[1])]);
     assert.equal(await account(second),null);

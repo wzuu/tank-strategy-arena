@@ -1,17 +1,22 @@
 import {trainingPrompt} from './ai-workflow.mjs';
 import {markup,symbols} from './crown-view.mjs';
-export function crownLobby({state,navigate,startRank,startSim,login}){
+export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup}){
   const host=document.getElementById('crown'),root=host.attachShadow({mode:'open'});
   root.innerHTML='<link rel="stylesheet" href="/crown.css">'+symbols+markup;
   const q=s=>root.querySelector(s),qa=s=>root.querySelectorAll(s);
   const hint=document.createElement('div');hint.id='compatibility';hint.hidden=true;
   const dismiss=document.createElement('button');dismiss.textContent='知道了';hint.append(document.createElement('span'),dismiss);q('.showcase').append(hint);
+  const tutorial=document.createElement('button');tutorial.className='setup-link';tutorial.textContent='新手配置';tutorial.onclick=()=>go('/setup');q('.profile').append(tutorial);
+  const invite=document.createElement('div');invite.className='setup-prompt';invite.hidden=true;
+  const begin=document.createElement('button'),skip=document.createElement('button'),status=document.createElement('span');
+  begin.textContent='配置我的第一辆坦克';begin.onclick=()=>go('/setup');skip.textContent='跳过';
+  skip.onclick=()=>dismissSetup().catch(e=>{status.textContent=e.message;});invite.append(begin,skip,status);q('.armory').prepend(invite);
   const slides=[['dawn','熔金曙光'],['frost','霜境前哨'],['forge','赤炉之心']];
   let i=0,mode='rank',page='',battle=false;
   function slide(n){i=(n+3)%3;q('#art').src='/art-'+slides[i][0]+'.webp';q('#art').alt=q('#artname').textContent=slides[i][1];qa('[data-slide]').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));}
   function select(value){mode=value;qa('[data-choice]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.choice===mode));q('#confirm b').textContent=mode==='rank'?'开始排位':'开始模拟对战';}
   function render(path=page){
-    page=path;
+    page=path;invite.hidden=!state.onboarding;
     const home=page==='/'&&!battle,modes=page==='/modes';
     host.toggleAttribute('compact',!home&&!modes);
     document.body.classList.toggle('crown-home',home||modes);
