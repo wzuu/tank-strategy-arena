@@ -1,3 +1,4 @@
+import {grantToken} from './tool-token-fixture.mjs';
 import assert from 'node:assert/strict';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {EXAMPLE,RULE_VERSION} from '../src/strategy-spec.mjs';
@@ -24,7 +25,7 @@ function inspectReplay(replay) {
 export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   async function player(name) {
     const id=randomUUID(),token=randomBytes(32).toString('base64url');
-    await postgres.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',[id,'guide:'+id,name]);
+    await postgres.query('INSERT INTO profiles(id,subject,nickname,tool_mode) VALUES($1,$2,$3,false)',[id,'guide:'+id,name]);
     await postgres.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 hour')",[hash(token),id]);
     return {id,cookie:'arena_session='+token};
   }
@@ -39,7 +40,10 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
     assert.equal(response.status,status);
     return response.json();
   }
-  const key=async(p,action='prepare')=>(await json(web(p,'/api/ai-key/'+action,'POST',{}),200)).token;
+  const key=async(p,action='prepare')=>{
+    const master=(await json(web(p,'/api/ai-key/'+action,'POST',{}),200)).token;
+    return grantToken(origin,master,['history','strategies'],path=>web(p,path,'POST',{}));
+  };
   const example=JSON.stringify(EXAMPLE);
   const quiet=JSON.stringify({...EXAMPLE,rules:[],fallback:{move:'hold',shoot:'never'}});
   const validate=source=>machine('/api/v1/strategies/validate',{body:{source}});

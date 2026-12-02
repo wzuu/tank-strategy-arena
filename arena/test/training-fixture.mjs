@@ -1,3 +1,4 @@
+import {grantToken} from './tool-token-fixture.mjs';
 import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
 
@@ -71,15 +72,19 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
   const archive=await archivedMatches(postgres,{at,bt,av,bv},actual);
 
   assert.equal((await key()).status,401);
+  await key(a,'DELETE');
   assert.equal((await (await key(a)).json()).key,null);
   assert.equal((await machine(api)).status,401);
   assert.equal((await request(api,{cookie:a})).status,401);
+  async function authorize(cookie,master){
+    return {token:await grantToken(origin,master.token,['history'],path=>request(path,{cookie,method:'POST',body:{}}))};
+  }
   const first=await issue(a);
   const status=await (await key(a)).json();
   assert.deepEqual(status.key,{createdAt:first.createdAt,expiresAt:null});
   assert.ok(!JSON.stringify(status).includes(first.token));
   assert.ok((await issue(a)).token===first.token);
-  const reader=await issue(a,'rotate');
+  const reader=await authorize(a,await issue(a,'rotate'));
   assert.ok(first.token!==reader.token);
   assert.equal((await machine(api,first.token)).status,401);
   assert.equal((await download(challengeId,first.token)).status,401);
@@ -87,8 +92,8 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
   assert.equal((await machine('/api/history',reader.token)).status,401);
   assert.equal((await machine('/api/challenges',reader.token,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
     body:JSON.stringify({tank:at,version:av})})).status,401);
-  const opponent=await issue(b);
-  const outsider=await issue(c);
+  const opponent=await authorize(b,await issue(b));
+  const outsider=await authorize(c,await issue(c));
   assert.deepEqual((await page(outsider.token)).matches,[]);
   assert.equal((await download(challengeId,outsider.token)).status,404);
   assert.equal((await download(placement,opponent.token)).status,404);
@@ -144,12 +149,12 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
   assert.equal(passive.players[0],system.players[1]);
   const archived=batch.matches[0];
   assert.deepEqual(archived,{
-    id:archive.boundary[0],type:'ranked',season:'archived-training',kind:'legacy',systemOpponent:null,ruleVersion:'archived-rules',engineVersion:'archived-engine',
+    strategyRef:{fileId:null,revisionId:null,tankVersionId:av},id:archive.boundary[0],type:'ranked',season:'archived-training',kind:'legacy',systemOpponent:null,ruleVersion:'archived-rules',engineVersion:'archived-engine',
     queuedAt:'2002-03-04T01:02:02.123456Z',completedAt:from,players:archive.replay.players,viewerSlot:1,
     score:[1,2],winnerSlot:1,result:'win',rankBefore:null,rankAfter:null,ratingBefore:null,ratingAfter:null
   });
   const otherView=(await page(opponent.token,{from,to,limit:'1'})).matches[0];
-  assert.deepEqual(otherView,{...archived,viewerSlot:0,result:'loss'});
+  assert.deepEqual(otherView,{...archived,strategyRef:{...archived.strategyRef,tankVersionId:bv},viewerSlot:0,result:'loss'});
   for(const [match,expected] of [[archived,archive.replay],[passive,actual],[placed,await replayFor(placement,a)],
     [system,await replayFor(systemMatch,a)],[muse,await replayFor(museMatch,a)]]) {
     const result=await download(match.id,reader.token);

@@ -1,6 +1,8 @@
 import {HttpError} from './validation.mjs';
 
+import {skinColors} from '../public/skins.mjs';
 export function entryColors(entry) {
+  if(entry.skin)return skinColors(entry.skin);
   return entry.tank_color || entry.bullet_color ? {tank:entry.tank_color,bullet:entry.bullet_color} : null;
 }
 export async function saveColors(db,user,{tank,bullet}) {
@@ -11,10 +13,12 @@ export async function saveColors(db,user,{tank,bullet}) {
   await db.query('UPDATE profiles SET tank_color=$2,bullet_color=$3 WHERE id=$1',[user,colors.tank,colors.bullet]);
   return colors;
 }
-export async function practiceColors(db,user,opponentVersion,secondVersion) {
-  // Keep the snapshot for each slot, including a human leader playing against their own strategy.
-  const {rows}=await db.query(`SELECT p.tank_color,p.bullet_color FROM (VALUES (0,$1::uuid),(1,(
-    SELECT t.owner_id FROM strategies s JOIN tanks t ON t.id=s.tank_id WHERE s.id=$2)),(2,(SELECT t.owner_id FROM strategies s JOIN tanks t ON t.id=s.tank_id WHERE s.id=$3))) owners(slot,id)
-    LEFT JOIN profiles p ON p.id=owners.id ORDER BY owners.slot`,[user,opponentVersion,secondVersion]);
+export async function practiceColors(db,user,opponentVersion,secondVersion,ownTank=null) {
+  const {rows}=await db.query(`SELECT p.tank_color,p.bullet_color,t.skin FROM (VALUES
+    (0,$1::uuid,COALESCE($4::uuid,(SELECT ranked_tank_id FROM profiles WHERE id=$1))),
+    (1,NULL,(SELECT tank_id FROM strategies WHERE id=$2)),
+    (2,NULL,(SELECT tank_id FROM strategies WHERE id=$3))) seats(slot,owner,tank)
+    LEFT JOIN tanks t ON t.id=seats.tank LEFT JOIN profiles p ON p.id=COALESCE(seats.owner,t.owner_id) ORDER BY slot`,
+    [user,opponentVersion,secondVersion,ownTank]);
   return rows.slice(0,secondVersion===undefined?2:3).map(entryColors);
 }

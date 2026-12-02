@@ -58,6 +58,7 @@ export function makeMatchCard(item,{when,result,change,play}) {
   const header=node('header'),matchType=item.kind==='practice'?'练习':rankedLabel(item);
   header.append(node('span',matchType,'record-type'),node('time',item.completed_at?when(item.completed_at):'尚未结算'));
   card.append(header,node('h2',item.tank_name+' 对 '+item.opponent));
+  if(item.version_name)card.append(node('div','参赛策略 · '+item.version_name));
   const summary=node('div',null,'record-score');
   summary.append(node('strong',result.score),node('span',result.result));
   card.append(summary,node('p',change,'hint rating-change'));
@@ -78,11 +79,12 @@ export function makeMatchCard(item,{when,result,change,play}) {
   return card;
 }
 export function lockedVersion(item) {
-  const digest=item?.strategy_digest;
+
   $('lockedStrategy').hidden=!item?.strategy_id;
   if (!item?.strategy_id) return;
-  set('lockedDigest','本场策略 '+(digest?digest.slice(0,8):item.strategy_id));
+  set('lockedDigest',item.version_name??'本场参赛策略');
   set('lockedId',item.strategy_id);
+  set('lockedHash',item.strategy_digest??'');
 }
 export function paintObjective(ctx,round,frame) {
   const goal=round.objective;
@@ -90,7 +92,7 @@ export function paintObjective(ctx,round,frame) {
   ctx.save();
   ctx.beginPath();
   ctx.arc(goal.x,goal.y,goal.radius,0,2*Math.PI);
-  ctx.fillStyle='#cfcfcb8c';
+  ctx.fillStyle='#dab96780';
   ctx.fill();
   ctx.setLineDash([6,4]);
   ctx.lineWidth=2;

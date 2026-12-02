@@ -431,6 +431,10 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
       const {testSubmission}=await import('./strategy-submission-fixture.mjs');
       await testSubmission({postgres,request,origin});
     });
+    await t.test('named files, scoped tool access, shared bindings and ranked skin snapshots',async()=>{
+      const {testCollection}=await import('./collection-fixture.mjs');
+      await testCollection({postgres,request,origin});
+    });
     await t.test('private replay MP4, quota, ranges and retries',async()=>{
       await postgres.query('CREATE DATABASE video_acceptance');
       const env={...process.env,DATABASE_URL:pgUrl('arena_api_test','video_acceptance'),
@@ -445,6 +449,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
       startWorker();
       const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
       try {
+        await (await import('./crown-browser.mjs')).testCrown(browser,origin);
         await (await import('./replay-effects-browser.mjs')).testReplayEffectsBrowser(browser,origin);
         await (await import('./replay-audio-browser.mjs')).testReplayAudioBrowser(browser,origin);
         await (await import('./ranked-read-recovery-browser.mjs')).testRankedReadRecovery(browser,origin,a);

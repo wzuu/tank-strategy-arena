@@ -20,7 +20,7 @@ export async function testRankedReadRecovery(browser,origin,cookie) {
         if(path==='/api/challenges') return route.fulfill({json:{match:null}});
         return route.continue();
       });
-      await page.goto(origin);
+      await page.goto(origin+'/battle');
       const retry=page.locator(path==='/api/me'?'#retryLogin':'#retryArena');
       await retry.waitFor();
       const feedback=path==='/api/me'?'#accountFeedback':'#queueStatus';

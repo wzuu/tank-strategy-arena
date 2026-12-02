@@ -18,7 +18,8 @@ export async function testReplayEffectsBrowser(browser,origin) {
     await signIn(page,'a');
     const details=page.locator('#manualTools');
     if(!await details.evaluate(el=>el.open)) await details.locator('summary').first().click();
-    await page.locator('#samplePractice').click();
+    if(await page.locator('#samplePractice').isVisible()) await page.locator('#samplePractice').click();
+        else {await page.locator('#guideImport').click();await page.locator('#fillExample').click();await page.locator('#strategyPractice').click();}
     await page.locator('#replayControls').waitFor();
     const seek=async tick=>{
       const index=round.frames.findLastIndex(f=>f.tick<=tick);

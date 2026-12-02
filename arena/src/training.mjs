@@ -5,13 +5,16 @@ import {sendReplayEnvelope} from './replay-response.mjs';
 const FORMAT_VERSION = 1;
 const utcFormat = 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"';
 const metadataColumns = `
-  h.id,h.type,h.season,h.kind,h.system_opponent,h.rule_version,h.engine_version,h.participants,
+  h.strategy_id,h.version_name,h.file_revision,(SELECT r.file_id FROM file_revisions r WHERE r.id=h.file_revision) AS file_id,h.id,h.type,h.season,h.kind,h.system_opponent,h.rule_version,h.engine_version,h.participants,
   to_char(h.queued_at AT TIME ZONE 'UTC','${utcFormat}') AS queued_at,
   to_char(h.completed_at AT TIME ZONE 'UTC','${utcFormat}') AS completed_at,
   h.rounds,h.winner_slot,h.slot,h.tank_name,h.opponent,h.rank_before,h.rank_after,h.rating_before,h.rating_after,
   h.ranking_mode,h.points_before,h.points_after,h.opponent_points_before,h.opponent_points_after,h.opponent_rank_before,h.opponent_rank_after`;
 
 function metadata(row) {
+  return {...matchMetadata(row),strategyRef:{fileId:row.file_id,revisionId:row.file_revision,...(row.version_name?{versionName:row.version_name}:{}),tankVersionId:row.strategy_id}};
+}
+function matchMetadata(row) {
   if (row.ranking_mode==='trio') {
     const mine=row.participants[row.slot];
     return {formatVersion:2,id:row.id,type:row.type,season:row.season,kind:row.kind,rankingMode:'trio',

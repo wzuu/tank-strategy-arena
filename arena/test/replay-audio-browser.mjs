@@ -20,7 +20,8 @@ export async function testReplayAudioBrowser(browser,origin) {
         await signIn(page,'a');
         assert.equal(await page.evaluate(()=>window.arenaAudioProbe.context),null);
         if (!await page.locator('#manualTools').evaluate(el=>el.open)) await page.locator('#manualTools summary').first().click();
-        await page.locator('#samplePractice').click();
+        if(await page.locator('#samplePractice').isVisible()) await page.locator('#samplePractice').click();
+        else {await page.locator('#guideImport').click();await page.locator('#fillExample').click();await page.locator('#strategyPractice').click();}
         await page.locator('#replaySound').waitFor();
       };
       await open();

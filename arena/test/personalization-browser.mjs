@@ -13,21 +13,15 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
   },color);
   try {
     await page.goto(origin+'/workbench');
-    await page.locator('#colorPanel').waitFor();
-    await page.locator('#colorPanel').evaluate(el=>{el.open=true;});
-    assert.equal(await page.locator('#tankColor').inputValue(),'#223344');
-    await select('tank','#129a44');await select('bullet','#fd7c32');
-    const preview=()=>page.locator('#colorPreview').evaluate(c=>{
-      const pixels=c.getContext('2d');
-      return [[50,32],[130,32]].map(([x,y])=>Array.from(pixels.getImageData(x,y,1,1).data).slice(0,3));
-    });
-    assert.deepEqual(await preview(),[[18,154,68],[253,124,50]]);
-    await page.locator('#saveColors').click();
-    await page.locator('#colorFeedback').getByText(/已保存/).waitFor();
-    await page.reload();
-    await page.locator('#colorPanel').waitFor();
-    await page.locator('#colorPanel').evaluate(el=>{el.open=true;});
-    assert.deepEqual(await preview(),[[18,154,68],[253,124,50]]);
+    await navigateTo(page,'/tanks');
+    const tank=page.locator('#tankLibrary article button').first();
+    await tank.click();
+    await page.getByLabel('皮肤及配套子弹').selectOption('frost');
+    await page.locator('#tankLibrary').getByRole('button',{name:'保存',exact:true}).click();
+    await page.locator('#tankLibrary article').filter({hasText:'霜境前哨'}).first().waitFor();
+    await page.reload();await tank.click();assert.equal(await page.getByLabel('皮肤及配套子弹').inputValue(),'frost');
+    await navigateTo(page,'/workbench');
+    await page.waitForFunction(()=>document.querySelectorAll('#versionList > details').length===5);
     assert.equal(await page.locator('#versionList > details').count(),5);
     assert.equal(await page.locator('#guideBatch,#guideRank').count(),0);
     await navigateTo(page,'/history');
@@ -68,20 +62,19 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     const login=async()=>{
       await page.getByRole('button',{name:'测试账号 A',exact:true}).click();
       await page.waitForFunction(()=>document.body.classList.contains('signed-in'));
-      await page.locator('#colorPanel').waitFor();
-      await page.locator('#colorPanel').evaluate(el=>{el.open=true;});
+      await navigateTo(page,'/tanks');
+      await page.locator('#tankLibrary article button').first().click();
     };
     await login();
-    await select('tank','#185a7e');await select('bullet','#ffba43');
-    await page.locator('#saveColors').click();
-    await page.locator('#colorFeedback').getByText(/已保存/).waitFor();
+    await page.getByLabel('皮肤及配套子弹').selectOption('forge');
+    await page.locator('#tankLibrary').getByRole('button',{name:'保存',exact:true}).click();
+    await page.locator('#tankLibrary article').filter({hasText:'赤炉之心'}).first().waitFor();
     await page.setViewportSize({width:390,height:663});
     await page.locator('#appAvatar').click();
     await page.locator('#accountLogout').click();
     await page.locator('#loginPage').waitFor();
     await login();
-    assert.equal(await page.locator('#tankColor').inputValue(),'#185a7e');
-    assert.equal(await page.locator('#bulletColor').inputValue(),'#ffba43');
+    assert.equal(await page.getByLabel('皮肤及配套子弹').inputValue(),'forge');
     assert.deepEqual(errors,[]);
   } finally {await context.close();}
 }

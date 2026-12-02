@@ -11,7 +11,7 @@ const bearer=prefix=>prefix+randomBytes(32).toString('base64url');
 
 export async function testAiKeyUpgrade({postgres,request,origin}) {
   const user=randomUUID();
-  await postgres.query("INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,'密钥迁移')",[user,'key-upgrade-'+user]);
+  await postgres.query("INSERT INTO profiles(id,subject,nickname,tool_mode) VALUES($1,$2,'密钥迁移',false)",[user,'key-upgrade-'+user]);
   async function session() {
     const cookie=bearer('');
     await postgres.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 hour')",[digest(cookie),user]);
@@ -45,6 +45,9 @@ export async function testAiKeyUpgrade({postgres,request,origin}) {
 
   const prepared=await Promise.all([cookie,secondSession,cookie,secondSession].map(login=>manage('prepare',login).then(tokenFrom)));
   const token=prepared[0];
+  assert.equal((await read(token)).status,401);
+  // Simulate the same master being in circulation before the migration.
+  await postgres.query('UPDATE ai_api_keys SET legacy_business=true WHERE user_id=$1',[user]);
   assert.equal(new Set(prepared).size,1);
   assert.match(token,/^tsa_ai_[a-zA-Z0-9_-]{43}$/);
   assert.equal((await status()).hasLegacy,true);
@@ -109,7 +112,7 @@ export async function testAiKeyUpgrade({postgres,request,origin}) {
   const remaining=(await status()).key;
   if (remaining) {
     assert.notEqual(copied,rotated);
-    assert.equal((await read(copied)).status,200);
+    assert.equal((await read(copied)).status,401);
   } else {
     assert.equal(copied,rotated);
   }

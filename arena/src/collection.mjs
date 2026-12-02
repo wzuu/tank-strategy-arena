@@ -1,0 +1,120 @@
+import {transaction} from './db.mjs';
+import {HttpError,displayName,strategyData,uuid} from './validation.mjs';
+import {createTank,saveVersion} from './garage.mjs';
+
+const styles=['进攻型','防守型','均衡型'];
+const movements={pursue:'追击',retreat:'撤退',evade:'闪避',collect:'拾取道具',hold:'守位',capture:'占点',flank:'绕侧',cover:'寻找掩体',seekBounce:'寻找反弹射线',junction:'控制路口',guard:'防守据点',contest:'争夺据点'};
+export function describe(strategy) {
+  const rules=Array.isArray(strategy?.rules)?strategy.rules:[];
+  const moves=[...new Set(rules.map(r=>movements[r?.do?.move]).filter(Boolean))];
+  const fallback=movements[strategy?.fallback?.move];
+  return moves.length?'按条件'+moves.slice(0,3).join('、'):(fallback??'按规则行动');
+}
+function targetDescription(strategy){
+  const targets=new Set();
+  for(const rule of Array.isArray(strategy?.rules)?strategy.rules:[]){
+    for(const c of Array.isArray(rule?.when)?rule.when:[])targets.add(c?.target);
+    targets.add(rule?.do?.aimTarget);targets.add(rule?.do?.moveTarget);
+  }
+  targets.add(strategy?.fallback?.aimTarget);targets.add(strategy?.fallback?.moveTarget);
+  const explicit=['other1','other2'].filter(t=>targets.has(t)).map(t=>'另一方 '+t.slice(-1));
+  return explicit.length?'指定目标：'+explicit.join('、')+'；其余默认最近存活敌方':'默认选择最近的存活敌方';
+}
+const filesQuery=`SELECT f.id,f.name,f.style,r.name AS version_name,r.digest,r.id AS revision,r.strategy,r.created_at
+ FROM strategy_files f JOIN file_revisions r ON r.id=f.revision_id WHERE f.owner_id=$1 AND NOT f.deleted`;
+export async function collection(db,user) {
+  const {rows:files}=await db.query(filesQuery+' ORDER BY f.modified_at DESC,f.id',[user]);
+  const {rows:tanks}=await db.query(`SELECT t.id,t.name,t.skin,t.file_id,f.name AS file_name,
+    t.id=p.ranked_tank_id AS ranked FROM tanks t JOIN profiles p ON p.id=t.owner_id
+    LEFT JOIN strategy_files f ON f.id=t.file_id WHERE t.owner_id=$1 AND NOT t.archived ORDER BY t.created_at,t.id`,[user]);
+  return {files:files.map(f=>{
+    let reason=null;
+    try{strategyData(JSON.stringify(f.strategy));}catch(error){reason=error.message;}
+    return {...f,description:describe(f.strategy),compatible:!reason,reason,
+      targeting:targetDescription(f.strategy)};
+  }),tanks};
+}
+async function fileRow(client,user,id) {
+  if(!uuid(id))throw new HttpError(404,'找不到策略文件。');
+  const {rows:[f]}=await client.query(filesQuery+' AND f.id=$2',[user,id]);
+  if (!f) throw new HttpError(404,'找不到策略文件。');
+  return f;
+}
+export async function revisions(db,user,id) {
+  await fileRow(db,user,id);
+  return (await db.query('SELECT id,name,strategy,digest,created_at FROM file_revisions WHERE file_id=$1 ORDER BY created_at DESC,id',[id])).rows;
+}
+async function applyFile(client,tank,f) {
+  const version=await saveVersion(client,tank,strategyData(JSON.stringify(f.strategy)));
+  await client.query('UPDATE tanks SET file_id=$2,active_strategy_id=$3,managed=true WHERE id=$1',[tank,f.id,version.id]);
+}
+export async function editCollection(db,user,kind,id,method,body) {
+  return transaction(db,async client=>{
+    await client.query('SELECT pg_advisory_xact_lock(812036)');
+    return editInTransaction(client,user,kind,id,method,body);
+  });
+}
+export async function editInTransaction(client,user,kind,id,method,body){
+  if (kind==='tanks') {
+    if(!id && body.skin===undefined)body={...body,skin:'dawn'};
+    const tank=id?(await client.query('SELECT id FROM tanks WHERE id=$1 AND owner_id=$2 AND NOT archived',[id,user])).rows[0]:await createTank(client,user,body.name);
+    if (!tank) throw new HttpError(404,'找不到坦克。');
+    if (method==='DELETE') {
+      await client.query('UPDATE profiles SET ranked_tank_id=NULL WHERE id=$1 AND ranked_tank_id=$2',[user,id]);
+      await client.query('UPDATE tanks SET archived=true,file_id=NULL WHERE id=$1',[id]);
+    } else {
+      if (body.name!==undefined) await client.query('UPDATE tanks SET name=$2 WHERE id=$1',[tank.id,displayName(body.name)]);
+      if (body.skin!==undefined) {
+        if (!['dawn','frost','forge'].includes(body.skin)) throw new HttpError(422,'未知皮肤。');
+        await client.query('UPDATE tanks SET skin=$2 WHERE id=$1',[tank.id,body.skin]);
+      }
+      if (body.fileId===null) await client.query('UPDATE tanks SET managed=true,file_id=NULL,active_strategy_id=NULL WHERE id=$1',[tank.id]);
+      else if(body.fileId!==undefined) await applyFile(client,tank.id,await fileRow(client,user,body.fileId));
+      if(body.ranked===true) await client.query('UPDATE profiles SET ranked_tank_id=$2 WHERE id=$1',[user,tank.id]);
+    }
+    return {id:tank.id};
+  }
+  if(body.importId!==undefined){
+    if(!uuid(body.importId)||id)throw new HttpError(422,'无效的历史策略编号。');
+    const {rows:[a]}=await client.query('SELECT * FROM legacy_strategy_imports WHERE owner_id=$1 AND id=$2',[user,body.importId]);
+    if(!a)throw new HttpError(404,'找不到历史策略。');
+    if(a.file_id)return {id:a.file_id};
+    const {rows:[count]}=await client.query('SELECT count(*)::int AS n FROM strategy_files WHERE owner_id=$1 AND NOT deleted',[user]);
+    if(count.n>=50)throw new HttpError(409,'每个账号最多保存 50 个策略文件。');
+    const f=(await client.query("INSERT INTO strategy_files(owner_id,name,style) VALUES($1,$2,'均衡型') RETURNING id",[user,a.name])).rows[0];
+    const r=(await client.query('INSERT INTO file_revisions(file_id,name,digest,strategy,created_at) VALUES($1,$2,$3,$4,$5) RETURNING id',[f.id,a.name,a.digest,a.strategy,a.created_at])).rows[0];
+    await client.query('UPDATE strategy_files SET revision_id=$2 WHERE id=$1',[f.id,r.id]);
+    await client.query('UPDATE legacy_strategy_imports SET file_id=$2 WHERE id=$1',[a.id,f.id]);
+    return f;
+  }
+  const old=id?await fileRow(client,user,id):null;
+  if(method==='DELETE'){
+    const {rows}=await client.query('SELECT name FROM tanks WHERE file_id=$1 AND NOT archived ORDER BY name,id',[id]);
+    if(rows.length) throw new HttpError(409,'无法删除 '+old.name+'，正在使用的坦克：'+rows.map(t=>t.name).join('、'));
+    await client.query('UPDATE strategy_files SET deleted=true WHERE id=$1',[id]);
+    await client.query('DELETE FROM strategy_drafts WHERE user_id=$1 AND id=$2',[user,id]);
+    return {id};
+  }
+  const data=!old || body.source!==undefined ? strategyData(body.source) : null;
+  const parsed=data?JSON.parse(data.strategy):old.strategy;
+  const name=displayName(body.name??old?.name??describe(parsed));
+  const style=body.style??old?.style??'均衡型';
+  if(!styles.includes(style))throw new HttpError(422,'策略类型应为进攻型、防守型或均衡型。');
+  if(!id){
+    const {rows:[count]}=await client.query('SELECT count(*)::int AS n FROM strategy_files WHERE owner_id=$1 AND NOT deleted',[user]);
+    if(count.n>=50)throw new HttpError(409,'每个账号最多保存 50 个策略文件。');
+    id=(await client.query('INSERT INTO strategy_files(owner_id,name,style) VALUES($1,$2,$3) RETURNING id',[user,name,style])).rows[0].id;
+  }
+  let revision=old?.revision;
+  if(!old || body.source!==undefined) {
+    const versionName=displayName(body.versionName??(/[\p{Script=Han}]/u.test(name)?name:describe(parsed)));
+    if(!/[\p{Script=Han}]/u.test(versionName))throw new HttpError(422,'请给策略版本起一个体现打法的中文名称。');
+    if(old?.digest!==data.hash||old.version_name!==versionName)revision=(await client.query('INSERT INTO file_revisions(file_id,name,strategy,digest) VALUES($1,$2,$3,$4) RETURNING id',[id,versionName,data.strategy,data.hash])).rows[0].id;
+  }
+  await client.query('UPDATE strategy_files SET name=$2,style=$3,revision_id=$4,modified_at=now() WHERE id=$1',[id,name,style,revision]);
+  if(revision!==old?.revision){
+    const {rows}=await client.query('SELECT id FROM tanks WHERE file_id=$1 AND NOT archived ORDER BY id',[id]);
+    for(const tank of rows)await applyFile(client,tank.id,{id,strategy:parsed});
+  }
+  return {id,name,style,revision};
+}

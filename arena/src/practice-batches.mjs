@@ -81,15 +81,15 @@ async function runBatch(db,userId,requestId,tank,version) {
     // the simulation runs. Keep it until the practice row acquires its own FK.
     await client.query('SELECT pg_advisory_xact_lock_shared(hashtextextended($1,27))',[version]);
     const {rows:[player]} = await client.query(`
-      SELECT t.name,s.strategy,s.digest,clock_timestamp()::text AS started
+      SELECT t.name,CASE WHEN t.active_strategy_id=s.id THEN (SELECT revision_id FROM strategy_files WHERE id=t.file_id) END AS file_revision,s.strategy,s.digest,clock_timestamp()::text AS started
       FROM tanks t JOIN strategies s ON s.tank_id=t.id
-      WHERE t.owner_id=$1 AND t.id=$2 AND s.id=$3 AND s.rule_version=ANY($4)`,[userId,tank,version,COMPATIBLE_RULE_VERSIONS]);
+      WHERE NOT t.archived AND t.owner_id=$1 AND t.id=$2 AND s.id=$3 AND s.rule_version=ANY($4)`,[userId,tank,version,COMPATIBLE_RULE_VERSIONS]);
     if (!player) throw new HttpError(404,'找不到适用于当前规则的坦克策略。');
     const {opponents,fallback}=await practiceOpponents(client,userId);
     for(const other of opponents) if(other.strategy_id) await client.query('SELECT pg_advisory_xact_lock_shared(hashtextextended($1,27))',[other.strategy_id]);
     const opponent=opponents[0];
     const names = [player.name,...opponents.map(o=>o.tank_name)];
-    const colors=await practiceColors(client,userId,opponent.strategy_id,opponents[1].strategy_id ?? null);
+    const colors=await practiceColors(client,userId,opponent.strategy_id,opponents[1].strategy_id ?? null,tank);
     const result = await simulateBatch(names,[player.strategy,...opponents.map(o=>o.strategy)],version,player.digest,colors);
     const id = randomUUID();
     const final=trioResult(result.rounds);
@@ -97,11 +97,11 @@ async function runBatch(db,userId,requestId,tank,version) {
     const inserted = await client.query(`
       INSERT INTO practice_batches
         (id,user_id,request_id,tank_id,strategy_id,tank_name,opponent_name,opponent_strategy_id,
-         season,engine_version,rule_version,queued_at,rounds,winner_slot,replay,opponent_bot_version,second_opponent_strategy_id,participants,fallback_flags)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,$17,$18::jsonb,$19)
+         season,engine_version,rule_version,queued_at,rounds,winner_slot,replay,opponent_bot_version,second_opponent_strategy_id,participants,fallback_flags,file_revision)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,$17,$18::jsonb,$19,$20)
       ON CONFLICT (user_id,request_id) DO NOTHING`,
     [id,userId,requestId,tank,version,names[0],names.slice(1).join('、'),opponent?.strategy_id ?? null,
-      SEASON,ENGINE_VERSION,RULE_VERSION,player.started,JSON.stringify(result.rounds),result.winnerSlot,result.replayGzip,opponent?.bot_version,opponents[1].strategy_id,JSON.stringify(participants),fallback]);
+      SEASON,ENGINE_VERSION,RULE_VERSION,player.started,JSON.stringify(result.rounds),result.winnerSlot,result.replayGzip,opponent?.bot_version,opponents[1].strategy_id,JSON.stringify(participants),fallback,player.file_revision]);
     // Another instance can finish the same request first. Only return the committed replay.
     if (!inserted.rowCount) return savedBatch(client,userId,requestId,requestedTank,requestedVersion);
     return {id,tank_id:tank,strategy_id:version,fallback,replayGzip:result.replayGzip};

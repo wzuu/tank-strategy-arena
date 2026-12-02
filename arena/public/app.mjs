@@ -1,3 +1,5 @@
+import {crownLobby} from './crown.mjs';
+import {library} from './library.mjs';
 import {paintBattle} from './replay-render.mjs';
 import {initVideoDownload} from './video-download.mjs';
 import validate from './generated/validate.mjs';
@@ -113,7 +115,7 @@ async function loadLoadout(checkOnly=false) {
   try {
     if (checkOnly && state.loadout && !state.loadoutError) {
       const latest=await api('/api/loadout?summary=1','GET',undefined,AbortSignal.timeout(12000));
-      if (read!==loadRead || replacingAccount || latest.version?.id===state.loadout.version?.id) return;
+      if (read!==loadRead || replacingAccount || (latest.version?.id===state.loadout.version?.id && JSON.stringify(latest.tank)===JSON.stringify(state.loadout.tank) && latest.version?.version_name===state.loadout.version?.version_name && latest.version?.style===state.loadout.version?.style)) return;
     }
     data=await api('/api/loadout','GET',undefined,AbortSignal.timeout(12000));
   } catch(error) {
@@ -162,7 +164,7 @@ async function refreshBoard() {
   const points=data.rankingMode!=='elo',standing=data.standing;
   if (!season) {
     showRankingMode(data);
-    state.standing=standing;
+    state.standing=standing;state.crownBoard=data.rows;crown.render();
     showHomeStanding();
   } else text('boardMode','历史赛季 · '+(points?'积分':'Elo'));
   const archives=(data.seasons ?? []).filter(row=>row.season!==data.activeSeason);
@@ -378,7 +380,7 @@ function showChallenge() {
   const finished=complete && (!match.has_replay || (liveId===match.id && liveFinished));
   const inMatch=pending || complete;
   // Mobile hides the scoreboard until a match actually exists, keeping the home screen calm.
-  document.body.dataset.match=pending?'live':complete?'finished':'';
+  document.body.dataset.match=submittingChallenge || pending?'live':complete?'finished':match?.status==='invalid'?'invalid':'';
   let tankName=tank?.name ?? '尚未提交出战策略';
   if (inMatch) tankName=match.tank_name ?? '正在读取本场坦克';
   else if (!accountKnown || (state.user && !loadoutReady)) tankName='正在读取出战信息…';
@@ -388,9 +390,9 @@ function showChallenge() {
   // The hero panel mirrors the desktop loadout line.
   text('heroTank',tankName);
   const digest=inMatch?match.strategy_digest:version?.digest;
-  text('arenaVersion',digest?'策略版本 '+digest.slice(0,8):inMatch?'':state.user?'在工作台提交策略后即可出战。':'登录后使用自己的坦克参加排位。');
-  text('heroVersion',digest?'策略 '+digest.slice(0,8):state.user?(version?'':'还没有出战策略'):'登录后可参加排位');
-  text('nextLoadout',tank && version?'再战使用 '+tank.name+' · '+version.digest.slice(0,8):'');
+  text('arenaVersion',digest?(inMatch?(match.version_name??'本场出战策略'):version?.version_name??'出战策略'):inMatch?'':state.user?'在工作台提交策略后即可出战。':'登录后使用自己的坦克参加排位。');
+  text('heroVersion',digest?((inMatch?match.version_name:version?.version_name)??'本场出战策略'):state.user?(version?'':'还没有出战策略'):'登录后可参加排位');
+  text('nextLoadout',tank && version?'再战使用 '+tank.name+' · '+(version.version_name??'出战策略'):'');
   const strategyId=inMatch?match.strategy_id:version?.id;
   $('arenaStrategyDetail').hidden=!strategyId;
   text('arenaStrategyId',strategyId ?? '');
@@ -453,6 +455,7 @@ function showChallenge() {
   $('retryLogin').hidden=accountKnown || (!identityReadError && !retryingArena);
   $('retryLogin').disabled=retryingArena;
   text('retryArena',retryingArena?'正在重新读取…':'重新读取出战状态');
+  crown.render();
   showRankWaiting(match);
   showHomeStanding();
   schedulePendingRead();
@@ -589,6 +592,7 @@ async function initAccount() {
   }
   text('accountFeedback',user?'':'登录后保存策略和参加排位。');
   if (user) {
+    if(['/workbench','/tanks'].includes(route))refreshLibrary();
     void stats.refresh();
     pendingRank=readStored('pending-rank');
     if(pendingRank) challengeError='上次排位请求尚未确认。请重试以读取原场。';
@@ -618,6 +622,7 @@ let activeBatch=null;
 let batchRequest=null;
 const pages=new Map([
   ['/',{id:'arenaPage',host:'arenaPlayer'}],
+  ['/simulation',{id:'simulationPage',host:'simulationPlayer'}],['/modes',{id:'modesPage'}],['/tanks',{id:'tankPage'}],
   ['/workbench',{id:'workbenchPage',host:'workbenchPlayer'}],
   ['/leaderboard',{id:'leaderboardPage'}],
   ['/history',{id:'historyPanel',host:'historyPlayer'}]
@@ -651,6 +656,7 @@ function finishLiveMatch() {
   refreshBoard().catch(error=>text('boardStatus',error.message));
 }
 function clearPlayer() {
+  document.body.removeAttribute('data-playing-round');
   stop();
   replayAudio.setRound(null);
   $('replaySound').hidden=true;
@@ -674,15 +680,16 @@ function clearPlayer() {
   $('play').disabled=true;
   draw();
 }
+function desktopLobby(){return location.pathname==='/' && matchMedia('(min-width:960px)').matches;}
 async function openLiveMatch() {
   const match=state.challenge;
-  if (route!=='/' || match?.status!=='completed' || !match.has_replay || isLivePlayer() ||
+  if (desktopLobby() || route!=='/' || match?.status!=='completed' || !match.has_replay || isLivePlayer() ||
     loadingLive===match.id || replayFailure?.id===match.id) return;
   const user=state.user;
   loadingLive=match.id;
   try {
     const clip=await api('/api/matches/'+match.id+'/replay','GET',undefined,AbortSignal.timeout(45000));
-    if (state.user!==user || state.challenge?.id!==match.id || route!=='/') return;
+    if (state.user!==user || state.challenge?.id!==match.id || desktopLobby() || route!=='/') return;
     const saved=readStored('progress');
     const resume=saved?.id===match.id?saved:{};
     if(!Array.isArray(clip.rounds) || !clip.rounds.length || clip.rounds.some(r=>!r.frames?.length))
@@ -702,6 +709,16 @@ async function openLiveMatch() {
   }
 }
 function mountRoute(path) {
+  const address=path;
+  if(path==='/battle')path='/';
+  if(path===route){
+    crown.route(address);
+    if(path==='/'){
+      if(desktopLobby()){savePosition();clearPlayer();}
+      else {showChallenge();void openLiveMatch();}
+    }
+    return;
+  }
   const page=pages.get(path);
   if (!page || path===route) return;
   if (route) {
@@ -716,6 +733,7 @@ function mountRoute(path) {
   }
   clearPlayer();
   route=path;
+  crown.route(address);
   document.body.dataset.route=path;
   if(path!=='/') { $('rankWaiting').hidden=true;schedulePendingRead(); }
   for (const [url,entry] of pages) $(entry.id).hidden=url!==path;
@@ -731,8 +749,9 @@ function mountRoute(path) {
     host.append($('practice'));
     const previous=views.get(path);
     host.hidden=path!=='/' && !previous;
-    if (previous) loadClip(previous.clip,previous.label,previous.status,previous.source,previous.batch,previous.position,previous.match);
+    if (previous && !(path==='/' && desktopLobby())) loadClip(previous.clip,previous.label,previous.status,previous.source,previous.batch,previous.position,previous.match);
   }
+  if(['/workbench','/tanks'].includes(path))refreshLibrary();
   if (path==='/workbench') aiWorkflow.refresh();
   if (state.user && (path==='/' || path==='/workbench')) loadLoadout(true).catch(error=>text('guideFeedback',error.message));
   if (path==='/leaderboard' || (path==='/' && boardSeason)) refreshBoard().catch(error=>text('boardStatus',error.message));
@@ -748,7 +767,7 @@ function mountRoute(path) {
   window.scrollTo(0,0);
 }
 function navigate(path) {
-  if (path!==route) history.pushState(null,'',path);
+  if (path!==location.pathname) history.pushState(null,'',path);
   mountRoute(path);
 }
 document.addEventListener('click',event=>{
@@ -801,6 +820,7 @@ function stop(cutSound=true) {
   buttonLabel('play','播放','play');
 }
 function start() {
+  if(state.clip)document.body.setAttribute('data-playing-round','');
   if (!state.clip || animation) return;
   const round=state.clip.rounds[state.round];
   if (replayMs>=replayTime.durationMs) {
@@ -936,7 +956,7 @@ async function startBatch(choice) {
   if (!batchRequest || batchRequest.tank!==choice.tank || batchRequest.version!==choice.version) {
     batchRequest={...choice,requestId:crypto.randomUUID()};
   }
-  $(route==='/history'?'historyPlayer':'workbenchPlayer').hidden=false;
+  $(pages.get(route).host).hidden=false;
   state.batchPending=true;
   $('repeatBatch').disabled=true;
   guide.render();
@@ -968,7 +988,7 @@ async function startBatch(choice) {
 async function practice(source) {
   if (practicePending || source===null) return;
   practicePending=true;
-  $('workbenchPlayer').hidden=false;
+  $(pages.get(route).host).hidden=false;
   const buttons=['samplePractice','repeatSample','strategyPractice','nextPractice'];
   if (!state.clip) buttons.push('play');
   for (const id of buttons) $(id).disabled=true;
@@ -1020,12 +1040,8 @@ bind('speed','click',()=>{
   if (playing) start();
 },'battleStatus');
 async function copyTrainingPrompt() {
-  if (!state.user) return showLogin();
-  const clipboard=navigator.clipboard;
-  if (!clipboard?.writeText && !clipboard?.write) throw new Error('浏览器无法使用剪贴板，请在 HTTPS 或本机页面重试。');
-  const {token}=await api('/api/ai-key/prepare','POST',{enableSubmission:true});
-  await clipboard.writeText(trainingPrompt(location.origin,token));
-  text('queueStatus','已复制含个人 AI 密钥的提示词。');
+  await navigator.clipboard.writeText(trainingPrompt(location.origin));
+  text('queueStatus','已复制公开接入说明。');
 }
 for (const [button,dialog] of [['showRules','rules'],['historyLogin','rules']]) {
   bind(button,'click',()=>showDialog(dialog));
@@ -1228,6 +1244,16 @@ bind('historyFilters','click',async event=>{
 },'historyStatus');
 bind('more','click',()=>refreshHistory(true),'historyStatus');
 const guide=initPlayerGuide({state,api,bind,option,when,showDialog,setStrategy,loadLoadout});
+const collectionUi=library({state,api,reload:()=>loadLoadout(),simulate:practice});
+function refreshLibrary(){collectionUi.render(route).catch(e=>text(route==='/workbench'?'fileLibrary':'tankLibrary',e.message));}
+const crown=crownLobby({state,navigate,login:showLogin,startRank:()=>{
+  if(!loadoutReady||!challengesKnown){retryArenaRead();return;}
+  if(!state.loadout?.version){navigate('/workbench');return;}
+  if(!unfinished(state.challenge))void submitChallenge();
+},startSim:runSimulation});
+function runSimulation(){return state.loadout?.version?startBatch(guide.selection()):samplePractice();}
+bind('runSimulation','click',runSimulation,'battleStatus');
+$('guestPrompt').onclick=()=>navigator.clipboard.writeText(trainingPrompt(location.origin)).then(()=>text('accountFeedback','已复制公开接入说明。'),()=>text('accountFeedback','复制失败，请直接打开提示词。'));
 const stats=initHistoryStats(api,state);
 const videoDownload=initVideoDownload(api);
 const aiWorkflow=initAiWorkflow(api,{getUser:()=>state.user,ready:()=>accountKnown && !replacingAccount,login:()=>showLogin()});
@@ -1242,13 +1268,12 @@ try {
   sessionStorage.removeItem('arena-login-return');
   if (location.pathname==='/' && pages.has(back)) history.replaceState(null,'',back+location.search);
 } catch { /* Login can still return to the arena when storage is unavailable. */ }
-const mobileLayout=matchMedia('(max-width:959px) and (min-height:541px), (max-width:959px) and (orientation:portrait)');
+const mobileLayout=matchMedia('(max-width:959px)');
 function positionRankAction() {
   const queue=$('queue');
   const mobile=mobileLayout.matches;
   queue.className=mobile?'hero-cta':'btn primary';
-  if(mobile) $('heroActions').prepend(queue);
-  else $('desktopActions').insertBefore(queue,$('sessionLink'));
+  $('heroActions').prepend(queue);
 }
 mobileLayout.addEventListener('change',positionRankAction);
 positionRankAction();

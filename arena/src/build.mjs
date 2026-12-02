@@ -8,7 +8,8 @@ import {GAME_RULES,LIMITS,SCHEMA,RULE_VERSION} from './strategy-spec.mjs';
 
 const root = new URL('../public/', import.meta.url);
 const assets = new URL('generated/', root);
-let core = await readFile(new URL('./engine-source.js', import.meta.url), 'utf8');
+const readSource=async name=>(await readFile(new URL(name,import.meta.url),'utf8')).replaceAll('\r\n','\n');
+let core=await readSource('./engine-source.js');
 function editFunction(name, next, edit) {
   const start = core.indexOf('function ' + name + '(');
   const end = core.indexOf('function ' + next + '(', start + 1);
@@ -28,10 +29,10 @@ editFunction('evaluateActionSafety', 'evaluateDodgeReaction', text => text
   .replace('          if (dTime < minTimeClearance)', '          if (dTime <= 0) firstImpact = Math.min(firstImpact, tFuture);\n          if (dTime < minTimeClearance)')
   .replace('wallMargin, tti,', 'wallMargin, tti, firstImpact,'));
 editFunction('spawnPowerup', 'updateTankAI', text => text.replace('rot: (Math.random()', 'rot: (arenaRandom()'));
-const readSource=name=>readFile(new URL(name,import.meta.url),'utf8');
+
 const adapter=(await Promise.all(['./arena-map.js','./arena-grid.js','./arena-decisions.js','./engine-adapter.js'].map(readSource))).join('\n');
 const legacy=await readSource('./engine-v1.js');
-const spec = await readFile(new URL('./strategy-spec.mjs', import.meta.url), 'utf8');
+const spec=await readSource('./strategy-spec.mjs');
 const globals="const window = globalThis;\nlet arenaRandom = Math.random;\n";
 const prelude="import * as arenaSpec from './strategy-spec.mjs';\n"+globals;
 const frozenCore=globals+core+'\n';

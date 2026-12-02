@@ -37,9 +37,9 @@ async function insertRankedMatch(client,id,kind,participants) {
     INSERT INTO matches(id,kind,season,engine_version,rule_version,seed,ranking_mode)
     VALUES($1,$2,$3,$4,$5,$6,$7)`,[id,kind,ACTIVE_SEASON,ENGINE_VERSION,RULE_VERSION,randomInt(1,2**32),RANKED_MODE]);
   for (const [slot,e] of participants.entries()) {
-    await client.query(`INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name,bot_key,bot_version,tank_color,bullet_color)
-      SELECT $1,$2,owner.id,$4,$5,$6,$7,$8,p.tank_color,p.bullet_color FROM (VALUES ($3::uuid)) owner(id)
-      LEFT JOIN profiles p ON p.id=owner.id`,[id,slot,e.user_id,e.tank_id,e.strategy_id,e.tank_name,e.bot_key,e.bot_version]);
+    await client.query(`INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name,bot_key,bot_version,tank_color,bullet_color,skin,file_revision)
+      SELECT $1,$2,owner.id,$4,$5,$6,$7,$8,p.tank_color,p.bullet_color,t.skin,CASE WHEN t.active_strategy_id=$5 THEN f.revision_id END FROM (VALUES ($3::uuid)) owner(id)
+      LEFT JOIN profiles p ON p.id=owner.id LEFT JOIN tanks t ON t.id=$4 LEFT JOIN strategy_files f ON f.id=t.file_id`,[id,slot,e.user_id,e.tank_id,e.strategy_id,e.tank_name,e.bot_key,e.bot_version]);
   }
 }
 
@@ -83,7 +83,7 @@ export async function createChallenge(db, user, tank, version, key) {
     const {rows:[challenger]} = await client.query(`
       SELECT t.owner_id AS user_id,t.id AS tank_id,t.name AS tank_name,s.id AS strategy_id,s.digest
       FROM strategies s JOIN tanks t ON t.id=s.tank_id
-      WHERE s.id=$1 AND t.id=$2 AND t.owner_id=$3 AND s.rule_version=ANY($4)`,[version,tank,user,COMPATIBLE_RULE_VERSIONS]);
+      WHERE NOT t.archived AND s.id=$1 AND t.id=$2 AND t.owner_id=$3 AND s.rule_version=ANY($4)`,[version,tank,user,COMPATIBLE_RULE_VERSIONS]);
     if (!challenger) throw new HttpError(404,'找不到适用于当前规则的策略。');
     const usage=await activeUsage(client,user);
     if (usage.busy) throw new HttpError(409,'本账号已有一场待结算的主动排位。');
@@ -120,7 +120,7 @@ export async function leaseMatch(db) {
     [rankedEngines,randomUUID()]);
     if (!job) return null;
     const {rows} = await client.query(`
-      SELECT e.slot,e.user_id,e.tank_name,e.strategy_id,s.digest,s.strategy,e.bot_key,e.bot_version,e.tank_color,e.bullet_color
+      SELECT e.slot,e.user_id,e.tank_name,e.strategy_id,s.digest,s.strategy,e.bot_key,e.bot_version,e.tank_color,e.bullet_color,e.skin
       FROM entries e LEFT JOIN strategies s ON s.id=e.strategy_id
       WHERE e.match_id=$1 ORDER BY e.slot`, [job.id]);
     for (const entry of rows) {

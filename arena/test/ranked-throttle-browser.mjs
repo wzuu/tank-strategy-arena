@@ -37,7 +37,7 @@ export async function testRankedThrottle(browser,origin) {
         }
         return route.fulfill({json:{}});
       });
-      await page.goto(origin);
+      await page.goto(origin+'/battle');
       await page.waitForFunction(()=>!document.getElementById('queue').disabled);
       await page.locator('#queue').click();
       await page.locator('#queueStatus').getByText('本轮测试暂不创建比赛。',{exact:true}).waitFor();

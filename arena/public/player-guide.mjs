@@ -44,7 +44,7 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
     controls.className='row wrap';
     status.className='notice';
     status.setAttribute('role','status');
-    const label=version.digest.slice(0,12);
+    const label=(version.version_name??'出战策略');
     group.setAttribute('role','group');
     group.setAttribute('aria-label','策略版本 '+label);
     group.append(controls,status);
@@ -123,14 +123,14 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
     $('guideMember').hidden=!member;
     $('versionPanel').hidden=!member || Boolean(state.loadoutError);
     $('otherGarage').hidden=!member;
-    $('submitStrategy').textContent=member?'提交出战策略':'登录并提交出战策略';
+    $('submitStrategy').textContent=member?'保存并应用到出战坦克':'登录并保存策略';
     $('submitStrategy').disabled=submitting;
     $('submitDraft').disabled=submitting;
     if (!member) return;
     const {tank,version,versions=[]}=state.loadoutError?{}:state.loadout ?? {};
     $('retryVersions').hidden=!state.loadoutError;
     $('guideSelection').textContent=state.loadoutError?'读取策略版本失败，请重新读取。':
-      version?tank.name+' · '+version.digest.slice(0,8):state.loadout?'尚无出战策略可复制或导出。提交有效策略后即可出战。':'正在读取版本…';
+      version?tank.name+' · '+(version.version_name??'出战策略'):state.loadout?'尚无出战策略可复制或导出。提交有效策略后即可出战。':'正在读取版本…';
     const fingerprint=JSON.stringify([version?.id,versions.map(v=>v.id),Boolean(state.loadoutError)]);
     if (displayed===fingerprint) return;
     displayed=fingerprint;
@@ -145,7 +145,7 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
   }
   function versionEntry(version) {
     const entry=document.createElement('details'),summary=document.createElement('summary');
-    summary.textContent=version.digest.slice(0,8)+' · '+when(version.created_at);
+    summary.textContent=(version.version_name??'出战策略')+' · '+when(version.created_at);
     entry.append(summary);
     entry.addEventListener('toggle',()=>{
       if (entry.open && entry.children.length===1) entry.append(versionActions(version),versionBody(version));
@@ -212,7 +212,7 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
       submission=null;
       if (pending()) sessionStorage.removeItem(pendingKey);
       $('workbench').close();
-      feedback('出战策略已更新 · '+result.tank.name+' · '+result.version.digest.slice(0,8)+'。');
+      feedback('出战策略已更新 · '+result.tank.name+' · '+(result.version.version_name??'出战策略')+'。');
       $('guideSelection').focus();
     } finally {
       submitting=false;

@@ -41,6 +41,8 @@ export async function manageAiKey(db,user,operation,enableSubmission=false) {
   return transaction(db,async client=>{
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1),7)',[user]);
     if (operation==='revoke') {
+      await client.query('UPDATE profiles SET tool_mode=true WHERE id=$1',[user]);
+      await client.query('DELETE FROM tool_grants WHERE user_id=$1',[user]);
       await clearLegacyKeys(client,user);
       await client.query('DELETE FROM ai_api_keys WHERE user_id=$1',[user]);
       return {ok:true};
@@ -58,6 +60,8 @@ export async function manageAiKey(db,user,operation,enableSubmission=false) {
         return {token,createdAt:current.created_at,expiresAt:access.expires_at};
       }
     } else if (operation==='rotate') {
+      await client.query('UPDATE profiles SET tool_mode=true WHERE id=$1',[user]);
+      await client.query('DELETE FROM tool_grants WHERE user_id=$1',[user]);
       await clearLegacyKeys(client,user);
     } else {
       throw new Error('Unknown AI key operation');
@@ -66,7 +70,7 @@ export async function manageAiKey(db,user,operation,enableSubmission=false) {
     const token=deriveToken(user,nonce);
     const {rows:[key]} = await client.query(`
       INSERT INTO ai_api_keys(user_id,nonce,digest,can_submit) VALUES($1,$2,$3,$4)
-      ON CONFLICT(user_id) DO UPDATE SET nonce=excluded.nonce,digest=excluded.digest,can_submit=excluded.can_submit,created_at=clock_timestamp()
+      ON CONFLICT(user_id) DO UPDATE SET nonce=excluded.nonce,digest=excluded.digest,can_submit=excluded.can_submit,legacy_business=false,created_at=clock_timestamp()
       RETURNING created_at`,[user,nonce,digest(token),enableSubmission]);
     return {token,createdAt:key.created_at,expiresAt:access.expires_at};
   });
@@ -76,18 +80,29 @@ export async function identifyKey(db,header,scope='history') {
   const bearer=/^Bearer ([a-zA-Z0-9_-]+)$/i.exec(header ?? '');
   if (!bearer) return null;
   const token=bearer[1];
+  if(token.startsWith('tsa_tool_')) {
+    if(scope==='connect')return null;
+    const {rows:[g]}=await db.query(`SELECT g.user_id,g.scopes ${accountAccess} JOIN tool_grants g ON g.user_id=p.id WHERE p.tool_mode AND g.status='active' AND g.digest=$1 AND ${allowed}`,[digest(token)]);
+    if(!g)return null;
+    const needed=({unified:'simulate',submit:'strategies',upload:'strategies'})[scope]??scope;
+    if(!g.scopes.includes(needed))throw new HttpError(403,'此工具未获准执行该操作。');
+    if(scope==='submit'&&!g.scopes.includes('tanks'))throw new HttpError(403,'应用出战策略需要策略和坦克权限。');
+    return g.user_id;
+  }
   if (token.startsWith(aiPrefix) && token.length===aiPrefix.length+43) {
-    const {rows:[key]} = await db.query(`SELECT k.user_id,k.nonce,k.can_submit ${accountAccess}
+    const {rows:[key]} = await db.query(`SELECT k.user_id,k.nonce,k.can_submit,k.legacy_business,p.tool_mode ${accountAccess}
       JOIN ai_api_keys k ON k.user_id=p.id WHERE k.digest=$1 AND ${allowed}`,[digest(token)]);
     if (!key || deriveToken(key.user_id,key.nonce)!==token) return null;
-    if (scope==='submit' && !key.can_submit) throw new HttpError(403,'请由账号本人在工作台复制新版 AI 提示词，启用正式提交。');
+    if(scope==='connect')return key.user_id;
+    if(key.tool_mode || !key.legacy_business || !['unified','submit','upload','history'].includes(scope))return null;
+    if (scope==='submit' && !key.can_submit) throw new HttpError(403,'请由账号本人在工作台为工具授予策略操作权限。');
     return key.user_id;
   }
   if (!Object.hasOwn(legacyScopes,scope)) return null;
   const {table,prefix}=legacyScopes[scope];
   if (!token.startsWith(prefix) || token.length!==prefix.length+43) return null;
   const {rows:[key]}=await db.query(`SELECT k.user_id ${accountAccess}
-    JOIN ${table} k ON k.user_id=p.id WHERE k.digest=$1 AND ${allowed}`,[digest(token)]);
+    JOIN ${table} k ON k.user_id=p.id WHERE k.digest=$1 AND NOT p.tool_mode AND ${allowed}`,[digest(token)]);
   return key?.user_id ?? null;
 }
 

@@ -62,8 +62,9 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     const {manageAiKey}=await import('../src/history-key.mjs');
     async function account() {
       const id=randomUUID();
-      await admin.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',[id,'trial-'+id,'试跑玩家']);
+      await admin.query('INSERT INTO profiles(id,subject,nickname,tool_mode) VALUES($1,$2,$3,false)',[id,'trial-'+id,'试跑玩家']);
       const {token}=await manageAiKey(apiPool,id,'prepare');
+      await admin.query('UPDATE ai_api_keys SET legacy_business=true WHERE user_id=$1',[id]);
       return {id,token};
     }
     const a=await account(),b=await account();

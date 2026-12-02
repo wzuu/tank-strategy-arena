@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import {randomUUID,randomBytes} from 'node:crypto';
+import {digest} from '../src/validation.mjs';
+import {EXAMPLE} from '../src/strategy-spec.mjs';
+
+export async function testCollection({postgres,origin,request}){
+  const id=randomUUID(),secret=randomBytes(32).toString('base64url'),cookie='arena_session='+secret;
+  await postgres.query('INSERT INTO profiles(id,nickname,subject) VALUES($1,$2,$3)',[id,'验收玩家','collection:'+id]);
+  await postgres.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 hour')",[digest(secret),id]);
+  const web=(url,method='GET',body)=>request(url,{method,body,cookie});
+  const machine=(url,key,method='GET',body)=>fetch(origin+url,{method,headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  async function ok(response,status=200){const r=await response;const data=await r.json();assert.equal(r.status,status,data.error);return data;}
+  const {token:master}=await ok(web('/api/ai-key/prepare','POST',{}));
+  async function grant(scopes){
+    const approval=await ok(machine('/api/v1/access',master,'POST',{name:'同名工具',scopes}),201);
+    const poll=()=>machine('/api/v1/access/'+approval.id+'/claim','','POST',{requestSecret:approval.requestSecret});
+    assert.equal((await ok(poll())).status,'pending');
+    await ok(web('/api/tools/'+approval.id,'POST',{}));
+    return {id:approval.id,...await ok(poll())};
+  }
+  const a=await grant(['strategies','tanks','ranked','practice','history']),b=await grant(['history']);
+  const base='/api/v1/account/collection/';
+  await ok(machine(base+'files',master),401);await ok(machine(base+'files',b.token),403);
+  const source=JSON.stringify(EXAMPLE),f=await ok(machine(base+'files',a.token,'POST',{name:'C2',style:'防守型',source}));
+  const makeTank=(name,skin)=>ok(machine(base+'tanks',a.token,'POST',{name,skin,fileId:f.id,ranked:true}));
+  const left=await makeTank('甲','dawn'),right=await makeTank('乙','forge');
+  assert.match((await ok(machine(base+'files/'+f.id,a.token,'DELETE'),409)).error,/甲|乙/);
+  await ok(machine(base+'files/'+f.id,a.token,'PATCH',{name:'守点',style:'均衡型',source:JSON.stringify({...EXAMPLE,rules:[]})}));
+  const versions=(await ok(machine(base+'files/'+f.id+'/versions',a.token))).versions;
+  assert.equal(versions.length,2);assert.equal(versions[1].id,f.revision);
+  const match=await ok(machine('/api/v1/account/challenges',a.token,'POST',{}),202);
+  const locked=(await postgres.query('SELECT file_revision,skin FROM entries WHERE match_id=$1 AND slot=0',[match.match.id])).rows[0];
+  assert.deepEqual(locked,{file_revision:versions[0].id,skin:'forge'});
+  const batch=await ok(machine('/api/v1/account/practice/batches',a.token,'POST',{requestId:randomUUID()}));
+  for(const t of [left,right])await ok(machine(base+'tanks/'+t.id,a.token,'PATCH',{fileId:null,skin:'frost'}));
+  await ok(machine(base+'files/'+f.id,a.token,'DELETE'));
+  assert.equal((await postgres.query('SELECT skin FROM entries WHERE match_id=$1 AND slot=0',[match.match.id])).rows[0].skin,'forge');
+  const training=await ok(machine('/api/v1/training/matches?type=all',b.token));
+  const saved=training.matches.find(m=>m.id===batch.id);
+  assert.equal(saved.strategyRef.fileId,f.id);assert.equal(saved.strategyRef.revisionId,versions[0].id);
+  const downloaded=await ok(machine('/api/v1/training/matches/'+batch.id+'/replay',b.token));
+  assert.deepEqual(downloaded.match.strategyRef,saved.strategyRef);
+  assert.equal(downloaded.replay.rounds.length,10);
+  // Seed 49 files so the two real endpoint requests race for the final slot.
+  await postgres.query("INSERT INTO strategy_files(owner_id,name,style) SELECT $1,'文件'||n,'均衡型' FROM generate_series(1,49) n",[id]);
+  const create=()=>machine(base+'files',a.token,'POST',{name:'最后一份',source});
+  assert.deepEqual((await Promise.all([create(),create()])).map(r=>r.status).sort(),[200,409]);
+  await ok(web('/api/tools/'+a.id,'DELETE'));await ok(machine(base+'tanks',a.token),401);
+  await ok(machine('/api/v1/training/matches',b.token));await ok(machine('/api/v1/training/matches',master),401);
+  const pending=await ok(machine('/api/v1/access',master,'POST',{name:'等待中',scopes:['history']}),201);
+  await ok(web('/api/ai-key/rotate','POST',{}));
+  await ok(machine('/api/v1/training/matches',b.token),401);
+  await ok(machine('/api/v1/access/'+pending.id+'/claim','','POST',{requestSecret:pending.requestSecret}),401);
+}

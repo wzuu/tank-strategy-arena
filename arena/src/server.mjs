@@ -1,3 +1,5 @@
+import {requestAccess,claimAccess,manageAccess} from './tool-access.mjs';
+import {editInTransaction,collection,editCollection,revisions} from './collection.mjs';
 import {practiceOpponents} from './training-opponents.mjs';
 import {createServer} from 'node:http';
 import {createReadStream} from 'node:fs';
@@ -25,7 +27,8 @@ import {ENGINE_VERSION} from '../public/generated/release.mjs';
 import {ACTIVE_SEASON as SEASON,RANKED_MODE,RANKED_ROUNDS,INITIAL_POINTS} from './ranking-mode.mjs';
 
 const assets = new Map([
-  ...['/','/workbench','/leaderboard','/history'].map(path=>[path,'index.html']),
+  ...['/','/workbench','/tanks','/modes','/simulation','/battle','/leaderboard','/history'].map(path=>[path,'index.html']),
+  ...['crown.mjs','crown-view.mjs','crown.css','library.mjs','skins.mjs','art-dawn.webp','art-frost.webp','art-forge.webp'].map(name=>['/'+name,name]),
   ['/style.css','style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],['/trio-score.mjs','trio-score.mjs'],['/match-view.mjs','match-view.mjs'],
   ['/strategy-error.mjs','strategy-error.mjs'],['/replay-effects.mjs','replay-effects.mjs'],['/replay-render.mjs','replay-render.mjs'],
   ['/video-download.mjs','video-download.mjs'],['/replay-audio.mjs','replay-audio.mjs'],
@@ -33,14 +36,14 @@ const assets = new Map([
   ['/training-api','training-api.txt'],['/ai-workflow.mjs','ai-workflow.mjs'],['/player-guide.mjs','player-guide.mjs'],
   ...['engine','strategy-spec','validate','validate-schema','release'].map(name=>[`/generated/${name}.mjs`,`generated/${name}.mjs`])
 ]);
-const mime = {html:'text/html',css:'text/css',mjs:'text/javascript',txt:'text/plain'};
+const mime = {webp:'image/webp',html:'text/html',css:'text/css',mjs:'text/javascript',txt:'text/plain'};
 const auth = createAuth(pool,config);
 const participantMatch=`
   SELECT m.id,m.kind,m.season,m.status,m.ranking_mode,m.round_count,m.rule_version,m.queued_at,m.queued_at::text AS cursor_time,
     CASE WHEN m.status='invalid' AND m.attempts>=3 THEN '服务端多次尝试后仍未能完成本场模拟。'
       WHEN m.status='invalid' THEN '服务端未能完成本场模拟。' END AS failure_reason,
     m.completed_at,m.rounds,m.winner_slot,COALESCE(octet_length(m.replay),0)>0 AS has_replay,e.slot,e.tank_name,
-    e.tank_id,e.strategy_id,s.digest AS strategy_digest,COALESCE(other.bot_version,m.system_opponent) AS system_opponent,other.tank_name AS opponent,
+    e.tank_id,e.strategy_id,fr.name AS version_name,s.digest AS strategy_digest,COALESCE(other.bot_version,m.system_opponent) AS system_opponent,other.tank_name AS opponent,
     e.rank_before,e.rank_after,e.rating_before,e.rating_after,e.points_before,e.points_after,
     other.points_before AS opponent_points_before,other.points_after AS opponent_points_after,
     other.rank_before AS opponent_rank_before,other.rank_after AS opponent_rank_after,lineup.participants
@@ -101,7 +104,8 @@ async function route(req,res) {
   if (config.dev && req.headers.host !== config.publicOrigin.host) throw new HttpError(403,'开发服务只接受本机域名。');
   const url = new URL(req.url,config.publicOrigin);
   if (url.origin !== config.publicOrigin.origin) throw new HttpError(400,'请求无效。');
-  const path=url.pathname;
+  let path=url.pathname;
+  let toolUser=null;
   const method=req.method;
   if ((method==='GET' || method==='HEAD') && assets.has(path)) {
     const file=assets.get(path);
@@ -118,6 +122,25 @@ async function route(req,res) {
     return json(res,{ok:true,engine:ENGINE_VERSION});
   }
   if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,text:RULE_TEXT,prompt:AI_PROMPT,example:EXAMPLE,schema:publishedSchema});
+  if(method==='GET' && path==='/strategy-prompt'){
+    res.setHeader('Content-Type','text/plain; charset=utf-8');res.setHeader('Cache-Control','no-cache');
+    return res.end('提示词修订 '+digest(AI_PROMPT).slice(0,12)+' · 当前三人排位 · 可接受 '+COMPATIBLE_RULE_VERSIONS.join('、')+'。以下 JSON 输出要求适用于策略文件的 source。使用工具后向玩家报告文件名、改动和依据。默认选择最近的存活敌方。生成或修改具名策略文件前，按打法选择进攻型、防守型或均衡型。用本人对局的 strategyRef.fileId 与 revisionId 定位文件，引用回放局次与时间说明修改依据。既有策略的实战效果需由对局确认。\n\n'+AI_PROMPT+'\n当前规则 '+config.publicOrigin.origin+'/api/rules。每次生成或优化前重新读取本页。仅在玩家委托下修改指定文件，参考风格、实际参赛版本和本人回放；缺少实战时如实说明。');
+  }
+  if(method==='POST' && path==='/api/v1/access'){
+    await throttle('tool-request:'+remoteKey(req),30);
+    return json(res,await requestAccess(pool,req.headers.authorization,await requestJson(req)),201);
+  }
+  const claim=path.match(/^\/api\/v1\/access\/([^/]+)\/claim$/);
+  if(method==='POST' && claim)return json(res,await claimAccess(pool,requiredId(claim[1]),(await requestJson(req)).requestSecret));
+  if(path.startsWith('/api/v1/account/')){
+    const tail=path.slice('/api/v1/account'.length);
+    const scope=/^\/collection\/(files|tanks)(?:\/[^/]+(?:\/versions)?)?$/.exec(tail);
+    const needed=scope?(scope[1]==='files'?'strategies':'tanks'):(/^\/challenges\/[^/]+$/.test(tail)?'ranked':({'/practice/batches':'practice','/challenges':'ranked','/loadout':'tanks','/me':'tanks','/history':'history','/history/stats':'history','/historical-strategies':'strategies'})[tail]);
+    if(!needed)throw new HttpError(404,'找不到账号接口。');
+    toolUser=await identifyKey(pool,req.headers.authorization,needed);
+    if(!toolUser)throw new HttpError(401,'需要独立工具授权。');
+    path='/api'+tail;
+  }
   const simulation=path.match(/^\/api\/v1\/simulations(?:\/([^/]+)(\/replay)?)?$/);
   if (simulation && ((method==='POST' && !simulation[1]) || (method==='GET' && simulation[1]))) {
     const user=await identifyKey(pool,req.headers.authorization,'unified');
@@ -191,7 +214,7 @@ async function route(req,res) {
       return redirect(res,'/?login=failed');
     }
   }
-  if (method==='POST' || method==='DELETE') {
+  if (!toolUser && ['POST','DELETE','PATCH'].includes(method)) {
     if (req.headers.origin!==config.publicOrigin.origin) throw new HttpError(403,'请求来源无效。');
     // Login attempts are deliberately limited by client origin as well as by invitation.
     if ((path.startsWith('/api/auth/') && path!=='/api/auth/logout') || path==='/api/dev-session') await throttle('auth:'+remoteKey(req),15);
@@ -233,9 +256,31 @@ async function route(req,res) {
     res.setHeader('Set-Cookie',await auth.logout(req));
     return json(res,{ok:true});
   }
-  const user=await auth.identify(req);
+  const user=toolUser?{id:toolUser}:await auth.identify(req);
   if (method==='GET' && path==='/api/me') return json(res,{user,dev:config.dev});
   if (!user) throw new HttpError(401,'请先登录。');
+  if(path==='/api/historical-strategies' && method==='GET')return json(res,{items:(await pool.query('SELECT * FROM legacy_strategy_imports WHERE owner_id=$1 ORDER BY created_at DESC,id',[user.id])).rows});
+  const grants=path.match(/^\/api\/tools(?:\/([^/]+))?$/);
+  if(grants && (method==='GET'&&!grants[1] || ['DELETE','POST'].includes(method)&&grants[1])){
+    return json(res,await manageAccess(pool,user.id,grants[1]?requiredId(grants[1]):null,method));
+  }
+  const resource=path.match(/^\/api\/collection\/(files|tanks)(?:\/([^/]+)(\/versions)?)?$/);
+  if(resource){
+    const [,kind,raw,versions]=resource,id=raw?requiredId(raw):null;
+    if(method==='GET' && versions && kind==='files')return json(res,{versions:await revisions(pool,user.id,id)});
+    if(method==='GET' && !versions){
+      const items=(await collection(pool,user.id))[kind];
+      if(!id)return json(res,{[kind]:items});
+      const item=items.find(i=>i.id===id);
+      if(!item)throw new HttpError(404,'找不到该资源。');
+      return json(res,item);
+    }
+    if(!versions && (method==='POST'&&!id || ['PATCH','DELETE'].includes(method)&&id)){
+      await throttle('library:'+user.id,60);
+      return json(res,await editCollection(pool,user.id,kind,id,method,method==='DELETE'?{}:await requestJson(req)));
+    }
+    throw new HttpError(404,'未找到操作。');
+  }
   if (path==='/api/videos/quota' && method==='GET') return json(res,await videoQuota(pool,user.id));
   if (path==='/api/videos' && method==='POST') {
     await throttle('video-reserve:'+user.id,30);
@@ -249,7 +294,7 @@ async function route(req,res) {
     if (!videoPath[2] && method==='GET') return json(res,await videoInfo(pool,user.id,videoPath[1]));
     if (!videoPath[2] && method==='DELETE') return json(res,await cancelVideo(pool,user.id,videoPath[1]));
   }
-  if (path==='/api/loadout' && method==='GET') return json(res,await getLoadout(pool,user.id,url.searchParams.get('summary')==='1'));
+  if (path==='/api/loadout' && method==='GET') return json(res,await getLoadout(pool,user.id,Boolean(toolUser)||url.searchParams.get('summary')==='1'));
   if (method==='POST' || method==='DELETE') await throttle('write:'+user.id,30);
   if (path==='/api/colors' && method==='POST') return json(res,{colors:await saveColors(pool,user.id,await requestJson(req))});
   if (path==='/api/practice/batches' && method==='POST') {
@@ -262,7 +307,7 @@ async function route(req,res) {
   if ((path==='/api/ai-key/prepare' || path==='/api/ai-key/rotate') && method==='POST') {
     const body=await requestJson(req);
     const prepare=path.endsWith('/prepare');
-    return json(res,await manageAiKey(pool,user.id,prepare ? 'prepare' : 'rotate',prepare && body.enableSubmission===true));
+    return json(res,await manageAiKey(pool,user.id,prepare ? 'prepare' : 'rotate',false));
   }
   if (path==='/api/history-key' || path==='/api/upload-key') {
     const scope=path==='/api/upload-key' ? 'upload' : 'history';
@@ -300,8 +345,14 @@ async function route(req,res) {
       return json(res,{draft});
     }
     if (!draftPath[2] && method==='DELETE') {
-      const deleted=await pool.query('DELETE FROM strategy_drafts WHERE user_id=$1 AND id=$2',[user.id,id]);
-      if (!deleted.rowCount) throw new HttpError(404,'找不到该策略草稿。');
+      await transaction(pool,async client=>{
+        await client.query('SELECT pg_advisory_xact_lock(812036)');
+        const draft=(await client.query('SELECT id FROM strategy_drafts WHERE user_id=$1 AND id=$2',[user.id,id])).rows[0];
+        if(!draft)throw new HttpError(404,'找不到该策略。');
+        const file=(await client.query('SELECT f.id FROM strategy_files f WHERE f.owner_id=$1 AND NOT f.deleted AND f.id=COALESCE((SELECT file_id FROM legacy_strategy_imports WHERE id=$2),$2::uuid)',[user.id,id])).rows[0];
+        if(file)await editInTransaction(client,user.id,'files',file.id,'DELETE',{});
+        await client.query('DELETE FROM strategy_drafts WHERE user_id=$1 AND id=$2',[user.id,id]);
+      });
       return json(res,{ok:true});
     }
   }
@@ -311,7 +362,7 @@ async function route(req,res) {
       count(m.id)::int AS games,count(*) FILTER(WHERE m.winner_slot=e.slot)::int AS wins
       FROM tanks t JOIN profiles p ON p.id=t.owner_id
       LEFT JOIN entries e ON e.tank_id=t.id LEFT JOIN matches m ON m.id=e.match_id AND m.status='completed'
-      WHERE t.owner_id=$1 GROUP BY t.id,p.ranked_tank_id ORDER BY t.created_at,t.id`,[user.id,COMPATIBLE_RULE_VERSIONS]);
+      WHERE NOT t.archived AND t.owner_id=$1 GROUP BY t.id,p.ranked_tank_id ORDER BY t.created_at,t.id`,[user.id,COMPATIBLE_RULE_VERSIONS]);
     return json(res,{tanks:rows});
   }
   if (path==='/api/tanks' && method==='POST') {
@@ -330,6 +381,11 @@ async function route(req,res) {
     const {source}=await requestJson(req);
     const data=strategyData(source);
     const version=await transaction(pool,async client=>{
+      await client.query('SELECT pg_advisory_xact_lock(812036)');
+      const active=(await client.query('SELECT file_id FROM tanks WHERE owner_id=$1 AND id=$2 AND NOT archived',[user.id,id])).rows[0];
+      if(!active)throw new HttpError(404,'找不到坦克。');
+      const file=await editInTransaction(client,user.id,'files',active.file_id,'POST',{source});
+      await editInTransaction(client,user.id,'tanks',id,'PATCH',{fileId:file.id});
       const saved=await saveVersion(client,id,data);
       await trimHistory(client,id);
       return saved;

@@ -7,12 +7,13 @@ export async function checkVersionExport(page,controls,version,expected) {
   await page.waitForFunction(n=>window.arenaTestClipboard.length===n+1,copied);
   const text=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
   assert.deepEqual(JSON.parse(text),expected);
-  assert.match(await controls.getByRole('status').textContent(),new RegExp(version.digest.slice(0,12)));
+  const label=(await controls.evaluate(el=>el.getAttribute('aria-label')??el.querySelector('[aria-label]').getAttribute('aria-label'))).replace('策略版本 ','');
+  assert.ok(label&& (await controls.getByRole('status').textContent()).includes(label));
   const [download]=await Promise.all([
     page.waitForEvent('download'),controls.getByRole('button',{name:'导出 JSON'}).click()
   ]);
   const name=download.suggestedFilename();
-  assert.ok(name.endsWith('.json') && name.includes(version.digest.slice(0,12)));
+  assert.ok(name.endsWith('.json') && name.includes(version.id.slice(0,8)) && name.includes(label));
   const chunks=[];
   for await (const chunk of await download.createReadStream()) chunks.push(chunk);
   assert.equal(await download.failure(),null);

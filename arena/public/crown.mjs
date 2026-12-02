@@ -1,0 +1,62 @@
+import {trainingPrompt} from './ai-workflow.mjs';
+import {markup,symbols} from './crown-view.mjs';
+export function crownLobby({state,navigate,startRank,startSim,login}){
+  const host=document.getElementById('crown'),root=host.attachShadow({mode:'open'});
+  root.innerHTML='<link rel="stylesheet" href="/crown.css">'+symbols+markup;
+  const q=s=>root.querySelector(s),qa=s=>root.querySelectorAll(s);
+  const hint=document.createElement('div');hint.id='compatibility';hint.hidden=true;
+  const dismiss=document.createElement('button');dismiss.textContent='知道了';hint.append(document.createElement('span'),dismiss);q('.showcase').append(hint);
+  const slides=[['dawn','熔金曙光'],['frost','霜境前哨'],['forge','赤炉之心']];
+  let i=0,mode='rank',page='',battle=false;
+  function slide(n){i=(n+3)%3;q('#art').src='/art-'+slides[i][0]+'.webp';q('#art').alt=q('#artname').textContent=slides[i][1];qa('[data-slide]').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));}
+  function select(value){mode=value;qa('[data-choice]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.choice===mode));q('#confirm b').textContent=mode==='rank'?'开始排位':'开始模拟对战';}
+  function render(path=page){
+    page=path;
+    const home=page==='/'&&!battle,modes=page==='/modes';
+    host.toggleAttribute('compact',!home&&!modes);
+    document.body.classList.toggle('crown-home',home||modes);
+    q('#home').hidden=!home;q('#standings').hidden=!home;q('#modes').hidden=!modes;
+    q('#launch').classList.toggle('returning',!home);q('#launch b').textContent=home?'开始游戏':'返回大厅';
+    const t=state.loadout?.tank,v=state.loadout?.version;
+    btn.textContent=state.user?.nickname??'登录';
+    q('.profile h2').textContent=state.user?.nickname??'游客';
+    q('.ready').textContent=v?'就绪':'待整备';q('.load-field strong').textContent=t?.name??'未选择坦克';
+    q('.load-field:last-child strong').textContent=v?.version_name??(v?'出战策略':'未绑定');
+    q('.load-field small').textContent=v?.style??'';
+    const skin=t?.skin;
+    let image=q('.veh-case img');
+    if(skin){if(!image){image=document.createElement('img');q('.veh-case').append(image);}image.src='/art-'+skin+'.webp';image.alt=slides.find(s=>s[0]===skin)?.[1]??'';}else image?.remove();
+    const hint=q('#compatibility'),mobileHint=document.getElementById('mobileRulesChange');
+    if(state.user&&state.loadout&&state.rules) {
+      const marker='arena-rules:'+state.user.id;
+      const current=[state.rules.version,state.rules.rankingMode,state.rules.compatibleVersions].join(':');
+      let seen=false;try{seen=localStorage.getItem(marker)===current;}catch{}
+      hint.hidden=seen;
+      if(!seen){
+        const strategy=state.loadout.version?.strategy;
+        const explicit=/(?:other1|other2)/.test(JSON.stringify(strategy));
+        hint.firstChild.textContent='排位已从双人改为三人，接受 v1 和 v2 策略。'+(v?'当前策略可出战，'+(explicit?'指定目标沿固定槽位选择，目标出局后跳过依赖它的规则。':'默认选择最近的存活敌方。'):'请在坦克管理绑定通过当前校验的策略。')+'可在策略管理校验和模拟实际表现。';
+        hint.lastChild.onclick=()=>{try{localStorage.setItem(marker,current);}catch{}hint.hidden=true;mobileHint.hidden=true;};
+      }
+    }else hint.hidden=true;
+    mobileHint.hidden=hint.hidden;mobileHint.firstElementChild.textContent=hint.firstChild.textContent;mobileHint.lastElementChild.onclick=hint.lastChild.onclick;
+    const rows=state.crownBoard??[],first=rows[0];
+    q('.champion strong').textContent=first?.tank_name??'暂无上榜选手';q('.champion b').textContent=first?.points??'—';
+    q('.board').replaceChildren(...rows.slice(1).map(r=>{const li=document.createElement('li');for(const [tag,value] of [['em',r.rank],['span',r.tank_name],['b',r.points]]){const el=document.createElement(tag);el.textContent=value;li.append(el);}return li;}));
+    q('.champion small').textContent=first?'第 '+first.rank+' 名':'';
+    const nums=qa('.personal-numbers strong');nums[0].textContent=state.standing?.rank??'未定级';nums[1].textContent=state.standing?.points??'—';
+  }
+  function go(path){battle=false;navigate(path);render(path);}
+  q('#launch').onclick=()=>go(page==='/'&&!battle?'/modes':'/');
+  for(const [s,path] of [['.titlemark','/'],['[data-nav=leaderboard]','/leaderboard'],['.gear-link','/tanks'],['[data-nav=strategy]','/workbench'],['[data-nav=tanks]','/tanks'],['[data-nav=history]','/history']])q(s).onclick=e=>{e.preventDefault();go(path);};
+  q('#prev').onclick=()=>slide(i-1);q('#next').onclick=()=>slide(i+1);
+  qa('[data-slide]').forEach(b=>b.onclick=()=>slide(+b.dataset.slide));
+  qa('[data-choice]').forEach(b=>b.onclick=()=>select(b.dataset.choice));
+  qa('[data-pick]').forEach(b=>b.onclick=()=>{select(b.dataset.pick);go('/modes');});
+  q('#confirm').onclick=()=>{if(mode==='sim'){go('/simulation');startSim();return;}navigate('/battle');battle=true;render('/');if(!state.user){login();return;}startRank();};
+  const btn=document.createElement('button');btn.textContent='账号';btn.onclick=()=>document.getElementById('sessionLink').click();q('.command-nav nav').append(btn);
+  const copy=document.createElement('button');copy.textContent='复制 AI 提示词';copy.className='gear-link';
+  copy.onclick=async()=>{try{await navigator.clipboard.writeText(trainingPrompt(location.origin));copy.textContent='已复制公开指引';}catch{copy.textContent='复制失败，点击重试';}};
+  q('.gear-link').before(copy);
+  return {render,route(path){battle=path==='/battle';render(battle?'/':path);},showBattle(){battle=true;render();}};
+}

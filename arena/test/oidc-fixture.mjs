@@ -1,3 +1,4 @@
+import {grantToken} from './tool-token-fixture.mjs';
 import {createServer} from 'node:https';
 import {generateKeyPairSync,sign,createHash,randomBytes,randomUUID} from 'node:crypto';
 import {execFile,spawn} from 'node:child_process';
@@ -136,6 +137,8 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     const legacyReader=await legacyIssued.json();
     assert.ok(legacyReader.token);
     assert.equal(legacyReader.expiresAt,null);
+    assert.equal((await training(legacyReader.token)).status,401);
+    const googleTool=await grantToken(base,legacyReader.token,['history'],path=>post(path,{},existing));
 
     if(process.env.ARENA_BROWSER_TEST==='1') {
       const {testLoginBrowser}=await import('./login-browser.mjs');
@@ -159,7 +162,7 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     await denied(oldInvite);
     const hash=value=>createHash('sha256').update(value).digest('hex');
     await postgres.query("UPDATE invites SET expires_at=now()-interval '1 second' WHERE digest=$1",[hash(oldInvite)]);
-    assert.equal((await training(legacyReader.token)).status,200);
+    assert.equal((await training(googleTool)).status,200);
 
     const minted=await promisify(execFile)(process.execPath,['src/invite.mjs'],{
       env:{...process.env,DATABASE_URL:postgres.options.connectionString}});
@@ -202,14 +205,16 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     assert.equal(rotatedKey.status,200);
     const invitedReader=await rotatedKey.json();
     assert.equal(Date.parse(invitedReader.expiresAt),nearExpiry.getTime());
-    assert.equal((await training(invitedReader.token)).status,200);
+    assert.equal((await training(invitedReader.token)).status,401);
+    const invitedTool=await grantToken(base,invitedReader.token,['history','strategies'],path=>post(path,{},lastSession));
+    assert.equal((await training(invitedTool)).status,200);
     const upload=()=>fetch(base+'/api/v1/strategy-drafts',{method:'POST',
-      headers:{Authorization:'Bearer '+invitedReader.token,'Content-Type':'application/json'},body:JSON.stringify({source:JSON.stringify(EXAMPLE)})});
+      headers:{Authorization:'Bearer '+invitedTool,'Content-Type':'application/json'},body:JSON.stringify({source:JSON.stringify(EXAMPLE)})});
     assert.equal((await upload()).status,201);
     await delay(Math.max(0,nearExpiry.getTime()-Date.now()+25));
     await denied(valid);
     assert.deepEqual(await account(lastSession),invited);
-    assert.equal((await training(invitedReader.token)).status,401);
+    assert.equal((await training(invitedTool)).status,401);
     assert.equal((await upload()).status,401);
     assert.equal((await post('/api/ai-key/rotate',{},lastSession)).status,403);
     assert.equal((await fetch(base+'/api/history',{headers:{cookie:lastSession}})).status,200);

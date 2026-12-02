@@ -62,7 +62,8 @@ export async function testPointsDisplay(browser,origin) {
       await nav('/workbench');
       await page.locator('#currentVersionActions').waitFor();
       await nav('/');
-      await page.locator('#queue:enabled').waitFor();
+      if(viewport.width>=960)await page.locator('#launch').waitFor();
+      else await page.locator('#queue:enabled').waitFor();
       await nav('/history');
       for (const [index,match] of matches.entries()) {
         const card=page.locator('#history article').nth(index);

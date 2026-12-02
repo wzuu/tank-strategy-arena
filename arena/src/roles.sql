@@ -57,3 +57,16 @@ GRANT SELECT, INSERT, DELETE ON video_deliveries TO arena_api;
 GRANT SELECT, UPDATE (status,reserved_until,file,digest,file_at,covered) ON video_exports TO arena_worker;
 GRANT SELECT (id,user_id,replay) ON practice_batches TO arena_worker;
 GRANT SELECT, DELETE ON video_deliveries TO arena_worker;
+
+GRANT SELECT, INSERT, UPDATE ON strategy_files TO arena_api;
+GRANT SELECT, INSERT ON file_revisions TO arena_api;
+GRANT SELECT ON strategy_files,file_revisions TO arena_worker;
+GRANT UPDATE (name,skin,archived,managed,file_id) ON tanks TO arena_api;
+GRANT INSERT (skin,file_revision) ON entries TO arena_api,arena_worker;
+GRANT SELECT,INSERT,DELETE ON tool_grants TO arena_api;
+
+GRANT UPDATE(legacy_business) ON ai_api_keys TO arena_api;
+GRANT UPDATE(tool_mode) ON profiles TO arena_api;
+GRANT UPDATE(status,digest) ON tool_grants TO arena_api;
+
+GRANT SELECT, UPDATE(file_id) ON legacy_strategy_imports TO arena_api;

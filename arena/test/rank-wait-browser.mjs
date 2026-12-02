@@ -67,8 +67,9 @@ export async function testRankWaitBrowser(browser,origin) {
       return route.continue();
     });
     try {
-      await page.goto(origin+'/');
+      await page.goto(origin+'/battle');
       await page.locator('#queue:enabled').waitFor();
+      if(viewport.width<960){assert.equal(await page.locator('#arenaPlayer').isVisible(),false);assert.equal(await page.locator('#matchDetails').isVisible(),false);}
       await page.locator('#queue').click();
       await page.getByRole('button',{name:'正在准备对战',exact:true}).waitFor();
       await page.locator('#queue').evaluate(b=>b.click());

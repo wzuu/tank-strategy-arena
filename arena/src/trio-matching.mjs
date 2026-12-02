@@ -63,7 +63,7 @@ export async function trioOpponents(client,initiator,points,qualification=false)
       NULL::text AS bot_key,NULL::text AS bot_version,r.points,'player:'||r.user_id AS id
     FROM season_points r
     JOIN LATERAL (${selectedTankSql('r.user_id','$2')}) t ON true
-    JOIN LATERAL (SELECT v.id FROM strategies v WHERE v.tank_id=t.id AND v.rule_version=ANY($2)
+    JOIN LATERAL (SELECT v.id FROM strategies v WHERE v.tank_id=t.id AND (NOT t.managed OR v.id=t.active_strategy_id) AND v.rule_version=ANY($2)
       ORDER BY (v.id IS NOT DISTINCT FROM t.active_strategy_id) DESC,v.created_at DESC,v.id LIMIT 1) s ON true
     WHERE r.season=$1
     UNION ALL SELECT NULL,NULL,name,NULL,bot_key,version_id,points,'system:'||bot_key FROM season_bots WHERE season=$1`,

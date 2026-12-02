@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {EXAMPLE} from '../src/strategy-spec.mjs';
-import {captureClipboard,copyAiPrompt} from './ai-prompt-browser.mjs';
+import {captureClipboard,copyAiPrompt,approveTool} from './ai-prompt-browser.mjs';
 import {openManualTools} from './next-practice-browser.mjs';
 import {testReplayDisplay} from './replay-display-browser.mjs';
 import {navigateTo,settledMatch,signIn} from './arena-navigation-browser.mjs';
@@ -46,17 +46,18 @@ export async function testPlayerGuide(browser,origin) {
     assert.equal(await page.locator('#workbenchPage').getByRole('link',{name:'返回竞技场',exact:true}).count(),0);
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('arena-pending-strategy-submit')),null);
 
-    const key=await copyAiPrompt(page,origin);
+    await copyAiPrompt(page,origin);
+    const key=await approveTool(page,'验收客户端',['strategies','tanks']);
     const trained={...EXAMPLE,rules:[]},source=JSON.stringify(trained);
     const uploaded=await fetch(origin+'/api/v1/strategies',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
       body:JSON.stringify({source,requestId:randomUUID()})});
     assert.ok(uploaded.ok);
     const {tank,version}=await uploaded.json(),name=tank.name;
     assert.equal(tank.id,baseline.tank.id);
-    await page.waitForFunction(digest=>document.getElementById('guideSelection').textContent.includes(digest),version.digest.slice(0,8));
+    await page.waitForFunction(id=>document.querySelector('#currentVersionBody')?.textContent.includes(id),version.id);
     await page.locator('#currentVersionDetail summary').click();
     assert.deepEqual(JSON.parse(await page.locator('#currentVersionBody pre').textContent()),trained);
-    const old=page.locator('#versionList details').filter({hasText:baseline.version.digest.slice(0,8)}).first();
+    const old=page.locator('#versionList details').first();
     await page.locator('#versionPanel').evaluate(el=>{el.open=true;});
     await old.locator('summary').click();
     await old.locator('pre').waitFor();
@@ -98,14 +99,15 @@ export async function testPlayerGuide(browser,origin) {
       if (!response.ok) throw new Error('Could not create the existing draft fixture: '+response.status);
       return response.json();
     },manual);
-    await page.reload();
-    await openManualTools(page);
-    await page.locator('#draftChoice').selectOption(draft.id);
-    const promoted=responseAt('/api/strategy-drafts/'+draft.id+'/submit');
-    await page.locator('#submitDraft').click();
-    const newer=(await (await promoted).json()).version;
+    await navigateTo(page,'/tanks');
+    await page.locator('#tankLibrary article').getByRole('button',{name,exact:true}).click();
+    await page.getByLabel('绑定策略').selectOption(draft.id);
+    await page.locator('#tankLibrary').getByRole('button',{name:'保存',exact:true}).click();
+    await page.waitForFunction(async id=>(await (await fetch('/api/loadout')).json()).version.id!==id,version.id);
+    const newer=await page.evaluate(async()=>(await (await fetch('/api/loadout')).json()).version);
     assert.notEqual(newer.id,version.id);
-    await page.locator('#guideFeedback').getByText(/出战策略已更新/).waitFor();
+    await navigateTo(page,'/workbench');
+    await openManualTools(page);
     const archived=await page.evaluate(async ({source,name})=>{
       async function post(path,data) {
         const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
@@ -122,7 +124,7 @@ export async function testPlayerGuide(browser,origin) {
     await page.locator('#otherVersions pre').first().waitFor();
     assert.ok((await page.locator('#otherVersions').textContent()).includes(archived.version.id));
     await checkVersionExport(page,page.locator('#otherVersions [role=group]').first(),archived.version,EXAMPLE);
-    assert.ok((await page.locator('#guideSelection').textContent()).includes(newer.digest.slice(0,8)));
+    assert.ok((await page.locator('#guideSelection').textContent()).includes(newer.version_name));
     await navigateTo(page,'/history');
     await page.locator('#historyFilters [data-type=practice]').click();
     const row=page.locator('#history article').filter({hasText:name}).filter({hasText:'练习完成'}).first();

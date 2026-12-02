@@ -5,7 +5,7 @@ import {digest} from '../src/validation.mjs';
 
 export async function testSubmission({postgres,request,origin}) {
   const user=randomUUID(),session=randomBytes(32).toString('base64url');
-  await postgres.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',[user,'publish:'+user,'首发玩家']);
+  await postgres.query('INSERT INTO profiles(id,subject,nickname,tool_mode) VALUES($1,$2,$3,false)',[user,'publish:'+user,'首发玩家']);
   await postgres.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 hour')",[digest(session),user]);
   const cookie='arena_session='+session;
   const web=(path,body)=>request(path,{cookie,method:body===undefined?'GET':'POST',body});
@@ -19,6 +19,7 @@ export async function testSubmission({postgres,request,origin}) {
   const current=()=>read(web('/api/loadout'));
   const source=JSON.stringify(LEGACY_EXAMPLE),nextSource=JSON.stringify(EXAMPLE);
   const {token}=await read(web('/api/ai-key/prepare',{}));
+  await postgres.query('UPDATE ai_api_keys SET legacy_business=true WHERE user_id=$1',[user]);
   const official='/api/v1/strategies';
   await read(ai(official,token,{source}),403);
   const {draft}=await read(ai('/api/v1/strategy-drafts',token,{source}),201);
@@ -31,6 +32,9 @@ export async function testSubmission({postgres,request,origin}) {
   await read(ai(official,uploadOnly,{source}),401);
   await read(ai('/api/v1/strategy-drafts',uploadOnly,{source}),201);
   assert.equal((await read(web('/api/ai-key/prepare',{enableSubmission:true}))).token,token);
+  await read(ai(official,token,{source}),403);
+  // Simulate a credential which had already received submission consent before the migration.
+  await postgres.query('UPDATE ai_api_keys SET can_submit=true WHERE user_id=$1',[user]);
   await read(ai(official,token,{source:'{}'}),422);
   const requestId=randomUUID();
   const [first,clone]=await Promise.all([read(ai(official,token,{source,requestId}),201),read(ai(official,token,{source,requestId}),201)]);

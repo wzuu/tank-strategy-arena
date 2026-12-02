@@ -54,16 +54,17 @@
           <button type="button" data-dev="c">测试账号 C</button>
         </div>
         <button id="retryLogin" type="button" hidden>重新读取登录状态</button>
-        <p id="accountFeedback" class="login-feedback" role="status"></p>
+        <p><a href="/strategy-prompt">最新策略提示词</a> · <button type="button" id="guestPrompt">复制公开接入说明</button></p><p id="accountFeedback" class="login-feedback" role="status"></p>
       </div>
     </div>
   </section>
-<div id="appShell">
+<div id="appShell"><div id="crown"></div>
   <header class="action-bar">
     <a class="brand" data-route href="/"><span class="brand-mark"><svg class="tk" aria-hidden="true"><use href="#i-tank"></use></svg></span><span class="brand-text"><strong>坦克策略竞技场</strong><small>TANK STRATEGY ARENA</small></span></a>
     <nav id="siteNav" aria-label="主导航">
       <a data-route href="/" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg>竞技场</a>
-      <a data-route href="/workbench"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg>策略工作台</a>
+      <a data-route href="/workbench"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg>策略管理</a>
+      <a data-route href="/tanks">坦克管理</a>
       <a data-route href="/history"><svg class="ic" aria-hidden="true"><use href="#i-history"></use></svg>对战历史</a>
       <a data-route href="/leaderboard"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg>排行榜</a>
     </nav>
@@ -90,6 +91,7 @@
   <div class="app-drawer-backdrop" id="appDrawerBackdrop" hidden></div>
   <main>
     <section id="arenaPage" class="route-page" aria-labelledby="arenaTitle">
+      <aside id="mobileRulesChange" hidden><span></span> <button type="button">知道了</button></aside>
       <div class="hero-panel" id="heroPanel">
         <div class="hero-meta">
           <span class="hero-eyebrow">当前出战</span>
@@ -191,7 +193,7 @@
                     </div>
                   </div>
                 </details>
-                <details id="lockedStrategy" class="replay-detail" hidden><summary id="lockedDigest"></summary><p>版本 ID <code id="lockedId"></code></p></details>
+                <details id="lockedStrategy" class="replay-detail" hidden><summary id="lockedDigest"></summary><p>版本 ID <code id="lockedId"></code></p><p>摘要 <code id="lockedHash"></code></p></details>
                 <details id="roundEvents" class="replay-detail" hidden><summary id="latestRoundResult">已结束局次</summary><ol id="clipEvents"></ol></details>
               </section>
             </div>
@@ -223,11 +225,19 @@
       </div>
       <h1 id="arenaTitle" class="visually-hidden">排位竞技场</h1>
     </section>
+    <section id="modesPage" class="route-page card" hidden><h1>选择对战模式</h1><a href="/" data-route>返回大厅</a></section>
+    <section id="simulationPage" class="route-page page-flow" hidden>
+      <header class="page-heading"><h1>模拟对战</h1><button type="button" id="runSimulation">开始模拟对战</button></header>
+      <div id="simulationPlayer" class="replay-host" hidden></div>
+    </section>
+    <section id="tankPage" class="route-page page-flow" hidden><h1>坦克管理</h1><div class="card page-block" id="tankLibrary"></div></section>
     <section id="workbenchPage" class="route-page page-flow" aria-labelledby="guideTitle" hidden>
-      <header class="page-heading"><div><span class="eyebrow">STRATEGY LAB</span><h1 id="guideTitle">策略工作台</h1></div><a data-route href="/" class="btn">前往竞技场</a></header>
+      <header class="page-heading"><div><span class="eyebrow">STRATEGY LAB</span><h1 id="guideTitle">策略管理</h1></div><a data-route href="/" class="btn">前往竞技场</a></header>
+      <p class="card page-block">当前为三人赛，兼容 v1 与 v2 策略。默认选择最近的存活敌方，指定目标沿用规则中的选择。可在模拟对战中检查实际效果。</p>
+      <section id="fileLibrary" class="card page-block"></section>
       <section id="playerGuide" class="card page-block">
         <span class="eyebrow">当前出战版本</span>
-        <div id="guideGuest"><p>登录后可提交策略，保存为下一场排位与练习的出战版本。</p><button id="guideLogin" type="button">登录竞技场</button></div>
+        <div id="guideGuest"><p>登录后可管理策略文件，并为坦克选择下一场使用的策略。</p><button id="guideLogin" type="button">登录竞技场</button></div>
         <div id="guideMember" class="stack" hidden>
           <p id="guideSelection" tabindex="-1"></p>
           <div id="currentVersionActions" hidden></div>
