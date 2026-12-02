@@ -28,8 +28,8 @@ import {ENGINE_VERSION} from '../public/generated/release.mjs';
 import {ACTIVE_SEASON as SEASON,RANKED_MODE,RANKED_ROUNDS,INITIAL_POINTS} from './ranking-mode.mjs';
 
 const assets = new Map([
-  ...['/','/workbench','/tanks','/modes','/setup','/simulation','/battle','/leaderboard','/history'].map(path=>[path,'index.html']),
-  ...['crown.mjs','crown-view.mjs','setup.mjs','crown.css','library.mjs','skins.mjs','skin-picker.mjs','strategy-label.mjs','art-dawn.webp','art-frost.webp','art-forge.webp'].map(name=>['/'+name,name]),
+  ...['/','/workbench','/tanks','/account','/modes','/setup','/simulation','/battle','/leaderboard','/history'].map(path=>[path,'index.html']),
+  ...['account.mjs','crown.mjs','crown-view.mjs','setup.mjs','crown.css','library.mjs','skins.mjs','skin-picker.mjs','strategy-label.mjs','art-dawn.webp','art-frost.webp','art-forge.webp'].map(name=>['/'+name,name]),
   ['/style.css','style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],['/trio-score.mjs','trio-score.mjs'],['/match-view.mjs','match-view.mjs'],
   ['/strategy-error.mjs','strategy-error.mjs'],['/replay-effects.mjs','replay-effects.mjs'],['/replay-render.mjs','replay-render.mjs'],
   ['/collection-limits.mjs','collection-limits.mjs'],['/live-battle.mjs','live-battle.mjs'],['/video-download.mjs','video-download.mjs'],['/replay-audio.mjs','replay-audio.mjs'],
@@ -216,8 +216,9 @@ async function route(req,res) {
   }
   if (method==='GET' && path==='/api/auth/callback') {
     try {
-      res.setHeader('Set-Cookie',await auth.complete(req,url));
-      return redirect(res,'/');
+      const result=await auth.complete(req,url);
+      res.setHeader('Set-Cookie',result.cookies);
+      return redirect(res,result.url);
     } catch {
       return redirect(res,'/?login=failed');
     }
@@ -229,9 +230,15 @@ async function route(req,res) {
   }
   if (method==='POST' && path==='/api/auth/start') {
     await requestJson(req);
-    const start=await auth.start();
+    const start=await auth.start(req);
     res.setHeader('Set-Cookie',start.cookie);
     return json(res,{url:start.url});
+  }
+  if(method==='POST' && ['/api/auth/register','/api/auth/password'].includes(path)){
+    const body=await requestJson(req);
+    const session=path.endsWith('/register')?await auth.passwords.create(body):await auth.passwords.login(body);
+    res.setHeader('Set-Cookie',session);
+    return json(res,{ok:true});
   }
   if (method==='POST' && path==='/api/auth/invite') {
     const {invite}=await requestJson(req);
@@ -270,6 +277,24 @@ async function route(req,res) {
     return json(res,{user:user?profile:null,dev:config.dev,...(onboarding_pending?{onboarding:true}:{})});
   }
   if (!user) throw new HttpError(401,'请先登录。');
+  if(!toolUser && path==='/api/account/settings' && method==='GET'){
+    const {rows:[settings]}=await pool.query(`SELECT p.nickname,l.username,
+      left(p.subject,1)='[' AS google,p.subject LIKE 'invite:%' AS invite
+      FROM profiles p LEFT JOIN password_logins l ON l.user_id=p.id WHERE p.id=$1`,[user.id]);
+    return json(res,settings);
+  }
+  if(!toolUser && method==='POST' && ['/api/account/password','/api/account/change-password','/api/account/google'].includes(path)){
+    await throttle('account-security:'+user.id,15);
+    const body=await requestJson(req);
+    if(path.endsWith('/google')){
+      const start=await auth.start(req,true);
+      res.setHeader('Set-Cookie',start.cookie);
+      return json(res,{url:start.url});
+    }
+    if(path.endsWith('/change-password'))await auth.passwords.change(user.id,body);
+    else await auth.passwords.create(body,user.id);
+    return json(res,{ok:true});
+  }
   if(method==='POST' && path==='/api/onboarding/dismiss'){
     await pool.query('UPDATE profiles SET onboarding_pending=false WHERE id=$1',[user.id]);
     return json(res,{ok:true});

@@ -162,10 +162,45 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     assert.equal((await training(legacyReader.token)).status,401);
     const googleTool=await grantToken(base,legacyReader.token,['history'],path=>post(path,{},existing));
 
+    const credentials={username:'arena-pilot',password:'initial-password'};
+    const postAccount=(path,body,cookie)=>fetch(base+path,{method:'POST',redirect:'manual',body:JSON.stringify(body),
+      headers:{Origin:origin,'X-Real-IP':'192.0.2.55','Content-Type':'application/json',...(cookie?{cookie}:{})}});
+    const registered=sessionCookie(await postAccount('/api/auth/register',credentials));
+    const pilot=await account(registered);
+    const pilotTank=randomUUID();
+    await postgres.query('INSERT INTO tanks(id,owner_id,name) VALUES($1,$2,$3)',[pilotTank,pilot.id,'注册坦克']);
+    async function linkGoogle(subject,expected,override=registered,cancel=false){
+      const start=await postAccount('/api/account/google',{},registered);
+      assert.equal(start.status,200);
+      const url=new URL(authorize((await start.json()).url,subject));
+      if(cancel){url.searchParams.delete('code');url.searchParams.set('error','access_denied');}
+      const callback=await fetch(base+url.pathname+url.search,{redirect:'manual',
+        headers:{cookie:override+'; '+start.headers.get('set-cookie').split(';')[0]}});
+      assert.equal(callback.headers.get('location'),'/account?google='+expected);
+    }
+    await linkGoogle('legacy','conflict');
+    await linkGoogle('free','expired',existing);
+    await linkGoogle('free','cancelled',registered,true);
+    await linkGoogle('pilot-google','linked');
+    const googlePilot=await google('pilot-google');
+    assert.equal((await account(googlePilot)).id,pilot.id);
+    assert.equal((await (await fetch(base+'/api/tanks',{headers:{cookie:googlePilot}})).json()).tanks[0].id,pilotTank);
+    assert.equal((await postAccount('/api/account/password',credentials,existing)).status,409);
+    const otherCred={username:'other-player',password:'starting-password'};
+    assert.equal((await postAccount('/api/account/password',otherCred,existing)).status,200);
+    const viaPassword=sessionCookie(await postAccount('/api/auth/password',otherCred));
+    assert.equal((await account(viaPassword)).id,legacyId);
+    const change=(currentPassword)=>postAccount('/api/account/change-password',{currentPassword,password:'updated-password'},viaPassword);
+    assert.equal((await change('wrong-password')).status,403);
+    assert.equal((await change(otherCred.password)).status,200);
+    assert.equal((await postAccount('/api/auth/password',otherCred)).status,401);
+    assert.equal((await account(sessionCookie(await postAccount('/api/auth/password',{...otherCred,password:'updated-password'})))).id,legacyId);
+    assert.equal((await account(await google('legacy'))).id,legacyId);
     if(process.env.ARENA_BROWSER_TEST==='1') {
       const {testLoginBrowser}=await import('./login-browser.mjs');
       await testLoginBrowser({base,origin,invite:await invite(),authorize:url=>authorize(url,'browser-google')});
     }
+    await postgres.query('DELETE FROM limits WHERE bucket=$1',['auth:'+createHash('sha256').update('192.0.2.13').digest('hex')]);
     await new Promise(resolve=>provider.close(resolve));
     const direct=value=>post('/api/auth/invite',{invite:value});
     async function denied(value) {

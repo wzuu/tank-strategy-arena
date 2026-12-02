@@ -25,19 +25,21 @@ export function liveBattle({audio,next,leave,finished}){
     $('battleMute').setAttribute('aria-label',mute?'开启音效':'静音');
     $('battleMute').querySelector('use').setAttribute('href',mute?'#battle-silent':'#battle-sound');
   }
-  function settings(){
+  function settings(inAccount=false){
+    const form=$('saveBattleSettings').parentElement;
+    (inAccount?$('accountBattle'):$('battleSettings')).append(form);
     $('defaultSpeed').value=defaults.speed;$('defaultVolume').value=defaults.volume;
     $('defaultPercent').textContent=defaults.volume+'%';$('defaultMute').checked=defaults.muted;
-    $('battleSettings').showModal();
+    if(!inAccount)$('battleSettings').showModal();
   }
-  $('openBattleSettings').onclick=settings;
-  $('accountSettings').onclick=()=>{$('sessionDialog').close();settings();};
+  $('openBattleSettings').onclick=()=>settings();
   $('defaultVolume').oninput=e=>{$('defaultPercent').textContent=e.target.value+'%';};
   $('saveBattleSettings').onclick=e=>{
     defaults={speed:Number($('defaultSpeed').value),volume:Number($('defaultVolume').value),muted:$('defaultMute').checked};
     try{localStorage.setItem('tsa.battle.defaults',JSON.stringify(defaults));}catch{}
     if(clip){speed=defaults.speed;audio.configure(defaults,e);controls();}
-    $('battleSettings').close();
+    if($('battleSettings').open)$('battleSettings').close();
+    else $('sessionFeedback').textContent='对战设置已保存。';
   };
   $('battleSpeed').onclick=()=>{speed=battleSpeeds[(battleSpeeds.indexOf(speed)+1)%battleSpeeds.length];controls();};
   $('battleMute').onclick=e=>{audio.configure({...audio.preferences,muted:!audio.preferences.muted},e);controls();};
@@ -57,7 +59,7 @@ export function liveBattle({audio,next,leave,finished}){
         result.textContent=active?'对战中':'未开始';if(active)li.setAttribute('aria-current','step');
       }else{
         const scores=points(clip.rounds[i],clip.players.length),top=winners(scores);
-        result.textContent=top.length===1?clip.players[top[0]]+' 获胜':'并列第一 · '+top.map(s=>clip.players[s]).join('、');
+        result.textContent=top.length===1?clip.players[top[0]]+(clip.rounds[i].outcome==='honor'?' 荣誉点获胜':' 获胜'):'并列第一 · '+top.map(s=>clip.players[s]).join('、');
         const score=document.createElement('small');score.textContent=scores.map((v,s)=>clip.players[s]+' '+(v>0?'+':'')+v).join('　');li.append(score);
       }
       return li;
@@ -121,6 +123,7 @@ export function liveBattle({audio,next,leave,finished}){
       return event.ms;
     },
     timing(timeline,offset){kills=kills.map(e=>({...e,ms:timeline.timeAt(e.tick)}));killIndex=kills.findIndex(e=>e.ms>=offset);if(killIndex<0)killIndex=kills.length;},
+    accountSettings(){settings(true);},
     get holding(){return Boolean(holdUntil);},
     endRound(){done=current+1;deadline=performance.now()+3000;ledger();advance();},
     update(ready,change){committed=ready;if(change)detail=change;advance();}

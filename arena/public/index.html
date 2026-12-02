@@ -48,6 +48,12 @@
           <input id="invite" type="password" required autocomplete="off" spellcheck="false" placeholder="输入邀请码">
           <button type="submit" class="login-secondary">使用邀请码登录</button>
         </form>
+        <div class="action-group"><button id="passwordLoginChoice" type="button">用户名和密码登录</button><button id="registerChoice" type="button">用户名和密码注册</button></div>
+        <form id="passwordLoginForm" class="login-form" hidden>
+          <label>用户名<input name="username" autocomplete="username" required maxlength="32"></label>
+          <label>密码<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label>
+          <button id="passwordAction">登录</button>
+        </form>
         <div id="devLogin" class="login-dev" hidden>
           <button type="button" data-dev="a">测试账号 A</button>
           <button type="button" data-dev="b">测试账号 B</button>
@@ -293,6 +299,23 @@
         </section>
       </div>
     </section>
+    <section id="accountPage" class="route-page page-flow room-page" hidden>
+      <header class="room-banner page-heading"><h1>账号设置</h1></header>
+      <div class="room-content"><div class="account-panel">
+        <nav id="accountTabs" class="action-group" aria-label="账号设置"><button data-tab="user">用户设置</button><button data-tab="change">修改密码</button><button data-tab="battle">对战设置</button></nav>
+        <section id="accountUser"><h2 id="accountIdentity"></h2><p id="loginMethods"></p>
+          <button id="bindGoogle" hidden>绑定 Google 账号</button>
+          <form id="setPassword" class="login-form" hidden><label>登录用户名<input name="username" required autocomplete="username" maxlength="32"></label><label>初始密码<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><button>设置用户名和密码</button></form>
+        </section>
+        <section id="accountChange" hidden>
+          <p id="invitePasswordNote" hidden>当前账号使用邀请码登录。</p>
+          <button id="needsPassword" hidden>先设置用户名和密码</button>
+          <form id="changePassword" class="login-form" hidden><label>当前密码<input name="currentPassword" type="password" required autocomplete="current-password"></label><label>新密码<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><label>确认新密码<input name="confirmation" type="password" required autocomplete="new-password"></label><button>保存新密码</button></form>
+        </section>
+        <section id="accountBattle" hidden></section>
+        <p id="sessionFeedback" role="status"></p><button id="accountLogout">退出登录</button>
+      </div></div>
+    </section>
     <section id="historyPanel" class="route-page page-flow room-page" aria-labelledby="historyPanelTitle" hidden>
       <header class="room-banner page-heading"><svg class="ic room-icon" aria-hidden="true"><use href="#i-history"></use></svg><div><span class="eyebrow">MATCH ARCHIVE</span><h1 id="historyPanelTitle">对战历史</h1></div><a class="btn" data-route href="/">开始下一场</a></header>
       <div class="room-content">
@@ -343,13 +366,7 @@
 <label>默认音量 <output id="defaultPercent" for="defaultVolume"></output><input id="defaultVolume" type="range" min="0" max="100"></label>
 <label><input type="checkbox" id="defaultMute"> 默认静音</label><button type="button" id="saveBattleSettings">保存设置</button></div>
 </dialog>
-<dialog class="commander-dialog" id="sessionDialog" aria-labelledby="sessionTitle">
-  <header><h2 id="sessionTitle">我的账号</h2><form method="dialog"><button type="submit" class="dialog-x" aria-label="关闭" autofocus>×</button></form></header>
-  <div class="commander-body"><strong id="accountIdentity"></strong><button id="accountSettings" type="button">对战设置</button>
-    <button id="accountLogout" type="button">退出登录</button>
-    <p id="sessionFeedback" role="status"></p>
-  </div>
-</dialog>
+
 
 </body>
 </html>

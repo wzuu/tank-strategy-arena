@@ -1,5 +1,6 @@
 import {battleSpeeds as speeds,liveBattle,receivePractice} from './live-battle.mjs';
 import {loadoutLabel} from './strategy-label.mjs';
+import {accountPage} from './account.mjs';
 import {initSetup} from './setup.mjs';
 import {crownLobby} from './crown.mjs';
 import {library} from './library.mjs';
@@ -34,12 +35,6 @@ function buttonLabel(id,label,icon) {
   const button=$(id);
   button.querySelector('span').textContent=label;
   if (icon) button.querySelector('use').setAttribute('href','#i-'+icon);
-}
-function showDialog(id) {
-  for (const dialog of document.querySelectorAll('dialog[open]')) {
-    if (dialog.id!==id) dialog.close();
-  }
-  if (!$(id).open) $(id).showModal();
 }
 // The reverse proxy answers bursts with its own 429 page, so a rate limit can
 // arrive without a JSON body. Surface it as a throttle with a wait time instead
@@ -579,6 +574,7 @@ async function initAccount() {
   text('accountFeedback',user?'':'登录后保存策略和参加排位。');
   if (user) {
     if(route==='/setup')openSetup();
+    if(route==='/account')await accountSettings.open();
     if(['/workbench','/tanks'].includes(route))refreshLibrary();
     void stats.refresh();
     pendingRank=readStored('pending-rank');
@@ -614,7 +610,7 @@ function dismissed(match){return Boolean(match?.id && readStored('dismissed')===
 const pages=new Map([
   ['/',{id:'arenaPage',host:'arenaPlayer'}],
   ['/setup',{id:'setupPage'}],['/simulation',{id:'simulationPage',host:'simulationPlayer'}],['/modes',{id:'modesPage'}],['/tanks',{id:'tankPage'}],
-  ['/workbench',{id:'workbenchPage'}],
+  ['/account',{id:'accountPage'}],['/workbench',{id:'workbenchPage'}],
   ['/leaderboard',{id:'leaderboardPage'}],
   ['/history',{id:'historyPanel',host:'historyPlayer'}]
 ]);
@@ -761,6 +757,7 @@ function mountRoute(path) {
     if (previous && !(path==='/' && (desktopLobby() || dismissed(state.challenge) || previous.match?.id!==state.challenge?.id))) loadClip(previous.clip,previous.label,previous.status,previous.source,previous.batch,previous.position,previous.match);
   }
   if(path==='/setup')openSetup();
+  if(path==='/account' && state.user)void accountSettings.open().catch(e=>text('sessionFeedback',e.message));
   if(['/workbench','/tanks'].includes(path))refreshLibrary();
   if (path==='/workbench') aiWorkflow.refresh();
   if (state.user && (path==='/' || path==='/workbench')) loadLoadout(true).catch(error=>text('queueStatus',error.message));
@@ -1126,13 +1123,19 @@ bind('devLogin','click',async e=>{
 });
 async function logout() {
   await api('/api/auth/logout','POST',{});
+  if(route==='/account')history.replaceState(null,'',pages.has(history.state?.returnTo)?history.state.returnTo:'/');
   announceAccount(null);
   reloadAccount();
 }
 bind('logout','click',logout,'sessionFeedback');
 bind('accountLogout','click',logout,'sessionFeedback');
-bind('sessionLink','click',()=>showDialog('sessionDialog'),'sessionFeedback');
-bind('appAvatar','click',()=>showDialog('sessionDialog'),'sessionFeedback');
+function openAccountPage(){
+  if(!state.user)return showLogin();
+  if(route!=='/account')history.pushState({returnTo:route},'','/account');
+  mountRoute('/account');
+}
+bind('sessionLink','click',openAccountPage);
+bind('appAvatar','click',openAccountPage);
 // Signed-out visitors see a dedicated login screen instead of the app shell.
 function showLogin() {
   document.body.classList.add('signed-out');
@@ -1308,6 +1311,7 @@ async function runSimulation(){
 }
 bind('runSimulation','click',runSimulation,'battleStatus');
 $('guestPrompt').onclick=()=>navigator.clipboard.writeText(trainingPrompt(location.origin)).then(()=>text('accountFeedback','已复制公开接入说明。'),()=>text('accountFeedback','复制失败，请直接打开提示词。'));
+const accountSettings=accountPage({api,bind,initAccount,battle:()=>director.accountSettings()});
 const stats=initHistoryStats(api,state);
 const videoDownload=initVideoDownload(api);
 const aiWorkflow=initAiWorkflow(api,{getUser:()=>state.user,ready:()=>accountKnown && !replacingAccount,login:()=>showLogin()});

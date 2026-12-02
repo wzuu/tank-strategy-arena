@@ -889,3 +889,10 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
  #practice .scoreboard>.pill{position:static;display:block;white-space:normal;max-width:none;border:0;background:none;padding:4px 0;color:var(--ink)}
  #historyPlayer .scoreboard:has(#replayLabel:not([hidden])){display:block}
 }
+
+.account-panel{display:grid;align-content:start;gap:20px;max-width:680px;padding:clamp(16px,3vw,40px)}
+.account-panel section{display:grid;gap:14px}.account-panel [hidden],#passwordLoginForm[hidden]{display:none}
+.account-panel .commander-body{padding:0}.account-panel button{justify-self:start}
+#accountLogout{margin-top:12px}
+.account-panel input:not([type=checkbox]):not([type=range]){display:block;width:100%;margin-top:5px}
+body.signed-out .login-page{overflow-y:auto;max-height:100dvh;align-items:safe center}

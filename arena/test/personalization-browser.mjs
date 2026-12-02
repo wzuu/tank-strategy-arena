@@ -66,6 +66,14 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     await page.locator('#tankLibrary .collection-items').getByAltText('赤炉之心').first().waitFor();
     await page.setViewportSize({width:390,height:663});
     await page.locator('#appAvatar').click();
+    assert.equal(new URL(page.url()).pathname,'/account');
+    assert.deepEqual(await page.locator('#accountTabs button').allTextContents(),['用户设置','修改密码','对战设置']);
+    await page.getByRole('button',{name:'对战设置',exact:true}).click();
+    await page.locator('#defaultSpeed').selectOption('2');
+    await page.locator('#saveBattleSettings').click();
+    await page.reload();await page.locator('#loginMethods').filter({hasText:'登录方式'}).waitFor();
+    await page.getByRole('button',{name:'对战设置',exact:true}).click();
+    assert.equal(await page.locator('#defaultSpeed').inputValue(),'2');
     await page.locator('#accountLogout').click();
     await page.locator('#loginPage').waitFor();
     await login();

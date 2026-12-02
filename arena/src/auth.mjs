@@ -1,3 +1,4 @@
+import {passwordLogins} from './password-login.mjs';
 import {giveStarterFiles} from './collection.mjs';
 import {randomBytes,randomUUID} from 'node:crypto';
 import * as oidc from 'openid-client';
@@ -39,12 +40,20 @@ export function createAuth(db, config) {
     return account ?? null;
   }
 
-  async function start() {
+  async function start(req,link=false) {
     if (config.dev) throw new HttpError(404,'找不到该入口。');
+    let bindSession=null;
+    if(link){
+      const profile=await identify(req);
+      if(!profile)throw new HttpError(401,'请先登录。');
+      const allowed=await db.query("SELECT 1 FROM profiles WHERE id=$1 AND subject LIKE 'password:%'",[profile.id]);
+      if(!allowed.rowCount)throw new HttpError(409,'当前账号无法再次绑定 Google。');
+      bindSession=digest(readCookie(req,name));
+    }
     const client = await provider();
     const [handle,state,nonce,verifier] = [token(),oidc.randomState(),oidc.randomNonce(),oidc.randomPKCECodeVerifier()];
-    await db.query(`INSERT INTO login_attempts(digest,state,nonce,verifier,expires_at)
-      VALUES($1,$2,$3,$4,now()+interval '10 minutes')`,[digest(handle),state,nonce,verifier]);
+    await db.query(`INSERT INTO login_attempts(digest,state,nonce,verifier,bind_session,expires_at)
+      VALUES($1,$2,$3,$4,$5,now()+interval '10 minutes')`,[digest(handle),state,nonce,verifier,bindSession]);
     const url = oidc.buildAuthorizationUrl(client,{
       redirect_uri:callback.href, scope:'openid profile', state, nonce,
       code_challenge:await oidc.calculatePKCECodeChallenge(verifier),code_challenge_method:'S256'
@@ -93,16 +102,39 @@ export function createAuth(db, config) {
     const {rows:[attempt]} = await db.query(
       'DELETE FROM login_attempts WHERE digest=$1 AND state=$2 AND expires_at>now() RETURNING *',[digest(handle),url.searchParams.get('state')]);
     if (!attempt) throw new HttpError(401,'登录请求已过期。');
-    const client = await provider();
-    const tokens = await oidc.authorizationCodeGrant(client,url,{
-      expectedState:attempt.state,expectedNonce:attempt.nonce,pkceCodeVerifier:attempt.verifier
-    });
+    let binding=null;
+    const linkedResult=status=>({url:'/account?google='+status,cookies:[cookie(attemptName,'',0)]});
+    if(attempt.bind_session){
+      const session=readCookie(req,name);
+      if(!validToken(session)||digest(session)!==attempt.bind_session)return linkedResult('expired');
+      if(url.searchParams.has('error'))return linkedResult('cancelled');
+      binding=attempt.bind_session;
+    }
+    let tokens;
+    try{
+      const client=await provider();
+      tokens=await oidc.authorizationCodeGrant(client,url,{
+        expectedState:attempt.state,expectedNonce:attempt.nonce,pkceCodeVerifier:attempt.verifier
+      });
+    }catch(error){
+      if(binding)return linkedResult('failed');
+      throw error;
+    }
     const claims = tokens.claims();
     if (!claims?.sub || !claims?.iss) throw new HttpError(401,'登录凭据无效。');
     const subject = JSON.stringify([claims.iss,claims.sub]);
     const sessionCookie = await transaction(db, async tx => {
       await tx.query('SELECT pg_advisory_xact_lock(hashtext($1),1)',[subject]);
       let {rows:[profile]} = await tx.query('SELECT id FROM profiles WHERE subject=$1',[subject]);
+      if(binding){
+        const {rows:[owner]}=await tx.query(`SELECT p.id,p.subject FROM sessions s JOIN profiles p ON p.id=s.user_id
+          WHERE s.digest=$1 AND s.expires_at>now() FOR UPDATE OF p`,[binding]);
+        if(!owner)return 'expired';
+        if(profile && profile.id!==owner.id)return 'conflict';
+        if(owner.subject!==subject && !owner.subject.startsWith('password:'))return 'conflict';
+        await tx.query('UPDATE profiles SET subject=$2 WHERE id=$1',[owner.id,subject]);
+        profile=owner;
+      }
       if (!profile) {
         const id = randomUUID();
         let nickname = '玩家 ' + id.slice(0,8);
@@ -113,9 +145,9 @@ export function createAuth(db, config) {
       }
       if(typeof claims.picture==='string' && /^https:\/\/(?:[a-z0-9-]+\.)*googleusercontent\.com\//i.test(claims.picture) && claims.picture.length<=2048)
         await tx.query('UPDATE profiles SET avatar_url=$2 WHERE id=$1',[profile.id,claims.picture]);
-      return establish(tx,profile.id);
+      return binding?'linked':establish(tx,profile.id);
     });
-    return [sessionCookie,cookie(attemptName,'',0)];
+    return binding?linkedResult(sessionCookie):{url:'/',cookies:[sessionCookie,cookie(attemptName,'',0)]};
   }
 
   async function devLogin(choice) {
@@ -134,5 +166,5 @@ export function createAuth(db, config) {
     if (validToken(value)) await db.query('DELETE FROM sessions WHERE digest=$1',[digest(value)]);
     return cookie(name,'',0);
   }
-  return {identify,start,complete,inviteLogin,devLogin,logout};
+  return {identify,start,complete,inviteLogin,devLogin,logout,passwords:passwordLogins(db,establish)};
 }
