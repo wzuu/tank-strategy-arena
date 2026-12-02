@@ -18,7 +18,8 @@ function metadata(row) {
       ruleVersion:row.rule_version,engineVersion:row.engine_version,queuedAt:row.queued_at,completedAt:row.completed_at,
       players:row.participants.map(p=>p.name),participants:row.participants,viewerSlot:row.slot,rounds:row.rounds,
       score:row.participants.map(p=>p.score),places:row.participants.map(p=>p.place),winnerSlot:row.winner_slot,
-      result:mine.place===1?(row.winner_slot===null?'draw':'win'):'loss',rankBefore:mine.rankBefore,rankAfter:mine.rankAfter,
+      result:mine.place===1?(row.winner_slot===null?'draw':'win'):'loss',rankBefore:mine.rankBefore ?? null,rankAfter:mine.rankAfter ?? null,
+      ...(row.type==='practice'?{ratingBefore:null,ratingAfter:null}:{}),
       pointsBefore:mine.pointsBefore,pointsAfter:mine.pointsAfter};
   }
   const score = [0,0];

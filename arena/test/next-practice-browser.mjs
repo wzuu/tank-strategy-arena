@@ -28,7 +28,7 @@ export async function testNextPractice(page) {
       // Keep live engine frames, compress playback time and cover each result deterministically.
       const frames=[{...round.frames[0],tick:0},{...round.frames.at(-1),tick:15}];
       await route.fulfill({json:{fallback:index===1,replay:{...replay,
-        players:[replay.players[0],name(index)],rounds:[{...round,frames,winner:[0,1,null][(index-1)%3]}]}}});
+        players:[replay.players[0],name(index),replay.players[2]],rounds:[{...round,frames,winner:[0,1,null][(index-1)%3]}]}}});
     } finally { await response.dispose(); }
   }
   const seekEnd=()=>page.locator('#seek').evaluate(input=>{
@@ -48,7 +48,7 @@ export async function testNextPractice(page) {
     await openManualTools(page);
     await page.locator('#samplePractice').click();
     await finished(1);
-    await page.getByText('暂无榜首，当前对战示例策略',{exact:true}).waitFor();
+    await page.getByText('榜单对手不足，已用内置策略补足',{exact:true}).waitFor();
     await page.locator('#play').click();
     await finished(1);
     assert.equal(requests.length,1);

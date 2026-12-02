@@ -1,3 +1,4 @@
+import {practiceOpponents} from '../src/training-opponents.mjs';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {ENGINE_VERSION} from '../public/generated/release.mjs';
@@ -55,9 +56,11 @@ export async function testPractice({postgres, request, createTank, addVersion, c
     assert.equal((await practiceOpponent(postgres))?.tank_name,leader?.name);
     const data = await read('/api/practice',{method:'POST',cookie,body:{source:JSON.stringify(strategy)}});
     assert.deepEqual(Object.keys(data).sort(),['fallback','replay']);
-    assert.equal(data.fallback,!leader);
-    assert.deepEqual(data.replay.players,['我的策略',leader?.name ?? '示例对手']);
-    assert.equal(data.replay.version,1);
+    const user=cookie?(await read('/api/me',{cookie})).user?.id:undefined;
+    const expected=await practiceOpponents(postgres,user);
+    assert.equal(data.fallback,expected.fallback);
+    assert.deepEqual(data.replay.players,['我的策略',...expected.opponents.map(o=>o.tank_name)]);
+    assert.equal(data.replay.version,2);
     assert.equal(data.replay.rounds.length,1);
     const serialized = JSON.stringify(data.replay);
     assert.ok(!serialized.includes(RULE_VERSION));

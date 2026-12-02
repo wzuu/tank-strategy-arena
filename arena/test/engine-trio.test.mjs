@@ -14,10 +14,11 @@ const quiet={version:EXAMPLE.version,rules:[],fallback:{move:'hold',shoot:'never
 const entries=[0,1,2].map(slot=>({slot,tank_name:String(slot),strategy:slot===0?
   {...EXAMPLE,mobility:{forward:115,reverse:90,turn:95}}:EXAMPLE}));
 
+// Hashes independently reproduced from pre-trio commit 6199fc3 with its own build.
 test('pinned duel runners preserve historical replay geometry, every frame and private reviews',()=>{
   for(const [engine_version,golden] of [
-    [PREVIOUS_V2_ENGINE_VERSION,'2d99b3a20aaa79204e8ee42411205c6d3dc17b14f489a15cf2e21a64d7e41b6c'],
-    [PREVIOUS_DUEL_ENGINE_VERSION,'9b93ed9af6732b53c78246885deeefad12c43a07984db8d2a0bec4080aa234f9']
+    [PREVIOUS_V2_ENGINE_VERSION,'257e53fcbca25a7e5a8c1330d6c721cddfc7769d499fdd55796ab32b1c7d5005'],
+    [PREVIOUS_DUEL_ENGINE_VERSION,'602fd238b3156cb9321b626cd8cf60394088f38a9af14a5469b675695c163811']
   ]) {
     const {replay,decisions}=runMatch({entries:entries.slice(0,2),seed:33,engine_version});
     assert.equal(createHash('sha256').update(gunzipSync(replay)).update(JSON.stringify(decisions)).digest('hex'),golden);

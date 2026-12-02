@@ -11,7 +11,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import EmbeddedPostgres from 'embedded-postgres';
 import {stopLocalDatabase} from '../src/stop-local-database.mjs';
 import pg from 'pg';
-import {ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
 import {ACTIVE_SEASON} from '../src/ranking-mode.mjs';
 import {simulateRound as simulateDuel} from '../public/generated/engine-duel-v2.mjs';
 import {simulateRound} from '../public/generated/engine.mjs';
@@ -91,18 +91,23 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     }
     await expect(call(a.token,'',{source:'{}'}),422);
     await expect(call(a.token,'',{source,rounds:21}),422);
+    for(const spawnOrder of [[['0',1,2]],[[0,0,2]],[[0,1]],[[0,1,3]]]) {
+      await expect(call(a.token,'',{source,rounds:1,spawnOrder}),422);
+    }
+    await expect(call(a.token,'',{source,swapSpawns:true}),422);
     const botLeader=await expect(call(b.token,'',{source,seeds:[12],opponent:{type:'leader'}}),202);
-    assert.equal(botLeader.opponent.systemId,'deepseek4.1flash-v1');
+    assert.equal(botLeader.opponent.players[0].systemId,'deepseek4.1flash-v1');
     await processSimulationRound(worker);
     await expect(call(a.token,'',{source,opponent:{type:'self'}}),404);
     assert.deepEqual(await expect(call(a.token,'/versions'),200),{currentVersionId:null,versions:[]});
-    const body={source,seeds:[45,45],swapSpawns:[false,true],requestId:randomUUID()};
+    const body={source,seeds:[45,45],spawnOrder:[[0,1,2],[1,2,0]],requestId:randomUUID()};
     await admin.query("UPDATE profiles SET tank_color='#226688',bullet_color='#ff11bb' WHERE id=$1",[a.id]);
     const [first,retry]=await Promise.all([expect(call(a.token,'',body),202),expect(call(a.token,'',body),202)]);
     assert.equal(retry.id,first.id);
     await admin.query("UPDATE profiles SET tank_color='#123456',bullet_color='#abcdef' WHERE id=$1",[a.id]);
-    assert.deepEqual(first.opponent,{type:'system',name:'doubao2.1',systemId:'doubao2.1-v1'});
-    await expect(call(a.token,'',{...body,swapSpawns:false}),409);
+    assert.equal(first.opponent.type,'system');
+    assert.deepEqual(first.opponent.players.map(p=>p.systemId),['doubao2.1-v1','muse1.3-v1']);
+    await expect(call(a.token,'',{...body,spawnOrder:[[2,1,0],[1,2,0]]}),409);
     await expect(call(a.token,'',{source}),429);
     await expect(call(a.token,'/'+first.id+'/replay'),409);
     await expect(call(b.token,'/'+first.id),404);
@@ -120,10 +125,10 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     assert.equal(await processSimulationRound(worker),true);
     const complete=await expect(call(a.token,'/'+first.id),200);
     assert.equal(complete.status,'completed');
-    assert.equal(Object.values(complete.stats).reduce((sum,n)=>sum+n,0),2);
+    assert.equal(complete.stats.places.reduce((sum,n)=>sum+n,0),2);
     const full=await expect(call(a.token,'/'+first.id+'/replay'),200);
     const single=await expect(call(a.token,'/'+first.id+'/replay?round=2'),200);
-    assert.deepEqual(full.replay.colors,[{tank:'#226688',bullet:'#ff11bb'},null]);
+    assert.deepEqual(full.replay.colors,[{tank:'#226688',bullet:'#ff11bb'},null,null]);
     assert.deepEqual(single.replay.colors,full.replay.colors);
     assert.deepEqual(single.replay.rounds,[full.replay.rounds[1]]);
     assert.deepEqual(single.replay.review.rounds,[full.replay.review.rounds[1]]);
@@ -132,7 +137,8 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     assert.equal(single.replay.review.digest,strategyData(source).hash);
     assert.equal(single.replay.review.rounds[0].round,2);
     assert.ok(single.replay.review.rounds[0].events.length);
-    const expected=simulateRound([{slot:0,strategy:EXAMPLE},{slot:1,strategy:doubao}],45,true);
+    const {findSystemOpponent}=await import('../src/system-opponents.mjs');
+    const expected=simulateRound([EXAMPLE,doubao,findSystemOpponent('muse1.3-v1').strategy].map((strategy,slot)=>({slot,strategy})),45,[1,2,0]);
     assert.deepEqual(single.replay.review.rounds[0].events,expected.decisions[0]);
     assert.notDeepEqual(single.replay.review.rounds[0].events,expected.decisions[1]);
     assert.ok(complete.rounds.every(r=>['capture','elimination','timeout','mutual'].includes(r.outcome)));
@@ -143,11 +149,22 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     const again=await expect(call(a.token,'',{source,compareTo:first.id}),202);
     for (const _ of again.plan) assert.equal(await processSimulationRound(worker),true);
     assert.deepEqual((await expect(call(a.token,'/'+again.id+'/replay'),200)).replay,full.replay);
+    // Every archived trio runner accepted by the queue must also support compareTo.
+    for(const engine of [CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION]) {
+      const archived=await expect(call(a.token,'',{source,seeds:[33]}),202);
+      await admin.query('UPDATE simulations SET engine_version=$2 WHERE id=$1',[archived.id,engine]);
+      await processSimulationRound(worker);
+      const paired=await expect(call(a.token,'',{source,compareTo:archived.id}),202);
+      assert.equal(paired.engineVersion,engine);
+      await processSimulationRound(worker);
+      assert.deepEqual((await expect(call(a.token,'/'+paired.id+'/replay'),200)).replay,
+        (await expect(call(a.token,'/'+archived.id+'/replay'),200)).replay);
+    }
     // A trial queued before the mobility upgrade finishes with its locked physics.
     const stationary={...EXAMPLE,rules:[],fallback:{move:'hold',shoot:'never'}};
     const oldSource=JSON.stringify(stationary);
     const oldTrial=await expect(call(a.token,'',{source:oldSource,seeds:[1729]}),202);
-    await admin.query('UPDATE simulations SET engine_version=$2,opponent_strategy=$3 WHERE id=$1',
+    await admin.query(`UPDATE simulations SET engine_version=$2,opponent_strategy=$3,opponent='{"type":"system","name":"legacy"}',plan='[{"seed":1729,"swapSpawns":false}]' WHERE id=$1`,
       [oldTrial.id,PREVIOUS_V2_ENGINE_VERSION,stationary]);
     assert.equal(await processSimulationRound(worker),true);
     const oldReplay=await expect(call(a.token,'/'+oldTrial.id+'/replay'),200);
@@ -163,7 +180,7 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     await expect(call(a.token,'',{source:JSON.stringify({...stationary,fallback:{...stationary.fallback,aimTarget:'other1'}}),
       compareTo:oldTrial.id}),409);
     const previousDuel=await expect(call(a.token,'',{source:oldSource,seeds:[1729]}),202);
-    await admin.query('UPDATE simulations SET engine_version=$2,opponent_strategy=$3 WHERE id=$1',
+    await admin.query(`UPDATE simulations SET engine_version=$2,opponent_strategy=$3,opponent='{"type":"system","name":"legacy"}',plan='[{"seed":1729,"swapSpawns":false}]' WHERE id=$1`,
       [previousDuel.id,PREVIOUS_DUEL_ENGINE_VERSION,stationary]);
     assert.equal(await processSimulationRound(worker),true);
     const pinned=await expect(call(a.token,'/'+previousDuel.id+'/replay'),200);
@@ -185,10 +202,10 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     assert.equal(versions.versions.length,2);
     await expect(call(a.token,'',{source,opponent:{type:'self',versionId:old.version.id}}),404);
     const self=await expect(call(b.token,'',{source,seeds:[1],opponent:{type:'self'}}),202);
-    assert.equal(self.opponent.versionId,current.version.id);
+    assert.equal(self.opponent.players[0].versionId,current.version.id);
     await processSimulationRound(worker);
     const oldSelf=await expect(call(b.token,'',{source,seeds:[1],opponent:{type:'self',versionId:old.version.id}}),202);
-    assert.equal(oldSelf.opponent.versionId,old.version.id);
+    assert.equal(oldSelf.opponent.players[0].versionId,old.version.id);
     await processSimulationRound(worker);
     const match=randomUUID();
     await admin.query(`INSERT INTO matches(id,season,engine_version,rule_version,seed,status,completed_at,winner_slot,ranking_mode,kind,mixed_points)
@@ -200,9 +217,9 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
       SELECT $1,row_number() OVER(ORDER BY bot_key),bot_key,version_id,name FROM
       (SELECT * FROM season_bots WHERE season=$2 ORDER BY bot_key LIMIT 2) bots`,[match,ACTIVE_SEASON]);
     const leader=await expect(call(a.token,'',{source,seeds:[1],opponent:{type:'leader'}}),202);
-    assert.deepEqual([leader.opponent.type,leader.opponent.name],['leader',old.tank.name]);
-    assert.match(leader.opponent.versionRef,/^[a-f0-9]{64}$/);
-    assert.notEqual(leader.opponent.versionRef,old.version.digest);
+    assert.deepEqual([leader.opponent.type,leader.opponent.players[0].name],['leader',old.tank.name]);
+    assert.match(leader.opponent.players[0].versionRef,/^[a-f0-9]{64}$/);
+    assert.notEqual(leader.opponent.players[0].versionRef,old.version.digest);
     await admin.query('UPDATE entries SET strategy_id=$2 WHERE match_id=$1 AND slot=0',[match,current.version.id]);
     await processSimulationRound(worker);
     const compare=await expect(call(a.token,'',{source,compareTo:leader.id}),202);

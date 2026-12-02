@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="dark">
   <title>坦克策略竞技场</title>
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.mjs"></script>
@@ -31,7 +31,7 @@
 <circle cx="17" cy="10.5" r="4.6" fill="currentColor" stroke="#111" stroke-width="1.5"/></symbol></svg>
 <div id="appShell">
   <header class="topbar">
-    <a class="brand" data-route href="/"><svg class="tk brand-tank" aria-hidden="true"><use href="#i-tank"></use></svg><strong>TANK TROUBLE 2</strong></a>
+    <a class="brand" data-route href="/"><svg class="tk brand-tank" aria-hidden="true"><use href="#i-tank"></use></svg><strong>坦克策略竞技场</strong></a>
     <nav id="siteNav" aria-label="主导航">
       <a data-route href="/" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg>竞技场</a>
       <a data-route href="/workbench"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg>策略工作台</a>
@@ -144,7 +144,7 @@
       </div>
     </section>
     <section id="workbenchPage" class="route-page page-flow" aria-labelledby="guideTitle" hidden>
-      <h1 id="guideTitle">策略工作台</h1>
+      <h1 id="guideTitle">策略工作台</h1><p class="page-kicker">准备策略、练习验证，再进入排位</p>
       <section id="playerGuide" class="card page-block">
         <h2>当前出战策略</h2>
         <div id="guideGuest"><p>登录后可提交策略，保存为下一场排位与练习的出战版本。</p><button id="guideLogin" type="button">登录竞技场</button></div>
@@ -157,9 +157,9 @@
         <div class="row wrap"><button type="button" id="guideImport">粘贴或导入策略</button></div>
         <p id="guideFeedback" class="notice" role="status"></p>
       </section>
-      <section id="versionPanel" class="card page-block" hidden><h2>最近历史版本</h2><p class="hint">每辆坦克最多列出最近 5 个历史版本。</p><p id="versionEmpty" class="hint">暂无旧版本。</p><div id="versionList" class="version-list"></div></section>
-      <section id="colorPanel" class="card page-block" hidden>
-        <h2>坦克配色</h2>
+      <details id="versionPanel" class="card page-block" hidden><summary>最近历史版本</summary><p class="hint">每辆坦克最多列出最近 5 个历史版本。</p><p id="versionEmpty" class="hint">暂无旧版本。</p><div id="versionList" class="version-list"></div></details>
+      <details id="colorPanel" class="card page-block" hidden>
+        <summary>坦克配色</summary>
         <form id="colorForm" class="color-form">
           <canvas id="colorPreview" width="200" height="64" aria-label="当前选择的坦克与子弹颜色预览"></canvas>
           <div class="row wrap">
@@ -169,7 +169,7 @@
           </div>
           <p id="colorFeedback" class="notice" role="status"></p>
         </form>
-      </section>
+      </details>
       <div id="aiWorkflow" class="card page-block"></div>
       <details id="manualTools" class="card page-block">
         <summary>更多策略工具</summary>
@@ -190,7 +190,7 @@
       <div id="workbenchPlayer" class="player-host replay-host" hidden></div>
     </section>
     <section id="leaderboardPage" class="route-page page-flow" aria-labelledby="leaderTitle" hidden>
-      <h1 id="leaderTitle">排行榜</h1>
+      <h1 id="leaderTitle">排行榜</h1><p class="page-kicker">本赛季三人自由对战积分</p>
       <section class="card score" id="standings" aria-labelledby="boardTitle">
         <div class="card-hd"><h2 id="boardTitle"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg> <span id="rankingTitle">赛季榜单</span></h2><span id="boardMode"></span></div>
         <label id="seasonChoice" hidden>赛季 <select id="boardSeason"></select></label>
@@ -205,7 +205,7 @@
       </section>
     </section>
     <section id="historyPanel" class="route-page page-flow" aria-labelledby="historyPanelTitle" hidden>
-      <h1 id="historyPanelTitle">我的对战记录</h1>
+      <h1 id="historyPanelTitle">对战历史</h1><p class="page-kicker">查看战绩、回放与复盘</p>
       <div id="historyGuest" class="card page-block"><p>登录后可查看个人排位和练习。</p><button id="historyLogin" type="button">登录账号</button></div>
       <div id="historyMember" class="card page-block" hidden>
         <p class="hint">回放仅参赛玩家可见。可前往<a data-route href="/workbench">策略工作台</a>授权 AI 复盘。</p>
@@ -214,7 +214,7 @@
         </div>
         <section id="historyStats" class="history-stats" aria-labelledby="statsHeading">
           <h2 id="statsHeading">战绩统计</h2>
-          <p class="hint">统计全部已完成的整场对战，按上海时间归入结算月份。排位包含主动和被动场次。十局练习合计一场。三人排位独得第一为胜，并列第一为平，其余为负。</p>
+          <p class="hint">统计全部已完成的整场对战，按上海时间归入结算月份。排位包含主动和被动场次。十局练习合计一场。三人对战独得第一为胜，并列第一为平，其余为负。</p>
           <p id="statsStatus" class="notice" role="status"></p>
           <button id="statsRetry" type="button" hidden>重试统计</button>
           <div id="statsData" hidden>

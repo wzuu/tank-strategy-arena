@@ -293,10 +293,10 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
           await delayed.getByText('练习服务忙，请重试。',{exact:true}).waitFor();
           const sampleRound=sampleReplay.rounds[0];
           await delayed.route('**/api/practice',route=>route.fulfill({json:{fallback:true,replay:{
-            ...sampleReplay,players:['我的策略','示例对手'],rounds:[{...sampleRound,frames:sampleRound.frames.slice(0,1)}]
+            ...sampleReplay,players:['我的策略','示例对手',sampleReplay.players[2]],rounds:[{...sampleRound,frames:sampleRound.frames.slice(0,1)}]
           }}}),{times:1});
           await delayed.locator('#repeatSample').click();
-          await delayed.getByText('暂无榜首，当前对战示例策略',{exact:true}).waitFor();
+          await delayed.getByText('榜单对手不足，已用内置策略补足',{exact:true}).waitFor();
           assert.equal(await delayed.locator('#battleNames strong').nth(1).textContent(),'示例对手');
           await delayed.locator('#sessionLink').click();
           await delayed.getByRole('button',{name:'测试账号 A',exact:true}).waitFor();
@@ -462,6 +462,11 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
     await t.test('personal colors, replay snapshots, five versions and full history statistics',async()=>{
       const {testPersonalization}=await import('./personalization-fixture.mjs');
       await testPersonalization({postgres,request,origin});
+    });
+    await t.test('logout remains available after repeated authentication requests',async()=>{
+      for(let index=0;index<20;index++) {
+        assert.equal((await request('/api/auth/logout',{method:'POST',body:{}})).status,200);
+      }
     });
   } finally {
     if (worker && worker.exitCode===null && worker.signalCode===null) {worker.kill('SIGTERM');await once(worker,'exit');}

@@ -48,16 +48,16 @@ enemyWeapon 用 eq 读取对手当前武器，取值为 normal、shotgun、laser
 
 以上接口均使用统一密钥。POST 请求以 source 提供候选策略 JSON 字符串，无需预先保存。可选 requestId（UUID）支持在连接中断后安全重试。创建返回 202，响应中的 id 可用于查询状态和下载。试跑只写入本人试跑数据，候选策略不会出现在车库或影响排位。
 
-对手按以下顺序测试，每项使用一批：
-  {"type":"system"}   固定基准 doubao2.1（doubao2.1-v1），也是省略 opponent 时的默认选择。
-  {"type":"leader"}   取当前三人积分榜显示的第一名。真人使用其本赛季最近一次已结算三人排位的实战版本，人机使用当前登记的不可变版本（同时返回 systemId）。创建时锁定该版本，返回坦克名称与 versionRef，可以核对不同批次的对手。没有兼容的榜首版本时返回 404，可跳过。
-  {"type":"self"}     当前出战版本。指定本人旧版本用 {"type":"self","versionId":"…"}。GET /simulations/versions（完整路径见上）返回 currentVersionId 和本人的兼容版本列表 versions；无个人版本时可跳过。别人的版本和不存在的版本均返回 404。
+新试跑每局三人，候选策略固定槽位 0。opponent.players 返回两名对手的 name、versionRef（人机另含 systemId）：
+  {"type":"system"}   doubao2.1（doubao2.1-v1）与 muse1.3（muse1.3-v1），默认选择。
+  {"type":"leader"}   当前三人积分榜前两名，排除本人。真人锁定最近已结算排位版本，人机锁定登记版本；不足两名兼容对手返回 404。
+  {"type":"self"}     本人当前出战版本 + 排除本人的榜首；无榜首时补 doubao2.1。可用 versionId 指定本人旧版本。无本人兼容版本返回 404。
 
-可设 rounds（1–20，默认 10）、seeds（按局给出 1–4294967295 的整数，省略即随机）和 swapSpawns（布尔值或逐局布尔数组）。给定 seeds 而省略局数时，种子数就是局数。默认奇数局不交换、偶数局交换出生位；交换后候选策略仍为槽位 0。比较新的候选策略时，提交 {"source":"…","compareTo":"本人上一批的 id"}，不再传 opponent、rounds、seeds 或 swapSpawns。服务器将沿用原批次保存的对手策略、种子和出生位，即使榜首、个人出战版本已更换。旧批次引擎或规则不能原样复跑时返回 409。
+rounds 为 1–20，默认 10；seeds 逐局提供 1–4294967295 整数。spawnOrder 逐局提供三个槽位的排列，默认 [[0,1,2],[1,2,0],[2,0,1]] 循环；候选策略始终是槽位 0。新请求不接受 swapSpawns。compareTo 独立决定两份对手策略、种子、出生位及引擎，不可同时传 opponent、rounds、seeds、spawnOrder。
 
-GET 状态返回 id、status（queued / running / completed / failed）、candidateDigest、opponent、ruleVersion、engineVersion、queuedAt、completedAt、plan、rounds、stats。plan 记录每局的 seed 和 swapSpawns。rounds 按完成顺序记录 round（从 1 开始）、seed、swapSpawns、winner（0 候选胜、1 对手胜、null 平局）、durationTicks 和 outcome。stats.wins / draws / losses 均从候选方角度累计。outcome 为 elimination（击毁结算）、capture（占点）、timeout（时间到）或 mutual（双方出局）。轮询建议每 1–2 秒一次。只对 completed 批次下载回放；失败不改正式出战策略。
+GET 状态包含 id、status、candidateDigest、opponent、ruleVersion、engineVersion、queuedAt、completedAt、plan、rounds、stats。plan 含 seed、spawnOrder。逐局摘要含 round、seed、spawnOrder、places、scores、winner、durationTicks、outcome。stats.netScore 为候选方累计净分，soleFirsts/tiedFirsts 为独得/并列第一次数，places 为第一至第三名次数数组。旧双人批次保留 swapSpawns 和 wins/draws/losses。轮询建议每 1–2 秒一次。
 
-附件根包含 formatVersion、simulation（同状态查询）、replay。replay.players 和公开帧用于重播；replay.review 内含 slot:0、strategyId:null、候选摘要 digest 及每局的 {round,events}，只含候选方决策。单局下载的 replay.rounds 只含所选局，review 保留原局号。其他账号访问该批次返回 404。每账号同时 1 批，全站最多 16 批等待或运行；提交每分钟 12 次，查询或列出本人版本共 120 次，下载 30 次。后台逐局执行，有排位待处理时让位。升级后，若旧引擎执行器已退出且旧批次连续 15 分钟没有进展，该批次会标记 failed 并释放名额，可按新规则发起新试跑。
+新附件 formatVersion=2、replay.version=2；旧双人附件仍为 1。附件根包含 formatVersion、simulation（同状态查询）、replay。replay.players 和公开帧用于重播；replay.review 内含 slot:0、strategyId:null、候选摘要 digest 及每局的 {round,events}，只含候选方决策。单局下载的 replay.rounds 只含所选局，review 保留原局号。其他账号访问该批次返回 404。每账号同时 1 批，全站最多 16 批等待或运行；提交每分钟 12 次，查询或列出本人版本共 120 次，下载 30 次。后台逐局执行，有排位待处理时让位。升级后，若旧引擎执行器已退出且旧批次连续 15 分钟没有进展，该批次会标记 failed 并释放名额，可按新规则发起新试跑。
 
 例如先试跑一个候选版，再用同条件测试修订版。复用上面的 submit、origin 与 source：
 
@@ -162,3 +162,5 @@ rounds 含每局的 seed、spawnOrder（按出生位列出参赛槽位）、plac
   404  该 ID 没有本人可导出的比赛。
   422  时间范围、页大小或游标无效。
   429  请求过于频繁。每账号每分钟最多查询列表 60 次，下载回放 30 次（与网页回放共用），稍后继续即可。
+
+三人练习：POST /api/practice 为单局，POST /api/practice/batches 保持十局。对手取排除本人的榜单前两名，不足时按 doubao2.1、muse1.3 补足并返回 fallback。十局按 ABC/BCA/CAB 循环出生位，累加净分，历史统计按整批独得第一记胜、并列第一记平、其余记负。旧双人练习原样保留。三人练习训练导出每条记录及附件 formatVersion=2；列表外层游标版本仍为 1，须逐条识别。

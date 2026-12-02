@@ -31,8 +31,8 @@ const practice = `
     COALESCE(p.opponent_bot_version,CASE WHEN p.opponent_strategy_id IS NULL THEN 'builtin-example-v1' END) AS system_opponent,
     0 AS slot,p.tank_id,p.strategy_id,s.digest AS strategy_digest,NULL::jsonb AS decision_review,p.tank_name,p.opponent_name AS opponent,
     NULL::integer AS rank_before,NULL::integer AS rank_after,NULL::integer AS rating_before,NULL::integer AS rating_after,
-    NULL::text AS ranking_mode,10 AS round_count,NULL::integer AS points_before,NULL::integer AS points_after,
-    NULL::integer AS opponent_points_before,NULL::integer AS opponent_points_after,NULL::integer AS opponent_rank_before,NULL::integer AS opponent_rank_after,NULL::jsonb AS participants
+    CASE WHEN p.participants IS NOT NULL THEN 'trio' END AS ranking_mode,10 AS round_count,NULL::integer AS points_before,NULL::integer AS points_after,
+    NULL::integer AS opponent_points_before,NULL::integer AS opponent_points_after,NULL::integer AS opponent_rank_before,NULL::integer AS opponent_rank_after,p.participants
   FROM practice_batches p JOIN strategies s ON s.id=p.strategy_id WHERE p.user_id=$1`;
 
 export function historySource(type) {

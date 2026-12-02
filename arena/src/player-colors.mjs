@@ -11,10 +11,10 @@ export async function saveColors(db,user,{tank,bullet}) {
   await db.query('UPDATE profiles SET tank_color=$2,bullet_color=$3 WHERE id=$1',[user,colors.tank,colors.bullet]);
   return colors;
 }
-export async function practiceColors(db,user,opponentVersion) {
+export async function practiceColors(db,user,opponentVersion,secondVersion) {
   // Keep the snapshot for each slot, including a human leader playing against their own strategy.
   const {rows}=await db.query(`SELECT p.tank_color,p.bullet_color FROM (VALUES (0,$1::uuid),(1,(
-    SELECT t.owner_id FROM strategies s JOIN tanks t ON t.id=s.tank_id WHERE s.id=$2))) owners(slot,id)
-    LEFT JOIN profiles p ON p.id=owners.id ORDER BY owners.slot`,[user,opponentVersion]);
-  return rows.map(entryColors);
+    SELECT t.owner_id FROM strategies s JOIN tanks t ON t.id=s.tank_id WHERE s.id=$2)),(2,(SELECT t.owner_id FROM strategies s JOIN tanks t ON t.id=s.tank_id WHERE s.id=$3))) owners(slot,id)
+    LEFT JOIN profiles p ON p.id=owners.id ORDER BY owners.slot`,[user,opponentVersion,secondVersion]);
+  return rows.slice(0,secondVersion===undefined?2:3).map(entryColors);
 }

@@ -13,6 +13,7 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
   try {
     await page.goto(origin+'/workbench');
     await page.locator('#colorPanel').waitFor();
+    await page.locator('#colorPanel').evaluate(el=>{el.open=true;});
     assert.equal(await page.locator('#tankColor').inputValue(),'#223344');
     await select('tank','#129a44');await select('bullet','#fd7c32');
     const preview=()=>page.locator('#colorPreview').evaluate(c=>{
@@ -24,6 +25,7 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     await page.locator('#colorFeedback').getByText(/已保存/).waitFor();
     await page.reload();
     await page.locator('#colorPanel').waitFor();
+    await page.locator('#colorPanel').evaluate(el=>{el.open=true;});
     assert.deepEqual(await preview(),[[18,154,68],[253,124,50]]);
     assert.equal(await page.locator('#versionList > details').count(),5);
     assert.equal(await page.locator('#guideBatch,#guideRank').count(),0);
@@ -64,6 +66,7 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
       await page.locator('#guideLogin').click();
       await page.getByRole('button',{name:'测试账号 A',exact:true}).click();
       await page.locator('#colorPanel').waitFor();
+    await page.locator('#colorPanel').evaluate(el=>{el.open=true;});
     };
     await login();
     await select('tank','#185a7e');await select('bullet','#ffba43');

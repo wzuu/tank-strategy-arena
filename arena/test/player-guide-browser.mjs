@@ -60,6 +60,7 @@ export async function testPlayerGuide(browser,origin) {
     await page.locator('#currentVersionDetail summary').click();
     assert.deepEqual(JSON.parse(await page.locator('#currentVersionBody pre').textContent()),trained);
     const old=page.locator('#versionList details').filter({hasText:baseline.version.digest.slice(0,8)}).first();
+    await page.locator('#versionPanel').evaluate(el=>{el.open=true;});
     await old.locator('summary').click();
     await old.locator('pre').waitFor();
     assert.ok((await old.textContent()).includes(baseline.version.id));
@@ -85,8 +86,8 @@ export async function testPlayerGuide(browser,origin) {
     assert.equal(batches.length,1);
     assert.deepEqual(Object.keys(batches[0]),['requestId']);
     assert.equal(await page.locator('#batchRounds button').count(),10);
-    const counts=(await page.locator('#batchScore').textContent()).match(/(\d+) 胜 \/ (\d+) 平 \/ (\d+) 负/);
-    assert.equal(counts.slice(1).reduce((sum,value)=>sum+Number(value),0),10);
+    const scoreText=await page.locator('#batchScore').textContent();
+    assert.match(scoreText,/\d+ 独得第一 \/ \d+ 并列第一 \/ 净分 -?\d+/);
     await page.locator('#batchRounds button').nth(4).click();
     await seekEnd();
     await page.locator('#nextBatchRound').click();
