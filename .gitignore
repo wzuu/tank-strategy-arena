@@ -7,3 +7,6 @@ node_modules/
 /tank-ai-*.js
 /tank-ai.example.js
 /doubao-super-ai.js
+# 一次性本地探测脚本与 agent 记忆，不入库
+/arena/*-tmp.mjs
+/.workbuddy/
