@@ -1,3 +1,5 @@
+import {practiceOpponents} from './training-opponents.mjs';
+import {roundScores,trioResult} from '../public/trio-score.mjs';
 import {randomInt,randomUUID} from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
 import {createGzip} from 'node:zlib';
@@ -27,15 +29,16 @@ export async function withPracticeSlot(operation) {
 async function simulateBatch(players,strategies,strategyId,digest,colors) {
   const review={slot:0,strategyId,digest,rounds:[]};
   const rounds = [];
-  const wins = [0,0];
+
   async function* replayJson() {
-    yield '{"version":1,"players":'+JSON.stringify(players)+',"colors":'+JSON.stringify(colors)+',"rounds":[';
+    yield '{"version":2,"players":'+JSON.stringify(players)+',"colors":'+JSON.stringify(colors)+',"rounds":[';
     for (let index=0;index<BATCH_ROUNDS;index++) {
-      const round = await simulate(new URL('./practice-round.mjs',import.meta.url),{strategies,seed:randomInt(1,2**32)});
+      const round = await simulate(new URL('./practice-round.mjs',import.meta.url),{strategies,seed:randomInt(1,2**32),spawnOrder:[0,1,2].map(slot=>(slot+index)%3)});
       review.rounds.push({round:index+1,events:round.decisions[0]});
       delete round.decisions;
-      rounds.push({round:index+1,winner:round.winner,durationTicks:round.durationTicks,outcome:round.outcome});
-      if (round.winner!==null) wins[round.winner]++;
+      round.spawnOrder=[0,1,2].map(slot=>(slot+index)%3);
+      round.scores=roundScores(round.places);
+      rounds.push({round:index+1,winner:round.winner,places:round.places,scores:round.scores,spawnOrder:[0,1,2].map(slot=>(slot+index)%3),durationTicks:round.durationTicks,outcome:round.outcome});
       if (index) yield ',';
       yield JSON.stringify(round);
     }
@@ -51,12 +54,12 @@ async function simulateBatch(players,strategies,strategyId,digest,colors) {
       chunks.push(chunk);
     }
   });
-  return {rounds,winnerSlot:wins[0]===wins[1] ? null : wins[0]>wins[1] ? 0 : 1,replayGzip:Buffer.concat(chunks,size)};
+  return {rounds,winnerSlot:trioResult(rounds).winner,replayGzip:Buffer.concat(chunks,size)};
 }
 
 async function savedBatch(db,userId,requestId,tank,version) {
   const {rows:[row]} = await db.query(`
-    SELECT id,tank_id,strategy_id,(opponent_strategy_id IS NULL AND opponent_bot_version IS NULL) AS fallback,replay
+    SELECT id,tank_id,strategy_id,COALESCE(fallback_flags,(opponent_strategy_id IS NULL AND opponent_bot_version IS NULL)) AS fallback,replay
     FROM practice_batches WHERE user_id=$1 AND request_id=$2`,[userId,requestId]);
   if (!row) return null;
   if (tank && (row.tank_id!==tank || row.strategy_id!==version)) throw new HttpError(409,'该练习请求已用于另一份坦克策略。');
@@ -82,22 +85,26 @@ async function runBatch(db,userId,requestId,tank,version) {
       FROM tanks t JOIN strategies s ON s.tank_id=t.id
       WHERE t.owner_id=$1 AND t.id=$2 AND s.id=$3 AND s.rule_version=ANY($4)`,[userId,tank,version,COMPATIBLE_RULE_VERSIONS]);
     if (!player) throw new HttpError(404,'找不到适用于当前规则的坦克策略。');
-    const opponent = await practiceOpponent(client);
-    const names = [player.name,opponent?.tank_name ?? '示例对手'];
-    const colors=await practiceColors(client,userId,opponent?.strategy_id);
-    const result = await simulateBatch(names,[player.strategy,opponent?.strategy ?? LEGACY_EXAMPLE],version,player.digest,colors);
+    const {opponents,fallback}=await practiceOpponents(client,userId);
+    for(const other of opponents) if(other.strategy_id) await client.query('SELECT pg_advisory_xact_lock_shared(hashtextextended($1,27))',[other.strategy_id]);
+    const opponent=opponents[0];
+    const names = [player.name,...opponents.map(o=>o.tank_name)];
+    const colors=await practiceColors(client,userId,opponent.strategy_id,opponents[1].strategy_id ?? null);
+    const result = await simulateBatch(names,[player.strategy,...opponents.map(o=>o.strategy)],version,player.digest,colors);
     const id = randomUUID();
+    const final=trioResult(result.rounds);
+    const participants=names.map((name,slot)=>({slot,name,place:final.places[slot],score:final.scores[slot]}));
     const inserted = await client.query(`
       INSERT INTO practice_batches
         (id,user_id,request_id,tank_id,strategy_id,tank_name,opponent_name,opponent_strategy_id,
-         season,engine_version,rule_version,queued_at,rounds,winner_slot,replay,opponent_bot_version)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16)
+         season,engine_version,rule_version,queued_at,rounds,winner_slot,replay,opponent_bot_version,second_opponent_strategy_id,participants,fallback_flags)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,$17,$18::jsonb,$19)
       ON CONFLICT (user_id,request_id) DO NOTHING`,
-    [id,userId,requestId,tank,version,...names,opponent?.strategy_id ?? null,
-      SEASON,ENGINE_VERSION,RULE_VERSION,player.started,JSON.stringify(result.rounds),result.winnerSlot,result.replayGzip,opponent?.bot_version]);
+    [id,userId,requestId,tank,version,names[0],names.slice(1).join('、'),opponent?.strategy_id ?? null,
+      SEASON,ENGINE_VERSION,RULE_VERSION,player.started,JSON.stringify(result.rounds),result.winnerSlot,result.replayGzip,opponent?.bot_version,opponents[1].strategy_id,JSON.stringify(participants),fallback]);
     // Another instance can finish the same request first. Only return the committed replay.
     if (!inserted.rowCount) return savedBatch(client,userId,requestId,requestedTank,requestedVersion);
-    return {id,tank_id:tank,strategy_id:version,fallback:!opponent,replayGzip:result.replayGzip};
+    return {id,tank_id:tank,strategy_id:version,fallback,replayGzip:result.replayGzip};
   }));
 }
 

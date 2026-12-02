@@ -1,8 +1,10 @@
+import {trainingLeaders,trainingSystems} from './training-opponents.mjs';
+import {roundScores} from '../public/trio-score.mjs';
 import {randomInt,randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {createGunzip} from 'node:zlib';
-import {ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
 import {COMPATIBLE_RULE_VERSIONS,RULE_VERSION} from './strategy-spec.mjs';
 import {doubaoOpponent} from './system-opponents.mjs';
 import {transaction} from './db.mjs';
@@ -18,18 +20,18 @@ const isRecord=value=>value!==null && typeof value==='object' && !Array.isArray(
 
 function parseInput(body) {
   const {source,requestId=randomUUID(),compareTo}=body;
-  if (Object.keys(body).some(k=>!['source','requestId','compareTo','opponent','seeds','rounds','swapSpawns'].includes(k))) {
+  if (Object.keys(body).some(k=>!['source','requestId','compareTo','opponent','seeds','rounds','spawnOrder'].includes(k))) {
     throw new HttpError(422,'试跑请求含未知字段。');
   }
   const candidate=strategyData(source);
   if (!uuid(requestId)) throw new HttpError(422,'requestId 需要 UUID。');
   if (Object.hasOwn(body,'compareTo')) {
-    if (!uuid(compareTo) || ['opponent','seeds','rounds','swapSpawns'].some(k=>Object.hasOwn(body,k))) {
+    if (!uuid(compareTo) || ['opponent','seeds','rounds','spawnOrder'].some(k=>Object.hasOwn(body,k))) {
       throw new HttpError(422,'compareTo 应为本人批次 UUID，并独立决定对手、种子和出生位。');
     }
     return {candidate,requestId,config:{compareTo:compareTo.toLowerCase()}};
   }
-  const {opponent={type:'system'},seeds,rounds=seeds?.length ?? 10,swapSpawns}=body;
+  const {opponent={type:'system'},seeds,rounds=seeds?.length ?? 10,spawnOrder}=body;
   if (!isRecord(opponent) || !['system','leader','self'].includes(opponent.type) ||
       Object.keys(opponent).some(k=>k!=='type' && k!=='versionId') ||
       (Object.hasOwn(opponent,'versionId') && (opponent.type!=='self' || !uuid(opponent.versionId)))) {
@@ -39,12 +41,12 @@ function parseInput(body) {
       seeds.length!==rounds || !seeds.every(s=>Number.isInteger(s) && s>=1 && s<=0xffffffff)))) {
     throw new HttpError(422,'每批 1 至 20 局，seeds 须按局提供 1 至 4294967295 的整数。');
   }
-  if (swapSpawns!==undefined && typeof swapSpawns!=='boolean' &&
-      !(Array.isArray(swapSpawns) && swapSpawns.length===rounds && swapSpawns.every(v=>typeof v==='boolean'))) {
-    throw new HttpError(422,'swapSpawns 应为布尔值或与局数等长的布尔数组。');
+  if (spawnOrder!==undefined && (!Array.isArray(spawnOrder) || spawnOrder.length!==rounds ||
+      !spawnOrder.every(order=>Array.isArray(order) && order.length===3 && order.every(Number.isInteger) && [...order].sort().join(',')==='0,1,2'))) {
+    throw new HttpError(422,'spawnOrder 须逐局提供三个槽位的排列。');
   }
-  const swaps=Array.from({length:rounds},(_,i)=>Array.isArray(swapSpawns)?swapSpawns[i]:swapSpawns ?? Boolean(i%2));
-  return {candidate,requestId,config:{type:opponent.type,versionId:opponent.versionId?.toLowerCase(),rounds,seeds,swaps}};
+  const orders=Array.from({length:rounds},(_,i)=>spawnOrder?.[i] ?? [0,1,2].map(slot=>(slot+i)%3));
+  return {candidate,requestId,config:{type:opponent.type,versionId:opponent.versionId?.toLowerCase(),rounds,seeds,orders}};
 }
 
 async function resolveOpponent(db,user,{type,versionId}) {
@@ -68,10 +70,31 @@ async function resolveOpponent(db,user,{type,versionId}) {
   return {opponent:{type,name:own.name,versionId},strategy:own.strategy,colorVersion:versionId};
 }
 
+async function resolveTrioOpponents(db,user,config) {
+  let selected;
+  if(config.type==='system') selected=trainingSystems;
+  else if(config.type==='leader') {
+    selected=await trainingLeaders(db,user);
+    if(selected.length<2) throw new HttpError(404,'没有两名兼容榜首对手，可跳过榜首测试。');
+  } else {
+    const own=await resolveOpponent(db,user,config);
+    const leaders=await trainingLeaders(db,user,1);
+    selected=[{tank_name:own.opponent.name,strategy:own.strategy,strategy_id:own.opponent.versionId},leaders[0] ?? trainingSystems[0]];
+  }
+  return {opponent:{type:config.type,players:selected.map(o=>({name:o.tank_name,
+    versionRef:digest('arena:simulation:leader:'+user+':'+(o.bot_version ?? o.strategy_id)),
+    ...(o.bot_version?{systemId:o.bot_version}:config.type==='self' && o===selected[0]?{versionId:o.strategy_id}:{})}))},strategy:selected.map(o=>o.strategy),selected};
+}
+
 function metadata(row) {
-  const stats={wins:0,draws:0,losses:0};
+  const trio=Array.isArray(row.opponent.players);
+  const stats=trio?{netScore:0,soleFirsts:0,tiedFirsts:0,places:[0,0,0]}:{wins:0,draws:0,losses:0};
   for (const round of row.summaries) {
-    if (round.winner===null) stats.draws++;
+    if(trio) {
+      stats.netScore+=roundScores(round.places)[0];
+      stats.places[round.places[0]-1]++;
+      if(round.places[0]===1) stats[round.places.filter(p=>p===1).length===1?'soleFirsts':'tiedFirsts']++;
+    } else if (round.winner===null) stats.draws++;
     else if (round.winner===0) stats.wins++;
     else stats.losses++;
   }
@@ -98,10 +121,10 @@ export async function createSimulation(db,user,body) {
       const {rows:[previous]}=await client.query(`SELECT opponent,opponent_strategy,plan,engine_version,rule_version,colors,self_strategy_id FROM simulations
         WHERE id=$1 AND user_id=$2`,[config.compareTo,user]);
       if (!previous) throw recordMissing();
-      if (![ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION].includes(previous.engine_version) || previous.rule_version!==RULE_VERSION) {
+      if (![ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION].includes(previous.engine_version) || previous.rule_version!==RULE_VERSION) {
         throw new HttpError(409,'旧批次使用不同规则或引擎，不能直接对照。');
       }
-      if(previous.engine_version!==ENGINE_VERSION) {
+      if([PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION].includes(previous.engine_version)) {
         const proposed=JSON.parse(candidate.strategy);
         const actions=[proposed.fallback,...proposed.rules.map(r=>r.do)];
         if(actions.some(a=>a.moveTarget || a.aimTarget) || proposed.rules.some(r=>r.when.some(c=>c.target))) {
@@ -116,16 +139,16 @@ export async function createSimulation(db,user,body) {
       }
       ({opponent,opponent_strategy:strategy,plan,engine_version:engineVersion,colors,self_strategy_id:selfVersion}=previous);
     } else {
-      const resolved=await resolveOpponent(client,user,config);
+      const resolved=await resolveTrioOpponents(client,user,config);
       ({opponent,strategy}=resolved);
-      if (opponent.type==='self') selfVersion=opponent.versionId;
-      colors=await practiceColors(client,user,resolved.colorVersion);
-      plan=config.swaps.map((swapSpawns,i)=>({seed:config.seeds?.[i] ?? randomInt(1,2**32),swapSpawns}));
+      if (opponent.type==='self') selfVersion=resolved.selected[0].strategy_id;
+      colors=await practiceColors(client,user,resolved.selected[0].strategy_id,resolved.selected[1].strategy_id ?? null);
+      plan=config.orders.map((spawnOrder,i)=>({seed:config.seeds?.[i] ?? randomInt(1,2**32),spawnOrder}));
     }
     const {rows:[job]}=await client.query(`INSERT INTO simulations
       (id,user_id,request_id,request_digest,candidate,candidate_digest,opponent,opponent_strategy,engine_version,rule_version,plan,colors,self_strategy_id)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13) RETURNING `+columns,
-    [randomUUID(),user,requestId,fingerprint,candidate.strategy,candidate.hash,opponent,strategy,engineVersion,RULE_VERSION,JSON.stringify(plan),JSON.stringify(colors),selfVersion]);
+    [randomUUID(),user,requestId,fingerprint,candidate.strategy,candidate.hash,opponent,JSON.stringify(strategy),engineVersion,RULE_VERSION,JSON.stringify(plan),JSON.stringify(colors),selfVersion]);
     return metadata(job);
   });
 }
@@ -154,8 +177,9 @@ export async function downloadSimulation(db,user,id,params,res) {
   const rounds=n===null?job.rounds:job.rounds.filter(item=>item.round===Number(n));
   const {rows:[snapshot]}=await db.query('SELECT colors FROM simulations WHERE id=$1 AND user_id=$2',[id,user]);
   async function* attachment() {
-    yield '{"formatVersion":1,"simulation":'+JSON.stringify(job)+',"replay":{"version":1,"players":'+
-      JSON.stringify(['候选策略',job.opponent.name])+',"colors":'+JSON.stringify(snapshot.colors)+',"rounds":[';
+    const version=job.opponent.players?2:1;
+    yield '{"formatVersion":'+version+',"simulation":'+JSON.stringify(job)+',"replay":{"version":'+version+',"players":'+
+      JSON.stringify(['候选策略',...(job.opponent.players?.map(p=>p.name) ?? [job.opponent.name])])+',"colors":'+JSON.stringify(snapshot.colors)+',"rounds":[';
     for (const [i,item] of rounds.entries()) {
       if (i) yield ',';
       const {rows:[data]}=await db.query(`SELECT r.replay FROM simulation_rounds r JOIN simulations s ON s.id=r.simulation_id

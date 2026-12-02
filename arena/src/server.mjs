@@ -1,3 +1,4 @@
+import {practiceOpponents} from './training-opponents.mjs';
 import {createServer} from 'node:http';
 import {createReadStream} from 'node:fs';
 import {randomInt} from 'node:crypto';
@@ -211,15 +212,15 @@ async function route(req,res) {
     const {source}=await requestJson(req);
     const strategy=parseStrategy(source);
     return withPracticeSlot(async()=>{
-      const opponent=await practiceOpponent(pool);
       const player=await auth.identify(req);
-      const colors=await practiceColors(pool,player?.id,opponent?.strategy_id);
+      const {opponents,fallback}=await practiceOpponents(pool,player?.id);
+      const colors=await practiceColors(pool,player?.id,opponents[0].strategy_id,opponents[1].strategy_id ?? null);
       const round=await simulate(new URL('./practice-round.mjs',import.meta.url),{
-        strategies:[strategy,opponent?.strategy ?? LEGACY_EXAMPLE],seed:randomInt(1,2**32)
+        strategies:[strategy,...opponents.map(o=>o.strategy)],seed:randomInt(1,2**32)
       });
       delete round.decisions;
-      return json(res,{fallback:!opponent,replay:{
-        version:1,players:['我的策略',opponent?.tank_name ?? '示例对手'],colors,rounds:[round]
+      return json(res,{fallback,replay:{
+        version:2,players:['我的策略',...opponents.map(o=>o.tank_name)],colors,rounds:[round]
       }});
     });
   }

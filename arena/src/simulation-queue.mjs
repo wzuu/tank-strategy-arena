@@ -28,12 +28,12 @@ export async function processSimulationRound(db) {
       return true;
     }
     await client.query("UPDATE simulations SET status='running',attempts=attempts+1,activity_at=clock_timestamp() WHERE id=$1",[job.id]);
-    const {seed,swapSpawns}=job.plan[job.done];
+    const {seed,swapSpawns,spawnOrder}=job.plan[job.done];
     const round=job.done+1;
-    const {replay,events,winner,durationTicks,outcome}=await simulate(new URL('./simulation-round.mjs',import.meta.url),{
-      candidate:job.candidate,opponent:job.opponent_strategy,seed,swapSpawns,engineVersion:job.engine_version
+    const {replay,events,winner,places,scores,durationTicks,outcome}=await simulate(new URL('./simulation-round.mjs',import.meta.url),{
+      candidate:job.candidate,opponent:job.opponent_strategy,seed,swapSpawns,spawnOrder,engineVersion:job.engine_version
     });
-    const summary={round,seed,swapSpawns,winner,durationTicks,outcome};
+    const summary={round,seed,...(spawnOrder?{spawnOrder,places,scores}:{swapSpawns}),winner,durationTicks,outcome};
     // The public frames, candidate-only events and progress become visible together.
     // After an interruption only the unfinished round is retried with its original seed.
     await client.query('BEGIN');

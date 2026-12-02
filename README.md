@@ -121,3 +121,5 @@ npm test
 - **使用邀请码登录。** 输入管理员发给你的邀请码即可直接进入竞技场，无需 Google 账号或邮箱验证码。请私下保管邀请码，持码者在签发后 7 天内都能登录同一个独立账号。登录不会给邀请码续期。每次登录建立的会话有效 12 小时，即使期间邀请码到期也可继续使用。邀请码和所有会话均到期后，当前版本无法找回或重新绑定该账号。
 
 生产使用持久的私网 PostgreSQL、HTTPS 反向代理和 Google OIDC 客户端。所有 Web 实例还需共用并备份同一份 32 字节主秘密 `AI_KEY_SECRET`，以便重启或恢复后能再次复制原 AI 密钥。API 与排位 worker 使用独立的低权限数据库账号，迁移和运维使用管理员账号。配置项见 [API 环境变量示例](arena/.env.api.example) 和 [worker 环境变量示例](arena/.env.worker.example)，迁移、启动、升级与备份步骤见 [部署手册](arena/DEPLOYMENT.txt)。
+
+训练与试跑均采用三人自由对战。十局练习累计净分，优先使用排除本人的榜单前两名，不足由内置对手补足。AI 试跑支持 system、leader、self 两名对手快照，以逐局 spawnOrder 控制出生位；新附件为格式 2，旧双人批次仍可读取。详细参数见 `arena/public/training-api.txt`。

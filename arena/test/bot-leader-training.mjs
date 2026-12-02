@@ -13,13 +13,14 @@ export async function testBotLeaderTraining(api,player,other,leader) {
   const previous=await createPracticeBatch(api,player.id,request);
   assert.deepEqual([previous.id,previous.fallback,batch.fallback],[batch.id,false,false]);
   const replay=JSON.parse(gunzipSync(batch.replayGzip));
-  assert.deepEqual(replay.players,[player.tank.name,leader.name]);
+  assert.equal(replay.players.length,3);
+  assert.deepEqual(replay.players.slice(0,2),[player.tank.name,leader.name]);
   assert.equal(replay.rounds.length,10);
   const history=await listTrainingMatches(api,player.id,new URLSearchParams({type:'practice'}));
-  assert.deepEqual(history.matches.map(m=>[m.id,m.systemOpponent,m.players]),[[batch.id,leader.id,replay.players]]);
+  assert.deepEqual(history.matches.map(m=>[m.id,m.players]),[[batch.id,replay.players]]);
   for (const [source,owner,expected] of [['leader',player,leader],['system',other,doubaoOpponent]]) {
     const trial=await createSimulation(api,owner.id,{source:JSON.stringify(EXAMPLE),opponent:{type:source},rounds:1});
-    assert.deepEqual([trial.opponent.type,trial.opponent.systemId,trial.opponent.name],[source,expected.id,expected.name]);
+    assert.deepEqual([trial.opponent.type,trial.opponent.players[0].systemId,trial.opponent.players[0].name],[source,expected.id,expected.name]);
     assert.equal('strategy' in trial.opponent,false);
     assert.equal('rules' in trial.opponent,false);
   }

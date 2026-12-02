@@ -9,7 +9,7 @@ export async function historyStats(db,user,params) {
     ELSE 'loss' END AS result FROM entries e JOIN matches m ON m.id=e.match_id
     WHERE e.user_id=$1 AND m.status='completed' AND m.completed_at IS NOT NULL`;
   const practice=`SELECT completed_at,CASE WHEN winner_slot=0 THEN 'win'
-    WHEN winner_slot IS NULL THEN 'draw' ELSE 'loss' END AS result FROM practice_batches WHERE user_id=$1`;
+    WHEN winner_slot IS NULL AND (participants IS NULL OR (participants->0->>'place')::integer=1) THEN 'draw' ELSE 'loss' END AS result FROM practice_batches WHERE user_id=$1`;
   const source=type==='ranked'?ranked:type==='practice'?practice:ranked+' UNION ALL '+practice;
   const {rows:months}=await db.query(`SELECT to_char(completed_at AT TIME ZONE 'Asia/Shanghai','YYYY-MM') AS month,
     count(*)::int AS games,count(*) FILTER (WHERE result='win')::int AS wins,

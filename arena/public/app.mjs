@@ -222,6 +222,14 @@ function matchResult(item) {
   return {score:score[item.slot]+' : '+score[1-item.slot],result};
 }
 function practiceScore(rounds) {
+  if(rounds[0]?.places?.length===3) {
+    let sole=0,tied=0,net=0;
+    for(const {places} of rounds) {
+      net+=places.reduce((score,other)=>score+Math.sign(other-places[0]),0);
+      if(places[0]===1) { if(places.filter(p=>p===1).length===1) sole++; else tied++; }
+    }
+    return sole+' 独得第一 / '+tied+' 并列第一 / 净分 '+net;
+  }
   let wins=0,losses=0;
   for (const {winner} of rounds) {
     if (winner===0) wins++;
@@ -614,6 +622,7 @@ function mountRoute(path) {
   }
   clearPlayer();
   route=path;
+  document.body.dataset.route=path;
   if(path!=='/') { $('rankWaiting').hidden=true;schedulePendingRead(); }
   for (const [url,entry] of pages) $(entry.id).hidden=url!==path;
   for (const link of $('siteNav').querySelectorAll('a')) {
@@ -773,7 +782,7 @@ function loadClip(clip,label,status='',source=null,batch=null,position={},match=
     for (const [index,round] of clip.rounds.entries()) {
       const button=document.createElement('button');
       button.type='button';
-      button.textContent='第 '+(index+1)+' 局 · '+(round.winner===null?'平':round.winner===0?'胜':'负');
+      button.textContent='第 '+(index+1)+' 局 · '+(round.places?'第 '+round.places[0]+' 名':round.winner===null?'平':round.winner===0?'胜':'负');
       button.addEventListener('click',()=>playBatchRound(index));
       $('batchRounds').append(button);
     }
@@ -845,7 +854,7 @@ async function startBatch(choice) {
     }
     batchRequest=null;
     const locked={tank:result.tank_id ?? choice.tank,version:result.strategy_id ?? choice.version};
-    loadClip(result.replay,'十局练习',result.fallback?'暂无榜首，当前对战示例策略':'',null,locked,{},result);
+    loadClip(result.replay,'十局练习',result.fallback?'榜单对手不足，已用内置策略补足':'',null,locked,{},result);
     text('guideFeedback','十局练习已保存到个人历史，可回放或交给 AI 复盘。');
     $('practice').scrollIntoView({block:'start'});
     $('play').focus({preventScroll:true});
@@ -871,7 +880,7 @@ async function practice(source) {
   try {
     const result=await requestClip('/api/practice','POST',{source});
     if (result) loadClip(result.replay,result.fallback?'示例练习':'榜首练习',
-      result.fallback?'暂无榜首，当前对战示例策略':'',source);
+      result.fallback?'榜单对手不足，已用内置策略补足':'',source);
   } catch(error) {
     text('battleStatus',error instanceof TypeError?'无法连接练习服务，请重试。':error.message);
   } finally {

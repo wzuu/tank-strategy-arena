@@ -12,12 +12,12 @@ const batchPath='/api/practice/batches';
 const hash=text=>createHash('sha256').update(text).digest('hex');
 
 function inspectReplay(replay) {
-  assert.equal(replay.version,1);
+  assert.equal(replay.version,2);
   assert.equal(replay.rounds.length,10);
   assert.ok(replay.rounds.every(round=>round.frames.length>0 && round.durationTicks>0));
-  const rounds=replay.rounds.map(({winner,durationTicks,outcome},i)=>({round:i+1,winner,durationTicks,outcome}));
-  const score=[0,0];
-  for(const round of rounds) if(round.winner!==null) score[round.winner]++;
+  const rounds=replay.rounds.map(({winner,durationTicks,outcome,places,scores,spawnOrder},i)=>({round:i+1,winner,durationTicks,outcome,places,scores,spawnOrder}));
+  const score=[0,0,0];
+  for(const round of rounds) round.scores.forEach((value,slot)=>score[slot]+=value);
   return {players:replay.players,rounds,score,digest:hash(JSON.stringify(replay))};
 }
 
@@ -107,7 +107,7 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   const [first,retry]=await Promise.all([receive(batch(owner,own,requestId)),receive(batch(owner,own,requestId))]);
   assert.deepEqual(first,retry);
   assert.equal(first.fallback,false);
-  assert.deepEqual(first.players,[own.tank.name,initialLeader.tank_name]);
+  assert.deepEqual(first.players.slice(0,2),[own.tank.name,initialLeader.tank_name]);
   assert.deepEqual(await standing(),publicBaseline);
   const browserRows=async(p,type='all')=>(await json(web(p,'/api/history?type='+type),200)).matches;
   assert.equal((await browserRows(owner,'practice')).length,1);
@@ -132,7 +132,7 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   const withLeader=await standing();
   const second=await receive(batch(owner,own,randomUUID()));
   assert.equal(second.fallback,false);
-  assert.deepEqual(second.players,[own.tank.name,defending.tank.name]);
+  assert.deepEqual(second.players.slice(0,2),[own.tank.name,defending.tank.name]);
   const {rows:[pinned]}=await postgres.query('SELECT opponent_strategy_id FROM practice_batches WHERE id=$1',[second.id]);
   assert.equal(pinned.opponent_strategy_id,defending.version.id);
   assert.deepEqual(await standing(),withLeader);
@@ -178,9 +178,10 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   assert.deepEqual([trained.type,trained.kind,trained.players,trained.rounds,trained.score],
     ['practice','practice',second.players,second.rounds,second.score]);
   assert.deepEqual([trained.rankBefore,trained.rankAfter,trained.ratingBefore,trained.ratingAfter],[null,null,null,null]);
-  const expectedWinner=second.score[0]===second.score[1]?null:Number(second.score[1]>second.score[0]);
+  const max=Math.max(...second.score);
+  const expectedWinner=second.score.filter(s=>s===max).length===1?second.score.indexOf(max):null;
   assert.equal(trained.winnerSlot,expectedWinner);
-  assert.equal(trained.result,expectedWinner===null?'draw':expectedWinner===0?'win':'loss');
+  assert.equal(trained.result,second.score[0]===max?(expectedWinner===null?'draw':'win'):'loss');
   assert.equal(all.find(row=>row.id===first.id).players[1],initialLeader.tank_name);
   const ownRank=all.find(row=>row.id===pair[0]);
   assert.equal(ownRank.rankBefore,null);
