@@ -8,7 +8,7 @@
 
 验证：新增真实 Chromium 用例分别模拟登录状态、策略和排位读取 503，再点击重读，确认按钮恢复，后续点击仅发出一次比赛请求；独立验证悬挂请求转为超时提示。ARENA_BROWSER_TEST=1 npm test：51 项全部通过。不能据此追溯用户当次线上请求的具体错误；这是已稳定复现的同类代码故障。
 
-基于 main 的独立热修复分支 codex/fix-ranked-read-feedback，未混入 PR #35 的布局重做，尚未部署。
+基于 main 的独立热修复分支 codex/fix-ranked-read-feedback，未混入 PR #35 的布局重做，已按用户授权部署 3d58b9a。
 
 
 ## 当前
@@ -60,3 +60,11 @@ PR #34 已合并，本地 main 已同步。iPhone Safari 未真机验证。生�
 ## 2026-12-02 合并 PR #34
 
 按用户授权通过 GitHub 正常合并 PR #34，合并前状态 CLEAN、MERGEABLE，无待运行检查。已核实状态 MERGED、合并提交 5c8c8e1782d0039387168b2d87a25643d6f84034；本地 main 已快进同步。此前“PR 未合并”的记录为当时状态，现已更正。生产仍运行已验证的 cbcbbd1，本次合并未重启服务。
+
+## 2026-12-02 合并并部署排位恢复修复
+
+用户确认合并 PR #36 并部署；已核实 MERGED，部署提交 3d58b9a245796f818e263c2298eec4574b4c10bc。PR #35 的布局仍待验收，未进入本次部署。
+
+先构建，再暂停排位、停止应用服务、备份、校验备份目录、运行幂等迁移和授权、启动服务及恢复排位。数据库仍为 019；部署前后 profiles=4、strategies=8、matches=53、practice=2。备份 /var/backups/tank-strategy-arena/20261202T022134Z，数据库与运行配置文件权限 0600；旧镜像标签 tank-strategy-arena:before-ranked-hotfix-20261202 保留。
+
+web/worker/video 运行，Web 与数据库 healthy。公网 app.mjs、index.html、style.css 与发布版本逐字节相同；/health 正常、引擎 68068ee5c24bbccdb4561c54 不变。在实际公网页面拦截并模拟已登录状态和读取 503，验证竞技场显示错误、重读成功、发起按钮恢复及单次 POST，0 页面错误。验证拦截了发起请求，没有创建真实生产比赛；未验证用户当次请求的具体错误或真实账号的完整排位结果。
