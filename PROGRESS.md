@@ -2,7 +2,7 @@
 
 ## 当前
 
-2026-12-02：已接手 #31、#32、#33，代码及 Chromium 回归已完成，已提交 PR #34（https://github.com/wzuu/tank-strategy-arena/pull/34）；尚未关闭 Issue、合并或部署。
+2026-12-02：已接手 #31、#32、#33，代码及 Chromium 回归已完成，已提交 PR #34（https://github.com/wzuu/tank-strategy-arena/pull/34）；尚未关闭 Issue或合并；已按用户授权将 cbcbbd1 部署到生产。
 
 ## 已实施
 
@@ -22,7 +22,7 @@
 
 ## 下一步
 
-审查 PR #34。iPhone Safari 未真机验证；生产与部署不在本轮操作范围。
+审查 PR #34。iPhone Safari 未真机验证。生产已部署 PR 的 cbcbbd1，服务器 checkout 为 detached HEAD，后续发布应明确指定版本。
 
 ## 决策
 
@@ -30,3 +30,14 @@
 - 计划文档中的“待确认”状态已更正：用户已确认实施。
 
 - 实际采用同一工作分支、按训练/UI/审计分提交，统一 PR 验证三人数据与页面；与原计划的分支组织方式不同，功能范围与验收不变。
+
+## 2026-12-02 生产重新部署
+
+- 用户授权密码认证及重新部署；凭据未写入文件或仓库。
+- 目标 https://tank.3kkk.cn，部署提交 cbcbbd17ff0ab5d0751929857e23d5cf5c255cbf。旧提交 7ffd4a1、旧镜像标签 tank-strategy-arena:before-20261202 保留。
+- 先构建，再暂停排位、停 web/worker/video、备份、执行迁移和角色授权、启动服务、健康检查后恢复排位。迁移从 018 升到 019。
+- 备份目录 /var/backups/tank-strategy-arena/20261202T014811Z，数据库与运行配置文件权限 0600、目录 0700。部署前后 profiles=4、strategies=8、matches=53、practice=2，数量相同。
+- web、worker、video 均运行，web 和数据库 healthy；公网 /health 正常，engine=68068ee5c24bbccdb4561c54。
+- app.mjs、style.css、index.html、training-api.txt 公网内容与本地部署版本逐字节相同。
+- 公网 Chromium：1280×800、390×844、844×390 下四页返回 200、无横向溢出，0 页面错误。匿名单局试玩返回 200、version=2、三名玩家、三方 places/scores。
+- 未进行生产账号登录、具名练习或排位写入验证；iPhone Safari 未真机验证。PR 仍开放，部署不等于已合并。
