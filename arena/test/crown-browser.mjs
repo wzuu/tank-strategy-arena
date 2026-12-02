@@ -48,6 +48,10 @@ export async function testCrown(browser,origin){
         await page.locator(target==='setup'?'.setup-link':'[data-nav='+target+']').click();
         const room=page.locator('.room-page:visible');
         assert.match(await room.locator('.room-banner').evaluate(el=>getComputedStyle(el).backgroundImage),/art-(frost|forge|dawn)/);
+        const art=await room.locator('.room-banner').boundingBox();
+        const content=await room.locator('.room-content').boundingBox();
+        assert.ok(art.width<art.height && art.x+art.width<=content.x,target+' needs a portrait panel left of the content');
+        assert.ok(Math.abs(art.y-content.y)<=1 && Math.abs(art.height-content.height)<=1,target+' panels must span the same height');
         assert.equal(await launch.textContent(),'返回大厅');
         if(target==='strategy'){
           await page.locator('#fileLibrary .collection-items button').last().waitFor();

@@ -799,10 +799,6 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
  .room-page{height:100%;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch}
  .room-page>.room-banner,.room-page>.room-content{min-height:0;margin:0}
  .room-page>.room-content{overflow:auto;overscroll-behavior:contain}
- :is(#workbenchPage,#tankPage){grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:10px}
- :is(#workbenchPage,#tankPage)>.room-banner{position:relative;min-height:0;padding:10px 24px;flex-direction:row;align-items:center;justify-content:flex-start;gap:14px;background-position:center,center,center 48%}
- :is(#workbenchPage,#tankPage)>.room-banner h1{font-size:24px}
- :is(#workbenchPage,#tankPage)>.room-banner .room-icon{width:25px;height:25px}
  :is(#workbenchPage,#tankPage)>.room-content{display:flex;flex-direction:column;overflow:hidden;padding:clamp(14px,1.6vw,28px)}
  :is(#workbenchPage,#tankPage)>.room-content::before{display:none}
  .room-content :is(#fileLibrary,#tankLibrary){flex:1;min-height:0;grid-template-rows:auto minmax(0,1fr) auto;align-content:stretch}
