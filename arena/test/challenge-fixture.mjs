@@ -48,19 +48,14 @@ export async function testChallenges({admin,player,start,auto}) {
   try {
     await standing(mine,200); await standing(b,199); await standing(c,201); await standing(d,210);
     assert.deepEqual(await probe(mine),[b.id,c.id].sort());
-    // Two earlier settled human duels and one still-accepted old duel block the edge
-    // between the two passive players, even when the current initiator never met either.
+    // Meeting history only ranks lineups; it never removes one from the pool.
     const duels=await record([b,c],{old:true,count:2});
-    const pending=await record([c,b],{old:true,status:'queued'});
-    assert.deepEqual(await probe(mine),[[b.id,c.id].sort()[0],d.id].sort());
-    await invalidate(pending);
     assert.deepEqual(await probe(mine),[b.id,c.id].sort());
-    await invalidate(duels);
-    // Count the initiating edge in both directions, including accepted games spanning the cutover.
     const reverse=await record([b,mine],{old:true,count:2});
     const forward=await record([mine,b],{old:true,status:'completed'});
-    assert.deepEqual(await probe(mine),[c.id,d.id].sort());
-    await invalidate([...reverse,...forward]);
+    // Three settled games with b and two with c used to disqualify this lineup.
+    assert.deepEqual(await probe(mine),[b.id,c.id].sort());
+    await invalidate([...duels,...reverse,...forward]);
     // With identical total absolute difference, use the sum of all three encounter counts.
     await standing(d,201);
     const tied=[b.id,c.id,d.id].sort();
@@ -72,7 +67,10 @@ export async function testChallenges({admin,player,start,auto}) {
     await record([first,mine],{old:true});
     assert.deepEqual(await probe(mine),tied.slice(1));
     await invalidate(prior);
-    await record([mine,c],{old:true,count:3,hours:25});
+    // Accepted games count toward the window; settled games older than 24 hours do not.
+    const stale=await record([mine,c],{old:true,count:9,hours:25});
+    assert.deepEqual(await probe(mine),tied.slice(1));
+    await invalidate(stale);
     // A distant real player still precedes a closer robot; then two robots fill all remaining seats.
     await admin.query('DELETE FROM season_points WHERE season=$1 AND user_id=ANY($2::uuid[])',[ACTIVE_SEASON,[c.id,d.id]]);
     await standing(b,-2000);
@@ -81,16 +79,19 @@ export async function testChallenges({admin,player,start,auto}) {
     assert.ok(bots.some(bot=>bot.key===mixed[1]));
     await admin.query('DELETE FROM season_points WHERE season=$1 AND user_id=$2',[ACTIVE_SEASON,b.id]);
     assert.ok((await probe(mine)).every(id=>bots.some(bot=>bot.key===id)));
-    // Exhaust every legal pair between bots, without the initiator taking any of those seats.
+    // Exhaust every bot pair many times over. Meeting counts only reorder the
+    // candidates, so the arena keeps seating lineups instead of starving.
     const blocked=[];
-    for(let i=0;i<bots.length;i++) for(const peer of bots.slice(i+1)) blocked.push(...await record([reserve,bots[i],peer],{count:3}));
+    for(let i=0;i<bots.length;i++) for(const peer of bots.slice(i+1)) blocked.push(...await record([reserve,bots[i],peer],{count:9}));
     const before=await count(),idempotency=randomUUID();
-    await assert.rejects(start(mine,idempotency),{status:409});
-    assert.equal(await count(),before);
-    await invalidate([blocked[0]]);
-    const recovered=await start(mine,idempotency);
-    assert.deepEqual((await opponents(recovered)).sort(),[bots[0].key,bots[1].key].sort());
-    await invalidate([recovered.id,...blocked]);
+    const saturated=await start(mine,idempotency);
+    assert.equal(await count(),before+1);
+    assert.equal(saturated.id,(await start(mine,idempotency)).id);
+    const seeded=await opponents(saturated);
+    assert.equal(seeded.length,2);
+    assert.ok(seeded.every(id=>bots.some(bot=>bot.key===id)),'saturated board seats non-bots: '+seeded);
+    assert.notEqual(seeded[0],seeded[1]);
+    await invalidate([saturated.id,...blocked]);
     // Daily and busy checks bridge the cutover, including old legacy's two active slots.
     // An incoming old challenge or an accepted new passive slot does not consume either limit.
     await standing(quota,250);

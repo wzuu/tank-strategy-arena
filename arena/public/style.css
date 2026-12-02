@@ -52,6 +52,8 @@ textarea:user-invalid,textarea[aria-invalid=true]{border-color:#b91c1c}
 .hint,.notice{font-size:12px}
 .notice:not(:empty){margin-top:5px}
 .empty:empty,.notice:empty,.hint:empty{display:none}
+.notice.bad{color:#b91c1c}
+.notice.warn{color:#92400e}
 .rule-text{white-space:pre-line;margin-bottom:12px}
 .row{display:flex;align-items:center;gap:9px}
 .wrap{flex-wrap:wrap}

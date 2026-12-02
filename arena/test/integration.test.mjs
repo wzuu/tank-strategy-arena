@@ -449,6 +449,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await (await import('./replay-effects-browser.mjs')).testReplayEffectsBrowser(browser,origin);
         await (await import('./replay-audio-browser.mjs')).testReplayAudioBrowser(browser,origin);
         await (await import('./ranked-read-recovery-browser.mjs')).testRankedReadRecovery(browser,origin);
+        await (await import('./ranked-throttle-browser.mjs')).testRankedThrottle(browser,origin);
         await (await import('./rank-wait-browser.mjs')).testRankWaitBrowser(browser,origin);
         await (await import('./points-display-browser.mjs')).testPointsDisplay(browser,origin);
         await testArenaNavigation(browser,origin);
