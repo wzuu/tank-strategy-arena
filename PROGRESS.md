@@ -1,5 +1,11 @@
 # 开发进度
 
+## 2026-12-03　发布 #52–#56
+
+新增 #55 荣誉点计分，排位、模拟和试跑采用引擎 d9d1cee042036c62bff59717。旧引擎的在途场次及对照试跑保留原据点规则。公开规则、提示词、回放与下载说明同步更新。#56 支持用户名密码注册、登录、改密与 Google 双向绑定，账号设置页共用原有对战偏好。Google 绑定须在发起绑定的有效会话中完成。
+
+main 的 b1d24a2 已通过启用 PostgreSQL、OIDC 与 Chromium 的全套 55 项测试。Docker 发布前暂停排位、备份数据库和服务配置并校验归档；备份目录为 /var/backups/tank-strategy-arena/20261202T153111Z-before-b1d24a2-6OdlJ8，旧镜像为 tank-strategy-arena:before-b1d24a2。数据库由 023 升至 027，迁移前后 profiles、tanks、strategies、strategy_files、matches、practice_batches 依次为 4、5、10、9、109、4。web、worker、video 使用新镜像，排位已恢复。公网核对了健康检查、账号设置、未登录访问限制、提示词、规则和静态文件，1440×900 与 390×663 的 Chromium 验证了登录页切换注册/登录表单。Google 双向绑定使用本地 OIDC 身份提供方完成验收。
+
 ## 2026-12-03　#52–#54 验收
 
 启用 Chromium、OIDC 和 PostgreSQL 的完整测试 54 项通过。iPhone 模拟器以 390×663 的可用视口在 MobileSafari 完成三局排位、查看历史并从地图中央发起下一场，确认两场比赛 ID 不同。[Safari 验收记录](https://github.com/wzuu/tank-strategy-arena/actions/runs/46909036303)。具名密钥独立撤销、AI 排位拒绝、策略元数据预检和多来源写入均已通过回归。生产发布另行执行。
