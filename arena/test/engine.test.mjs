@@ -18,7 +18,7 @@ test('strict bounded strategies accept the public example and reject invalid inp
   assert.throws(()=>strategyData(text.replace('{','{"__proto__":{},')),{status:422});
   assert.throws(()=>strategyData(JSON.stringify({...EXAMPLE,script:'x'})),{status:422});
   assert.throws(()=>strategyData(JSON.stringify({...EXAMPLE,version:'old'})),{status:422});
-  assert.throws(()=>strategyData(JSON.stringify({...EXAMPLE,rules:Array(25).fill(EXAMPLE.rules[0])})),{status:422});
+  assert.throws(()=>strategyData(JSON.stringify({...EXAMPLE,rules:Array(LIMITS.rules+1).fill(EXAMPLE.rules[0])})),{status:422});
   assert.throws(()=>strategyData(text.replace('330','430')),{status:422});
 });
 test('mobility is optional, bounded and sums to 300',()=>{

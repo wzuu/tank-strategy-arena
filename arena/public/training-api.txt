@@ -10,7 +10,7 @@
   POST /api/v1/strategies/validate
   POST /api/v1/strategies
 
-GET 返回 version、text、schema、example 和完整创建提示词 prompt。生成符合当前 schema 的 JSON 后，可以匿名校验。两个 POST 均使用 Content-Type: application/json，请求体为 {"source":"序列化后的策略 JSON 字符串"}。单份策略原文最大 32 KiB。校验成功返回 200 和 valid、ruleVersion、digest。校验失败会返回 422 和字段位置，超长返回 413。
+GET 返回 version、text、schema、example 和完整创建提示词 prompt。生成符合当前 schema 的 JSON 后，可以匿名校验。两个 POST 均使用 Content-Type: application/json，请求体为 {"source":"序列化后的策略 JSON 字符串"}。单份策略原文最大 32 KiB，最多 48 条规则，每条最多 4 个条件。校验成功返回 200 和 valid、ruleVersion、digest。校验失败会返回 422 和字段位置，规则条数超限时会注明当前上限，文件超长返回 413。
 
 tank-ranked-v2 支持可选的 mobility，例如 {"forward":115,"reverse":90,"turn":95}。这三个整数分别表示前进、倒车、转向速度的百分比，范围都是 90–115，合计须为 300。省略整个字段时各为 100。练习、试跑和正式对战均使用所选版本的配点，双方前进速度也会影响抵达时间估计。
 

@@ -352,7 +352,12 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
       const stopped=once(worker,'exit');
       worker.kill('SIGTERM');
       await stopped;
-      const id=await challenge(a,at,av,'qualification','/api/queue');
+      const extended={...EXAMPLE,rules:[
+        ...Array(47).fill({when:[{field:'enemyDistancePx',op:'lte',value:0}],do:{move:'hold',shoot:'never'}}),
+        {when:[{field:'enemyDistancePx',op:'gte',value:0}],do:{move:'pursue',shoot:'safe'}}
+      ]};
+      const extendedVersion=await addVersion(at,a,extended);
+      const id=await challenge(a,at,extendedVersion,'qualification','/api/queue');
       assert.equal((await request('/api/queue',{method:'DELETE',cookie:a})).status,200);
       const compat=await (await request('/api/queue',{cookie:a})).json();
       assert.equal(compat.queue,null);
@@ -378,7 +383,10 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
       assert.equal(await settle(workerPool,old,result),false);
       assert.equal(await settle(workerPool,next,result),true);
       assert.equal(await (await request(path,{cookie:a})).json(),null);
-      assert.deepEqual((await (await request('/api/matches/'+id+'/replay',{cookie:a})).json()).rounds[0],preview.rounds[0]);
+      const replay=await (await request('/api/matches/'+id+'/replay',{cookie:a})).json();
+      assert.equal(replay.review.strategyId,extendedVersion);
+      assert.ok(replay.review.rounds[0].events.some(event=>event.rule===47));
+      assert.deepEqual(replay.rounds[0],preview.rounds[0]);
       assert.equal(await settle(workerPool,next,result),false);
     });
     const placement=randomUUID();
