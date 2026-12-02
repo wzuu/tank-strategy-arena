@@ -795,7 +795,8 @@ function draw() {
   const effect=currentReplayEffect();
   if(director.active){
     const width=Math.max(836,Math.round(canvas.clientWidth*Math.min(window.devicePixelRatio||1,2)));
-    if(canvas.width!==width){canvas.width=width;canvas.height=Math.round(width*532/836);}
+    const height=Math.round(width*(phoneRank() && round?round.height/round.width:532/836));
+    if(canvas.width!==width || canvas.height!==height){canvas.width=width;canvas.height=height;}
   }else if(canvas.width!==836){canvas.width=836;canvas.height=532;}
   paintBattle(ctx,canvas.width,canvas.height,round,frame,state.clip?.players,effect,state.clip?.colors,
     director.active?Math.max(1,Math.min(1.85,640/(canvas.clientWidth || 836))):1,phoneRank());
@@ -858,7 +859,7 @@ function start() {
     if(replayMs<replayTime.durationMs || (director.active && director.holding)) animation=requestAnimationFrame(render);
     else {
       stop(false);
-      if(director.active)director.endRound();
+      if(director.active){if(phoneRank())text('modeBadge','本局结束');director.endRound();}
     }
   };
   if(phoneRank())text('modeBadge','播放中');
