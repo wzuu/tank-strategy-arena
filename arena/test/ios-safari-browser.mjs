@@ -57,7 +57,7 @@ async function tap(selector) {
   },'unobstructed '+selector);
   element.click();
 }
-function firstScreen() {
+async function firstScreen() {
   const viewport=window.visualViewport;
   const menu=$('#appMenu').getBoundingClientRect();
   check(menu.width>0 && menu.height>0,'menu button is missing');
@@ -70,7 +70,7 @@ function firstScreen() {
   const rect=action.getBoundingClientRect();
   check(rect.top>=viewport.offsetTop-1 && rect.bottom<=viewport.height+viewport.offsetTop,
     'primary action is outside the usable first screen: '+JSON.stringify({top:rect.top,bottom:rect.bottom}));
-  check(hittable(action),'primary action is covered');
+  await until(()=>hittable(action),'primary action to be unobstructed');
   check(document.documentElement.scrollWidth<=document.documentElement.clientWidth,'page overflows horizontally');
 }
 async function nav(path) {
@@ -226,7 +226,7 @@ async function run() {
   await until(()=>visible('#queue') && !$('#queue').disabled,'prepared player rank button');
   window.scrollTo(0,0);
   await sleep(150);
-  firstScreen();
+  await firstScreen();
   const avatar=$('#appAvatar').getBoundingClientRect();
   check(avatar.width===avatar.height && getComputedStyle($('#appAvatar')).borderRadius==='50%','avatar must be circular');
   check(!visible('#arenaPlayer #stage'),'map shown before ranking');
@@ -265,6 +265,16 @@ async function run() {
   await nav('/');
   check(visible('#battleEnd') && $('#rankScore').textContent.includes(score),'returning home lost the settled result');
   await report('verified',{milestone:'mobile-ranked-arena',score,rounds:3,viewport:[innerWidth,innerHeight]});
+  if(window.iosRankedOnly){
+    const {user}=await (await fetch('/api/me')).json();
+    const marker='arena-challenge:'+user.id,first=sessionStorage.getItem(marker);
+    check(Boolean(first),'completed match ID missing');
+    await tap('#mobileRankNext');
+    await until(()=>visible('#rankWaiting') || !visible('#mobileRankNext'),'rematch loading');
+    await until(()=>Boolean(sessionStorage.getItem(marker)) && sessionStorage.getItem(marker)!==first,'a newly accepted match ID');
+    const second=sessionStorage.getItem(marker);
+    await report('ranked-passed',{first,second,viewport:[innerWidth,innerHeight]});return;
+  }
   await nav('/history');
   await tap('#history article button');
   await until(()=>visible('#historyPlayer #replayControls'),'historical replay for MP4 export');

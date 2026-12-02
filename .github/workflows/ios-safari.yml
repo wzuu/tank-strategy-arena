@@ -2,6 +2,10 @@ name: iPhone Safari acceptance
 on:
   workflow_dispatch:
     inputs:
+      ranked_only:
+        description: Check the mobile ranked replay and start a second match
+        type: boolean
+        default: false
       runner:
         description: macOS simulator host
         type: choice
@@ -66,6 +70,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Verify H.264 and AAC-LC encoding
+        if: ${{ !inputs.ranked_only }}
         timeout-minutes: 5
         run: |
           if ! command -v ffmpeg >/dev/null; then brew install ffmpeg; fi
@@ -77,6 +82,7 @@ jobs:
           "$encoder" -v error -i "$sample" -f null -
           echo "FFMPEG_PATH=$encoder" >> "$GITHUB_ENV"
       - name: Build the native Safari download test
+        if: ${{ !inputs.ranked_only }}
         timeout-minutes: 6
         run: |
           command -v xcodegen >/dev/null || brew install xcodegen
@@ -85,6 +91,8 @@ jobs:
           xcodebuild build-for-testing -quiet -project ArenaDownload.xcodeproj -scheme ArenaDownload \
             -destination "platform=iOS Simulator,id=$IOS_DEVICE" -derivedDataPath "$RUNNER_TEMP/download-build"
       - name: Exercise the arena in MobileSafari
+        env:
+          IOS_RANKED_ONLY: ${{ inputs.ranked_only }}
         timeout-minutes: 10
         run: |
           bash test/ios-services.sh > "$RUNNER_TEMP/arena-ios.log" 2>&1 &
@@ -97,6 +105,10 @@ jobs:
             if [ "$attempt" = 4 ]; then exit 1; fi
             sleep 3
           done
+          if [ "$IOS_RANKED_ONLY" = true ]; then
+            wait "$harness"
+            exit 0
+          fi
           for i in {1..210}; do
             if ! kill -0 "$harness" 2>/dev/null; then cat "$RUNNER_TEMP/safari-ios.log"; exit 1; fi
             native=$(curl --fail --silent http://127.0.0.1:4174/__ios/native)

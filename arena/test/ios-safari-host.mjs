@@ -46,7 +46,7 @@ server.on('request',(req,res)=>{
       res.end=function(chunk,encoding,callback) {
         if (res.statusCode===200) {
           if (chunk!=null) res.write(chunk,encoding);
-          return end.call(res,"\nvoid import('/__ios/check.mjs');\n",callback);
+          return end.call(res,"\nwindow.iosRankedOnly="+(process.env.IOS_RANKED_ONLY==='true')+";void import('/__ios/check.mjs');\n",callback);
         }
         return end.call(res,chunk,encoding,callback);
       };
@@ -95,7 +95,8 @@ server.on('request',(req,res)=>{
       }
       console.log(JSON.stringify(data));
       res.end('ok',()=>{
-        if (data.status==='passed' && !process.env.IOS_DEVICE) end(0,'MobileSafari passed');
+        if (data.status==='ranked-passed' && process.env.IOS_RANKED_ONLY==='true' && data.detail?.second && data.detail.first!==data.detail.second) end(0,'MobileSafari ranked replay and rematch passed');
+        else if (data.status==='passed' && !process.env.IOS_DEVICE) end(0,'MobileSafari passed');
         else if (data.status==='failed') end(1,'MobileSafari failed');
       });
     });

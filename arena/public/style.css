@@ -310,6 +310,7 @@ th{color:var(--muted);font-size:12px}
     background:#fff;border:0;box-shadow:0 0 40px #17171726;
     transform:translateX(-100%);transition:transform .22s ease-out;
   }
+  body:not(.drawer-open) :is(#siteNav,.drawer-logout){pointer-events:none;visibility:hidden}
   body.drawer-open #siteNav{transform:none}
   #siteNav a{
     display:flex;flex-direction:row;align-items:center;gap:12px;
