@@ -73,7 +73,7 @@ export async function testCrown(browser,origin){
     }
     assert.ok(!posts.includes('/api/challenges')&&!posts.includes('/api/practice'));
     await page.locator('#launch').click();await page.locator('[data-choice=sim]').click();await page.locator('#confirm').click();
-    await page.locator('#simulationPlayer #round:enabled').waitFor();
+    await page.locator('#simulationPlayer #battleLedger').waitFor();
     assert.ok(posts.includes('/api/practice')&&!posts.includes('/api/challenges'));
     await launch.click();
     for(const [width,height] of [[390,844],[844,390]]){

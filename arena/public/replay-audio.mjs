@@ -200,5 +200,9 @@ export function createReplayAudio({muteButton,volumeInput,volumeLabel,environmen
   environment.document.addEventListener('visibilitychange',()=>{discardNext=true;silence();});
   environment.addEventListener('pagehide',silence);
   render();
-  return {setRound(round){cues=replayCues(round);seek(0);},seek,advance,silence};
+  let previous=null;
+  return {get preferences(){return {muted,volume};},
+    configure(values,event){previous??={muted,volume};({muted,volume}=values);render();unlock(event);},
+    restore(){if(previous){({muted,volume}=previous);previous=null;render();}},
+    setRound(round){cues=replayCues(round);seek(0);},seek,advance,silence};
 }

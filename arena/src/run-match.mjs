@@ -9,7 +9,7 @@ import {simulateRound as simulateDuel} from '../public/generated/engine-duel-v2.
 import {trioResult,roundScores} from '../public/trio-score.mjs';
 import {entryColors} from './player-colors.mjs';
 
-export function runMatch({entries,seed,engine_version=ENGINE_VERSION,round_count=3}) {
+export function runMatch({entries,seed,engine_version=ENGINE_VERSION,round_count=3},opening) {
   const legacy=PREVIOUS_ENGINE_VERSIONS.includes(engine_version);
   const previousV2=engine_version===PREVIOUS_V2_ENGINE_VERSION;
   const duel=previousV2 || engine_version===PREVIOUS_DUEL_ENGINE_VERSION;
@@ -28,7 +28,12 @@ export function runMatch({entries,seed,engine_version=ENGINE_VERSION,round_count
   if(trio) {
     rounds=[[0,1,2],[1,2,0],[2,0,1]].map(spawnOrder=>{
       const round=simulate(entries,firstSeed,spawnOrder);
-      return {...round,scores:roundScores(round.places),seed:firstSeed,spawnOrder};
+      const scored={...round,scores:roundScores(round.places),seed:firstSeed,spawnOrder};
+      if(typeof opening==='function' && spawnOrder[0]===0){
+        const {decisions,...visible}=scored;
+        opening(gzipSync(JSON.stringify({players:entries.map(e=>e.tank_name),colors:entries.map(entryColors),rounds:[visible]})));
+      }
+      return scored;
     });
   } else if (round_count===5 && !legacy) {
     const used=new Set([firstSeed]);
@@ -63,4 +68,4 @@ export function runMatch({entries,seed,engine_version=ENGINE_VERSION,round_count
   if (replay.length > 12*1024*1024) throw new Error('Replay budget exceeded');
   return {...aggregate,summary,replay,decisions};
 }
-if (parentPort) parentPort.postMessage(runMatch(workerData));
+if (parentPort) parentPort.postMessage(runMatch(workerData,workerData.preview?opening=>parentPort.postMessage({opening}):null));

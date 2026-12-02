@@ -285,25 +285,15 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
           assert.equal(sample.request().method(),'POST');
           assert.deepEqual(JSON.parse(sample.request().postDataJSON().source),EXAMPLE);
           const {replay:sampleReplay}=await sample.json();
-          await delayed.locator('#replayControls').waitFor();
-          assert.equal(await delayed.locator('#battleStatus').textContent(),'');
-          assert.equal(await delayed.locator('#round option').count(),1);
+          await delayed.locator('#battleLedger').waitFor();
+          assert.equal(await delayed.locator('#play').isVisible(),false);
+          assert.equal(await delayed.locator('#battleRows li').count(),1);
           const {rows:[leader]}=await (await request('/api/leaderboard?by=wins')).json();
-          assert.equal(await delayed.locator('#battleNames strong').nth(1).textContent(),leader.tank_name);
-          await delayed.route('**/api/practice',route=>route.fulfill({status:503,json:{error:'练习服务忙，请重试。'}}),{times:1});
-          await delayed.locator('#repeatSample').click();
-          await delayed.getByText('练习服务忙，请重试。',{exact:true}).waitFor();
-          const sampleRound=sampleReplay.rounds[0];
-          await delayed.route('**/api/practice',route=>route.fulfill({json:{fallback:true,replay:{
-            ...sampleReplay,players:['我的策略','示例对手',sampleReplay.players[2]],rounds:[{...sampleRound,frames:sampleRound.frames.slice(0,1)}]
-          }}}),{times:1});
-          await delayed.locator('#repeatSample').click();
-          await delayed.getByText('榜单对手不足，已用内置策略补足',{exact:true}).waitFor();
-          assert.equal(await delayed.locator('#battleNames strong').nth(1).textContent(),'示例对手');
+          assert.ok(sampleReplay.players.includes(leader.tank_name));
           const response=delayed.waitForResponse(r=>new URL(r.url()).pathname==='/api/rules');
           resumeRules();
           assert.ok((await response).ok());
-          assert.equal(await delayed.locator('#replayControls').isVisible(),true);
+          assert.equal(await delayed.locator('#battleLedger').isVisible(),true);
         } finally {
           resumeRules();
           await delayed.close();
@@ -375,9 +365,20 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
       assert.equal(next.seed,old.seed);
       assert.equal(next.attempts,2);
       assert.notEqual(next.lease_token,old.lease_token);
-      const result=runMatch(next);
+      let opening;
+      const result=runMatch(next,bytes=>{opening=bytes;});
+      assert.ok(opening?.length);
+      await workerPool.query('UPDATE matches SET opening_round=$2 WHERE id=$1',[id,opening]);
+      const path='/api/challenges/'+id+'/opening';
+      const preview=await (await request(path,{cookie:a})).json();
+      assert.equal(preview.rounds.length,1);
+      assert.equal(preview.rounds[0].decisions,undefined);
+      assert.equal((await request(path)).status,401);
+      assert.equal(await (await request(path,{cookie:c})).json(),null);
       assert.equal(await settle(workerPool,old,result),false);
       assert.equal(await settle(workerPool,next,result),true);
+      assert.equal(await (await request(path,{cookie:a})).json(),null);
+      assert.deepEqual((await (await request('/api/matches/'+id+'/replay',{cookie:a})).json()).rounds[0],preview.rounds[0]);
       assert.equal(await settle(workerPool,next,result),false);
     });
     const placement=randomUUID();
@@ -439,6 +440,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await browserTest.test('first tank setup, starter practice and AI upload in desktop and mobile Chromium',async()=>{
           await (await import('./setup-browser.mjs')).testSetupBrowser(browser,origin,postgres);
         });
+        await (await import('./live-battle-browser.mjs')).testLiveBattle(browser,origin);
         await (await import('./crown-browser.mjs')).testCrown(browser,origin);
         await (await import('./replay-effects-browser.mjs')).testReplayEffectsBrowser(browser,origin);
         await (await import('./replay-audio-browser.mjs')).testReplayAudioBrowser(browser,origin);

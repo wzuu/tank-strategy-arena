@@ -34,11 +34,6 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await page.route('**'+path,async route=>{await ready;await route.continue();},{times:1});
     return release;
   }
-  const seekTo=frame=>page.locator('#seek').evaluate((input,value)=>{
-    input.value=String(value==='nearEnd'?Number(input.max)-1:value);
-    input.dispatchEvent(new Event('input',{bubbles:true}));
-    return Number(input.value);
-  },frame);
   async function assertFirstScreen() {
     const limit=page.viewportSize().height;
     for (const id of ['#queue:not([hidden]), #prepareStrategy:not([hidden])']) {
@@ -46,11 +41,6 @@ export async function testArenaNavigation(browser,origin,device={}) {
       assert.ok(box && box.width>40 && box.y>=0 && box.y+box.height<=limit,id+' should fit on the first screen');
     }
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),page.viewportSize().width);
-  }
-  async function finishRound(index) {
-    await page.waitForFunction(i=>Number(document.getElementById('round').value)===i,index);
-    await seekTo('nearEnd');
-    await page.locator('#play').click();
   }
   try {
     const rules=await (await page.request.get(origin+'/api/rules')).json();
@@ -114,13 +104,19 @@ export async function testArenaNavigation(browser,origin,device={}) {
     assert.deepEqual(posts,[{}]);
     await nav('/leaderboard');
     await settledMatch(page,origin,first.id);
+    await page.route('**/api/matches/*/replay',async route=>{
+      const response=await route.fetch(),clip=await response.json();
+      for(const round of clip.rounds){
+        round.events=[];round.frames=[{...round.frames[0],tick:0},{...round.frames.at(-1),tick:150}];
+      }
+      await route.fulfill({json:clip});await response.dispose();
+    });
     await nav('/');
-    await page.locator('#arenaPlayer #replayControls').waitFor({timeout:30000});
-    assert.equal(await page.locator('#round option').count(),rounds);
-    assert.equal(await page.locator('#round').inputValue(),'0');
-    await finishRound(0);
-    await page.waitForFunction(()=>document.getElementById('round').value==='1');
-    const middle=await seekTo(2);
+    await page.locator('#arenaPlayer #battleLedger').waitFor({timeout:30000});
+    assert.equal(await page.locator('#battleRows li').count(),rounds);
+    assert.equal(await page.locator('#play').isVisible(),false);
+    await page.locator('#battleSpeed').click();
+    await page.waitForFunction(()=>document.querySelector('#battleRows li:nth-child(2)').hasAttribute('aria-current'));
     await nav('/history');
     const row=page.locator('#history article').filter({hasText:tank.name}).first();
     await row.getByRole('button',{name:'回放'}).click();
@@ -128,23 +124,16 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await page.locator('#round').selectOption('2');
     await nav('/');
     assert.equal(await page.locator('#round').inputValue(),'1');
-    assert.equal(Number(await page.locator('#seek').inputValue()),middle);
     await page.reload();
-    await page.locator('#arenaPlayer #replayControls').waitFor();
+    await page.locator('#arenaPlayer #battleLedger').waitFor();
     assert.equal(await page.locator('#round').inputValue(),'1');
-    assert.equal(Number(await page.locator('#seek').inputValue()),middle);
-    for (let index=1;index<rounds;index++) await finishRound(index);
-    await page.locator('#rankResult').waitFor();
-    const liveScore=(await page.locator('#points0,#points1,#points2').allTextContents()).join(' : ');
-    assert.ok((await page.locator('#rankScore').textContent()).includes(liveScore));
-    assert.equal(await page.locator('#rankRounds li').count(),rounds);
-    assert.equal(await page.locator('#clipEvents li').count(),rounds);
-    assert.match(await page.locator('#rankScore').textContent(),/^[胜负平] · 第 [123] 名（-?\d+ : -?\d+ : -?\d+）$/);
-    assert.match(await page.locator('#rankChange').textContent(),/我方积分 100 → .*排名 未上榜 →/);
+    await page.locator('#battleEnd').waitFor();
+    assert.ok(['胜利','平局','落败'].includes(await page.locator('#battleVerdict').textContent()));
+    assert.equal(await page.locator('#battleRows small').count(),rounds);
+    assert.match(await page.locator('#battleChange').textContent(),/我方积分 100 → .*排名 未上榜 →/);
     await nav('/workbench');
     await page.goBack();
-    await page.locator('#rankResult').waitFor();
-    assert.equal(await page.locator('#round').inputValue(),String(rounds-1));
+    await page.locator('#battleEnd').waitFor();
     await nav('/leaderboard');
     const {standing}=await page.evaluate(async()=>await (await fetch('/api/leaderboard')).json());
     assert.ok(standing);
@@ -159,14 +148,10 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await nav('/');
     await page.waitForFunction(expected=>document.getElementById('arenaStanding').textContent.includes(expected),score);
     assert.match(await page.locator('#arenaMode').textContent(),/三人积分排位/);
-    await page.locator('#rankReplay').click();
-    assert.equal(await page.locator('#round').inputValue(),'0');
+    await page.locator('#battleLeave').click();
     assert.deepEqual(posts,[{}]);
-    await page.locator('#round').selectOption(String(rounds-1));
-    await seekTo('nearEnd');
-    await page.locator('#play').click();
     const again=responseAt('/api/challenges');
-    await page.locator('#rankAgain').click();
+    await page.locator('#queue').click();
     const againResponse=await again;
     assert.equal(againResponse.status(),202);
     const next=(await againResponse.json()).match;

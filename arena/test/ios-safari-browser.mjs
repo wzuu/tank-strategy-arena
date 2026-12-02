@@ -232,10 +232,10 @@ async function run() {
   await until(()=>$('#queue').disabled || visible('#replayControls'),'rank submitted');
   await nav('/leaderboard');
   await nav('/');
-  await until(()=>visible('#arenaPlayer #replayControls') && $('#round').options.length===3,'three settled qualification rounds',90000);
+  await until(()=>visible('#arenaPlayer #battleLedger') && $('#battleRows').children.length===3,'three settled qualification rounds',90000);
   check($('#arenaMode').textContent.includes('三人积分排位'),'expected a three-player ranked season');
   check($('#lockedId').textContent.trim().length>0,'locked strategy detail is empty');
-  seek(2);
+  await tap('#battleSpeed');
   const round=$('#round').value;
   await nav('/history');
   await tap('#historyFilters [data-type="practice"]');
@@ -245,23 +245,18 @@ async function run() {
   await tap('#history article button');
   await until(()=>visible('#historyPlayer #replayControls'),'historical playback');
   await nav('/');
-  check($('#round').value===round && Number($('#seek').value)===2,'arena replay position was lost');
+  check($('#round').value===round,'arena round was lost');
   await step('settlement-and-history');
-  for (let index=0;index<3;index++) {
-    await until(()=>$('#round').value===String(index),'automatic round '+(index+1));
-    seek(Number($('#seek').max)-1);
-    await tap('#play');
-  }
-  await until(()=>visible('#rankResult'),'rank result');
-  const score=[0,1,2].map(i=>$('#points'+i).textContent).join(' : ');
-  check($('#rankScore').textContent.includes(score),'result score differs from scoreboard');
-  check($('#rankRounds').children.length===3,'three round results missing');
-  check($('#rankChange').textContent.includes('我方积分 100 →'),'qualification points missing');
+  await tap('#battleSpeed');await tap('#battleSpeed');await tap('#battleSpeed');
+  await until(()=>visible('#battleEnd'),'rank result',360000);
+  check($('#battleRows').querySelectorAll('small').length===3,'three round results missing');
+  check($('#battleChange').textContent.includes('我方积分 100 →'),'qualification points missing');
+  const score=$('#rankScore').textContent.match(/（([^）]+)）/)[1];
   await nav('/history');
   const card=$('#history article');
   check(card && card.textContent.includes(score),'history score differs from scoreboard: '+score);
   await nav('/');
-  check(visible('#rankResult') && $('#rankScore').textContent.includes(score),'returning home lost the settled result');
+  check(visible('#battleEnd') && $('#rankScore').textContent.includes(score),'returning home lost the settled result');
   await report('verified',{milestone:'mobile-ranked-arena',score,rounds:3,viewport:[innerWidth,innerHeight]});
   await nav('/history');
   await tap('#history article button');

@@ -28,6 +28,7 @@ export async function testRankWaitBrowser(browser,origin) {
           winner_slot:0,points_after:106,rank_after:2,opponent_points_before:111,opponent_points_after:105,
           opponent_rank_before:1,opponent_rank_after:3}:{})};
     }
+    await page.clock.install();
     await page.route('**/api/**',async route=>{
       const path=new URL(route.request().url()).pathname;
       const send=(json,status=200)=>route.fulfill({status,json});
@@ -58,6 +59,8 @@ export async function testRankWaitBrowser(browser,origin) {
         return send({ok:true,match:accepted},202);
       }
       if(path==='/api/challenges/'+match?.id) return send({match:current()});
+      if(path==='/api/challenges/'+match?.id+'/opening')
+        return send(mode==='progressive'?{...clip,rounds:[clip.rounds[0]]}:null);
       if(path==='/api/matches/'+match?.id+'/replay') {
         replays.push(match.id);
         if(mode==='retry' && replays.length===1) return send({error:'回放暂时无法读取。'},503);
@@ -84,7 +87,7 @@ export async function testRankWaitBrowser(browser,origin) {
     }
   }
   await scenario('quick',{width:1280,height:800},'no-preference',async({page,releaseReplay,posts,replays})=>{
-    await page.getByText('正在加载本场回放',{exact:true}).waitFor();
+    await page.getByText('正在加载本场对战画面',{exact:true}).waitFor();
     assert.deepEqual(await page.locator('#waitTeams strong:visible').allTextContents(),names);
     assert.equal(await page.locator('#rankScore').textContent(),'');
     assert.equal(await page.locator('#arenaStanding').isVisible(),false);
@@ -93,12 +96,21 @@ export async function testRankWaitBrowser(browser,origin) {
     assert.equal(await page.locator('#round').inputValue(),'0');
     assert.equal(await page.locator('#rankResult').isVisible(),false);
     assert.equal(await page.locator('#rankChange').textContent(),'');
-    await page.locator('#round').selectOption('4');
-    await page.locator('#play').click();
-    await page.locator('#rankResult').waitFor();
+    await page.clock.runFor(25000);await page.locator('#battleEnd').waitFor();
     assert.match(await page.locator('#rankScore').textContent(),/4 : 1/);
     assert.match(await page.locator('#rankChange').textContent(),/100.*106/);
     assert.equal(posts(),1);assert.deepEqual(replays,['wait-match-1']);
+  });
+  await scenario('progressive',{width:1280,height:800},'reduce',async({page,setStatus,releaseReplay})=>{
+    await page.getByText('对阵已确定，等待模拟',{exact:true}).waitFor();
+    setStatus('running');
+    await page.locator('#battleLedger').waitFor();
+    assert.equal(await page.locator('#battleRows li').count(),5);
+    await page.getByText('正在准备下一局…',{exact:true}).waitFor();
+    assert.equal(await page.locator('#battleRows small').count(),1);
+    setStatus('completed');releaseReplay();
+    await page.waitForFunction(()=>document.querySelector('#battleRows li:nth-child(2)').hasAttribute('aria-current'));
+    assert.equal(await page.locator('#battleRows small').count(),1);
   });
   await scenario('slow',{width:390,height:844},'reduce',async({page,setStatus,releaseReplay,posts})=>{
     await page.locator('#waitHistory').waitFor();
@@ -121,7 +133,7 @@ export async function testRankWaitBrowser(browser,origin) {
     assert.match(await page.locator('#waitDetail').textContent(),/多次尝试/);
     await page.locator('#waitRetryMatch').click();
     releaseReplay();
-    await page.locator('#arenaPlayer #replayControls').waitFor();
+    await page.locator('#arenaPlayer #battleLedger').waitFor();
     assert.equal(posts(),2);
   });
   await scenario('retry',{width:390,height:844},'no-preference',async({page,releaseReplay,posts,replays})=>{
@@ -130,7 +142,7 @@ export async function testRankWaitBrowser(browser,origin) {
     assert.equal(await page.locator('#rankResult').isVisible(),false);
     await page.locator('#waitRetryReplay').click();
     releaseReplay();
-    await page.locator('#arenaPlayer #replayControls').waitFor();
+    await page.locator('#arenaPlayer #battleLedger').waitFor();
     assert.deepEqual(replays,['wait-match-1','wait-match-1']);assert.equal(posts(),1);
   });
   await scenario('lost',{width:390,height:844},'no-preference',async({page,releaseReplay,posts,replays,keys})=>{
@@ -142,7 +154,7 @@ export async function testRankWaitBrowser(browser,origin) {
     await page.getByRole('button',{name:/请等 \d+ 秒/}).waitFor();
     await page.getByRole('button',{name:'确认上次排位'}).click();
     releaseReplay();
-    await page.locator('#arenaPlayer #replayControls').waitFor();
+    await page.locator('#arenaPlayer #battleLedger').waitFor();
     assert.equal(posts(),3);
     assert.ok(keys[0] && keys.every(key=>key===keys[0]));
     assert.deepEqual(replays,['wait-match-1']);
@@ -151,7 +163,7 @@ export async function testRankWaitBrowser(browser,origin) {
     await page.getByText('暂无可挑战的更高积分对手',{exact:true}).waitFor();
     await page.getByRole('button',{name:'重试排位',exact:true}).click();
     releaseReplay();
-    await page.locator('#arenaPlayer #replayControls').waitFor();
+    await page.locator('#arenaPlayer #battleLedger').waitFor();
     assert.equal(posts(),2);
     assert.ok(keys[0] && keys[1] && keys[0]!==keys[1]);
   });
@@ -165,15 +177,9 @@ export async function testRankWaitBrowser(browser,origin) {
       await page.locator('#waitTeams').waitFor();
       assert.equal(await page.locator('#waitOpponent').textContent(),opponent);
       releaseReplay();
-      await page.locator('#arenaPlayer #replayControls').waitFor();
-      assert.equal(await page.locator('#team1').textContent(),opponent);
-      const finalRound=rankingMode==='elo'?2:4;
-      await page.locator('#round').selectOption(String(finalRound));
-      await page.locator('#seek').evaluate(input=>{
-        input.value=input.max;
-        input.dispatchEvent(new Event('input',{bubbles:true}));
-      });
-      await page.locator('#rankResult').waitFor();
+      await page.locator('#arenaPlayer #battleLedger').waitFor();
+      await page.clock.runFor(25000);await page.locator('#battleEnd').waitFor();
+      assert.ok((await page.locator('#battleTotals').innerText()).includes(opponent));
       assert.equal(await page.locator('#rankMatchup').textContent(),label+' · '+tank.name+' 对 '+opponent);
       await navigateTo(page,'/history');
       const card=page.locator('#history article').first();

@@ -106,7 +106,7 @@ export async function createChallenge(db, user, tank, version, key) {
 export async function leaseMatch(db) {
   return transaction(db, async client => {
     await client.query(`
-      UPDATE matches SET status='invalid',completed_at=now(),lease_token=NULL,lease_until=NULL
+      UPDATE matches SET status='invalid',completed_at=now(),opening_round=NULL,lease_token=NULL,lease_until=NULL
       WHERE engine_version=ANY($1) AND status='running' AND lease_until < now() AND attempts>=3`, [rankedEngines]);
     const {rows:[job]} = await client.query(`
       WITH pending AS (
@@ -114,7 +114,7 @@ export async function leaseMatch(db) {
           (status='queued' OR (status='running' AND lease_until < now()))
         ORDER BY queued_at LIMIT 1 FOR UPDATE SKIP LOCKED
       )
-      UPDATE matches m SET status='running',attempts=m.attempts+1,lease_token=$2,
+      UPDATE matches m SET opening_round=NULL,status='running',attempts=m.attempts+1,lease_token=$2,
         lease_until=now()+interval '60 seconds'
       FROM pending WHERE m.id=pending.id RETURNING m.id,m.kind,m.system_opponent,m.seed,m.season,m.engine_version,m.ranking_mode,m.round_count,m.lease_token,m.attempts`,
     [rankedEngines,randomUUID()]);
@@ -160,7 +160,7 @@ export async function settle(db, job, result) {
     const before=points ? null : await rankState(client,match.season,users);
     const changed = await client.query(`
       UPDATE matches SET status='completed',winner_slot=$3,rounds=$4::jsonb,replay=$5,
-        completed_at=clock_timestamp(),lease_token=NULL,lease_until=NULL
+        completed_at=clock_timestamp(),opening_round=NULL,lease_token=NULL,lease_until=NULL
       WHERE id=$1 AND lease_token=$2 AND status='running' AND lease_until >= clock_timestamp()`,
     [job.id,job.lease_token,result.winner,JSON.stringify(result.summary),Buffer.from(result.replay)]);
     if (!changed.rowCount) return false;
@@ -194,7 +194,7 @@ export async function settle(db, job, result) {
 
 export async function failMatch(db, job) {
   const status = job.attempts >= 3 ? 'invalid' : 'queued';
-  await db.query(`UPDATE matches SET status=$3,lease_token=NULL,lease_until=NULL,
+  await db.query(`UPDATE matches SET status=$3,opening_round=NULL,lease_token=NULL,lease_until=NULL,
     completed_at=CASE WHEN $3='invalid' THEN now() END WHERE id=$1 AND lease_token=$2 AND status='running'`,
   [job.id,job.lease_token,status]);
 }

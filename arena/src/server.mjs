@@ -17,7 +17,8 @@ import {digest,HttpError,parseStrategy,strategyData,uuid} from './validation.mjs
 import {ownedTank,createTank,saveVersion,trimHistory,listDrafts,saveDraft,bindDraft,getLoadout,submitStrategy} from './garage.mjs';
 import {createChallenge,leaderboard,practiceOpponent} from './ranking.mjs';
 import {simulate} from './simulation.mjs';
-import {createPracticeBatch,sendPracticeBatch,withPracticeSlot} from './practice-batches.mjs';
+import {sendReplay} from './replay-response.mjs';
+import {createPracticeBatch,sendPracticeBatch,streamPracticeBatch,withPracticeSlot} from './practice-batches.mjs';
 import {historyView,listPersonalHistory,sendPersonalReplay,participantTables} from './personal-history.mjs';
 import {COMPATIBLE_RULE_VERSIONS,LEGACY_EXAMPLE,RULE_VERSION,AI_PROMPT,RULE_TEXT,EXAMPLE} from './strategy-spec.mjs';
 import {publishedSchema} from './published-schema.mjs';
@@ -31,7 +32,7 @@ const assets = new Map([
   ...['crown.mjs','crown-view.mjs','setup.mjs','crown.css','library.mjs','skins.mjs','skin-picker.mjs','strategy-label.mjs','art-dawn.webp','art-frost.webp','art-forge.webp'].map(name=>['/'+name,name]),
   ['/style.css','style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],['/trio-score.mjs','trio-score.mjs'],['/match-view.mjs','match-view.mjs'],
   ['/strategy-error.mjs','strategy-error.mjs'],['/replay-effects.mjs','replay-effects.mjs'],['/replay-render.mjs','replay-render.mjs'],
-  ['/video-download.mjs','video-download.mjs'],['/replay-audio.mjs','replay-audio.mjs'],
+  ['/live-battle.mjs','live-battle.mjs'],['/video-download.mjs','video-download.mjs'],['/replay-audio.mjs','replay-audio.mjs'],
   ['/history-stats.mjs','history-stats.mjs'],
   ['/training-api','training-api.txt'],['/ai-workflow.mjs','ai-workflow.mjs'],
   ...['engine','strategy-spec','validate','validate-schema','release'].map(name=>[`/generated/${name}.mjs`,`generated/${name}.mjs`])
@@ -301,11 +302,20 @@ async function route(req,res) {
     if (!videoPath[2] && method==='GET') return json(res,await videoInfo(pool,user.id,videoPath[1]));
     if (!videoPath[2] && method==='DELETE') return json(res,await cancelVideo(pool,user.id,videoPath[1]));
   }
+  const opening=path.match(/^\/api\/challenges\/([^/]+)\/opening$/);
+  if(opening && method==='GET'){
+    const {rows:[row]}=await pool.query(`SELECT m.opening_round FROM matches m JOIN entries e ON e.match_id=m.id
+      WHERE m.id=$1 AND e.user_id=$2 AND m.status='running' AND m.lease_until>=clock_timestamp()`,[requiredId(opening[1]),user.id]);
+    if(!row?.opening_round)return json(res,null);
+    return sendReplay(res,row.opening_round);
+  }
   if (path==='/api/loadout' && method==='GET') return json(res,await getLoadout(pool,user.id,Boolean(toolUser)||url.searchParams.get('summary')==='1'));
   if (method==='POST' || method==='DELETE') await throttle('write:'+user.id,30);
   if (path==='/api/colors' && method==='POST') return json(res,{colors:await saveColors(pool,user.id,await requestJson(req))});
   if (path==='/api/practice/batches' && method==='POST') {
-    return sendPracticeBatch(res,await createPracticeBatch(pool,user.id,await requestJson(req)));
+    const body=await requestJson(req);
+    if(req.headers.accept==='application/x-ndjson')return streamPracticeBatch(res,pool,user.id,body,/\bgzip\b(?!\s*;\s*q=0(?:\.0*)?(?:\s*,|$))/i.test(req.headers['accept-encoding']??''));
+    return sendPracticeBatch(res,await createPracticeBatch(pool,user.id,body));
   }
   if (path==='/api/ai-key') {
     if (method==='GET') return json(res,await aiKeyStatus(pool,user.id));

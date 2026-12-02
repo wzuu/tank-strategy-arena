@@ -5,12 +5,11 @@ import {navigateTo} from './arena-navigation-browser.mjs';
 export async function playSample(page){
   const explicit=page.locator('#samplePractice');
   await page.locator('body.signed-in').waitFor();
-  await (await explicit.isVisible()?explicit:page.locator('#runSimulation')).click();
+  await explicit.click();
 }
 
 // The caller has opened a ranked replay as a signed-in player.
 export async function testNextPractice(page) {
-  const next=page.getByRole('button',{name:'开始下一局',exact:true,includeHidden:true});
   const path='**/api/practice';
   const requests=[];
   let releaseSecond;
@@ -32,51 +31,23 @@ export async function testNextPractice(page) {
         players:[replay.players[0],name(index),replay.players[2]],rounds:[{...round,frames,winner:[0,1,null][(index-1)%3]}]}}});
     } finally { await response.dispose(); }
   }
-  const seekEnd=()=>page.locator('#seek').evaluate(input=>{
-    input.value=input.max;
-    input.dispatchEvent(new Event('input',{bubbles:true}));
-  });
-  async function finished(index) {
-    await page.waitForFunction(opponent=>document.querySelectorAll('#battleNames strong')[1]?.textContent===opponent &&
-      !document.getElementById('nextPractice').hidden && !document.getElementById('nextPractice').disabled,name(index));
-  }
-  assert.equal(await page.locator('#round option').count(),3);
-  await seekEnd();
-  assert.equal(await next.isVisible(),false);
+  const enter=async()=>{await page.goto(new URL('/simulation',page.url()).href);await playSample(page);};
   await page.route(path,simulate);
-  try {
-    await page.goto(new URL('/simulation',page.url()).href);
-    await playSample(page);
-    await finished(1);
-    await page.getByText('榜单对手不足，已用内置策略补足',{exact:true}).waitFor();
-    await page.locator('#play').click();
-    await finished(1);
-    assert.equal(requests.length,1);
-    await next.click();
-    await page.locator('#nextPractice:disabled').waitFor();
-    await next.evaluate(button=>button.click());
-    releaseSecond();
-    await finished(2);
-    assert.equal(requests.length,2);
-    assert.deepEqual(requests[0],{source:JSON.stringify(EXAMPLE)});
-    assert.deepEqual(requests[1],requests[0]);
-
-    const source=JSON.stringify(EXAMPLE);
-    await next.click();await finished(3);
-    await next.click();
-    await page.getByText('练习场正忙，请稍后重试。',{exact:true}).waitFor();
-    await next.click();
-    await finished(5);
-    assert.deepEqual(requests.slice(2),[{source},{source},{source}]);
-    assert.equal(await page.locator('#round option').count(),1);
-
+  try{
+    await enter();await page.locator('#battleEnd').waitFor();
+    assert.equal(await page.locator('#play').isVisible(),false);
+    assert.match(await page.locator('#battleRows').innerText(),/第 1 局/);
+    assert.match(await page.locator('#battleTotals').innerText(),/示例对手/);
+    await page.locator('#battleLeave').click();assert.equal(new URL(page.url()).pathname,'/');
+    await enter();releaseSecond();await page.locator('#battleEnd').waitFor();
+    assert.match(await page.locator('#battleTotals').innerText(),/榜首 2/);
+    await enter();await page.locator('#battleEnd').waitFor();
+    await enter();await page.getByText('练习场正忙，请稍后重试。',{exact:true}).waitFor();
+    await playSample(page);await page.locator('#battleEnd').waitFor();
+    assert.ok(requests.length===5 && requests.every(r=>r.source===JSON.stringify(EXAMPLE)));
     await navigateTo(page,'/history');
-    await page.locator('#history button').first().click();
-    await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3);
-    await seekEnd();
-    assert.equal(await next.isVisible(),false);
-  } finally {
-    releaseSecond();
-    await page.unroute(path,simulate);
-  }
+    await page.locator('#history article button').first().click();
+    await page.locator('#historyPlayer #replayControls').waitFor();
+    assert.equal(await page.locator('#battleEnd').isVisible(),false);
+  }finally{releaseSecond();await page.unroute(path,simulate);}
 }

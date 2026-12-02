@@ -6,8 +6,8 @@ import {runBotSchedule} from './bot-schedule.mjs';
 import {simulate} from './simulation.mjs';
 import {runSimulationQueue} from './simulation-queue.mjs';
 
-export function simulateJob(job) {
-  return simulate(new URL('./run-match.mjs',import.meta.url),{entries:job.entries,seed:job.seed,engine_version:job.engine_version,round_count:job.round_count});
+export function simulateJob(job,onOpening) {
+  return simulate(new URL('./run-match.mjs',import.meta.url),{entries:job.entries,seed:job.seed,engine_version:job.engine_version,round_count:job.round_count,preview:Boolean(onOpening)},onOpening);
 }
 async function run() {
   const stop=new AbortController();
@@ -29,7 +29,9 @@ async function run() {
       }
       const started = Date.now();
       try {
-        const result = await simulateJob(job);
+        const result = await simulateJob(job,opening=>pool.query(
+          "UPDATE matches SET opening_round=$3 WHERE id=$1 AND lease_token=$2 AND status='running' AND lease_until>=clock_timestamp()",
+          [job.id,job.lease_token,Buffer.from(opening)]));
         const settled = await settle(pool,job,result);
         console.log(JSON.stringify({event:settled ? 'match_completed' : 'lease_expired',match:job.id,ms:Date.now()-started}));
       } catch {

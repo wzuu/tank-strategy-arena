@@ -129,8 +129,15 @@
                   <p id="captureStatus" class="capture-status" hidden></p>
                 </div>
                 <div class="stage" id="stage">
+                    <div id="battleTools" class="battle-tools" hidden>
+                      <button id="battleSpeed" aria-label="切换对战倍速">1×</button>
+                      <button id="battleMute" aria-label="静音"><svg aria-hidden="true" class="ic"><use href="#battle-sound"></use></svg></button>
+                      <button id="openBattleSettings" aria-label="对战设置"><svg viewBox="0 0 24 24" aria-hidden="true" class="ic"><path d="M4 7h10m4 0h2M4 17h3m4 0h9" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="7" r="2.5" stroke="currentColor" fill="none"/><circle cx="9" cy="17" r="2.5" stroke="currentColor" fill="none"/></svg></button>
+                    </div>
                   <div class="canvas-wrap">
                     <canvas id="battle" width="836" height="532" aria-label="坦克对战画面"></canvas>
+                    <strong id="battleCall" class="battle-call" role="status" hidden></strong>
+                    <div id="battleEnd" class="battle-end" role="status" hidden><span>全场结束</span><strong id="battleVerdict"></strong><p id="battleTotals"></p><small id="battleChange"></small><button type="button" id="battleLeave">返回大厅</button></div>
                     <div id="rankWaiting" class="rank-wait" hidden>
                       <div id="waitTeams" class="wait-teams" hidden aria-label="本场对阵">
                         <strong id="waitOwn"></strong><span aria-hidden="true">VS</span><strong id="waitOpponent"></strong><strong id="waitThird" hidden></strong>
@@ -139,7 +146,7 @@
                       <div class="wait-pulse" aria-hidden="true"><i></i><i></i><i></i></div>
                       <p id="waitDetail" class="hint" hidden></p>
                       <div class="wait-actions">
-                        <button id="waitRetryReplay" type="button" hidden>重新加载本场回放</button>
+                        <button id="waitRetryReplay" type="button" hidden>重新加载本场对战画面</button>
                         <button id="waitRetryMatch" type="button" hidden>重新发起排位</button>
                         <a id="waitHistory" data-route href="/history" hidden>前往对战历史</a>
                       </div>
@@ -151,6 +158,7 @@
                     <button type="button" class="btn primary batch-next" id="repeatBatch" hidden>再练十局</button>
                   </div>
                 </div>
+                <aside id="battleLedger" hidden><header><h2>对局记录</h2><output id="battleCount"></output></header><ol id="battleRows"></ol></aside>
                 <div class="replay-controls" aria-label="战场工具栏" id="replayControlsBar">
                   <button type="button" class="btn active keep" id="play" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>播放</span></button>
                   <button type="button" class="btn keep" id="replayMore" aria-expanded="false" aria-controls="replayControls" aria-label="展开回放控件"><svg class="ic" aria-hidden="true"><use href="#i-more"></use></svg></button>
@@ -330,9 +338,18 @@
     <p id="setupCreateError" class="editor-error" role="alert"></p><div class="action-group editor-actions"><button type="button" id="setupCancel">取消</button><button class="primary">创建</button></div>
   </form>
 </dialog>
-<dialog id="sessionDialog" aria-labelledby="sessionTitle">
-  <header class="m-hd"><h2 id="sessionTitle">账号</h2><form method="dialog"><button type="submit" autofocus>关闭</button></form></header>
-  <div class="m-bd">
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<symbol id="battle-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M15 8q5 4 0 8m3-11q8 7 0 14" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+<symbol id="battle-silent" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="m16 9 6 6m0-6-6 6" stroke="currentColor" stroke-width="2"/></symbol></defs></svg>
+<dialog id="battleSettings" class="commander-dialog" aria-labelledby="settingsTitle">
+<header><h2 id="settingsTitle">对战设置</h2><form method="dialog"><button class="dialog-x" aria-label="关闭">×</button></form></header>
+<div class="commander-body"><label>默认倍速<select id="defaultSpeed"><option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option></select></label>
+<label>默认音量 <output id="defaultPercent" for="defaultVolume"></output><input id="defaultVolume" type="range" min="0" max="100"></label>
+<label><input type="checkbox" id="defaultMute"> 默认静音</label><button type="button" id="saveBattleSettings">保存设置</button></div>
+</dialog>
+<dialog class="commander-dialog" id="sessionDialog" aria-labelledby="sessionTitle">
+  <header><h2 id="sessionTitle">我的账号</h2><form method="dialog"><button type="submit" class="dialog-x" aria-label="关闭" autofocus>×</button></form></header>
+  <div class="commander-body"><strong id="accountIdentity"></strong><button id="accountSettings" type="button">对战设置</button>
     <button id="accountLogout" type="button">退出登录</button>
     <p id="sessionFeedback" role="status"></p>
   </div>

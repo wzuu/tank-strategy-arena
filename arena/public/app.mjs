@@ -1,3 +1,4 @@
+import {battleSpeeds as speeds,liveBattle,receivePractice} from './live-battle.mjs';
 import {loadoutLabel} from './strategy-label.mjs';
 import {initSetup} from './setup.mjs';
 import {crownLobby} from './crown.mjs';
@@ -311,11 +312,11 @@ function systemMatchLabel(match) {
 function showRankWaiting(match) {
   const layer=$('rankWaiting');
   const pending=match?.status==='queued' || match?.status==='running';
-  const loading=match?.status==='completed' && match.has_replay && !isLivePlayer();
+  const loading=match?.status==='completed' && match.has_replay && (!isLivePlayer() || replayFailure?.id===match.id);
   let mode='';
   if(route==='/') {
     if(submittingChallenge) mode='prepare';
-    else if(pending) mode=match.status;
+    else if(pending && !isLivePlayer()) mode=match.status;
     else if(match?.status==='invalid') mode='invalid';
     else if(loading) mode=replayFailure?.id===match.id?'replay-error':'replay';
   }
@@ -323,8 +324,8 @@ function showRankWaiting(match) {
   if(!mode) return;
   layer.dataset.state=mode;
   const long=pending && waitingSince && Date.now()-waitingSince>=10000;
-  const title={prepare:'正在准备对战',queued:'对阵已确定，等待模拟',running:'正在模拟对战',replay:'正在加载本场回放',
-    invalid:'本场模拟失败','replay-error':'本场回放加载失败'}[mode];
+  const title={prepare:'正在准备对战',queued:'对阵已确定，等待模拟',running:'正在模拟对战',replay:'正在加载本场对战画面',
+    invalid:'本场模拟失败','replay-error':'本场对战画面加载失败'}[mode];
   if($('waitTitle').textContent!==title) text('waitTitle',title);
   const names=mode!=='prepare' && match?.tank_name && match?.opponent;
   $('waitTeams').hidden=!names;
@@ -348,7 +349,7 @@ function showRankWaiting(match) {
   $('waitRetryReplay').hidden=mode!=='replay-error';
 }
 function showChallenge() {
-  const match=state.challenge;
+  const match=dismissed(state.challenge)?null:state.challenge;
   const {tank,version}=state.loadout ?? {};
   const pending=Boolean(unfinished(match));
   const complete=match?.status==='completed';
@@ -404,7 +405,7 @@ function showChallenge() {
   else if (complete) {
     const opponent=systemMatchLabel(match)?'':' · '+match.opponent;
     const count=match.round_count ?? match.rounds?.length;
-    message=label+opponent+(finished?'，已结算。':isLivePlayer()?'，正在播放'+(count?' '+count+' 局':'')+'回放。':'，回放已就绪。');
+    message=label+opponent+(finished?'，已结算。':isLivePlayer()?'，对战中'+(count?' · 共 '+count+' 局':'')+'。':'，对战画面已就绪。');
   }
   if(finished && !submittingChallenge) {
     const {score,result}=matchResult(match);
@@ -461,6 +462,7 @@ function rememberChallenge(match) {
     progressError='';
     waitingSince=0;
   }
+  if(match?.status==='invalid' && isLivePlayer()){clearPlayer();views.delete('/');liveId=null;}
   state.challenge=match;
   if(unfinished(match) && !waitingSince) waitingSince=Date.parse(match.queued_at) || Date.now();
   try {
@@ -559,6 +561,7 @@ async function initAccount() {
   document.body.classList.toggle('signed-in',Boolean(user));
   document.body.classList.toggle('signed-out',!user);
   // Desktop keeps the account button in the action bar; phones show a round avatar.
+  text('accountIdentity',user?.nickname??'');
   buttonLabel('sessionLink',user?user.nickname:'登录');
   $('appAvatar').hidden=!user;
   $('logout').hidden=!user;
@@ -586,7 +589,6 @@ async function initAccount() {
 const scoreboard=initScoreboard();
 const canvas=$('battle');
 const ctx=canvas.getContext('2d');
-const speeds=[1,1.5,2,3];
 let speedIndex=0;
 let animation=0;
 let replayTime=null,replayMs=0;
@@ -596,7 +598,13 @@ let battleState='';
 let practiceSource=null;
 let practicePending=false;
 let activeBatch=null;
-let batchRequest=null;
+let batchRequest=null,practiceStream=null,simulationVisit=0;
+const director=liveBattle({audio:replayAudio,next:playBatchRound,finished:()=>{if(isLivePlayer())finishLiveMatch();},
+  leave:()=>{
+    if(isLivePlayer()){writeStored('dismissed',liveId);views.delete('/');}
+    clearPlayer();navigate('/');showChallenge();
+  }});
+function dismissed(match){return Boolean(match?.id && readStored('dismissed')===match.id);}
 const pages=new Map([
   ['/',{id:'arenaPage',host:'arenaPlayer'}],
   ['/setup',{id:'setupPage'}],['/simulation',{id:'simulationPage',host:'simulationPlayer'}],['/modes',{id:'modesPage'}],['/tanks',{id:'tankPage'}],
@@ -633,6 +641,7 @@ function finishLiveMatch() {
   refreshBoard().catch(error=>text('boardStatus',error.message));
 }
 function clearPlayer() {
+  director.reset();
   document.body.removeAttribute('data-playing-round');
   stop();
   replayAudio.setRound(null);
@@ -660,24 +669,31 @@ function clearPlayer() {
 function desktopLobby(){return location.pathname==='/' && matchMedia('(min-width:960px)').matches;}
 async function openLiveMatch() {
   const match=state.challenge;
-  if (desktopLobby() || route!=='/' || match?.status!=='completed' || !match.has_replay || isLivePlayer() ||
-    loadingLive===match.id || replayFailure?.id===match.id) return;
+  const partial=match?.status==='running';
+  if(desktopLobby() || route!=='/' || dismissed(match) || (!partial && !(match?.status==='completed' && match.has_replay)) ||
+    (isLivePlayer() && (partial || !state.clip.provisional)) || loadingLive===match.id || replayFailure?.id===match.id)return;
   const user=state.user;
   loadingLive=match.id;
   try {
-    const clip=await api('/api/matches/'+match.id+'/replay','GET',undefined,AbortSignal.timeout(45000));
+    const clip=await api(partial?'/api/challenges/'+match.id+'/opening':'/api/matches/'+match.id+'/replay','GET',undefined,AbortSignal.timeout(45000));
     if (state.user!==user || state.challenge?.id!==match.id || desktopLobby() || route!=='/') return;
+    if(!clip || state.challenge?.status==='invalid' || dismissed(state.challenge))return;
+    if(!Array.isArray(clip.rounds) || !clip.rounds.length || clip.rounds.some(r=>!r.frames?.length))
+      throw new Error('对局数据尚不可用。');
+    if(isLivePlayer() && state.clip.provisional && !partial){
+      state.clip.rounds=clip.rounds;state.clip.provisional=false;clipMatch=match;
+      director.update(true,rankingChange(match));showChallenge();return;
+    }
+    clip.provisional=partial;clip.total=match.round_count??clip.rounds.length;
     const saved=readStored('progress');
     const resume=saved?.id===match.id?saved:{};
-    if(!Array.isArray(clip.rounds) || !clip.rounds.length || clip.rounds.some(r=>!r.frames?.length))
-      throw new Error('回放数据尚不可用。');
     liveId=match.id;
     liveFinished=Boolean(resume.finished);
     loadClip(clip,'排位回放',systemMatchLabel(match),null,null,resume,match);
     showChallenge();
   } catch(error) {
     if (state.user===user && state.challenge?.id===match.id && route==='/') {
-      liveId=null;
+      if(partial)return;
       replayFailure={id:match.id,message:error.message};
       showChallenge();
     }
@@ -699,7 +715,12 @@ function mountRoute(path) {
   const page=pages.get(path);
   if (!page || path===route) return;
   if (route) {
-    if (state.clip) views.set(route,{clip:state.clip,label:clipLabel,status:clipStatus,source:practiceSource,batch:activeBatch,position:position(),match:clipMatch});
+    if(route==='/simulation'){
+      simulationVisit++;
+      practiceStream?.abort();practiceStream=null;state.batchPending=false;practicePending=false;batchRequest=null;
+      for(const id of ['runSimulation','samplePractice','repeatSample','nextPractice'])$(id).disabled=false;
+    }
+    if (state.clip && route!=='/simulation') views.set(route,{clip:state.clip,label:clipLabel,status:clipStatus,source:practiceSource,batch:activeBatch,position:position(),match:clipMatch});
     savePosition();
     for (const modal of document.querySelectorAll('.collection-dialog[open]')) modal.close();
     if (route==='/workbench' || route==='/setup') aiWorkflow.reset();
@@ -728,7 +749,7 @@ function mountRoute(path) {
     host.append($('practice'));
     const previous=views.get(path);
     host.hidden=path!=='/' && !previous;
-    if (previous && !(path==='/' && desktopLobby())) loadClip(previous.clip,previous.label,previous.status,previous.source,previous.batch,previous.position,previous.match);
+    if (previous && !(path==='/' && (desktopLobby() || dismissed(state.challenge) || previous.match?.id!==state.challenge?.id))) loadClip(previous.clip,previous.label,previous.status,previous.source,previous.batch,previous.position,previous.match);
   }
   if(path==='/setup')openSetup();
   if(['/workbench','/tanks'].includes(path))refreshLibrary();
@@ -763,8 +784,13 @@ function draw() {
   const round=clip?.rounds[state.round];
   const frame=round?.frames[state.frame];
   const effect=currentReplayEffect();
-  paintBattle(ctx,canvas.width,canvas.height,round,frame,state.clip?.players,effect,state.clip?.colors);
-  if (!frame) return;
+  if(director.active){
+    const width=Math.max(836,Math.round(canvas.clientWidth*Math.min(window.devicePixelRatio||1,2)));
+    if(canvas.width!==width){canvas.width=width;canvas.height=Math.round(width*532/836);}
+  }else if(canvas.width!==836){canvas.width=836;canvas.height=532;}
+  paintBattle(ctx,canvas.width,canvas.height,round,frame,state.clip?.players,effect,state.clip?.colors,
+    director.active?Math.max(1,Math.min(1.85,640/(canvas.clientWidth || 836))):1);
+  if (!frame || director.active) return;
   $('seek').value=state.frame;
   text('clock',clockTime(frame.tick));
   if (!state.clip) return;
@@ -803,29 +829,26 @@ function start() {
   if(state.clip)document.body.setAttribute('data-playing-round','');
   if (!state.clip || animation) return;
   const round=state.clip.rounds[state.round];
-  if (replayMs>=replayTime.durationMs) {
+  if (!director.active && replayMs>=replayTime.durationMs) {
     state.frame=0;
     replayMs=0;
     for (const id of ['nextPractice','nextBatchRound','repeatBatch']) $(id).hidden=true;
   }
   const speed=speeds[speedIndex];
   replayAudio.seek(replayTime.tickAt(replayMs));
-  const startTime=performance.now()-replayMs/speed;
+  let last=performance.now();
   const render=now=>{
-    replayMs=Math.min(replayTime.durationMs,Math.max(0,(now-startTime)*speed));
+    const elapsed=Math.max(0,now-last);last=now;
+    const next=Math.min(replayTime.durationMs,replayMs+(director.active?director.speed*Math.min(200,elapsed):speed*elapsed));
+    replayMs=director.active?director.frame(now,replayMs,next):next;
     const tick=replayTime.tickAt(replayMs);
     while(state.frame+1<round.frames.length && round.frames[state.frame+1].tick<=tick+.00001) state.frame++;
     draw();
     replayAudio.advance(tick);
-    if(replayMs<replayTime.durationMs) animation=requestAnimationFrame(render);
+    if(replayMs<replayTime.durationMs || (director.active && director.holding)) animation=requestAnimationFrame(render);
     else {
       stop(false);
-      if (isLivePlayer()) {
-        if (state.round+1<state.clip.rounds.length) {
-          pickRound(state.round+1);
-          start();
-        } else finishLiveMatch();
-      }
+      if(director.active)director.endRound();
     }
   };
   buttonLabel('play','暂停','pause');
@@ -840,6 +863,7 @@ function pickRound(index) {
   text('roundLabel','第 '+(index+1)+' / '+state.clip.rounds.length+' 局');
   const round=state.clip.rounds[index];
   replayTime=createReplayTimeline(round);
+  if(director.active){director.round(index,round);director.timing(replayTime,0);}
   replayAudio.setRound(round);
   replayMs=0;
   $('seek').max=round.frames.length-1;
@@ -863,6 +887,10 @@ function loadClip(clip,label,status='',source=null,batch=null,position={},match=
   practiceSource=source;
   activeBatch=batch;
   state.clip=clip;
+  if(route==='/simulation' || isLivePlayer()){
+    director.begin(clip,clip.total??clip.rounds.length,match?.slot??0,!clip.provisional,isLivePlayer() && !clip.provisional?rankingChange(match):'');
+    $('rankWaiting').hidden=true;
+  }
   $('repeatSample').hidden=route!=='/simulation';
   $('replayLabel').hidden=false;
   $('replayControls').hidden=false;
@@ -873,7 +901,7 @@ function loadClip(clip,label,status='',source=null,batch=null,position={},match=
   text('modeBadge',historical?'回放中':'练习');
   $('batchResults').hidden=!batch;
   $('batchRounds').replaceChildren();
-  if (batch) {
+  if (batch && !director.active) {
     text('batchScore','十局练习 · '+practiceScore(clip.rounds));
     for (const [index,round] of clip.rounds.entries()) {
       const button=document.createElement('button');
@@ -890,7 +918,11 @@ function loadClip(clip,label,status='',source=null,batch=null,position={},match=
   replayMs=Number.isFinite(position.replayMs)?Math.max(0,Math.min(replayTime.durationMs,position.replayMs)):
     replayTime.timeAt(clip.rounds[state.round].frames[state.frame].tick);
   draw();
-  if (position.playing!==false) start();
+  if(director.active){
+    director.timing(replayTime,replayMs);
+    if(replayMs>=replayTime.durationMs && (liveFinished || position.finished || position.playing===false))director.endRound();
+    else start();
+  }else if(position.playing!==false)start();
 }
 function previewArena() {
   previewStarted=true;
@@ -927,7 +959,7 @@ async function requestClip(path,method,value,timeout=45000) {
   }
 }
 async function startBatch(choice) {
-  if (state.batchPending) return;
+  if (state.batchPending || practicePending) return;
   if (!choice?.tank || !choice.version) {
     text('battleStatus','请先在坦克管理中绑定策略。');
     return;
@@ -937,28 +969,34 @@ async function startBatch(choice) {
   }
   $(pages.get(route).host).hidden=false;
   state.batchPending=true;
-  $('repeatBatch').disabled=true;
-  text('battleStatus','正在模拟十局。');
-  try {
-    const result=await requestClip('/api/practice/batches','POST',batchRequest,330000);
-    if (!result) return;
+  const request=new AbortController(),locked={...choice};practiceStream=request;
+  const timeout=setTimeout(()=>request.abort(new Error('练习连接超时。')),330000);
+  text('battleStatus','正在准备第一局…');
+  try{
+    const result=await receivePractice(batchRequest,request.signal,record=>{
+      if(practiceStream!==request)return;
+      if(!record.index){
+        loadClip({players:record.players,colors:record.colors,rounds:[record.round],total:record.total,provisional:true},'模拟对战','',null,locked);
+      }else{
+        state.clip.rounds.push(record.round);director.update(false);
+      }
+    });
+    if(practiceStream!==request)return;
     batchRequest=null;
-    const locked={tank:result.tank_id ?? choice.tank,version:result.strategy_id ?? choice.version};
-    loadClip(result.replay,'十局练习',result.fallback?'榜单对手不足，已用内置策略补足':'',null,locked,{},result);
-    $('practice').scrollIntoView({block:'start'});
-    $('play').focus({preventScroll:true});
+    if(result.replay)loadClip(result.replay,'模拟对战','',null,locked);
+    else{state.clip.provisional=false;director.update(true);}
     refreshHistory().catch(error=>text('historyStatus',error.message));
-  } catch(error) {
-    const message=error.message+' 可重试本次练习。';
-    text('battleStatus',message);
-  } finally {
-    state.batchPending=false;
-    $('repeatBatch').disabled=false;
+  }catch(error){
+    if(practiceStream!==request)return;
+    clearPlayer();text('battleStatus',error.message+' 可重试本次练习。');
+  }finally{
+    clearTimeout(timeout);
+    if(practiceStream===request){practiceStream=null;state.batchPending=false;}
   }
 }
 async function practice(source) {
-  if (practicePending || source===null) return;
-  practicePending=true;
+  if (practicePending || state.batchPending || source===null) return;
+  const pending=Symbol();practicePending=pending;
   $(pages.get(route).host).hidden=false;
   const buttons=['runSimulation','samplePractice','repeatSample','nextPractice'];
   if (!state.clip) buttons.push('play');
@@ -966,25 +1004,27 @@ async function practice(source) {
   text('battleStatus','正在模拟练习。');
   try {
     const result=await requestClip('/api/practice','POST',{source});
-    if (result) loadClip(result.replay,result.fallback?'示例练习':'榜首练习',
-      result.fallback?'榜单对手不足，已用内置策略补足':'',source);
+    if (result) loadClip(result.replay,'模拟对战','',source);
   } catch(error) {
     text('battleStatus',error instanceof TypeError?'无法连接练习服务，请重试。':error.message);
   } finally {
-    practicePending=false;
-    for (const id of buttons) $(id).disabled=false;
-    $('play').disabled=!state.clip;
+    if(practicePending===pending){
+      practicePending=false;
+      for(const id of buttons)$(id).disabled=false;
+      $('play').disabled=!state.clip;
+    }
   }
 }
 
 function samplePractice() {
+  if(route!=='/simulation')navigate('/simulation');
   return practice(JSON.stringify(EXAMPLE));
 }
 bind('samplePractice','click',samplePractice,'battleStatus');
 bind('repeatSample','click',samplePractice,'battleStatus');
 bind('nextPractice','click',()=>practice(practiceSource),'battleStatus');
 bind('nextBatchRound','click',()=>playBatchRound(state.round+1),'battleStatus');
-bind('repeatBatch','click',()=>startBatch(activeBatch),'battleStatus');
+bind('repeatBatch','click',()=>{const choice=activeBatch;navigate('/simulation');return startBatch(choice);},'battleStatus');
 // Mobile: replay controls stay collapsed until the player asks for the full set.
 bind('replayMore','click',()=>{
   const bar=$('replayControlsBar');
@@ -998,7 +1038,7 @@ bind('arenaPractice','click',()=>{
   if (!state.user) return showLogin();
   const selected=selectedLoadout();
   if (!selected) return navigate('/setup');
-  return startBatch(selected);
+  navigate('/simulation');return startBatch(selected);
 },'queueStatus');
 bind('play','click',()=>animation?stop():start(),'battleStatus');
 bind('speed','click',()=>{
@@ -1032,7 +1072,7 @@ bind('seek','input',e=>{
   const round=state.clip.rounds[state.round];
   replayMs=state.frame===round.frames.length-1?replayTime.durationMs:replayTime.timeAt(round.frames[state.frame].tick);
   draw();
-  if (isLivePlayer() && state.round===state.clip.rounds.length-1 && state.frame===Number($('seek').max)) finishLiveMatch();
+
 },'battleStatus');
 async function login(e) {
   e.preventDefault();
@@ -1226,7 +1266,20 @@ const crown=crownLobby({state,navigate,dismissSetup,login:showLogin,startRank:()
   if(!state.loadout?.version){navigate('/setup');return;}
   if(!unfinished(state.challenge))void submitChallenge();
 },startSim:runSimulation});
-function runSimulation(){return state.loadout?.version?startBatch(selectedLoadout()):samplePractice();}
+async function runSimulation(){
+  if(batchRequest)return startBatch(batchRequest);
+  const visit=simulationVisit;
+  try{
+    const loadout=state.user && (!loadoutReady || state.loadoutError)
+      ?await api('/api/loadout?summary=1','GET',undefined,AbortSignal.timeout(12000)):state.loadout;
+    if(route!=='/simulation' || visit!==simulationVisit)return;
+    return loadout?.version?startBatch({tank:loadout.tank.id,version:loadout.version.id}):samplePractice();
+  }catch(error){
+    if(route==='/simulation' && visit===simulationVisit){
+      $('simulationPlayer').hidden=false;text('battleStatus',readFailure('出战策略读取',error));
+    }
+  }
+}
 bind('runSimulation','click',runSimulation,'battleStatus');
 $('guestPrompt').onclick=()=>navigator.clipboard.writeText(trainingPrompt(location.origin)).then(()=>text('accountFeedback','已复制公开接入说明。'),()=>text('accountFeedback','复制失败，请直接打开提示词。'));
 const stats=initHistoryStats(api,state);

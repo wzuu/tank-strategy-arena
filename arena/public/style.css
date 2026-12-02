@@ -703,3 +703,77 @@ body.signed-out #appShell{display:none}
  .room-content{display:contents}
  .room-content>.card{margin-bottom:12px}
 }
+
+/* Active combat uses the viewport for the field and the seated player's round log. */
+body[data-live-battle] #practice>:not(#stage,#battleLedger),
+body[data-live-battle] #practice .canvas-wrap>:is(#replayLabel,#nextPractice,#repeatBatch,#nextBatchRound),
+body[data-live-battle] :is(#simulationPage>.page-heading,#arenaPage>.hero-panel,#arenaPage>.rank-feedback,#arenaPage>.setup-invite,#arenaPage>.dashboard>.dashboard-side,#mobileRulesChange){display:none!important}
+body[data-live-battle] #simulationPage,body[data-live-battle] #arenaPage{max-width:1520px;width:100%;margin-inline:auto}
+body[data-live-battle] #practice{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,24%);align-items:start;gap:clamp(10px,1.3vw,22px);padding:0}
+body[data-live-battle] #arenaPage>.dashboard{display:block}
+body[data-live-battle] #stage{display:block;aspect-ratio:auto;height:auto;padding:0;border:0;background:transparent}
+body[data-live-battle] #stage .canvas-wrap{width:100%;max-width:calc((100dvh - 210px)*1.57);margin:auto;padding:0;background:#142c33;border:1px solid #6d7a70;border-radius:5px;box-shadow:0 8px 30px #07181c44}
+body[data-live-battle] #battle{background:#192c31;border-radius:0}
+#battleLedger{padding:12px 16px;border:1px solid #526769;background:linear-gradient(150deg,#213e46,#112730);color:#e9e4d3;border-radius:4px}
+#battleLedger header{display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid #917e56}
+#battleLedger h2{color:#f0d79e;font-size:18px;margin:0}
+#battleCount{font:12px var(--mono);color:#d4cebc}
+#battleRows{list-style:none;padding:0;margin:0;max-height:calc(100dvh - 235px);overflow:auto;scrollbar-width:thin;scrollbar-color:#637875 transparent}
+#battleRows li{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:2px 10px;padding:9px 3px;border-bottom:1px solid #80939338;color:#adc1c1;font-size:12px}
+#battleRows li:last-child{border:0}
+#battleRows strong{font-size:13px;color:#e6ece9}#battleRows span{text-align:right;overflow-wrap:anywhere}
+#battleRows small{grid-column:1/-1;color:#c4d1cf;line-height:1.5;overflow-wrap:anywhere}
+#battleRows li[aria-current]{box-shadow:inset 2px 0 #dab975;padding-left:9px;background:#d4b57415}
+#battleRows li[aria-current] span{color:#ffe5a9}
+.battle-tools{display:flex;justify-content:flex-end;gap:6px;margin:0 auto 6px;width:100%;max-width:calc((100dvh - 210px)*1.57)}
+.battle-tools button,.commander-dialog button.dialog-x{width:36px;height:36px;min-height:0;padding:0;border:1px solid #ab9970;border-radius:50%;display:grid;place-items:center;background:#122b34ed;color:#f0e0bc;font:700 13px system-ui;box-shadow:0 2px 6px #0005}
+.battle-tools button:hover,.commander-dialog button:hover{background:#334b4d;color:#fff2d1}
+.battle-tools button svg{width:18px;height:18px}
+.battle-call{position:absolute;z-index:2;bottom:8%;left:50%;transform:translateX(-50%);border-block:1px solid #d5b679;background:#102831ee;color:#ffe2a4;text-align:center;max-width:90%;width:max-content;padding:8px 18px;pointer-events:none}
+.battle-end{position:absolute;inset:0;display:flex;flex-flow:column;align-items:center;justify-content:center;gap:9px;text-align:center;background:radial-gradient(ellipse,#18383ae8,#081920f5);color:#f4e6c3}
+.battle-end>span{letter-spacing:.24em;color:#cdb683;font-size:13px}
+#battleVerdict{font:700 clamp(32px,6vw,72px)/1.2 Georgia,serif;color:#f9d996;letter-spacing:.15em;padding-left:.15em}
+.battle-end[data-outcome="落败"] #battleVerdict{color:#e0ae9f}
+#battleTotals,#battleChange{margin:0;color:#f4e6c3}#battleChange:empty{display:none}
+#battleLeave,#saveBattleSettings{padding:9px 24px;border:1px solid #e0c18a;background:#dbc08a;color:#16282c;border-radius:3px;font-weight:700}
+#battleLeave{margin-top:8px}
+dialog.commander-dialog{width:min(380px,92vw);max-height:90dvh;padding:0;background:linear-gradient(145deg,#233e46,#11252f);color:#e4e9e2;border:1px solid #aa9366;border-radius:8px;box-shadow:0 18px 80px #0008}
+.commander-dialog::backdrop{background:#06151acd}
+.commander-dialog header{display:flex;align-items:center;justify-content:space-between;margin:0;padding:16px 22px;border-bottom:1px solid #6e7869}
+.commander-dialog h2{margin:0;color:#f0d7a4;font-size:20px}
+.commander-dialog button.dialog-x{font:22px/1 system-ui;width:32px;height:32px}
+.commander-body{display:grid;gap:14px;padding:20px 22px}.commander-body label{display:block}.commander-body select,.commander-body input[type=range]{width:100%}
+.commander-body select,.commander-body button{border:1px solid #718584;background:#1d3942;color:#e5e6d9}
+.commander-body input{accent-color:#d4b578}
+#accountIdentity{font:600 22px Georgia,serif;color:#efdaab}
+#accountLogout{background:#372e30;color:#edc3b4;border:1px solid #946c61}
+#accountLogout:hover{background:#503a3a}
+#sessionFeedback:empty{display:none}
+@media(max-width:760px){
+ body[data-live-battle] #simulationPage{padding-inline:0}
+ body[data-live-battle] #practice{display:flex;flex-direction:column;padding:0 8px}
+ body[data-live-battle] #practice>:is(#stage,#battleLedger){width:100%}
+ body[data-live-battle] #stage .canvas-wrap{max-width:none}
+ #battleRows{max-height:34dvh}.battle-tools{max-width:none}
+ .battle-tools button{width:32px;height:32px}
+}
+
+body[data-route="/simulation"] #practice:not(:has(#battleLedger:not([hidden])))>:not(#stage){display:none}
+body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayLabel){display:none}
+@media(prefers-reduced-motion:no-preference){
+ .battle-end:not([hidden]){animation:battle-reveal .55s ease-out}
+ .battle-call:not([hidden]){animation:battle-reveal .18s ease-out}
+ @keyframes battle-reveal{from{opacity:0}to{opacity:1}}
+}
+
+#arenaPlayer #practice:has(#rankWaiting:not([hidden]))>:not(#stage){display:none}
+#rankWaiting{color:#f1dcb3;background:radial-gradient(ellipse at center,#25424aee,#10232bf5)}
+#rankWaiting .hint{color:#c8d5d1}
+
+.battle-end{isolation:isolate;overflow:hidden;--result-metal:#c7a86a;--result-light:#b99a5d40}
+.battle-end[data-outcome="落败"]{--result-metal:#b48981;--result-light:#90534b44}
+.battle-end[data-outcome="平局"]{--result-metal:#92b5ba;--result-light:#62969d40}
+.battle-end::before{content:"";position:absolute;z-index:-1;inset:0;background:radial-gradient(ellipse at 50% 47%,var(--result-light),transparent 60%)}
+#battleVerdict{position:relative;display:flex;align-items:center;justify-content:center;gap:clamp(8px,2vw,24px);text-shadow:0 3px 16px #070d11}
+#battleVerdict::before,#battleVerdict::after{content:"";width:clamp(24px,6vw,92px);height:8px;background:linear-gradient(90deg,transparent,var(--result-metal));clip-path:polygon(0 45%,82% 28%,92% 0,100% 50%,92% 100%,82% 72%)}
+#battleVerdict::after{transform:scaleX(-1)}

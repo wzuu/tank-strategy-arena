@@ -1,4 +1,4 @@
-import {playSample} from './next-practice-browser.mjs';
+import {openFixtureReplay} from './replay-audio-browser.mjs';
 import assert from 'node:assert/strict';
 import {signIn} from './arena-navigation-browser.mjs';
 import {EXAMPLE,LEGACY_EXAMPLE} from '../src/strategy-spec.mjs';
@@ -14,11 +14,7 @@ export async function testReplayEffectsBrowser(browser,origin) {
   const clip={version:1,players:['我的策略','示例对手'],rounds:[round]};
   let requests=0;
   try {
-    await page.route('**/api/practice',async r=>{requests++;await r.fulfill({json:{fallback:true,replay:clip}});});
-    await page.goto(origin+'/simulation');
-    await signIn(page,'a');
-    await playSample(page);
-    await page.locator('#replayControls').waitFor();
+    await openFixtureReplay(page,origin,clip,()=>requests++);
     const seek=async tick=>{
       const index=round.frames.findLastIndex(f=>f.tick<=tick);
       await page.locator('#seek').evaluate((el,i)=>{el.value=String(i);el.dispatchEvent(new Event('input',{bubbles:true}));},index);
@@ -36,7 +32,7 @@ export async function testReplayEffectsBrowser(browser,origin) {
     assert.match(await label.textContent(),/击杀慢放/);
     await page.locator('#play').click();
     await page.waitForFunction(()=>document.querySelector('#replayLabel').textContent.endsWith('击毁'));
-    await page.locator('#nextPractice').waitFor();
+    await page.waitForFunction(()=>document.getElementById('play').textContent==='播放');
     assert.equal(await page.locator('#speed').textContent(),chosen);
     assert.equal(await page.locator('#seek').inputValue(),String(round.frames.length-1));
     await page.locator('#play').click();

@@ -1,7 +1,17 @@
-import {playSample} from './next-practice-browser.mjs';
+
 import assert from 'node:assert/strict';
 import {installReplayAudioProbe} from './replay-audio-probe.mjs';
 import {navigateTo,signIn} from './arena-navigation-browser.mjs';
+
+export async function openFixtureReplay(page,origin,clip,onRequest=()=>{}){
+  const match={id:'sound-fixture',kind:'legacy',slot:0,tank_name:clip.players[0],opponent:clip.players[1],winner_slot:null,
+    status:'completed',completed_at:'2026-05-01T12:00:00Z',has_replay:true,rounds:clip.rounds};
+  await page.route('**/api/history?*',r=>r.fulfill({json:{matches:[match]}}));
+  await page.route('**/api/matches/sound-fixture/replay',r=>{onRequest();return r.fulfill({json:clip});});
+  await page.goto(origin+'/history');await signIn(page,'a');
+  await page.locator('#history article').first().getByRole('button',{name:'回放'}).click();
+  await page.locator('#replayControls').waitFor();
+}
 
 export async function testReplayAudioBrowser(browser,origin) {
   const frame={tanks:[[0,25,35,0,true,0],[1,65,45,0,true,0]],bullets:[],powerups:[],lasers:[]};
@@ -15,14 +25,7 @@ export async function testReplayAudioBrowser(browser,origin) {
       await context.addInitScript(installReplayAudioProbe);
       const page=await context.newPage(),errors=[];
       page.on('pageerror',e=>errors.push(e.message));
-      await page.route('**/api/practice',r=>r.fulfill({json:{fallback:true,replay:clip}}));
-      const open=async()=>{
-        await page.goto(origin+'/simulation');
-        await signIn(page,'a');
-        assert.equal(await page.evaluate(()=>window.arenaAudioProbe.context),null);
-        await playSample(page);
-        await page.locator('#replaySound').waitFor();
-      };
+      const open=()=>openFixtureReplay(page,origin,clip);
       await open();
       await page.waitForFunction(()=>window.arenaAudioProbe.peak>.001);
       await page.locator('#play').click();
@@ -47,7 +50,7 @@ export async function testReplayAudioBrowser(browser,origin) {
       assert.equal(await page.evaluate(()=>window.arenaAudioProbe.context),null);
       await page.locator('#replayMute').click();
       await page.waitForFunction(()=>window.arenaAudioProbe.peak>.001);
-      await navigateTo(page,'/history');
+      await navigateTo(page,'/tanks');
       await quiet();
       assert.deepEqual(errors,[]);
     } finally {await context.close();}

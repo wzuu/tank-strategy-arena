@@ -1,0 +1,153 @@
+import {roundScores} from './trio-score.mjs';
+
+const $=id=>document.getElementById(id);
+export const battleSpeeds=[1,1.5,2,3];
+
+function points(round,count){
+  if(round.places)return roundScores(round.places);
+  return Array.from({length:count},(_,slot)=>Number(round.winner===slot));
+}
+function winners(scores){
+  return scores.map((value,slot)=>value===Math.max(...scores)?slot:-1).filter(slot=>slot>=0);
+}
+export function liveBattle({audio,next,leave,finished}){
+  let clip,total,viewer,done,current,committed,detail,timer,deadline,kills,killIndex,holdUntil;
+  let defaults={speed:1,...audio.preferences},speed=1;
+  try{
+    const saved=JSON.parse(localStorage.getItem('tsa.battle.defaults'));
+    if(saved && battleSpeeds.includes(saved.speed) && typeof saved.muted==='boolean' &&
+      Number.isInteger(saved.volume) && saved.volume>=0 && saved.volume<=100)defaults=saved;
+  }catch{}
+  function controls(){
+    $('battleSpeed').textContent=speed+'×';
+    const mute=audio.preferences.muted;
+    $('battleMute').setAttribute('aria-pressed',String(mute));
+    $('battleMute').setAttribute('aria-label',mute?'开启音效':'静音');
+    $('battleMute').querySelector('use').setAttribute('href',mute?'#battle-silent':'#battle-sound');
+  }
+  function settings(){
+    $('defaultSpeed').value=defaults.speed;$('defaultVolume').value=defaults.volume;
+    $('defaultPercent').textContent=defaults.volume+'%';$('defaultMute').checked=defaults.muted;
+    $('battleSettings').showModal();
+  }
+  $('openBattleSettings').onclick=settings;
+  $('accountSettings').onclick=()=>{$('sessionDialog').close();settings();};
+  $('defaultVolume').oninput=e=>{$('defaultPercent').textContent=e.target.value+'%';};
+  $('saveBattleSettings').onclick=e=>{
+    defaults={speed:Number($('defaultSpeed').value),volume:Number($('defaultVolume').value),muted:$('defaultMute').checked};
+    try{localStorage.setItem('tsa.battle.defaults',JSON.stringify(defaults));}catch{}
+    if(clip){speed=defaults.speed;audio.configure(defaults,e);controls();}
+    $('battleSettings').close();
+  };
+  $('battleSpeed').onclick=()=>{speed=battleSpeeds[(battleSpeeds.indexOf(speed)+1)%battleSpeeds.length];controls();};
+  $('battleMute').onclick=e=>{audio.configure({...audio.preferences,muted:!audio.preferences.muted},e);controls();};
+  $('battleLeave').onclick=leave;
+  function reset(){
+    clearTimeout(timer);deadline=0;
+    if(clip)audio.restore();
+    clip=null;delete document.body.dataset.liveBattle;
+    for(const id of ['battleLedger','battleTools','battleCall','battleEnd'])$(id).hidden=true;
+  }
+  function ledger(){
+    const rows=Array.from({length:total},(_,i)=>{
+      const li=document.createElement('li'),n=document.createElement('strong'),result=document.createElement('span');
+      n.textContent='第 '+(i+1)+' 局';li.append(n,result);
+      if(i>=done){
+        const active=i===current && !deadline;
+        result.textContent=active?'对战中':'未开始';if(active)li.setAttribute('aria-current','step');
+      }else{
+        const scores=points(clip.rounds[i],clip.players.length),top=winners(scores);
+        result.textContent=top.length===1?clip.players[top[0]]+' 获胜':'并列第一 · '+top.map(s=>clip.players[s]).join('、');
+        const score=document.createElement('small');score.textContent=scores.map((v,s)=>clip.players[s]+' '+(v>0?'+':'')+v).join('　');li.append(score);
+      }
+      return li;
+    });
+    $('battleRows').replaceChildren(...rows);
+    $('battleCount').textContent=done+' / '+total;
+    const list=$('battleRows'),row=rows[current];
+    if(row && list.scrollHeight>list.clientHeight){
+      const excess=row.getBoundingClientRect().bottom-list.getBoundingClientRect().bottom;
+      if(excess>0)list.scrollTop+=excess;
+    }
+  }
+  function call(message){
+    $('battleCall').hidden=!message;$('battleCall').textContent=message;
+  }
+  function advance(){
+    clearTimeout(timer);
+    if(!clip || !deadline)return;
+    const seconds=Math.ceil((deadline-performance.now())/1000);
+    if(done<total && seconds>0){
+      call('下一局将在 '+seconds+' 秒后开始');timer=setTimeout(advance,Math.min(1000,Math.max(1,deadline-performance.now())));return;
+    }
+    if(done<total && clip.rounds[done]){deadline=0;next(done);return;}
+    if(done===total && committed){
+      deadline=0;call('');
+      const sums=Array(clip.players.length).fill(0);
+      for(const r of clip.rounds)points(r,sums.length).forEach((v,s)=>sums[s]+=v);
+      const top=winners(sums),victory=top.includes(viewer);
+      const label=victory?(top.length===1?'胜利':'平局'):'落败';
+      $('battleEnd').dataset.outcome=label;
+      $('battleVerdict').textContent=label;
+      $('battleTotals').textContent=clip.players.map((name,s)=>name+' '+sums[s]+' 分').join('　');
+      $('battleChange').textContent=detail || '';
+      $('battleEnd').hidden=false;finished();return;
+    }
+    call(done<total?'正在准备下一局…':'正在确认本场结果…');
+  }
+  return {reset,get active(){return Boolean(clip);},get speed(){return speed;},
+    begin(value,count,slot,ready,change){
+      reset();clip=value;total=count;viewer=slot;done=0;current=0;committed=ready;detail=change;
+      document.body.dataset.liveBattle='';$('battleLedger').hidden=false;$('battleTools').hidden=false;
+      speed=defaults.speed;audio.configure(defaults);controls();
+    },
+    round(i,round){
+      current=i;done=i;killIndex=0;holdUntil=0;deadline=0;clearTimeout(timer);
+      kills=(round.events??[]).filter(e=>e.type==='kill' && e.tick<=round.frames.at(-1).tick).sort((a,b)=>a.tick-b.tick);
+      call('');ledger();
+    },
+    frame(now,time,candidate){
+      if(holdUntil && now<holdUntil)return time;
+      if(holdUntil){holdUntil=0;call('');}
+      const event=kills[killIndex];
+      if(!event || event.ms>candidate)return candidate;
+      const lines=[];
+      while(killIndex<kills.length && kills[killIndex].tick===event.tick){
+        const {killer,victim}=kills[killIndex++];
+        lines.push(killer===victim?clip.players[victim]+' 被反弹炮火击毁':
+          (clip.players[killer]??'战场炮火')+' 击毁 '+(clip.players[victim]??'坦克'));
+      }
+      call(lines.join('　·　'));holdUntil=now+1500;
+      return event.ms;
+    },
+    timing(timeline,offset){kills=kills.map(e=>({...e,ms:timeline.timeAt(e.tick)}));killIndex=kills.findIndex(e=>e.ms>=offset);if(killIndex<0)killIndex=kills.length;},
+    get holding(){return Boolean(holdUntil);},
+    endRound(){done=current+1;deadline=performance.now()+3000;ledger();advance();},
+    update(ready,change){committed=ready;if(change)detail=change;advance();}
+  };
+}
+
+export async function receivePractice(request,signal,onRound){
+  const response=await fetch('/api/practice/batches',{method:'POST',signal,headers:{'Content-Type':'application/json',Accept:'application/x-ndjson'},body:JSON.stringify(request)});
+  if(!response.ok || !response.headers.get('content-type')?.includes('application/x-ndjson')){
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error??'练习请求失败。');
+    return result;
+  }
+  const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending='',count=0,total=0,completed=false;
+  for(;;){
+    const {done,value}=await reader.read();if(done)break;
+    pending+=value;
+    let end;
+    while((end=pending.indexOf('\n'))>=0){
+      const record=JSON.parse(pending.slice(0,end));pending=pending.slice(end+1);
+      if(record.error)throw new Error(record.error);
+      if(record.complete){completed=true;continue;}
+      if(completed || record.index!==count++ || !record.round?.frames?.length)throw new Error('局次数据不完整，请重试。');
+      total=record.total;onRound(record);
+    }
+  }
+  if(!completed || !total || count!==total)throw new Error('对战连接中断，请重试。');
+  return {complete:true};
+}

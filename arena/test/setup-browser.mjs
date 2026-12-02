@@ -38,8 +38,14 @@ export async function testSetupBrowser(browser,origin,postgres){
       await page.locator('#setupApply').click();await page.locator('#setupSaved').getByText(/晨星.*霜境前哨.*守距反击/).waitFor();
       const batchPromise=page.waitForResponse(r=>r.url().endsWith('/api/practice/batches'));
       await page.locator('#setupPlay').click();
-      const batch=await (await batchPromise).json();
-      assert.equal(batch.replay.rounds.length,10);
+      const response=await batchPromise;
+      assert.match(response.headers()['content-type'],/ndjson/);
+      await page.locator('#battleLedger').waitFor();
+      assert.equal(await page.locator('#battleRows li').count(),10);
+      const records=(await response.text()).trim().split('\n').map(line=>JSON.parse(line));
+      assert.deepEqual(records.slice(0,-1).map(r=>r.index),Array.from({length:10},(_,i)=>i));
+      assert.ok(records.slice(0,-1).every(r=>r.round.frames.length && !r.round.decisions));
+      const batch=records.at(-1);assert.ok(batch.complete);
       const {rows:[snapshot]}=await postgres.query('SELECT tank_id,file_revision FROM practice_batches WHERE id=$1 AND user_id=$2',[batch.id,id]);
       assert.equal((await postgres.query('SELECT file_id FROM file_revisions WHERE id=$1',[snapshot.file_revision])).rows[0].file_id,fileId);
       await page.goto(origin+'/setup');

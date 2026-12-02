@@ -2,7 +2,7 @@ import {practiceOpponents} from './training-opponents.mjs';
 import {roundScores,trioResult} from '../public/trio-score.mjs';
 import {randomInt,randomUUID} from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
-import {createGzip} from 'node:zlib';
+import {createGzip,constants as zlib} from 'node:zlib';
 import {ENGINE_VERSION} from '../public/generated/release.mjs';
 import {ACTIVE_SEASON as SEASON} from './ranking-mode.mjs';
 import {COMPATIBLE_RULE_VERSIONS,LEGACY_EXAMPLE,RULE_VERSION} from './strategy-spec.mjs';
@@ -26,7 +26,7 @@ export async function withPracticeSlot(operation) {
   finally { activePractices--; }
 }
 
-async function simulateBatch(players,strategies,strategyId,digest,colors) {
+async function simulateBatch(players,strategies,strategyId,digest,colors,publish) {
   const review={slot:0,strategyId,digest,rounds:[]};
   const rounds = [];
 
@@ -39,6 +39,7 @@ async function simulateBatch(players,strategies,strategyId,digest,colors) {
       round.spawnOrder=[0,1,2].map(slot=>(slot+index)%3);
       round.scores=roundScores(round.places);
       rounds.push({round:index+1,winner:round.winner,places:round.places,scores:round.scores,spawnOrder:[0,1,2].map(slot=>(slot+index)%3),durationTicks:round.durationTicks,outcome:round.outcome});
+      await publish?.({index,total:BATCH_ROUNDS,players,colors,round});
       if (index) yield ',';
       yield JSON.stringify(round);
     }
@@ -66,11 +67,14 @@ async function savedBatch(db,userId,requestId,tank,version) {
   return {id:row.id,tank_id:row.tank_id,strategy_id:row.strategy_id,fallback:row.fallback,replayGzip:row.replay};
 }
 
-async function runBatch(db,userId,requestId,tank,version) {
+async function runBatch(db,userId,requestId,tank,version,publish) {
   const existing = await savedBatch(db,userId,requestId,tank,version);
   if (existing) return existing;
   const requestedTank=tank,requestedVersion=version;
   return withPracticeSlot(()=>transaction(db,async client=>{
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,28))',[userId+'/'+requestId]);
+    const committed=await savedBatch(client,userId,requestId,tank,version);
+    if(committed)return committed;
     if (!tank) {
       const loadout=await getLoadout(client,userId,true);
       if (!loadout.version) throw new HttpError(409,'请先在工作台提交出战策略。');
@@ -90,7 +94,7 @@ async function runBatch(db,userId,requestId,tank,version) {
     const opponent=opponents[0];
     const names = [player.name,...opponents.map(o=>o.tank_name)];
     const colors=await practiceColors(client,userId,opponent.strategy_id,opponents[1].strategy_id ?? null,tank);
-    const result = await simulateBatch(names,[player.strategy,...opponents.map(o=>o.strategy)],version,player.digest,colors);
+    const result = await simulateBatch(names,[player.strategy,...opponents.map(o=>o.strategy)],version,player.digest,colors,publish);
     const id = randomUUID();
     const final=trioResult(result.rounds);
     const participants=names.map((name,slot)=>({slot,name,place:final.places[slot],score:final.scores[slot]}));
@@ -108,7 +112,7 @@ async function runBatch(db,userId,requestId,tank,version) {
   }));
 }
 
-export async function createPracticeBatch(db,userId,{tank,version,requestId}) {
+export async function createPracticeBatch(db,userId,{tank,version,requestId},publish) {
   if (!uuid(requestId)) throw new HttpError(422,'练习请求需要有效的 requestId。');
   if (tank!==undefined || version!==undefined) {
     if (!uuid(tank) || !uuid(version)) throw new HttpError(404,'找不到该坦克策略。');
@@ -122,7 +126,7 @@ export async function createPracticeBatch(db,userId,{tank,version,requestId}) {
     if (tank!==pending.tank || version!==pending.version) throw new HttpError(409,'该练习请求已用于另一份坦克策略。');
     return pending.work;
   }
-  const work=runBatch(db,userId,requestId,tank,version);
+  const work=runBatch(db,userId,requestId,tank,version,publish);
   inFlight.set(key,{tank,version,work});
   try { return await work; }
   finally { inFlight.delete(key); }
@@ -130,4 +134,37 @@ export async function createPracticeBatch(db,userId,{tank,version,requestId}) {
 
 export function sendPracticeBatch(res,{id,tank_id,strategy_id,fallback,replayGzip}) {
   return sendReplayEnvelope(res,{id,tank_id,strategy_id,fallback},replayGzip);
+}
+
+export async function streamPracticeBatch(res,db,user,body,gzip){
+  let output;
+  // Keep the batch running to completion even if its viewer leaves.
+  const publish=async record=>{
+    if(res.destroyed)return;
+    if(!output){
+      res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'private, no-store','X-Accel-Buffering':'no',
+        ...(gzip?{'Content-Encoding':'gzip'}:{})});
+      output=gzip?createGzip({flush:zlib.Z_SYNC_FLUSH}):res;
+      if(gzip){
+        res.once('close',()=>output.destroy());
+        output.once('error',()=>res.destroy());
+        output.pipe(res);
+      }
+    }
+    if(output.write(JSON.stringify(record)+'\n'))return;
+    await new Promise(resolve=>{
+      const timeout=setTimeout(()=>res.destroy(),10000);
+      const finish=()=>{clearTimeout(timeout);output.off('drain',finish);res.off('close',finish);resolve();};
+      output.once('drain',finish);res.once('close',finish);
+    });
+  };
+  try{
+    const result=await createPracticeBatch(db,user,body,publish);
+    if(res.destroyed)return;
+    if(!res.headersSent)return sendPracticeBatch(res,result);
+    output.end(JSON.stringify({complete:true,id:result.id})+'\n');
+  }catch(error){
+    if(!res.headersSent)throw error;
+    if(!res.destroyed)output.end(JSON.stringify({error:'本场练习未能保存，请重试。'})+'\n');
+  }
 }

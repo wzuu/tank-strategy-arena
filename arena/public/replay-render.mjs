@@ -12,7 +12,7 @@ const MAP_WALL='#81938c';
 // with the canvas so the web view and the exported video keep the same framing.
 const MAP_INSET_RATIO=0.02;
 
-export function paintBattle(ctx,width,height,round,frame,players,effect=null,colors=null) {
+export function paintBattle(ctx,width,height,round,frame,players,effect=null,colors=null,labelScale=1) {
   // The wrapper supplies the rounded, padded frame; the canvas paints the arena inside it.
   ctx.clearRect(0,0,width,height);
   if (!frame) return;
@@ -20,9 +20,7 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
   ctx.save();
   ctx.translate(inset,inset);
   ctx.scale((width-inset*2)/round.width,(height-inset*2)/round.height);
-  ctx.fillStyle=MAP_BACKGROUND;
-  ctx.fillRect(0,0,round.width,round.height);
-  paintGrid(ctx,round);
+  paintTerrain(ctx,round);
   paintObjective(ctx,round,frame);
   for(const [x,y,type] of frame.powerups) {
     ctx.fillStyle='#cfcfcb';
@@ -53,51 +51,21 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
       ctx.setLineDash([]);
     }
     ctx.rotate(angle);
-    ctx.fillStyle='#27272a';
-    ctx.fillRect(-12.5,-12,25,4.8);
-    ctx.fillRect(-12.5,7.2,25,4.8);
-    ctx.strokeStyle='#111';
-    ctx.lineWidth=1.6;
-    ctx.fillStyle=color;
-    const skin=colors?.[id]?.skin;
-    if(skin==='frost') {
-      ctx.beginPath();ctx.moveTo(13,0);ctx.lineTo(4,-9);ctx.lineTo(-11,-8);ctx.lineTo(-11,8);ctx.lineTo(4,9);ctx.closePath();ctx.fill();ctx.stroke();
-    } else ctx.fillRect(-10.5,-8.2,21,16.4);
-    if(skin!=='frost')ctx.strokeRect(-10.5,-8.2,21,16.4);
-    if(skin){
-      const trim=skin==='dawn'?'#f1c575':skin==='frost'?'#c5f6ff':'#f7a66e';
-      ctx.fillStyle='#627073';
-      for(let x=-11;x<12;x+=4){ctx.fillRect(x,-11,2,3);ctx.fillRect(x,8,2,3);}
-      ctx.fillStyle=trim;
-      ctx.fillRect(-7,-7,10,1.5);ctx.fillRect(-7,5.5,10,1.5);
-      ctx.fillStyle=['#76e5ec','#f5aaf1','#d4ef8d'][id];ctx.fillRect(-9,-5,2.5,10);
-    }
-    ctx.rotate(turretAngle-angle);
-    ctx.fillStyle=weapon?'#f59e0b':dark;
-    ctx.fillRect(2,-2.4,15.5,4.8);
-    ctx.strokeRect(2,-2.4,15.5,4.8);
-    ctx.fillStyle=color;
-    ctx.beginPath();
-    if(skin==='dawn')ctx.rect(-7,-5,12,10);else ctx.arc(-1,0,6,0,Math.PI*2);
-    ctx.fill();
-    ctx.stroke();
-    if(skin){
-      ctx.fillStyle=skin==='forge'?'#ff9d52':skin==='frost'?'#b9fbff':'#8ee8dc';
-      ctx.fillRect(-3,-4,5,1.6);
-      ctx.fillStyle='#26353a';
-      for(let i=0;i<3;i++)ctx.fillRect(-5+i*2,1,1,2.5);
-    }
+    paintVehicle(ctx,color,dark,colors?.[id]?.skin,turretAngle-angle,weapon,id);
     ctx.restore();
     if (!players) continue;
-    ctx.font='700 11px system-ui';
+    ctx.font='700 '+Math.round(11*labelScale)+'px system-ui';
     ctx.textAlign='center';
     // Outline the name so it stays legible over stonework and projectiles.
     ctx.strokeStyle='#11272eee';
     ctx.lineWidth=3;
     ctx.fillStyle='#fff5d9';
     const label=players[id]+(weaponLabels[weapon]?' ['+weaponLabels[weapon]+']':'');
-    ctx.strokeText(label,x,Math.max(14,y-21),140);
-    ctx.fillText(label,x,Math.max(14,y-21),140);
+    const limit=140*labelScale;
+    const half=Math.min(limit,ctx.measureText(label).width)/2+2;
+    const center=Math.max(half,Math.min(round.width-half,x));
+    ctx.strokeText(label,center,Math.max(14*labelScale,y-21),limit);
+    ctx.fillText(label,center,Math.max(14*labelScale,y-21),limit);
   }
   const index=round.frames?.indexOf(frame)??-1;
   const previous=index>0?round.frames[index-1].bullets:[];
@@ -144,6 +112,90 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
     ctx.lineWidth=3;
     ctx.stroke();
   }
+  paintReplayEffect(ctx,round,frame,effect);
+  ctx.restore();
+}
+
+// Faint cell grid under the maze, matching the proposal's blueprint canvas.
+// Replay rounds expose only width and height; the arena is always an 11x7 maze of square cells.
+function paintGrid(ctx,round) {
+  const cell=round.width/11;
+  if (!Number.isFinite(cell) || cell<=0) return;
+  ctx.save();
+  ctx.fillStyle='#ffffff05';
+  for(let col=0;col<11;col++)for(let row=col%2;row*cell<round.height;row+=2)ctx.fillRect(col*cell,row*cell,cell,Math.min(cell,round.height-row*cell));
+  ctx.strokeStyle=MAP_GRID;
+  ctx.lineWidth=1;
+  ctx.beginPath();
+  for(let x=cell;x<round.width-0.5;x+=cell){ctx.moveTo(x,0);ctx.lineTo(x,round.height);}
+  for(let y=cell;y<round.height-0.5;y+=cell){ctx.moveTo(0,y);ctx.lineTo(round.width,y);}
+  ctx.stroke();
+  ctx.restore();
+}
+
+function polygon(ctx,points,fill,line){
+  ctx.beginPath();ctx.moveTo(...points[0]);for(const point of points.slice(1))ctx.lineTo(...point);
+  ctx.closePath();ctx.fillStyle=fill;ctx.fill();
+  if(line){ctx.strokeStyle=line;ctx.lineWidth=.9;ctx.stroke();}
+}
+function paintVehicle(ctx,color,dark,skin,rotation,weapon,slot){
+  const frost=skin==='frost',forge=skin==='forge',dawn=skin==='dawn';
+  const trim=frost?'#c5f4ff':forge?'#f49a62':dawn?'#efd69a':'#c3c5b2';
+  const edge='#142329',mid=frost?'#516f88':forge?'#804331':dawn?'#826542':dark;
+  ctx.fillStyle='#06131a80';ctx.beginPath();ctx.ellipse(-1,2,15,12,0,0,Math.PI*2);ctx.fill();
+  for(const side of [-1,1]){
+    ctx.save();ctx.scale(1,side);
+    polygon(ctx,[[-13,7],[-10,5],[10,5],[14,8],[10,12],[-10,12],[-13,10]],edge);
+    for(let x=-10;x<=10;x+=4){ctx.fillStyle='#657477';ctx.fillRect(x,9,2.5,2);}
+    polygon(ctx,[[-12,7],[-8,5],[10,5],[13,8],[7,9],[-11,9]],mid);
+    ctx.fillStyle=trim;ctx.fillRect(-8,6,14,.9);
+    ctx.restore();
+  }
+  const nose=frost?15:forge?10:13;
+  polygon(ctx,[[-12,-6],[-9,-8],[6,-8],[nose,-3],[nose,3],[6,8],[-9,8],[-12,5]],color,edge);
+  polygon(ctx,[[4,-7],[nose,-3],[nose,3],[4,7],[7,0]],mid);
+  for(const side of [-1,1]){
+    polygon(ctx,[[-10,side*6],[-6,side*7],[8,side*6],[frost?13:8,side*3],[1,side*5]],trim);
+    if(frost)polygon(ctx,[[-13,side*9],[-8,side*4],[6,side*4]],'#8baac1');
+    if(forge){ctx.fillStyle='#ff9c54';for(let i=0;i<3;i++)ctx.fillRect(-10+i*2,side*4,1,2);}
+  }
+  ctx.fillStyle=['#76e5ec','#f5aaf1','#d4ef8d'][slot];ctx.fillRect(-12,-3,2,6);
+  ctx.rotate(rotation);
+  polygon(ctx,[[1,-2.5],[17,-2],[19,-3],[20,-2],[20,2],[17,3],[16,1.6],[1,2.5]],weapon?'#d39742':mid,edge);
+  ctx.fillStyle=trim;ctx.fillRect(5,-1.7,12,.9);
+  const turret=frost?[[-7,-4],[-2,-6],[8,-2],[9,0],[5,3],[-6,5]]:
+    forge?[[-7,-4],[-4,-6],[4,-6],[7,-3],[7,3],[4,6],[-6,5]]:
+    [[-8,-3],[-4,-6],[3,-6],[7,-3],[7,3],[2,6],[-5,5]];
+  polygon(ctx,turret,color,edge);
+  polygon(ctx,[turret[0],turret[1],turret[2],[3,-3],[-4,-3]],trim);
+  ctx.fillStyle=mid;ctx.fillRect(-5,2,7,1.3);
+  ctx.fillStyle=frost?'#d3fcff':forge?'#ffba75':'#9be1e1';ctx.fillRect(3,-2,2,1.5);
+}
+const terrainCache=new WeakMap();
+function paintTerrain(ctx,round){
+  let layer=terrainCache.get(round);
+  if(!layer){
+    layer=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(round.width,round.height):
+      typeof document!=='undefined'?document.createElement('canvas'):new ctx.canvas.constructor(round.width,round.height);
+    layer.width=round.width;layer.height=round.height;
+    const g=layer.getContext('2d');
+    const sky=g.createLinearGradient(0,0,round.width,round.height);
+    sky.addColorStop(0,'#334b4e');sky.addColorStop(.55,MAP_BACKGROUND);sky.addColorStop(1,'#2d4140');
+    g.fillStyle=sky;g.fillRect(0,0,round.width,round.height);
+    paintGrid(g,round);
+    for(let y=0,row=0;y<round.height;y+=22,row++){
+      for(let x=-(row%2)*23;x<round.width;x+=46){
+        g.fillStyle='#a4b3a30b';g.fillRect(x+1,y+1,44,1);
+        g.fillStyle='#06191c30';g.fillRect(x,y+21,46,1);g.fillRect(x,y,1,21);
+      }
+    }
+    paintWalls(g,round);terrainCache.set(round,layer);
+  }
+  ctx.drawImage(layer,0,0);
+}
+function paintWalls(ctx,round){
+  ctx.save();ctx.translate(2.2,3.5);ctx.lineCap='square';ctx.strokeStyle='#07191eaa';ctx.lineWidth=11;ctx.beginPath();
+  for(const [x,y,xx,yy] of round.walls){ctx.moveTo(x,y);ctx.lineTo(xx,yy);}ctx.stroke();ctx.restore();
   ctx.strokeStyle=MAP_WALL;
   ctx.lineWidth=9;
   ctx.lineCap='square';
@@ -164,23 +216,15 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
       ctx.fillRect(x-1.5,y-1.5,3,3);
     }
   }
-  paintReplayEffect(ctx,round,frame,effect);
-  ctx.restore();
-}
 
-// Faint cell grid under the maze, matching the proposal's blueprint canvas.
-// Replay rounds expose only width and height; the arena is always an 11x7 maze of square cells.
-function paintGrid(ctx,round) {
-  const cell=round.width/11;
-  if (!Number.isFinite(cell) || cell<=0) return;
-  ctx.save();
-  ctx.fillStyle='#ffffff05';
-  for(let col=0;col<11;col++)for(let row=col%2;row*cell<round.height;row+=2)ctx.fillRect(col*cell,row*cell,cell,Math.min(cell,round.height-row*cell));
-  ctx.strokeStyle=MAP_GRID;
-  ctx.lineWidth=1;
-  ctx.beginPath();
-  for(let x=cell;x<round.width-0.5;x+=cell){ctx.moveTo(x,0);ctx.lineTo(x,round.height);}
-  for(let y=cell;y<round.height-0.5;y+=cell){ctx.moveTo(0,y);ctx.lineTo(round.width,y);}
-  ctx.stroke();
-  ctx.restore();
+  for(const [x,y,xx,yy] of round.walls){
+    const length=Math.hypot(xx-x,yy-y);if(!length)continue;
+    ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(yy-y,xx-x));
+    for(let start=0;start<length;start+=23){
+      const w=Math.min(22,length-start);
+      ctx.fillStyle='#adc1b1';ctx.fillRect(start,-3.5,w,1.25);
+      ctx.fillStyle='#263b3c';ctx.fillRect(start,1.8,w,1.6);
+      ctx.fillStyle='#a89977';ctx.fillRect(start,-2,1.6,4);
+    }ctx.restore();
+  }
 }

@@ -76,8 +76,21 @@ export function paintReplayEffect(ctx,round,frame,effect) {
   ctx.setLineDash(dodge || !effect.impact?[6,5]:[]);
   ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.stroke();
   if(effect.impact) {
-    ctx.fillStyle='rgba(251,146,60,0.3)';
-    ctx.fill();
+    const flare=ctx.createRadialGradient(x,y,1,x,y,radius);
+    flare.addColorStop(0,'#fff6bb');flare.addColorStop(.24,'#ffb85acc');flare.addColorStop(.64,'#e85e2680');flare.addColorStop(1,'#ae382500');
+    ctx.fillStyle=flare;ctx.fill();
+    const attacker=frame.tanks.find(t=>t[0]===event.killer);
+    if(attacker){
+      ctx.save();ctx.setLineDash([4,6]);ctx.strokeStyle='#ffca6699';ctx.lineWidth=1.4;
+      ctx.beginPath();ctx.moveTo(attacker[1],attacker[2]);ctx.lineTo(x,y);ctx.stroke();ctx.restore();
+    }
+    ctx.lineWidth=2;
+    for(let i=0;i<9;i++){
+      const a=i*2.4+event.tick,r=12+(i%3)*3;
+      ctx.strokeStyle=i%2?'#ffd992':'#ff9859';
+      ctx.beginPath();ctx.moveTo(x+Math.cos(a)*r,y+Math.sin(a)*r);
+      ctx.lineTo(x+Math.cos(a)*(r+6),y+Math.sin(a)*(r+6));ctx.stroke();
+    }
   }
   const label=dodge?'极限闪避':effect.impact?'击毁':'击杀慢放';
   ctx.font='bold 15px sans-serif';
@@ -85,7 +98,7 @@ export function paintReplayEffect(ctx,round,frame,effect) {
   const width=ctx.measureText(label).width+18;
   const left=clamp(x-width/2,4,round.width-width-4);
   const top=clamp(y-radius-26,4,round.height-26);
-  ctx.fillStyle='rgba(255,255,255,.93)';ctx.fillRect(left,top,width,22);
-  ctx.fillStyle=color;ctx.fillText(label,left+width/2,top+11);
+  ctx.fillStyle='#122b34ed';ctx.fillRect(left,top,width,22);
+  ctx.fillStyle=dodge?'#9ce9ec':'#ffd08f';ctx.fillText(label,left+width/2,top+11);
   ctx.restore();
 }

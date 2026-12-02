@@ -89,9 +89,9 @@ export async function testPlayerGuide(browser,origin) {
     await page.locator('#repeatBatch').click();
     await page.locator('#battleStatus').getByText(/测试练习重试/).waitFor();
     const repeated=responseAt('/api/practice/batches');
-    await page.locator('#repeatBatch').click();
+    await page.locator('#runSimulation').click();
     assert.ok((await repeated).ok());
-    await page.waitForFunction(()=>document.getElementById('round').value==='0');
+    await page.locator('#battleLedger').waitFor();
     assert.equal(batches.length,3);
     assert.equal(batches[2].tank,tank.id);
     assert.equal(batches[2].version,version.id);
