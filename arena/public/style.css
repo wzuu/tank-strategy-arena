@@ -286,8 +286,6 @@ th{color:var(--muted);font-size:12px}
 .selectors select{width:100%;min-width:0}
 
 /* The mobile loadout strip duplicates the desktop action bar's loadout status. */
-.loadout-strip{display:none}
-.primary-actions{display:none}
 
 /* Responsive */
 @media(max-width:1100px){
@@ -297,83 +295,137 @@ th{color:var(--muted);font-size:12px}
   .route-page{padding:16px 14px}
 }
 
-/* Mobile app shell: a calm single-screen layout modelled on native app conventions.
-   Large white space, rounded cards, one black pill action, floating tab bar. */
+/* Mobile app shell: drawer navigation, one rounded hero panel, one primary action. */
 .app-bar{display:none}
+.app-drawer,.app-drawer-backdrop{display:none}
 
 @media(max-width:959px){
-  :root{--canvas:#fff;--bg:#fff}
+  :root{--canvas:#fff;--bg:#fff;--panel-soft:#f3f4f5}
   body{background:#fff}
   #appShell{background:#fff;min-height:100dvh}
 
-  /* The desktop chrome disappears; the shared tab bar stays in the DOM. */
+  /* Desktop chrome disappears entirely on phones; navigation lives in the drawer. */
+  /* Desktop chrome is hidden, but #siteNav stays rendered as the drawer's nav list. */
   .action-bar{display:contents}
-  .action-bar>.brand,.action-bar>.loadout-status{display:none}
+  .action-bar>.brand,.action-bar>.loadout-status,.action-bar-actions{display:none}
+  #siteNav{
+    display:flex;flex-direction:column;gap:2px;
+    position:fixed;z-index:41;inset:0 auto 0 0;
+    width:min(78vw,300px);height:100dvh;
+    padding:calc(76px + env(safe-area-inset-top,0px)) 12px calc(20px + env(safe-area-inset-bottom,0px));
+    background:#fff;border:0;box-shadow:0 0 40px #17171726;
+    transform:translateX(-100%);transition:transform .22s ease-out;
+  }
+  body.drawer-open #siteNav{transform:none}
+  #siteNav a{
+    display:flex;flex-direction:row;align-items:center;gap:12px;
+    min-height:50px;padding:0 12px;border-radius:12px;
+    color:#3a3a38;text-decoration:none;font-size:15px;font-weight:550;
+  }
+  #siteNav a[aria-current=page]{background:#f3f4f5;color:var(--ink);font-weight:650}
+  #siteNav .ic{display:block;width:20px;height:20px;stroke-width:1.7;color:#8a8a86}
+  #siteNav a[aria-current=page] .ic{color:var(--ink)}
+  /* Logout sits at the bottom of the same drawer, above the home indicator. */
+  .drawer-logout{
+    position:fixed;z-index:42;inset:auto 12px calc(20px + env(safe-area-inset-bottom,0px)) 12px;
+    display:flex;align-items:center;justify-content:center;gap:8px;
+    width:min(78vw,300px);min-height:48px;padding:0 14px;
+    border:0;border-radius:12px;background:#f3f4f5;color:var(--ink);
+    font-size:14px;font-weight:600;
+    transform:translateX(-100%);transition:transform .22s ease-out;
+  }
+  body.drawer-open .drawer-logout{transform:none}
+  .drawer-logout .ic{width:16px;height:16px;color:#8a8a86}
 
-  /* App bar: quiet title, one icon, nothing else. */
+  /* App bar: round menu button on the left, round avatar on the right. */
   .app-bar{
-    display:flex;align-items:center;gap:10px;
-    padding:calc(14px + env(safe-area-inset-top,0px)) 20px 6px;
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:calc(12px + env(safe-area-inset-top,0px)) 20px 8px;
     background:#fff;position:sticky;top:0;z-index:20;
   }
-  .app-back{display:grid;place-items:center;width:34px;height:34px;margin-left:-8px;border-radius:10px;color:var(--ink);text-decoration:none;flex:none}
-  .app-back:active{background:var(--soft)}
-  .app-titles{min-width:0;flex:1}
-  .app-titles strong{display:block;font-size:22px;font-weight:750;letter-spacing:-.03em;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .app-titles small{display:none}
-  .app-bar-actions{display:flex;gap:6px;flex:none}
-  .app-bar-actions .btn{width:38px;min-height:38px;padding:0;border:0;background:transparent;color:var(--muted);border-radius:10px}
-  .app-bar-actions .btn:active{background:var(--soft)}
-
-  /* Floating capsule tab bar. */
-  #siteNav{
-    position:fixed;z-index:30;
-    inset:auto 14px calc(10px + env(safe-area-inset-bottom,0px));
-    display:grid;grid-template-columns:repeat(4,1fr);gap:2px;
-    border:1px solid #ececea;border-radius:26px;background:#fff;
-    padding:6px;box-shadow:0 6px 24px #1717171a;
+  .app-menu{
+    display:grid;place-items:center;width:44px;height:44px;flex:none;
+    border:0;border-radius:50%;background:#f3f4f5;color:var(--ink);
+    padding:0;cursor:pointer;
   }
-  #siteNav a{
-    flex-direction:column;justify-content:center;gap:3px;
-    min-height:46px;padding:5px 0;border-radius:20px;
-    font-size:10px;font-weight:600;color:#9a9a96;background:transparent;
+  .app-menu:active{background:#e8e9ea}
+  .app-menu .ic{width:20px;height:20px;stroke-width:1.9}
+  .app-avatar{
+    display:grid;place-items:center;width:44px;height:44px;flex:none;
+    border:0;border-radius:50%;background:#171717;color:#fff;
+    font-size:15px;font-weight:650;padding:0;cursor:pointer;
   }
-  #siteNav a[aria-current=page]{color:var(--ink);background:#f2f2f0}
-  #siteNav .ic{width:19px;height:19px;stroke-width:1.7}
+  .app-avatar:active{background:#353535}
 
-  main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
-  html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+  /* Drawer */
+  .app-drawer-backdrop{
+    display:block;position:fixed;inset:0;z-index:40;
+    background:#1717174d;
+  }
+  .app-drawer{
+    display:flex;flex-direction:column;
+    position:fixed;z-index:41;inset:0 auto 0 0;
+    width:min(78vw,300px);background:#fff;
+    padding:calc(18px + env(safe-area-inset-top,0px)) 0 calc(18px + env(safe-area-inset-bottom,0px));
+    box-shadow:0 0 40px #17171726;
+    animation:drawer-in .22s ease-out;
+  }
+  @keyframes drawer-in{from{transform:translateX(-100%)}to{transform:none}}
+  .app-drawer-head{padding:0 22px 20px}
+  .app-drawer-head strong{display:block;font-size:17px;font-weight:700;letter-spacing:-.02em}
+  .app-drawer-head small{display:block;color:#9a9a96;font-size:12px;margin-top:2px}
+  .app-drawer-nav{display:grid;gap:2px;padding:0 12px}
+  .app-drawer-nav a{
+    display:flex;align-items:center;gap:12px;
+    min-height:50px;padding:0 12px;border-radius:12px;
+    color:#3a3a38;text-decoration:none;font-size:15px;font-weight:550;
+  }
+  .app-drawer-nav a[aria-current=page]{background:#f3f4f5;color:var(--ink);font-weight:650}
+  .app-drawer-nav .ic{width:20px;height:20px;stroke-width:1.7;color:#8a8a86}
+  .app-drawer-nav a[aria-current=page] .ic{color:var(--ink)}
+  .app-drawer-foot{margin-top:auto;padding:12px}
+  .app-drawer-action{
+    display:flex;align-items:center;gap:10px;width:100%;
+    min-height:48px;padding:0 14px;border:0;border-radius:12px;
+    background:#f3f4f5;color:var(--ink);font-size:14px;font-weight:600;cursor:pointer;
+  }
+  .app-drawer-action .ic{width:18px;height:18px;color:#8a8a86}
 
+  main{padding-bottom:calc(28px + env(safe-area-inset-bottom,0px))}
   .route-page{max-width:none;padding:0}
 
-  /* Loadout: one quiet line under the title. */
-  .loadout-strip{display:flex;align-items:center;gap:8px;padding:2px 20px 14px}
-  .loadout-dot{width:6px;height:6px;border-radius:50%;background:#1f9d55;flex:none}
-  .loadout-text{min-width:0;flex:1}
-  .loadout-text strong{display:block;font-size:13px;font-weight:600;color:#6e6e6a;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .loadout-text small{display:none}
-  .loadout-edit{display:none}
-
-  /* The two everyday actions, as equal pill buttons under the loadout line. */
-  .primary-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 20px 18px}
-  .pill-action{
-    display:inline-flex;align-items:center;justify-content:center;gap:7px;
-    min-height:48px;padding:0 14px;border-radius:24px;
-    border:1px solid #ececea;background:#f6f6f4;color:var(--ink);
-    font-size:13px;font-weight:650;text-decoration:none;cursor:pointer;
+  /* Hero panel: the single rounded card that carries loadout and the primary action. */
+  .hero-panel{
+    display:flex;flex-direction:column;gap:18px;
+    margin:8px 16px 0;padding:20px;
+    background:#f3f4f5;border-radius:22px;
   }
-  .pill-action:active{background:#ececea}
-  .pill-action .ic{width:17px;height:17px;stroke-width:1.8}
+  .hero-meta{display:grid;gap:4px;min-width:0}
+  .hero-eyebrow{color:#8a8a86;font-size:11px;font-weight:600;letter-spacing:.02em}
+  .hero-meta strong{
+    font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1.25;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .hero-meta small{color:#8a8a86;font-size:12px;line-height:1.3}
+  .hero-meta small:empty{display:none}
+  .hero-actions{display:grid}
+  .hero-cta{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    width:100%;min-height:52px;padding:0 20px;
+    border:0;border-radius:16px;background:#171717;color:#fff;
+    font-size:15px;font-weight:650;cursor:pointer;
+  }
+  .hero-cta:active{background:#353535}
+  .hero-cta:disabled{background:#c9cacb;cursor:not-allowed}
+  .hero-cta .ic{width:18px;height:18px;stroke-width:2}
 
-  .dashboard{display:flex;flex-direction:column;gap:0}
+  /* Battle area sits under the hero panel, still on the light canvas. */
+  .dashboard{display:flex;flex-direction:column;gap:0;margin-top:16px}
   .dashboard-main{min-width:0}
   .battle-card{padding:0;border:0;border-radius:0;background:#fff}
   .arena{gap:0}
 
-  /* Scoreboard: hidden by default, only meaningful once a match is live. */
-  .scoreboard{
-    display:none;padding:0 20px 12px;border:0;border-radius:0;background:#fff;
-  }
+  .scoreboard{display:none;padding:0 16px 12px;border:0;border-radius:0;background:#fff}
   body[data-match="live"] .scoreboard,
   body[data-match="finished"] .scoreboard{display:block}
   .match-hud{padding-bottom:6px;border-bottom:0;font-size:11px;gap:8px;color:#9a9a96}
@@ -388,131 +440,89 @@ th{color:var(--muted);font-size:12px}
   .points{font-size:18px;gap:5px;font-weight:700}
   .capture-status{margin-top:4px;padding-top:4px;font-size:11px}
 
-  /* Canvas: the visual anchor. Soft gray, generously rounded. */
-  .stage{padding:0 20px;border:0;background:#fff;border-radius:0;overflow:visible}
+  .stage{padding:0 16px;border:0;background:#fff;border-radius:0;overflow:visible}
+  /* The frame owns the rounded gray background; the canvas paints inside it with
+     its own inset so no wall or tank is clipped by the corner radius. */
   .canvas-wrap{
     width:100%;aspect-ratio:836/532;
-    background:#f2f2f0;border:0;border-radius:22px;overflow:hidden;
+    background:#f3f4f5;border:0;border-radius:20px;
+    padding:8px;box-sizing:border-box;
   }
-  #battle{border-radius:22px}
+  #battle{display:block;width:100%;height:100%;border-radius:14px;background:#e7e7e4}
   .pill{top:10px;left:10px;border-radius:10px;font-size:10px;padding:4px 8px}
 
-  /* Replay transport: one slim row, everything else behind the expander. */
-  .replay-controls{display:flex;align-items:center;gap:8px;padding:16px 20px 0}
+  .replay-controls{display:flex;align-items:center;gap:8px;padding:14px 16px 0}
   .replay-controls .btn,.replay-controls>button{
-    min-height:42px;border-radius:12px;font-size:12px;font-weight:600;
-    border:1px solid #ececea;background:#fff;color:var(--ink);padding:0 14px;
+    min-height:44px;border-radius:14px;font-size:12px;font-weight:600;
+    border:1px solid #ececed;background:#fff;color:var(--ink);padding:0 14px;
   }
   .replay-controls .btn.primary,.replay-controls .btn.active{background:var(--ink);color:#fff;border-color:var(--ink)}
   .replay-controls .btn span{display:inline}
   #play{flex:1}
-  #replayMore{width:42px;padding:0}
+  #replayMore{width:44px;padding:0}
   .replaybar{flex:1;min-width:0;border:0;background:transparent;padding:0}
   .replaybar label{display:none}
-  .replay-sound{flex:1;border:1px solid #ececea;border-radius:12px;padding:6px 10px}
-  /* Only the sample trigger and fullscreen hide behind the expander. Volume and
-     speed are core replay controls and stay reachable without an extra tap. */
+  .replay-sound{flex:1;border:1px solid #ececed;border-radius:14px;padding:6px 10px}
   .replay-controls:not([data-expanded="true"]) #repeatSample,
   .replay-controls:not([data-expanded="true"]) #fullscreen{display:none}
-  .replay-controls:not([data-expanded="true"]) #play{flex:1}
 
-  /* Secondary blocks: only when they carry state, and always quiet. */
-  .batch-results,.replay-detail,.match-details{margin:16px 20px 0;border-radius:14px}
-  .match-details{border:1px solid #ececea;padding:0 14px}
+  .batch-results,.replay-detail,.match-details{margin:14px 16px 0;border-radius:16px}
+  .match-details{border:1px solid #ececed;padding:0 14px}
   .match-details>summary{padding:13px 0;font-size:12px;font-weight:600;color:#6e6e6a}
   .match-details-body{padding:0 0 14px;gap:14px}
   .match-details-extra{display:flex;gap:8px}
   .match-details-extra button,.match-details-extra a{
     flex:1;display:inline-flex;align-items:center;justify-content:center;
-    min-height:40px;border:1px solid #ececea;border-radius:12px;background:#fff;
+    min-height:42px;border:1px solid #ececed;border-radius:14px;background:#fff;
     color:var(--ink);font-size:12px;font-weight:600;text-decoration:none;cursor:pointer;
   }
-  #queueStatus{margin:12px 20px 0}
-  /* Recovery entry must stay tappable above the floating primary action. */
-  #retryArena{
-    margin:10px 20px 0;border-radius:12px;
-    position:relative;z-index:32;
-  }
-  body:has(#retryArena:not([hidden])) main{padding-bottom:calc(160px + env(safe-area-inset-bottom,0px))}
+  #queueStatus{margin:12px 16px 0}
+  #retryArena{margin:10px 16px 0;border-radius:14px;position:relative;z-index:32}
 
-  /* Primary action: full-width black pill, floating above the tab bar. */
-  .action-bar-actions{
-    display:block;position:fixed;z-index:29;
-    inset:auto 20px calc(84px + env(safe-area-inset-bottom,0px));
-    margin:0;pointer-events:none;
-  }
-  .action-bar-actions>*{display:none}
-  .action-bar-actions>#queue,.action-bar-actions>#prepareStrategy{
-    display:inline-flex;width:100%;min-height:52px;
-    border-radius:26px;font-size:15px;font-weight:650;
-    border:0;background:var(--ink);color:#fff;
-    box-shadow:0 8px 24px #17171733;pointer-events:auto;
-  }
-  .action-bar-actions>#queue:disabled{background:#c9c9c5;box-shadow:none}
-  body:not([data-route="/"]) .action-bar-actions>#queue,
-  body:not([data-route="/"]) .action-bar-actions>#prepareStrategy{display:none}
-
-  /* Account entry: a single quiet icon in the app bar row. */
-  .action-bar-actions>#sessionLink{
-    display:inline-flex;position:fixed;z-index:31;
-    top:calc(14px + env(safe-area-inset-top,0px));right:66px;
-    width:38px;min-height:38px;padding:0;border:0;background:transparent;
-    font-size:0;pointer-events:auto;
-  }
-  .action-bar-actions>#sessionLink .ic{width:20px;height:20px;color:var(--muted)}
-  .action-bar-actions>#sessionLink span{display:none}
-  .action-bar-actions>#copyAiPromptBar{display:none}
-
-  /* Secondary screens: same calm rhythm, no boxes. */
+  /* Secondary screens keep the same calm rhythm. */
   .page-heading{display:none}
-  .page-flow{max-width:none;padding:0 20px}
+  .page-flow{max-width:none;padding:0 16px}
   .page-flow>.card,.page-flow>#aiWorkflow{margin-bottom:12px}
-  .page-block{padding:16px 18px;border-radius:18px;border:1px solid #ececea}
+  .page-block{padding:16px 18px;border-radius:20px;border:1px solid #ececed}
   .page-block>h2{font-size:15px}
-  .card{border-radius:18px}
+  .card{border-radius:20px}
   .score{padding:0;border:0;background:transparent}
   .score .score-list{grid-template-columns:1fr;gap:0}
   .score .score-list>li{border:0;border-bottom:1px solid #f0f0ee;border-radius:0;padding:14px 0}
   .score .score-list>li:last-child{border-bottom:0}
   .score .card-hd{padding:0 0 12px;border-bottom:1px solid #f0f0ee}
-  .personal-standing{border-radius:14px;padding:12px 14px;background:#f6f6f4;border-inline-start:0;font-size:12px}
+  .personal-standing{border-radius:14px;padding:12px 14px;background:#f3f4f5;border-inline-start:0;font-size:12px}
   .history-list{grid-template-columns:1fr;gap:10px}
-  .match-record{border-radius:16px;border-color:#ececea}
-  .history-stats{border-radius:16px;border-color:#ececea;margin-top:14px}
+  .match-record{border-radius:16px;border-color:#ececed}
+  .history-stats{border-radius:16px;border-color:#ececed;margin-top:14px}
   .board-tabs{gap:8px}
   .board-tabs .btn,.board-tabs button{min-height:38px;border-radius:12px;flex:1;font-size:12px}
-  #arenaPage .dashboard-side{padding:0 20px;display:grid;gap:12px}
+  #arenaPage .dashboard-side{padding:0 16px;display:grid;gap:12px}
   #arenaPage .ranking-card{display:none}
-  .modal{border-radius:22px;width:calc(100% - 24px);border:0;box-shadow:0 20px 60px #17171733}
-  .m-hd{border-radius:22px 22px 0 0;border-bottom:1px solid #f0f0ee;background:#fff}
-  .rank-wait{border-radius:22px}
+  .modal{border-radius:24px;width:calc(100% - 28px);border:0;box-shadow:0 20px 60px #17171733}
+  .m-hd{border-radius:24px 24px 0 0;border-bottom:1px solid #f0f0ee;background:#fff}
+  .rank-wait{border-radius:20px}
   .teams.trio .team strong{font-size:11px}
 }
 
-/* Short phones: keep the arena inside one screen without scrolling. */
+/* Short phones: keep everything above the fold. */
 @media(max-width:959px) and (max-height:720px){
-  .app-bar{padding:calc(10px + env(safe-area-inset-top,0px)) 20px 4px}
-  .app-titles strong{font-size:20px}
-  .loadout-strip{padding-bottom:10px}
+  .app-bar{padding:calc(8px + env(safe-area-inset-top,0px)) 16px 6px}
+  .app-menu,.app-avatar{width:40px;height:40px}
+  .hero-panel{margin-top:6px;padding:16px;gap:14px;border-radius:20px}
+  .hero-meta strong{font-size:18px}
+  .hero-cta{min-height:46px;border-radius:14px;font-size:14px}
+  .dashboard{margin-top:12px}
   .replay-controls{padding-top:12px}
-  .replay-controls .btn,.replay-controls>button{min-height:40px}
-  .action-bar-actions{inset:auto 20px calc(78px + env(safe-area-inset-bottom,0px))}
-  .action-bar-actions>#queue,.action-bar-actions>#prepareStrategy{min-height:48px}
-  main{padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
-  html{scroll-padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
 }
 
-/* Very small phones (320 wide). */
 @media(max-width:359px){
-  .app-bar{padding-inline:16px}
-  .app-titles strong{font-size:18px}
-  .loadout-strip{padding-inline:16px;padding-bottom:8px}
-  .stage{padding-inline:16px}
-  .replay-controls{padding-inline:16px}
-  .replay-controls .btn,.replay-controls>button{font-size:11px;padding:0 8px;min-height:38px}
-  .action-bar-actions{inset:auto 16px calc(76px + env(safe-area-inset-bottom,0px))}
-  .action-bar-actions>#queue,.action-bar-actions>#prepareStrategy{min-height:46px;font-size:14px}
-  .page-flow{padding-inline:16px}
+  .app-bar{padding-inline:14px}
+  .hero-panel{margin-inline:12px;padding:14px}
+  .hero-meta strong{font-size:17px}
+  .stage{padding-inline:12px}
+  .replay-controls{padding-inline:12px}
+  .page-flow{padding-inline:12px}
 }
 
 @media(max-height:540px) and (orientation:landscape){
@@ -544,3 +554,24 @@ th{color:var(--muted);font-size:12px}
   @keyframes wait-dot{50%{opacity:.35;transform:translateY(-2px)}}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* Login screen: replaces the app shell until a session exists. */
+.login-page{display:none}
+body.signed-out .login-page{display:flex;min-height:100dvh;align-items:center;justify-content:center;padding:24px}
+body.signed-out #appShell{display:none}
+.login-inner{width:100%;max-width:360px}
+.login-brand{text-align:center;margin-bottom:36px}
+.login-mark{display:inline-grid;place-items:center;width:64px;height:64px;border-radius:20px;background:#171717;color:#fff;margin-bottom:20px}
+.login-mark svg{width:38px;height:19px;color:#fff}
+.login-brand h1{font-size:24px;font-weight:700;letter-spacing:-.03em;margin:0 0 8px}
+.login-brand p{color:#8a8a86;font-size:14px;line-height:1.5;margin:0}
+.login-actions{display:grid;gap:12px}
+.login-page .login-primary{min-height:54px;border:0;border-radius:27px;background:#171717;color:#fff;font-size:16px;font-weight:650;cursor:pointer}
+.login-page .login-primary:active{background:#353535}
+.login-form{display:grid;gap:10px;margin-top:4px}
+.login-form label{font-size:12px;color:#8a8a86;font-weight:600}
+.login-page .login-form input{min-height:52px;padding:0 18px;border:1px solid #e4e5e6;border-radius:16px;background:#f3f4f5;font-size:15px}
+.login-page .login-secondary{min-height:52px;border:1px solid #e4e5e6;border-radius:26px;background:#fff;color:#171717;font-size:15px;font-weight:600;cursor:pointer}
+.login-dev{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.login-page .login-dev button{flex:1;min-height:44px;border:1px solid #e4e5e6;border-radius:14px;background:#fff;color:#171717;font-size:13px;font-weight:600;cursor:pointer}
+.login-feedback{color:#8a8a86;font-size:13px;text-align:center;min-height:18px}

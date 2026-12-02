@@ -29,14 +29,15 @@ export async function testLoginBrowser({base,origin,invite,authorize}) {
       const location=authorize(new URL(route.request().url()));
       await route.fulfill({status:302,headers:{location},body:''});
     });
-    const openLogin=()=>page.locator('#sessionLink').click();
+    // Signed-out visitors land on the login screen directly, so there is no dialog to open.
+    const openLogin=async()=>{await page.waitForSelector('#googleLogin');};
     const google=page.getByRole('button',{name:'使用 Google 登录',exact:true});
     const inviteLogin=page.getByRole('button',{name:'使用邀请码登录',exact:true});
     const input=page.getByLabel('邀请码',{exact:true});
     async function logout() {
-      await page.locator('#sessionLink').click();
+      await page.locator('#appMenu').click();
       await page.getByRole('button',{name:'退出',exact:true}).click();
-      await page.locator('#account:not([open])').waitFor({state:'attached'});
+      await page.waitForSelector('#googleLogin');
     }
 
     await page.goto(origin);
@@ -48,26 +49,24 @@ export async function testLoginBrowser({base,origin,invite,authorize}) {
     const invalid=await failure;
     assert.equal(invalid.ok(),false);
     await page.getByText((await invalid.json()).error,{exact:true}).waitFor();
-    assert.equal(await page.locator('#account[open]').count(),1);
-    assert.equal(await page.locator('#sessionLink span').textContent(),'登录');
+    assert.ok(await page.evaluate(()=>document.body.classList.contains('signed-out')),'failed login keeps the login screen');
     await input.fill(invite);
     await inviteLogin.click();
-    await page.waitForFunction(()=>!document.querySelector('#account').open &&
-      document.querySelector('#sessionLink span').textContent!=='登录');
-    const nickname=await page.locator('#sessionLink span').textContent();
+    await page.waitForFunction(()=>document.body.classList.contains('signed-in'));
+    const nickname=await page.locator('#appAvatar').getAttribute('title');
     const session=(await context.cookies(origin)).find(cookie=>cookie.name==='__Host-arena');
     assert.ok(session?.secure && session.httpOnly);
     assert.deepEqual(starts,[]);
     await page.reload();
-    await page.getByRole('button',{name:nickname,exact:true}).waitFor();
+    await page.waitForFunction(()=>document.body.classList.contains('signed-in'));
     await logout();
 
     for (const path of ['/workbench','/']) {
       await page.goto(origin+path);
-      await page.locator(path==='/workbench'?'#copyAiPrompt':'#queue').click();
+      await page.waitForSelector('#googleLogin');
       assert.equal(await input.inputValue(),'');
       await google.click();
-      await page.getByRole('button',{name:'OIDC 玩家',exact:true}).waitFor();
+      await page.waitForFunction(()=>document.body.classList.contains('signed-in'));
       assert.equal(new URL(page.url()).pathname,path);
       await logout();
     }

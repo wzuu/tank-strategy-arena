@@ -349,11 +349,11 @@ function showChallenge() {
   else if (!state.user) tankName='尚未登录';
   text('loadoutHeading',inMatch?'本场出战':'当前出战');
   text('arenaTank',tankName);
-  // The mobile app bar shows the same loadout inline, since the desktop action bar is hidden there.
-  text('loadoutTankMobile',tankName);
+  // The hero panel mirrors the desktop loadout line.
+  text('heroTank',tankName);
   const digest=inMatch?match.strategy_digest:version?.digest;
   text('arenaVersion',digest?'策略版本 '+digest.slice(0,8):inMatch?'':state.user?'在工作台提交策略后即可出战。':'登录后使用自己的坦克参加排位。');
-  text('loadoutVersionMobile',digest?'策略 '+digest.slice(0,8):state.user?(version?'':'尚未提交策略'):'登录后可参加排位');
+  text('heroVersion',digest?'策略 '+digest.slice(0,8):state.user?(version?'':'还没有出战策略'):'登录后可参加排位');
   text('nextLoadout',tank && version?'再战使用 '+tank.name+' · '+version.digest.slice(0,8):'');
   const strategyId=inMatch?match.strategy_id:version?.id;
   $('arenaStrategyDetail').hidden=!strategyId;
@@ -365,10 +365,14 @@ function showChallenge() {
     scoreboard.clear(own,inMatch?match.opponent:null,seats);
   }
 
-  $('queue').hidden=!submittingChallenge && !pendingRank && Boolean(needsStrategy || complete);
+  // The hero panel shows exactly one primary action: ranked when a strategy exists,
+  // otherwise the AI prompt that produces one.
+  const hasStrategy=Boolean(version) || inMatch;
+  $('queue').hidden=hasStrategy ? (!submittingChallenge && !pendingRank && !complete) : true;
   text('queue',submittingChallenge?'正在准备对战':pending?'对战已受理':pendingRank?'确认上次排位':'开始排位');
   $('queue').disabled=!accountKnown || retryingArena || submittingChallenge || pending || Boolean(state.user && (!loadoutReady || !challengesKnown || !version));
-  $('prepareStrategy').hidden=!needsStrategy;
+  $('prepareStrategy').hidden=hasStrategy;
+  $('prepareStrategy').textContent=state.user?'复制 AI 提示词':'登录并获取策略';
   $('rankResult').hidden=!finished || submittingChallenge || Boolean(pendingRank);
   $('rankAgain').disabled=submittingChallenge || !version;
   $('rankReplay').hidden=!match?.has_replay;
@@ -520,13 +524,20 @@ async function initAccount() {
   accountKnown=true;
   announceAccount(user);
   $('devLogin').hidden=Boolean(user) || !dev;
-  $('loginOptions').hidden=Boolean(user) || dev;
-  $('logout').hidden=!user;
   $('historyGuest').hidden=Boolean(user);
   $('historyMember').hidden=!user;
+  // Signed-out visitors get a dedicated login screen; the app itself stays hidden.
+  document.body.classList.toggle('signed-in',Boolean(user));
+  document.body.classList.toggle('signed-out',!user);
+  // Desktop keeps the account button in the action bar; phones show a round avatar.
   buttonLabel('sessionLink',user?user.nickname:'登录');
-  text('accountStatus',user?'为坦克保存策略后即可排位。':
-    dev?'当前为本地体验，请选择测试账号。':'登录后保存策略和参加排位。');
+  $('appAvatar').hidden=!user;
+  if (user) {
+    const initial=(user.nickname || '?').trim().slice(0,1).toUpperCase();
+    text('appAvatarText',initial);
+    $('appAvatar').title=user.nickname;
+  }
+  text('accountFeedback',user?'':'登录后保存策略和参加排位。');
   if (user) {
     void stats.refresh();
     pendingRank=readStored('pending-rank');
@@ -663,12 +674,8 @@ function mountRoute(path) {
     else link.removeAttribute('aria-current');
   }
   document.title=$(page.id).querySelector('h1').textContent+' · 坦克策略竞技场';
-  // Mobile app bar mirrors the current route: title, subtitle, and a back affordance.
-  const titles={'/':['竞技场','三人积分排位'],'/workbench':['策略工作台','编辑与提交出战策略'],'/history':['对战历史','战绩、回放与复盘'],'/leaderboard':['排行榜','赛季积分排名']};
-  const [appTitle,appSubtitle]=titles[path] ?? ['坦克策略竞技场',''];
-  text('appTitle',appTitle);
-  text('appSubtitle',appSubtitle);
-  $('appBack').hidden=path==='/';
+  // The app bar carries no page title; navigation lives in the drawer.
+  setDrawer(false);
   if (page.host) {
     const host=$(page.host);
     host.append($('practice'));
@@ -948,7 +955,7 @@ bind('replayMore','click',()=>{
 },'battleStatus');
 // Home-screen practice entry: reuse the same ten-round batch flow as the workbench.
 bind('arenaPractice','click',()=>{
-  if (!state.user) return showDialog('account');
+  if (!state.user) return showLogin();
   const selected=guide.selection();
   if (!selected) return navigate('/workbench');
   return startBatch(selected);
@@ -963,19 +970,17 @@ bind('speed','click',()=>{
   if (playing) start();
 },'battleStatus');
 async function copyTrainingPrompt() {
-  if (!state.user) return showDialog('account');
+  if (!state.user) return showLogin();
   const clipboard=navigator.clipboard;
   if (!clipboard?.writeText && !clipboard?.write) throw new Error('浏览器无法使用剪贴板，请在 HTTPS 或本机页面重试。');
   const {token}=await api('/api/ai-key/prepare','POST',{enableSubmission:true});
   await clipboard.writeText(trainingPrompt(location.origin,token));
   text('queueStatus','已复制含个人 AI 密钥的提示词。');
 }
-for (const [button,dialog] of [['showRules','rules'],['sessionLink','account'],['historyLogin','account']]) {
+for (const [button,dialog] of [['showRules','rules'],['historyLogin','rules']]) {
   bind(button,'click',()=>showDialog(dialog));
 }
 bind('copyAiPromptBar','click',copyTrainingPrompt,'queueStatus');
-bind('appCopyAi','click',copyTrainingPrompt,'queueStatus');
-bind('homeCopyAi','click',copyTrainingPrompt,'queueStatus');
 bind('fullscreen','click',async ()=>{
   if (document.fullscreenElement) await document.exitFullscreen();
   else if ($('practice').requestFullscreen) await $('practice').requestFullscreen();
@@ -1021,7 +1026,6 @@ bind('strategyForm','submit',async e=>{
 async function login(e) {
   e.preventDefault();
   const google=e.currentTarget.id==='googleLogin';
-  $('loginOptions').disabled=true;
   text('accountFeedback','');
   try {
     if (google) {
@@ -1033,10 +1037,9 @@ async function login(e) {
       await initAccount();
       if (!state.user) throw new Error('会话未建立，请检查浏览器是否允许本站使用 Cookie。');
       $('inviteLogin').reset();
-      $('account').close();
     }
   } finally {
-    $('loginOptions').disabled=false;
+    /* Login controls stay enabled; failures surface in accountFeedback. */
   }
 }
 bind('googleLogin','click',login);
@@ -1045,14 +1048,22 @@ bind('devLogin','click',async e=>{
   const choice=e.target.dataset.dev;
   if (choice) {await api('/api/dev-session','POST',{choice});location.reload();}
 });
-bind('logout','click',async()=>{
+const logoutButton=$('logout');
+if (logoutButton) bind('logout','click',async()=>{
   await api('/api/auth/logout','POST',{});
   announceAccount(null);
   reloadAccount();
 });
+// Signed-out visitors see a dedicated login screen instead of the app shell.
+function showLogin() {
+  document.body.classList.add('signed-out');
+  document.body.classList.remove('signed-in');
+  const page=$('loginPage');
+  if (page) page.scrollIntoView({block:'start'});
+}
 async function submitChallenge() {
   if (!accountKnown) return;
-  if (!state.user) return showDialog('account');
+  if (!state.user) return showLogin();
   const loadout=guide.selection();
   if (!loadoutReady || !challengesKnown || !loadout || submittingChallenge || unfinished(state.challenge)) return;
   challengeError='';
@@ -1096,6 +1107,27 @@ bind('retryArena','click',async()=>{
   finally {retryingArena=false;showChallenge();}
 },'queueStatus');
 bind('queue','click',submitChallenge,'queueStatus');
+// Without a strategy the hero action becomes the AI prompt that produces one.
+bind('prepareStrategy','click',async()=>{
+  if (!state.user) return showLogin();
+  await copyTrainingPrompt();
+},'queueStatus');
+// Drawer: on phones #siteNav itself slides in from the left.
+function setDrawer(open) {
+  const backdrop=$('appDrawerBackdrop');
+  if (!backdrop) return;
+  backdrop.hidden=!open;
+  $('appMenu').setAttribute('aria-expanded',String(open));
+  document.body.classList.toggle('drawer-open',open);
+}
+bind('appMenu','click',()=>setDrawer(!document.body.classList.contains('drawer-open')),'queueStatus');
+bind('appDrawerBackdrop','click',()=>setDrawer(false),'queueStatus');
+$('siteNav').addEventListener('click',event=>{
+  if (event.target.closest('a[data-route]')) setDrawer(false);
+});
+window.addEventListener('keydown',event=>{
+  if (event.key==='Escape' && document.body.classList.contains('drawer-open')) setDrawer(false);
+});
 bind('waitRetryMatch','click',submitChallenge,'queueStatus');
 bind('waitRetryReplay','click',async()=>{
   if(replayFailure?.id!==state.challenge?.id) return;
@@ -1132,7 +1164,7 @@ bind('more','click',()=>refreshHistory(true),'historyStatus');
 const guide=initPlayerGuide({state,api,bind,option,when,showDialog,setStrategy,loadLoadout});
 const stats=initHistoryStats(api,state);
 const videoDownload=initVideoDownload(api);
-const aiWorkflow=initAiWorkflow(api,{getUser:()=>state.user,ready:()=>accountKnown && !replacingAccount,login:()=>showDialog('account')});
+const aiWorkflow=initAiWorkflow(api,{getUser:()=>state.user,ready:()=>accountKnown && !replacingAccount,login:()=>showLogin()});
 for (const tab of ['wins','rate']) bind(tab,'click',async()=>{
   state.board=tab;
   for(const button of ['wins','rate']) $(button).setAttribute('aria-pressed',String(button===tab));
@@ -1149,7 +1181,7 @@ $('samplePractice').disabled=false;
 text('rulesText',RULE_TEXT);
 const pageUrl=new URL(location.href);
 if (pageUrl.searchParams.get('login')==='failed') {
-  showDialog('account');
+  showLogin();
   text('accountFeedback','Google 登录未完成，请重试。');
   pageUrl.searchParams.delete('login');
   history.replaceState(null,'',pageUrl);

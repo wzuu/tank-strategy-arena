@@ -8,12 +8,20 @@ const MAP_BACKGROUND='#e7e7e4';
 const MAP_GRID='#dbdbd8';
 const MAP_WALL='#181818';
 
+// Inset keeps walls clear of the rounded corners so nothing gets clipped. It scales
+// with the canvas so the web view and the exported video keep the same framing.
+const MAP_INSET_RATIO=0.02;
+
 export function paintBattle(ctx,width,height,round,frame,players,effect=null,colors=null) {
-  ctx.fillStyle=MAP_BACKGROUND;
-  ctx.fillRect(0,0,width,height);
+  // The wrapper supplies the rounded, padded frame; the canvas paints the arena inside it.
+  ctx.clearRect(0,0,width,height);
   if (!frame) return;
+  const inset=Math.round(Math.min(width,height)*MAP_INSET_RATIO);
   ctx.save();
-  ctx.scale(width/round.width,height/round.height);
+  ctx.translate(inset,inset);
+  ctx.scale((width-inset*2)/round.width,(height-inset*2)/round.height);
+  ctx.fillStyle=MAP_BACKGROUND;
+  ctx.fillRect(0,0,round.width,round.height);
   paintGrid(ctx,round);
   paintObjective(ctx,round,frame);
   for(const [x,y,type] of frame.powerups) {

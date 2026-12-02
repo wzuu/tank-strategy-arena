@@ -230,7 +230,10 @@ export function initPlayerGuide({state,api,bind,option,when,showDialog,setStrate
       $('strategyStatus').textContent=error.message+' 可重试提交。';
     }
   }
-  $('account').addEventListener('close',()=>{
+  // The account dialog was replaced by a dedicated login screen; resume a pending
+  // draft once the visitor signs in rather than on dialog close.
+  const accountDialog=$('account');
+  if (accountDialog) accountDialog.addEventListener('close',()=>{
     if (state.user || document.querySelector('dialog[open]')) return;
     const saved=pending();
     if (!saved) return;

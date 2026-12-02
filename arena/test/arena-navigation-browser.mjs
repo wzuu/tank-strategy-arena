@@ -26,7 +26,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
     if (request.method()==='POST' && new URL(request.url()).pathname==='/api/challenges') posts.push(request.postDataJSON());
   });
   page.on('pageerror',error=>errors.push(error.message));
-  const nav=path=>page.locator('#siteNav a[href="'+path+'"]').click();
+  const nav=path=>navigateTo(page,path);
   const responseAt=path=>page.waitForResponse(r=>new URL(r.url()).pathname===path && r.request().method()==='POST');
   async function holdResponse(path) {
     let release;
@@ -40,11 +40,10 @@ export async function testArenaNavigation(browser,origin,device={}) {
     return Number(input.value);
   },frame);
   async function assertFirstScreen() {
-    const navBox=await page.locator('#siteNav').boundingBox();
-    const limit=page.viewportSize().width<960?navBox.y:page.viewportSize().height;
+    const limit=page.viewportSize().height;
     for (const id of ['battle','queue']) {
       const box=await page.locator('#'+id).boundingBox();
-      assert.ok(box && box.width>40 && box.y>=0 && box.y+box.height<=limit,id+' should fit above the navigation');
+      assert.ok(box && box.width>40 && box.y>=0 && box.y+box.height<=limit,id+' should fit on the first screen');
     }
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),page.viewportSize().width);
   }
@@ -68,11 +67,14 @@ export async function testArenaNavigation(browser,origin,device={}) {
       assert.ok(desktopNav.y<100);
       await page.setViewportSize(mobileViewport);
     }
-    await page.waitForFunction(()=>getComputedStyle(document.getElementById('siteNav')).position==='fixed');
-    const mobileNav=await page.locator('#siteNav').boundingBox();
-    // The tab bar floats as a capsule above the home indicator, so allow a small inset.
-    assert.ok(mobileNav.y+mobileNav.height<=mobileViewport.height,'navigation must stay inside the viewport');
-    assert.ok(mobileViewport.height-(mobileNav.y+mobileNav.height)<40,'navigation must hug the bottom edge');
+    // Phones navigate through a slide-in drawer opened by the round menu button.
+    const drawerClosed=await page.evaluate(()=>!document.body.classList.contains('drawer-open'));
+    assert.ok(drawerClosed,'drawer should start closed');
+    await openDrawer(page);
+    const drawerBox=await page.locator('#siteNav').boundingBox();
+    assert.ok(drawerBox && drawerBox.width>200,'drawer should slide in with the navigation');
+    await page.locator('#appDrawerBackdrop').click({position:{x:5,y:5}});
+    await page.waitForFunction(()=>!document.body.classList.contains('drawer-open'));
     await assertFirstScreen();
     await page.locator('#queue').click();
     const loadTanks=await holdResponse('/api/loadout');
@@ -83,8 +85,9 @@ export async function testArenaNavigation(browser,origin,device={}) {
     loadTanks();
     await page.locator('#prepareStrategy').waitFor();
     assert.deepEqual(posts,[]);
+    // Without a strategy the hero action copies the AI prompt instead of navigating.
     await page.locator('#prepareStrategy').click();
-    assert.equal(new URL(page.url()).pathname,'/workbench');
+    assert.equal(new URL(page.url()).pathname,'/');
     assert.match(await page.locator('#guideSelection').textContent(),/尚无出战策略可复制或导出/);
     assert.equal(await page.locator('#currentVersionActions').isVisible(),false);
     await page.locator('#guideImport').click();
@@ -189,4 +192,29 @@ export async function testArenaNavigation(browser,origin,device={}) {
   } finally {
     await context.close();
   }
+}
+
+// Phones navigate through a slide-in drawer; desktop keeps the inline nav bar.
+async function isPhone(page) {
+  return page.evaluate(()=>getComputedStyle(document.querySelector('.app-bar')).display!=='none');
+}
+export async function openDrawer(page) {
+  if (!await isPhone(page)) return;
+  if (await page.evaluate(()=>document.body.classList.contains('drawer-open'))) return;
+  await page.locator('#appMenu').click();
+  await page.waitForFunction(()=>document.body.classList.contains('drawer-open'));
+}
+export async function navigateTo(page,path) {
+  await openDrawer(page);
+  await page.locator('#siteNav a[href="'+path+'"]').click();
+  await page.waitForFunction(target=>location.pathname===target,path);
+}
+
+// Signed-out visitors land on a dedicated login screen, so tests sign in first
+// when they need to reach a routed page.
+export async function signIn(page,choice='a') {
+  const signedOut=await page.evaluate(()=>document.body.classList.contains('signed-out'));
+  if (!signedOut) return;
+  await page.locator(`#devLogin button[data-dev="${choice}"]`).click();
+  await page.waitForFunction(()=>document.body.classList.contains('signed-in'));
 }

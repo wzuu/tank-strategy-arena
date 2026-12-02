@@ -126,7 +126,9 @@ export async function testVideos({postgres,workerPool,origin}) {
   const pixels=spawnSync(encoderPath(),['-v','error','-i','pipe:0','-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','pipe:1'],
     {input:mp4,maxBuffer:2*1024*1024,windowsHide:true});
   assert.equal(pixels.status,0);
-  for (const [x,y,expected] of [[96,158,[17,102,204]],[320,209,[236,67,122]]]) {
+  // The painter insets the arena by 2% of the shorter side so rounded corners never clip.
+  const inset=Math.round(408*0.02);
+  for (const [x,y,expected] of [[96+inset,158+inset,[17,102,204]],[320+inset,209+inset,[236,67,122]]]) {
     const offset=3*(y*640+x),rgb=[...pixels.stdout.subarray(offset,offset+3)];
     assert.equal(rgb.length,3);
     assert.ok(rgb.every((channel,i)=>Math.abs(channel-expected[i])<18),'encoded slot color: '+rgb);

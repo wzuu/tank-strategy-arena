@@ -275,6 +275,9 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
           await route.continue();
         });
         try {
+          // Establish a session first: signed-out visitors only see the login screen.
+          const [cookieName,cookieValue]=a.split('=');
+          await delayed.context().addCookies([{name:cookieName,value:cookieValue,domain:new URL(origin).hostname,path:'/',secure:true,httpOnly:true,sameSite:'Lax'}]);
           await delayed.goto(origin+'/workbench',{waitUntil:'commit'});
           await openManualTools(delayed);
           const sampleResponse=delayed.waitForResponse(r=>new URL(r.url()).pathname==='/api/practice');
@@ -298,9 +301,6 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
           await delayed.locator('#repeatSample').click();
           await delayed.getByText('榜单对手不足，已用内置策略补足',{exact:true}).waitFor();
           assert.equal(await delayed.locator('#battleNames strong').nth(1).textContent(),'示例对手');
-          await delayed.locator('#sessionLink').click();
-          await delayed.getByRole('button',{name:'测试账号 A',exact:true}).waitFor();
-          await delayed.locator('#close-account').click();
           const response=delayed.waitForResponse(r=>new URL(r.url()).pathname==='/api/rules');
           resumeRules();
           assert.ok((await response).ok());
@@ -313,13 +313,17 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         const pageErrors=[];
         page.on('pageerror',error=>pageErrors.push(error.message));
         await page.goto(origin+'/workbench');
-        await page.locator('#sessionLink').click();
-        await page.getByText('测试账号 A',{exact:true}).click();
+        await page.getByRole('button',{name:'测试账号 A',exact:true}).click();
         await page.getByRole('button',{name:'测试玩家 A',exact:true}).waitFor();
         await page.reload();
         await page.getByRole('button',{name:'测试玩家 A',exact:true}).waitFor();
         const {testAiPromptBrowser}=await import('./ai-prompt-browser.mjs');
         await testAiPromptBrowser(page,origin);
+        // That helper finishes signed out; sign back in before using the workbench.
+        if (await page.evaluate(()=>document.body.classList.contains('signed-out'))) {
+          await page.getByRole('button',{name:'测试账号 A',exact:true}).click();
+          await page.waitForFunction(()=>document.body.classList.contains('signed-in'));
+        }
         await openManualTools(page);
         await page.locator('#guideImport').click();
         const editorSource=JSON.stringify({...EXAMPLE,rules:[]},null,2);
@@ -331,11 +335,11 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         assert.deepEqual((await editorRequest).postDataJSON(),{source:editorSource});
         await page.locator('#replayControls').waitFor();
         assert.equal(await page.locator('#round option').count(),1);
-        await page.locator('nav a[href="/history"]').click();
+        await navigateTo(page,'/history');
         await page.getByRole('button',{name:'回放',exact:true}).first().click();
         await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3);
         assert.equal(await page.locator('#board script').count(),0);
-        await page.locator('nav a[href="/workbench"]').click();
+        await navigateTo(page,'/workbench');
         await openManualTools(page);
         await page.locator('#guideImport').click();
         await page.locator('#strategy').fill('bad json');
@@ -344,8 +348,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await page.keyboard.press('Escape');
         const second=await browser.newPage();
         await second.goto(origin+'/workbench');
-        await second.locator('#sessionLink').click();
-        await second.getByText('测试账号 B',{exact:true}).click();
+        await second.getByRole('button',{name:'测试账号 B',exact:true}).click();
         await second.getByRole('button',{name:'测试玩家 B',exact:true}).waitFor();
         await openManualTools(second);
         await second.locator('#guideImport').click();
@@ -353,7 +356,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await second.locator('#submitStrategy').click();
         await second.locator('#guideFeedback').getByText(/出战策略已更新/).waitFor();
         await second.close();
-        await page.locator('nav a[href="/history"]').click();
+        await navigateTo(page,'/history');
         await page.getByRole('button',{name:'回放',exact:true}).first().click();
         await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3);
         await page.locator('#speed').click();

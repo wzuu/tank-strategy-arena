@@ -85,14 +85,14 @@ export async function testAiPromptBrowser(page,origin) {
     await page.getByRole('button',{name:'测试玩家 A',exact:true}).waitFor();
     assert.equal(preparations,initialCount);
     assert.ok((await copyAiPrompt(page,origin))===first);
-    await page.locator('#sessionLink').click();
-    await page.getByRole('button',{name:'退出',exact:true}).click();
-    await page.locator('#account:not([open])').waitFor({state:'attached'});
+    await page.locator('#appMenu').click();
+    await page.getByRole('button',{name:'退出登录',exact:true}).click();
+    await page.waitForSelector('#googleLogin');
     const calls=preparations;
     const copies=await page.evaluate(()=>window.arenaTestClipboard.length);
-    await page.locator('#copyAiPrompt').click();
+    // Signed out, the app is replaced by the login screen; signing in resumes the workbench.
     await page.getByRole('button',{name:'测试账号 A',exact:true}).click();
-    await page.getByRole('button',{name:'测试玩家 A',exact:true}).waitFor();
+    await page.waitForFunction(()=>document.body.classList.contains('signed-in'));
     assert.equal(preparations,calls);
     assert.equal(await page.evaluate(()=>window.arenaTestClipboard.length),copies);
     assert.ok((await copyAiPrompt(page,origin))===first);

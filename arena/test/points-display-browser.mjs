@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {rankedSystemOpponents} from '../src/system-opponents.mjs';
+import {navigateTo} from './arena-navigation-browser.mjs';
 
 export async function testPointsDisplay(browser,origin) {
   const tank={id:'mixed-tank',name:'青松'},version={id:'mixed-version',digest:'ed213f673ef3'};
@@ -28,7 +29,7 @@ export async function testPointsDisplay(browser,origin) {
   for (const viewport of [{width:1280,height:800},{width:390,height:663}]) {
     const context=await browser.newContext({viewport}),page=await context.newPage();
     const writes=[];
-    const nav=path=>page.locator('#siteNav a[href="'+path+'"]').click();
+    const nav=path=>navigateTo(page,path);
     await page.route('**/api/**',async route=>{
       const req=route.request(),path=new URL(req.url()).pathname;
       if (req.method()!=='GET') writes.push(path);

@@ -78,7 +78,7 @@ export async function testPlayerGuide(browser,origin) {
       if (!response.ok) throw new Error('Could not prepare a saved practice: '+response.status);
       return (await response.json()).id;
     });
-    await page.locator('nav a[href="/history"]').click();
+    await navigateTo(page,'/history');
     const historyReplay=responseAt('/api/matches/'+batchId+'/replay','GET');
     await page.locator('#history article').filter({hasText:'练习完成'}).first().getByRole('button',{name:'回放'}).click();
     await historyReplay;
@@ -94,7 +94,7 @@ export async function testPlayerGuide(browser,origin) {
     assert.equal(await page.locator('#round').inputValue(),'5');
     assert.equal(batches.length,1);
     await page.screenshot({path:join(tmpdir(),'tank-arena-guide-practice-mobile.png')});
-    await page.locator('nav a[href="/workbench"]').click();
+    await navigateTo(page,'/workbench');
 
     const {draft}=await page.evaluate(async source=>{
       const response=await fetch('/api/strategy-drafts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source})});
@@ -126,7 +126,7 @@ export async function testPlayerGuide(browser,origin) {
     assert.ok((await page.locator('#otherVersions').textContent()).includes(archived.version.id));
     await checkVersionExport(page,page.locator('#otherVersions [role=group]').first(),archived.version,EXAMPLE);
     assert.ok((await page.locator('#guideSelection').textContent()).includes(newer.digest.slice(0,8)));
-    await page.locator('nav a[href="/history"]').click();
+    await navigateTo(page,'/history');
     await page.locator('#historyFilters [data-type=practice]').click();
     const row=page.locator('#history article').filter({hasText:name}).filter({hasText:'练习完成'}).first();
     assert.match(await row.textContent(),/不计排位/);
@@ -149,8 +149,8 @@ export async function testPlayerGuide(browser,origin) {
     assert.equal(batches[2].version,version.id);
     assert.deepEqual(batches[2],batches[1]);
     assert.notEqual(batches[2].requestId,batches[0].requestId);
-    await page.locator('nav a[href="/workbench"]').click();
-    await page.locator('nav a[href="/"]').click();
+    await navigateTo(page,'/workbench');
+    await navigateTo(page,'/');
     const submitted=responseAt('/api/challenges');
     await page.locator('#queue').click();
     const result=await submitted;
@@ -160,7 +160,7 @@ export async function testPlayerGuide(browser,origin) {
     assert.equal(settled.participants.length,3);
     const own=settled.participants.find(p=>p.slot===settled.slot);
     assert.ok(Number.isInteger(own.pointsBefore) && Number.isInteger(own.pointsAfter));
-    await page.locator('nav a[href="/history"]').click();
+    await navigateTo(page,'/history');
     await page.locator('#historyFilters [data-type=ranked]').click();
     await page.locator('#history article').filter({hasText:name}).getByText('我方积分 '+own.pointsBefore+' → '+own.pointsAfter,{exact:false}).first().waitFor();
     await testReplayDisplay(page);
