@@ -292,53 +292,170 @@ th{color:var(--muted);font-size:12px}
   .dashboard{grid-template-columns:minmax(0,1fr) minmax(260px,3fr);gap:13px}
   .route-page{padding:16px 14px}
 }
+
+/* Mobile app shell. The desktop action bar and dashboard are replaced by a native-feeling
+   single-screen layout: title bar, battle canvas, primary action, bottom tab bar. */
+.app-bar{display:none}
+
 @media(max-width:959px){
-  .action-bar{padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px;gap:8px;flex-wrap:wrap}
-  .brand-text{display:none}
-  .brand-mark{width:30px;height:30px}
-  .action-bar-actions{margin-left:auto;gap:6px}
-  #copyAiPromptBar span{display:none}
-  #copyAiPromptBar{width:38px;padding:0}
-  #siteNav{position:fixed;z-index:30;inset:auto 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:1px solid var(--line-strong);background:var(--paper);padding:3px max(5px,env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom,0px)) max(5px,env(safe-area-inset-left))}
-  #siteNav a{flex-direction:column;justify-content:center;padding:4px 0;min-height:45px;gap:2px;font-size:11px}
-  #siteNav .ic{width:17px;height:17px}
-  main{padding-bottom:calc(65px + env(safe-area-inset-bottom,0px))}
-  html{scroll-padding-bottom:calc(65px + env(safe-area-inset-bottom,0px))}
-  .dashboard{grid-template-columns:1fr;gap:12px}
-  .dashboard-side{position:static}
-  .route-page{padding:12px 10px}
-  .page-heading{margin-bottom:12px}
-  .score .score-list{grid-template-columns:1fr}
-  .score{padding:12px}
-  .match-details-body{grid-template-columns:1fr}
-  .teams{gap:6px}
-  .team{padding-inline:5px}
-  .scoreboard{padding:8px 10px}
+  :root{--canvas:#fff;--bg:#fff}
+  body{background:#fff}
+  #appShell{background:#fff}
+  /* The desktop action bar collapses away, but stays in the DOM so the shared
+     bottom tab bar (#siteNav) keeps rendering as its fixed child. */
+  .action-bar{display:contents}
+  .action-bar>.brand,.action-bar>.loadout-status{display:none}
+  /* The primary ranked action floats above the tab bar as the app's main CTA.
+     It belongs to the arena screen only, so secondary routes hide it. */
+  .action-bar-actions{
+    display:block;position:fixed;z-index:29;
+    inset:auto 16px calc(66px + env(safe-area-inset-bottom,0px));
+    margin:0;pointer-events:none;
+  }
+  .action-bar-actions>*{display:none}
+  body:not([data-route="/"]) .action-bar-actions>#queue,
+  body:not([data-route="/"]) .action-bar-actions>#prepareStrategy{display:none}
+  .action-bar-actions>#queue,.action-bar-actions>#prepareStrategy{
+    display:inline-flex;width:100%;min-height:50px;
+    border-radius:12px;font-size:15px;font-weight:750;
+    box-shadow:0 6px 20px #17171726;pointer-events:auto;
+  }
+  /* Account entry stays visible; it floats beside the app bar's action icons. */
+  .action-bar-actions>#sessionLink{
+    display:inline-flex;position:fixed;z-index:31;
+    top:calc(10px + env(safe-area-inset-top,0px));right:96px;
+    width:36px;min-height:36px;padding:0;border:0;background:transparent;
+    font-size:0;pointer-events:auto;
+  }
+  .action-bar-actions>#sessionLink .ic{width:20px;height:20px}
+  .action-bar-actions>#sessionLink span{display:none}
+  .action-bar-actions>#copyAiPromptBar{display:none}
+  .app-bar{
+    display:flex;align-items:center;gap:10px;
+    padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px;
+    background:#fff;position:sticky;top:0;z-index:20;
+  }
+  .app-bar.app-bar-bordered{border-bottom:1px solid var(--line)}
+  .app-back{display:grid;place-items:center;width:32px;height:32px;margin-left:-6px;border-radius:8px;color:var(--ink);text-decoration:none;flex:none}
+  .app-back:active{background:var(--soft)}
+  .app-titles{min-width:0;flex:1}
+  .app-titles strong{display:block;font-size:17px;font-weight:750;letter-spacing:-.02em;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .app-titles small{display:block;color:var(--muted);font-size:12px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .app-bar-actions{display:flex;gap:6px;flex:none}
+  .app-bar-actions .btn{width:36px;min-height:36px;padding:0;border:0;background:transparent;color:var(--ink)}
+  .app-bar-actions .btn:active{background:var(--soft)}
+
+  #siteNav{position:fixed;z-index:30;inset:auto 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:1px solid var(--line);background:#fff;padding:4px max(5px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom,0px)) max(5px,env(safe-area-inset-left))}
+  #siteNav a{flex-direction:column;justify-content:center;padding:4px 0;min-height:46px;gap:3px;font-size:10px;font-weight:650;color:var(--muted);border-radius:8px}
+  #siteNav a[aria-current=page]{color:var(--ink);background:transparent}
+  #siteNav .ic{width:20px;height:20px;stroke-width:1.6}
+
+  main{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+  html{scroll-padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+
+  /* Full-bleed white page, no outer padding on the arena screen. */
+  .route-page{max-width:none;padding:0}
+  .dashboard{display:flex;flex-direction:column;gap:0}
+  .dashboard-main{min-width:0}
+  .dashboard-side{padding:0 16px calc(16px + env(safe-area-inset-bottom,0px));display:grid;gap:12px}
+  .battle-card{padding:0;border:0;border-radius:0;background:#fff}
+  .arena{gap:0}
+
+  /* Scoreboard becomes a compact strip above the canvas. */
+  .scoreboard{padding:6px 16px 12px;border:0;border-radius:0;background:#fff}
+  .match-hud{padding-bottom:8px;border-bottom:0;font-size:11px;gap:8px}
+  .match-hud output{font-size:15px;font-weight:700}
   .arena-mode{display:none}
-  .replay-sound label,.replay-sound output{display:none}
+  .teams{padding-top:0;gap:8px}
+  .team{border-inline-start-width:3px;padding-inline:8px}
+  .team strong{font-size:14px}
+  .team small{font-size:10px}
+  .points{font-size:22px;gap:6px}
+  .capture-status{margin-top:4px;padding-top:4px;font-size:11px}
+
+  /* Canvas: light gray, rounded, the visual anchor of the screen. */
+  .stage{padding:0 16px;border:0;background:#fff;border-radius:0;overflow:visible}
+  .canvas-wrap{
+    width:100%;aspect-ratio:836/532;
+    background:#ededeb;border:0;border-radius:14px;overflow:hidden;
+    box-shadow:0 1px 2px #1717170d;
+  }
+  #battle{border-radius:14px}
+  .pill{top:8px;left:8px;border-radius:8px;font-size:10px;padding:3px 7px}
+
+  /* Primary action sits directly under the canvas, full width. */
+  .replay-controls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 16px 0}
+  .replay-controls .btn,.replay-controls>button{
+    min-height:44px;border-radius:10px;font-size:13px;font-weight:700;
+    border:1px solid var(--line);background:#fff;color:var(--ink);
+  }
+  .replay-controls .btn.primary,.replay-controls .btn.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .replay-controls .btn span{display:inline}
+  .replay-controls .btn{width:auto;padding:0 10px}
+  .replaybar{grid-column:1/-1;order:3;flex:none;width:100%;border:0;background:transparent;padding:0;min-width:0}
+  .replaybar label{font-size:11px}
+  .replay-sound{grid-column:1/-1;order:4;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+  .replay-sound label,.replay-sound output{display:inline}
+  #repeatSample{grid-column:1/-1;order:5}
+
+  .batch-results,.replay-detail,.match-details{margin:12px 16px 0;border-radius:10px}
+  #queueStatus{margin:12px 16px 0}
+  #retryArena{margin:8px 16px 0}
+
+  /* Cards on secondary screens: flat white rows instead of boxed panels. */
+  .card{border-radius:12px}
+  .ranking-card{padding:14px 16px;border:1px solid var(--line);border-radius:12px}
+  .page-heading{display:none}
+  .page-flow{max-width:none;padding:0 16px}
+  .page-flow>.card,.page-flow>#aiWorkflow{margin-bottom:12px}
+  .page-block{padding:14px 16px;border-radius:12px}
+  .page-block>h2{font-size:16px}
+  .score{padding:0;border:0;background:transparent}
+  .score .score-list{grid-template-columns:1fr;gap:0}
+  .score .score-list>li{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 0}
+  .score .score-list>li:last-child{border-bottom:0}
+  .score .card-hd{padding:0 0 10px;border-bottom:1px solid var(--line)}
+  .personal-standing{border-radius:10px;padding:10px 12px}
+  .history-list{grid-template-columns:1fr;gap:10px}
+  .match-record{border-radius:12px}
+  .history-stats{border-radius:12px;margin-top:12px}
+  .board-tabs{gap:8px}
+  .board-tabs .btn,.board-tabs button{min-height:36px;border-radius:9px;flex:1}
+  .match-details-body{grid-template-columns:1fr;gap:12px}
+  .teams.trio .team strong{font-size:11px}
+  .modal{border-radius:14px;width:calc(100% - 20px)}
+  .m-hd{border-radius:14px 14px 0 0}
+  .rank-wait{border-radius:14px}
 }
-@media(max-width:560px){
-  .action-bar-actions{gap:4px}
-  #sessionLink{max-width:70px;padding-inline:6px}
-  .replay-controls .btn span{display:none}
-  .replay-controls .btn{width:36px;padding:0}
-  .m-bd{padding:12px}
-  .history-list{grid-template-columns:1fr}
+
+/* Very narrow phones: keep the tab labels readable and shrink the title block. */
+@media(max-width:400px){
+  .app-titles strong{font-size:16px}
+  .app-titles small{font-size:11px}
+  .teams{gap:4px}
+  .team strong{font-size:13px}
+  .points{font-size:20px}
+  .replay-controls .btn,.replay-controls>button{font-size:12px;padding:0 6px}
 }
+
 @media(max-height:540px) and (orientation:landscape){
-  .action-bar{position:relative;padding:4px 10px;min-height:0}
+  .app-bar{display:none}
+  .action-bar{display:flex;position:relative;padding:4px 10px;min-height:0}
   #siteNav{position:static;inset:auto;display:flex;flex:1 0 auto;flex-direction:row;border-top:0;padding:0;background:transparent;z-index:auto}
-  #siteNav a{flex-direction:row;min-height:32px;padding:4px 8px;font-size:11px}
+  #siteNav a{flex-direction:row;min-height:32px;padding:4px 8px;font-size:11px;color:var(--muted)}
   #siteNav .ic{display:none}
   main{padding-bottom:0}
   html{scroll-padding-bottom:0}
   .brand-text,.loadout-status{display:none}
-  body[data-route="/"] .route-page{padding:6px}
-  body[data-route="/"] .dashboard{grid-template-columns:minmax(0,1fr) 210px;gap:8px}
-  body[data-route="/"] .stage{aspect-ratio:auto;height:calc(100dvh - 150px);min-height:140px}
-  body[data-route="/"] .dashboard-side{max-height:calc(100dvh - 60px);overflow:auto}
-  body[data-route="/"] .scoreboard{padding:5px 8px}
-  .replay-controls{padding:0}
+  .route-page{padding:6px}
+  .dashboard{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:8px}
+  .dashboard-side{padding:0}
+  .stage{aspect-ratio:auto;height:calc(100dvh - 150px);min-height:140px}
+  .canvas-wrap{border-radius:10px}
+  .dashboard-side{max-height:calc(100dvh - 60px);overflow:auto}
+  .scoreboard{padding:5px 8px}
+  .replay-controls{padding:0;display:flex;flex-wrap:wrap}
+  .replaybar{order:0;flex:1}
 }
 @media(prefers-reduced-motion:no-preference){
   .wait-teams strong:first-child{animation:wait-entry .28s ease-out}

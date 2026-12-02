@@ -26,6 +26,7 @@
 <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 0 1-8 0z"/><path d="M8 6H4v2a3 3 0 0 0 4 3M16 6h4v2a3 3 0 0 1-4 3M12 14v4M8 20h8"/></symbol>
 <symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 8h12v12H8zM4 16V4h12"/></symbol>
 <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
 <symbol id="i-tank" viewBox="0 0 42 21">
 <rect x="2" y="2" width="31" height="4" rx="1.5" fill="#27272a"/><rect x="2" y="15" width="31" height="4" rx="1.5" fill="#27272a"/>
 <rect x="4" y="5" width="27" height="11" rx="3" fill="currentColor" stroke="#111" stroke-width="1.2"/>
@@ -50,6 +51,16 @@
       <button id="queue" class="btn primary" type="button" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始排位</span></button>
       <a id="prepareStrategy" class="btn primary" data-route href="/workbench" hidden>准备出战策略</a>
       <button type="button" class="btn" id="sessionLink"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg><span>登录</span></button>
+    </div>
+  </header>
+  <header class="app-bar">
+    <a class="app-back" data-route href="/" id="appBack" aria-label="返回竞技场" hidden><svg class="ic" aria-hidden="true"><use href="#i-back"></use></svg></a>
+    <div class="app-titles">
+      <strong id="appTitle">竞技场</strong>
+      <small id="appSubtitle">三人积分排位</small>
+    </div>
+    <div class="app-bar-actions">
+      <button type="button" class="btn sq" id="appCopyAi" aria-label="复制 AI 提示词"><svg class="ic" aria-hidden="true"><use href="#i-copy"></use></svg></button>
     </div>
   </header>
   <main>

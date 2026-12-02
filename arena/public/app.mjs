@@ -658,6 +658,12 @@ function mountRoute(path) {
     else link.removeAttribute('aria-current');
   }
   document.title=$(page.id).querySelector('h1').textContent+' · 坦克策略竞技场';
+  // Mobile app bar mirrors the current route: title, subtitle, and a back affordance.
+  const titles={'/':['竞技场','三人积分排位'],'/workbench':['策略工作台','编辑与提交出战策略'],'/history':['对战历史','战绩、回放与复盘'],'/leaderboard':['排行榜','赛季积分排名']};
+  const [appTitle,appSubtitle]=titles[path] ?? ['坦克策略竞技场',''];
+  text('appTitle',appTitle);
+  text('appSubtitle',appSubtitle);
+  $('appBack').hidden=path==='/';
   if (page.host) {
     const host=$(page.host);
     host.append($('practice'));
@@ -936,17 +942,19 @@ bind('speed','click',()=>{
   $('speed').title='当前倍速 '+speeds[speedIndex]+'x';
   if (playing) start();
 },'battleStatus');
-for (const [button,dialog] of [['showRules','rules'],['sessionLink','account'],['historyLogin','account']]) {
-  bind(button,'click',()=>showDialog(dialog));
-}
-bind('copyAiPromptBar','click',async()=>{
+async function copyTrainingPrompt() {
   if (!state.user) return showDialog('account');
   const clipboard=navigator.clipboard;
   if (!clipboard?.writeText && !clipboard?.write) throw new Error('浏览器无法使用剪贴板，请在 HTTPS 或本机页面重试。');
   const {token}=await api('/api/ai-key/prepare','POST',{enableSubmission:true});
   await clipboard.writeText(trainingPrompt(location.origin,token));
   text('queueStatus','已复制含个人 AI 密钥的提示词。');
-},'queueStatus');
+}
+for (const [button,dialog] of [['showRules','rules'],['sessionLink','account'],['historyLogin','account']]) {
+  bind(button,'click',()=>showDialog(dialog));
+}
+bind('copyAiPromptBar','click',copyTrainingPrompt,'queueStatus');
+bind('appCopyAi','click',copyTrainingPrompt,'queueStatus');
 bind('fullscreen','click',async ()=>{
   if (document.fullscreenElement) await document.exitFullscreen();
   else if ($('practice').requestFullscreen) await $('practice').requestFullscreen();
