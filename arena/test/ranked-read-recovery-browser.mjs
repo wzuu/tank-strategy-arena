@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+
+export async function testRankedReadRecovery(browser,origin) {
+  for(const path of ['/api/me','/api/loadout','/api/challenges']) {
+    const context=await browser.newContext({viewport:{width:390,height:663}});
+    const page=await context.newPage();
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    try {
+      await page.goto(origin);
+      assert.equal((await page.request.post(origin+'/api/dev-session',{headers:{Origin:origin},data:{choice:'a'}})).status(),200);
+      let failed=true,posts=0;
+      if(path!=='/api/challenges') await page.route('**/api/challenges',route=>route.fulfill({json:{match:null}}));
+      await page.route('**'+path,route=>{
+        if(route.request().method()==='POST') {
+          posts++;
+          return route.fulfill({status:409,json:{error:'本轮测试暂不创建比赛。'}});
+        }
+        if(failed) return route.fulfill({status:503,json:{error:'测试读取失败'}});
+        if(path==='/api/challenges') return route.fulfill({json:{match:null}});
+        return route.continue();
+      });
+      await page.goto(origin);
+      await page.locator('#retryArena').waitFor();
+      assert.match(await page.locator('#queueStatus').textContent(),/读取.*失败/);
+      assert.ok(await page.locator('#queue').isDisabled());
+      failed=false;
+      await page.locator('#retryArena').click();
+      await page.waitForFunction(()=>!document.getElementById('queue').disabled);
+      await page.locator('#retryArena').waitFor({state:'hidden'});
+      if(path==='/api/challenges') {
+        await page.locator('#queue').click();
+        await page.locator('#queueStatus').getByText('本轮测试暂不创建比赛。',{exact:true}).waitFor();
+        assert.equal(posts,1);
+      }
+      assert.deepEqual(errors,[]);
+    } finally {await context.close();}
+  }
+}

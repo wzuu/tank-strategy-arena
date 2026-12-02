@@ -107,19 +107,22 @@ async function loadLoadout(checkOnly=false) {
   let data;
   try {
     if (checkOnly && state.loadout && !state.loadoutError) {
-      const latest=await api('/api/loadout?summary=1');
+      const latest=await api('/api/loadout?summary=1','GET',undefined,AbortSignal.timeout(12000));
       if (read!==loadRead || replacingAccount || latest.version?.id===state.loadout.version?.id) return;
     }
-    data=await api('/api/loadout');
+    data=await api('/api/loadout','GET',undefined,AbortSignal.timeout(12000));
   } catch(error) {
     if (read===loadRead && !replacingAccount) {
       state.loadoutError=true;
+      loadoutReadError=readFailure('出战策略读取',error);
       guide.render();
+      showChallenge();
     }
     throw error;
   }
   if (read!==loadRead || replacingAccount) return;
   state.loadoutError=false;
+  loadoutReadError='';
   if (state.loadout && data.version && data.version.id!==state.loadout.version?.id) {
     loadoutChanged=true;
     text('guideFeedback','出战策略已更新 · '+data.tank.name+' · '+data.version.digest.slice(0,8)+'。');
@@ -250,6 +253,10 @@ let challengeRequest=0;
 let pendingRank=null;
 let waitingSince=0,replayFailure=null,progressError='',pendingTimer=0,readingPending=false;
 let accountKnown=false,loadoutReady=false,replacingAccount=false,accountCheck=null;
+let identityReadError='',loadoutReadError='',challengeReadError='',retryingArena=false;
+function readFailure(label,error) {
+  return label+'失败，请重新读取。'+(error.name==='TimeoutError'?'请求超时。':error.message || '');
+}
 const identitySignal='arena-active-account';
 function announceAccount(user) {
   try { localStorage.setItem(identitySignal,user?.id ?? ''); } catch {}
@@ -355,7 +362,7 @@ function showChallenge() {
 
   $('queue').hidden=!submittingChallenge && !pendingRank && Boolean(needsStrategy || complete);
   text('queue',submittingChallenge?'正在准备对战':pending?'对战已受理':pendingRank?'确认上次排位':'开始排位');
-  $('queue').disabled=!accountKnown || submittingChallenge || pending || Boolean(state.user && (!loadoutReady || !challengesKnown || !version));
+  $('queue').disabled=!accountKnown || retryingArena || submittingChallenge || pending || Boolean(state.user && (!loadoutReady || !challengesKnown || !version));
   $('prepareStrategy').hidden=!needsStrategy;
   $('rankResult').hidden=!finished || submittingChallenge || Boolean(pendingRank);
   $('rankAgain').disabled=submittingChallenge || !version;
@@ -385,7 +392,11 @@ function showChallenge() {
   } else if($('rankScore').textContent) {
     text('rankMatchup','');text('rankScore','');text('rankChange','');$('rankRounds').replaceChildren();delete $('rankRounds').dataset.match;
   }
-  text('queueStatus',challengeError || message);
+  const readError=identityReadError || loadoutReadError || challengeReadError;
+  text('queueStatus',readError || challengeError || message);
+  $('retryArena').hidden=!readError && !retryingArena;
+  $('retryArena').disabled=retryingArena;
+  text('retryArena',retryingArena?'正在重新读取…':'重新读取出战状态');
   showRankWaiting(match);
   showHomeStanding();
   schedulePendingRead();
@@ -431,9 +442,10 @@ function rememberChallenge(match) {
 async function refreshChallenge() {
   if (!state.user || submittingChallenge) return;
   const request=++challengeRequest;
+  try {
   if (unfinished(state.challenge)) {
     try {
-      const result=await api('/api/challenges/'+encodeURIComponent(state.challenge.id));
+      const result=await api('/api/challenges/'+encodeURIComponent(state.challenge.id),'GET',undefined,AbortSignal.timeout(12000));
       if (request===challengeRequest) rememberChallenge(result.match);
     } catch(error) {
       if (request!==challengeRequest) return;
@@ -441,15 +453,23 @@ async function refreshChallenge() {
       rememberChallenge(null);
     }
   } else {
-    const {match}=await api('/api/challenges');
+    const {match}=await api('/api/challenges','GET',undefined,AbortSignal.timeout(12000));
     if(request!==challengeRequest) return;
     if(match) rememberChallenge(match);
   }
   if(request!==challengeRequest) return;
   progressError='';
+  challengeReadError='';
   challengesKnown=true;
   showChallenge();
   await openLiveMatch();
+  } catch(error) {
+    if(request===challengeRequest) {
+      challengeReadError=readFailure('排位状态读取',error);
+      showChallenge();
+    }
+    throw error;
+  }
 }
 async function playMatch(item) {
   text('battleStatus','');
@@ -488,7 +508,8 @@ async function refreshHistory(append=false) {
   return true;
 }
 async function initAccount() {
-  const {user,dev}=await api('/api/me');
+  const {user,dev}=await api('/api/me','GET',undefined,AbortSignal.timeout(12000));
+  identityReadError='';
   state.user=user;
   state.dev=dev;
   accountKnown=true;
@@ -1035,6 +1056,15 @@ async function submitChallenge() {
     void openLiveMatch();
   }
 }
+bind('retryArena','click',async()=>{
+  if(retryingArena) return;
+  retryingArena=true;showChallenge();
+  try {
+    if(!accountKnown) await initAccount();
+    else if(state.user) await Promise.all([loadLoadout(),refreshChallenge()]);
+  } catch(error) {accountReadFailed(error);}
+  finally {retryingArena=false;showChallenge();}
+},'queueStatus');
 bind('queue','click',submitChallenge,'queueStatus');
 bind('waitRetryMatch','click',submitChallenge,'queueStatus');
 bind('waitRetryReplay','click',async()=>{
@@ -1101,7 +1131,12 @@ api('/api/rules').then(rules=>{
   text('rulesText',rules.text);
   showChallenge();
 }).catch(error=>text('rulesStatus',error.message));
-initAccount().catch(error=>text('accountFeedback',error.message));
+function accountReadFailed(error) {
+  text('accountFeedback',error.message);
+  if(!accountKnown) identityReadError=readFailure('登录状态读取',error);
+  showChallenge();
+}
+initAccount().catch(accountReadFailed);
 let cycles=0;
 let refreshing=false;
 setInterval(async()=>{
