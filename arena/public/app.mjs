@@ -939,6 +939,7 @@ bind('upload','change',async e=>{
     showStrategyError('请选择 32 KiB 以内的 JSON 文件。');
     return;
   }
+  text('strategyStatus','正在读取文件…');
   $('strategy').value=await file.text();
   try {readStrategy();strategyError();text('strategyStatus','文件已导入。');}
   catch(error) {showStrategyError(error.message);}

@@ -194,7 +194,7 @@ async function route(req,res) {
   if (method==='POST' || method==='DELETE') {
     if (req.headers.origin!==config.publicOrigin.origin) throw new HttpError(403,'请求来源无效。');
     // Login attempts are deliberately limited by client origin as well as by invitation.
-    if (path.startsWith('/api/auth/') || path==='/api/dev-session') await throttle('auth:'+remoteKey(req),15);
+    if ((path.startsWith('/api/auth/') && path!=='/api/auth/logout') || path==='/api/dev-session') await throttle('auth:'+remoteKey(req),15);
   }
   if (method==='POST' && path==='/api/auth/start') {
     await requestJson(req);

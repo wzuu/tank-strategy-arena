@@ -463,6 +463,11 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
       const {testPersonalization}=await import('./personalization-fixture.mjs');
       await testPersonalization({postgres,request,origin});
     });
+    await t.test('logout remains available after repeated authentication requests',async()=>{
+      for(let index=0;index<20;index++) {
+        assert.equal((await request('/api/auth/logout',{method:'POST',body:{}})).status,200);
+      }
+    });
   } finally {
     if (worker && worker.exitCode===null && worker.signalCode===null) {worker.kill('SIGTERM');await once(worker,'exit');}
     if (http?.listening) await new Promise(resolve=>http.close(resolve));
