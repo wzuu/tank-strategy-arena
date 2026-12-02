@@ -33,7 +33,7 @@ function createArenaGrid(grid, size, seeds, seed) {
     if(cost<best){best=cost;objectiveId=id;}
   }
   return {size,adjacent,tile,center,distance,objectiveId,objective:{
-    ...center(objectiveId),radius:size*.40,activationTick:3600,requiredTicks:300
+    ...center(objectiveId),radius:size*.40,activationTick:1800,requiredTicks:900,honorTarget:15
   }};
 }
 
@@ -42,8 +42,14 @@ function advanceObjective(tick,objective,capture,players) {
   if (alive.length<2) return {winner:alive[0]?.id ?? null,outcome:alive.length?'elimination':'mutual'};
   if (tick>objective.activationTick) {
     const inside=alive.filter(p=>Math.hypot(p.x-objective.x,p.y-objective.y)<=objective.radius);
+    if(objective.honorTarget){
+      const owner=inside.length===1?inside[0].id:null;
+      for(let slot=0;slot<capture.length;slot++){
+        if(slot!==owner) capture[slot]-=capture[slot]%60;
+      }
+    }
     if(inside.length===1 && ++capture[inside[0].id]>=objective.requiredTicks)
-      return {winner:inside[0].id,outcome:'capture'};
+      return {winner:inside[0].id,outcome:objective.honorTarget?'honor':'capture'};
   }
   return tick>=5400?{winner:null,outcome:'timeout'}:null;
 }

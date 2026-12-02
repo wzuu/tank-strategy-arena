@@ -20,6 +20,9 @@ export async function copyAiPrompt(page,origin) {
   await page.waitForFunction(n=>window.arenaTestClipboard.length>n,before);
   const prompt=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
   assert.ok(prompt.includes(origin+'/training-api')&&prompt.includes(origin+'/strategy-prompt'));
+  const guide=new URL('/strategy-prompt',origin).href;
+  assert.ok(prompt.includes(guide));
+  assert.match(await (await page.request.get(guide)).text(),/两次各占 0.9 秒总计 0 点/);
   assert.doesNotMatch(prompt,/tsa_(?:personal|ai|tool)_|Authorization: Bearer/);
 }
 export async function approveTool(page,name,scopes) {

@@ -11,7 +11,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import EmbeddedPostgres from 'embedded-postgres';
 import {stopLocalDatabase} from '../src/stop-local-database.mjs';
 import pg from 'pg';
-import {ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
 import {ACTIVE_SEASON} from '../src/ranking-mode.mjs';
 import {simulateRound as simulateDuel} from '../public/generated/engine-duel-v2.mjs';
 import {simulateRound} from '../public/generated/engine.mjs';
@@ -83,7 +83,11 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
         (SELECT COUNT(*) FROM practice_batches) AS practice,(SELECT COUNT(*) FROM strategy_drafts) AS drafts,
         (SELECT ranked_tank_id FROM profiles WHERE id=$1) AS tank`,[a.id])).rows[0];
     }
-    const source=JSON.stringify(EXAMPLE),initial=await countState();
+    const prompt=await (await fetch(origin+'/strategy-prompt')).text();
+    assert.match(prompt,/两次各占 0.9 秒总计 0 点/);
+    const rules=await (await fetch(origin+'/api/rules')).json();
+    assert.ok(rules.example.rules.some(rule=>rule.do.move==='capture'));
+    const source=JSON.stringify(rules.example),initial=await countState();
     for (const [table,prefix] of [['strategy_upload_keys','tsa_upload_'],['history_api_keys','tsa_hist_']]) {
       const old=prefix+randomBytes(32).toString('base64url');
       await admin.query('INSERT INTO '+table+' (user_id,digest) VALUES($1,$2)',[a.id,digest(old)]);
@@ -130,6 +134,10 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     const full=await expect(call(a.token,'/'+first.id+'/replay'),200);
     const single=await expect(call(a.token,'/'+first.id+'/replay?round=2'),200);
     assert.deepEqual(full.replay.colors,[{tank:'#226688',bullet:'#ff11bb'},null,null]);
+    for(const round of full.replay.rounds){
+      assert.deepEqual([round.objective.activationTick,round.objective.honorTarget],[1800,15]);
+      for(const frame of round.frames)assert.deepEqual(frame.honor,frame.capture.map(ticks=>Math.floor(ticks/60)));
+    }
     assert.deepEqual(single.replay.colors,full.replay.colors);
     assert.deepEqual(single.replay.rounds,[full.replay.rounds[1]]);
     assert.deepEqual(single.replay.review.rounds,[full.replay.review.rounds[1]]);
@@ -142,7 +150,7 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     const expected=simulateRound([EXAMPLE,doubao,findSystemOpponent('muse1.3-v1').strategy].map((strategy,slot)=>({slot,strategy})),45,[1,2,0]);
     assert.deepEqual(single.replay.review.rounds[0].events,expected.decisions[0]);
     assert.notDeepEqual(single.replay.review.rounds[0].events,expected.decisions[1]);
-    assert.ok(complete.rounds.every(r=>['capture','elimination','timeout','mutual'].includes(r.outcome)));
+    assert.ok(complete.rounds.every(r=>['honor','elimination','timeout','mutual'].includes(r.outcome)));
     assert.doesNotMatch(JSON.stringify(full),/"(?:decisions|candidate|opponent_strategy|fallback|rules|strategy)"\s*:/);
     await expect(call(a.token,'/'+first.id+'/replay?round=3'),422);
     // Diff equal inputs all the way down to frames and candidate decisions.
@@ -151,7 +159,8 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     for (const _ of again.plan) assert.equal(await processSimulationRound(worker),true);
     assert.deepEqual((await expect(call(a.token,'/'+again.id+'/replay'),200)).replay,full.replay);
     // Every archived trio runner accepted by the queue must also support compareTo.
-    for(const engine of [CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION]) {
+    for(const engine of [PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION]) {
+      await admin.query("DELETE FROM limits WHERE bucket LIKE 'simulation-submit:%'");
       const archived=await expect(call(a.token,'',{source,seeds:[33]}),202);
       await admin.query('UPDATE simulations SET engine_version=$2 WHERE id=$1',[archived.id,engine]);
       await processSimulationRound(worker);

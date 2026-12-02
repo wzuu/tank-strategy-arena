@@ -187,3 +187,23 @@ test('recorded pickups share reachable map cells and a moving projectile reflect
   assert.ok(vx<0);
   assert.ok(x<=wallX-map.wall/2-3 && x>wallX-map.wall/2-5);
 });
+
+test('honor discards interrupted fractions, resolves at the deadline, and resets between rounds',()=>{
+  const goal={x:0,y:0,radius:10,activationTick:1800,requiredTicks:900,honorTarget:15};
+  const tanks=[0,1,2].map(id=>({id,alive:true,x:30,y:0}));
+  const ticks=[0,0,0];let clock=0;
+  function occupy(count,...slots){
+    tanks.forEach(tank=>{tank.x=slots.includes(tank.id)?0:30;});
+    let result;
+    for(let i=0;i<count;i++)result=advanceObjective(++clock,goal,ticks,tanks);
+    return result;
+  }
+  occupy(1800,0);assert.equal(ticks[0],0);
+  occupy(54,0);occupy(1);occupy(54,0);occupy(1);assert.equal(ticks[0],0);
+  occupy(108,0);occupy(1,0,1);occupy(12,0);assert.equal(Math.floor(ticks[0]/60),1);
+  occupy(48,0);assert.equal(ticks[0],120);
+  occupy(1);occupy(72,0);occupy(1);assert.equal(ticks[0],180);
+  clock=5399;ticks[0]=899;
+  assert.deepEqual(occupy(1,0),{winner:0,outcome:'honor'});
+  assert.deepEqual(advanceObjective(5400,goal,[0,0,0],tanks),{winner:null,outcome:'timeout'});
+});

@@ -60,7 +60,8 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
     ctx.strokeStyle='#11272eee';
     ctx.lineWidth=3;
     ctx.fillStyle='#fff5d9';
-    const label=players[id]+(weaponLabels[weapon]?' ['+weaponLabels[weapon]+']':'');
+    const honor=round.objective?.honorTarget && frame.tick>=round.objective.activationTick?' '+frame.honor[id]+'/'+round.objective.honorTarget:'';
+    const label=players[id]+honor+(weaponLabels[weapon]?' ['+weaponLabels[weapon]+']':'');
     const limit=140*labelScale;
     const half=Math.min(limit,ctx.measureText(label).width)/2+2;
     const center=Math.max(half,Math.min(round.width-half,x));

@@ -1,7 +1,7 @@
 import {trioResult,viewerOrder} from './trio-score.mjs';
 const $=id=>document.getElementById(id);
 const weapons={normal:'普通炮',shotgun:'散弹',laser:'激光',missile:'导弹',gatling:'加特林'};
-const outcomes={elimination:'击毁获胜',capture:'占领获胜',timeout:'超时平局',mutual:'同时出局'};
+const outcomes={elimination:'击毁获胜',capture:'占领获胜',honor:'荣誉点获胜',timeout:'超时平局',mutual:'同时出局'};
 const node=(tag,value,style)=>{
   const el=document.createElement(tag);
   if (value!=null) el.textContent=value;
@@ -98,6 +98,14 @@ export function paintObjective(ctx,round,frame) {
   ctx.lineWidth=2;
   ctx.strokeStyle='#555';
   ctx.stroke();
+  if(goal.honorTarget){
+    const occupants=frame.tanks.filter(([,x,y,,alive])=>alive && Math.hypot(x-goal.x,y-goal.y)<=goal.radius);
+    const label=occupants.length>1?'争夺中':occupants.length?'独占中':'资源点';
+    const y=Math.max(15,goal.y-goal.radius-3);
+    ctx.font='bold 13px sans-serif';ctx.textAlign='center';ctx.setLineDash([]);
+    ctx.strokeStyle='#122b33';ctx.lineWidth=3;ctx.strokeText(label,goal.x,y);
+    ctx.fillStyle='#fff1bd';ctx.fillText(label,goal.x,y);
+  }
   ctx.restore();
 }
 export function initScoreboard() {
@@ -156,7 +164,8 @@ export function initScoreboard() {
     $('captureStatus').hidden=!active;
     if (active) {
       const secs=ticks=>(ticks/60).toFixed(1);
-      set('captureStatus','据点占领　'+order.map(slot=>clip.players[slot]+' '+secs(progress[slot])+' 秒').join(' · ')+' / '+secs(goal.requiredTicks)+' 秒');
+      if(goal.honorTarget) set('captureStatus','荣誉点　'+order.map(slot=>clip.players[slot]+' '+snapshot.honor[slot]+'/'+goal.honorTarget).join(' · '));
+      else set('captureStatus','据点占领　'+order.map(slot=>clip.players[slot]+' '+secs(progress[slot])+' 秒').join(' · ')+' / '+secs(goal.requiredTicks)+' 秒');
     }
   }
   return {clear,frame};

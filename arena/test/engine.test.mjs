@@ -149,15 +149,15 @@ test('typed item conditions match a specific candidate and missing signals stay 
   delete signals.items.laser;
   assert.equal(selectAction(declaration,{until:0},signals,1).action,hold);
 });
-test('an unengaged legacy strategy stays put for 65 seconds then starts toward the objective',()=>{
+test('an unengaged legacy strategy stays put for 35 seconds then starts toward the objective',()=>{
   const old={version:'tank-ranked-v1',rules:[],fallback:hold};
   const round=runPair(old,old,41);
   for(const events of round.decisions) {
     const entered=events.find(e=>e.switchReason==='idle-objective');
-    assert.equal(entered.tick,3900);
+    assert.equal(entered.tick,2100);
     assert.equal(entered.move,'capture');
   }
-  assert.ok(round.frames.some(f=>f.tick>3900 && f.capture.some(n=>n>0)));
+  assert.ok(round.frames.some(f=>f.tick>2100 && f.capture.some(n=>n>0)));
 });
 
 test('locked movement ignores transient conditions and responds to an emergency',()=>{

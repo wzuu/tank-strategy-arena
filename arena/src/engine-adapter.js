@@ -121,7 +121,7 @@ let roundGrid,roundMemory,captureTicks;
 updateTankAI=rankedAction;
 queuePreviewHighlight=()=>{};
 
-function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,connectedStreetMap=false}={}) {
+function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,connectedStreetMap=false,legacyCapture=false}={}) {
   gameState={roundNumber:1,seasonStats:new Map(),playerTankId:null,previousMap,connectedStreetMap,gameplaySeed:(seed>>>0)||1};
   arenaRandom=gameplayRandom;
   pendingRules={...arenaSpec.GAME_RULES};
@@ -134,6 +134,10 @@ function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,con
   gameState.powerupExpiry=!previousV2;
   for(const {slot,strategy} of entries) gameState.tanks.find(tank=>tank.id===slot).mobility=previousV2?null:strategy.mobility;
   roundGrid=createArenaGrid(gameState.grid,mazeDim.cellSize,gameState.tanks,seed);
+  if(legacyCapture){
+    delete roundGrid.objective.honorTarget;
+    Object.assign(roundGrid.objective,{activationTick:3600,requiredTicks:300});
+  }
   captureTicks=entries.map(()=>0);
   const eliminated=entries.map(()=>null);
   roundMemory=entries.map(({slot,strategy})=>{
@@ -150,6 +154,7 @@ function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,con
   });
   const snapshot=()=>({
     tick:gameState.physicsTickCount,capture:[...captureTicks],
+    ...(roundGrid.objective.honorTarget?{honor:captureTicks.map(ticks=>Math.floor(ticks/60))}:{}),
     tanks:gameState.tanks.map(t=>[t.id,t.x,t.y,t.angle,t.alive,t.shieldTimer,t.gatlingLeft?'gatling':t.weapon,t.turretAngle ?? t.angle]),
     bullets:gameState.bullets.map(b=>[b.x,b.y,b.radius,b.type,b.ownerId]),
     powerups:gameState.powerups.map(p=>[p.x,p.y,p.type]),
@@ -166,7 +171,7 @@ function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,con
     if(result) break;
   }
   if(entries.length===3) {
-    result.places=roundPlaces(gameState.tanks,eliminated,result.outcome==='capture'?result.winner:null);
+    result.places=roundPlaces(gameState.tanks,eliminated,['capture','honor'].includes(result.outcome)?result.winner:null);
     const first=result.places.indexOf(1);
     result.winner=result.places.lastIndexOf(1)===first?first:null;
   }

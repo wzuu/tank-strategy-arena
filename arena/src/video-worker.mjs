@@ -1,6 +1,6 @@
 import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
-import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
 import {pool} from './db.mjs';
 import {digest} from './validation.mjs';
 import {encodeVideo} from './video-encoder.mjs';
@@ -15,7 +15,7 @@ export async function processVideo(db,shutdown) {
     const {rows:[job]}=await client.query(`UPDATE video_exports SET status='encoding' WHERE id=(
       SELECT id FROM video_exports WHERE status IN ('queued','encoding') AND reserved_until>clock_timestamp()
       AND NOT EXISTS(SELECT 1 FROM matches WHERE status IN ('queued','running') AND engine_version=ANY($1))
-      ORDER BY created_at,id LIMIT 1) RETURNING id,user_id,match_id,kind,round,render_version`,[[ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS]]);
+      ORDER BY created_at,id LIMIT 1) RETURNING id,user_id,match_id,kind,round,render_version`,[[ENGINE_VERSION,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS]]);
     if (!job) return false;
     const ctrl=new AbortController();
     const signal=shutdown?AbortSignal.any([ctrl.signal,shutdown,AbortSignal.timeout(150000)]):AbortSignal.any([ctrl.signal,AbortSignal.timeout(150000)]);
