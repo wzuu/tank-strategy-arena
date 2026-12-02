@@ -2,7 +2,7 @@
 
 ## 当前
 
-2026-12-02：已接手 #31、#32、#33，代码及 Chromium 回归已完成，正在提交 PR；尚未关闭 Issue、合并或部署。
+2026-12-02：已接手 #31、#32、#33，代码及 Chromium 回归已完成，已提交 PR #34（https://github.com/wzuu/tank-strategy-arena/pull/34）；尚未关闭 Issue、合并或部署。
 
 ## 已实施
 
@@ -22,7 +22,7 @@
 
 ## 下一步
 
-提交可审查 PR。iPhone Safari 未真机验证；生产与部署不在本轮操作范围。
+审查 PR #34。iPhone Safari 未真机验证；生产与部署不在本轮操作范围。
 
 ## 决策
 
