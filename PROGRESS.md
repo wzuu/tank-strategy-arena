@@ -82,3 +82,15 @@ PR #34 已合并，本地 main 已同步。iPhone Safari 未真机验证。生�
 先构建，再暂停排位、停止应用服务、备份、校验备份目录、运行幂等迁移和授权、启动服务及恢复排位。数据库仍为 019；部署前后 profiles=4、strategies=8、matches=53、practice=2。备份 /var/backups/tank-strategy-arena/20261202T022134Z，数据库与运行配置文件权限 0600；旧镜像标签 tank-strategy-arena:before-ranked-hotfix-20261202 保留。
 
 web/worker/video 运行，Web 与数据库 healthy。公网 app.mjs、index.html、style.css 与发布版本逐字节相同；/health 正常、引擎 68068ee5c24bbccdb4561c54 不变。在实际公网页面拦截并模拟已登录状态和读取 503，验证竞技场显示错误、重读成功、发起按钮恢复及单次 POST，0 页面错误。验证拦截了发起请求，没有创建真实生产比赛；未验证用户当次请求的具体错误或真实账号的完整排位结果。
+
+## 2026-12-02 合并 PR #40 并部署新布局
+
+按用户要求合并 PR #40（e1e01ee29c75d83acd85101c171b7d1057eda703）并重新部署 https://tank.3kkk.cn。合并前 PR 为草稿、CLEAN/MERGEABLE，已先标记 ready 再合并；分支 codex/issue-38-layout-redesign。合并后 main 上 `ARENA_BROWSER_TEST=1 npm test` 51 项全部通过（普通测试 49 项）。
+
+部署沿用既有流程：标记旧镜像 tank-strategy-arena:before-layout-20261202，检出 e1e01ee，构建镜像，暂停排位，停 web/worker/video，备份，幂等迁移与角色授权，启动，健康检查，恢复排位。本次仅前端资源变化，无新增迁移，数据库仍为 019。备份目录 /var/backups/tank-strategy-arena/20261202T042259Z，数据库 dump 44.5 MB，运行配置权限 0600、目录 0700。
+
+线上核对：web、worker、video 运行，web 与数据库 healthy；/health 正常，engine=68068ee5c24bbccdb4561c54 不变；部署前后 profiles=4、strategies=8、matches=53、practice=2 相同；公网 app.mjs、style.css、replay-render.mjs 与发布版本逐字节一致，`/` 返回的 index.html 哈希与 e1e01ee 源文件一致（`/index.html` 路由本身需登录并返回 401 JSON）。
+
+公网 Chromium 1440×900 与 390×844：标题为「排位竞技场 · 坦克策略竞技场」，无横向溢出、0 页面错误；在线上载入 replay-render.mjs 绘制采样，背景 #e7e7e4、墙体 #181818、网格可读。截图为 /tmp/prod-arena-desktop.png 与 /tmp/prod-arena-mobile.png。未进行生产账号登录、具名练习或排位写入验证；iPhone Safari 未真机验证。
+
+环境备注：本机默认 TUN 代理会阻断 22 端口，本次 SSH 通过绑定物理网卡（`ssh -o BindInterface=en1`）直连；未改动服务器网络或 SSH 配置。PR #37（docs/feature-summary）基于旧布局分支，已与 main 冲突，未合并；docs/design/ 仍在其中。
