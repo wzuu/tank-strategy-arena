@@ -347,8 +347,11 @@ function showChallenge() {
   else if (!state.user) tankName='尚未登录';
   text('loadoutHeading',inMatch?'本场出战':'当前出战');
   text('arenaTank',tankName);
+  // The mobile app bar shows the same loadout inline, since the desktop action bar is hidden there.
+  text('loadoutTankMobile',tankName);
   const digest=inMatch?match.strategy_digest:version?.digest;
   text('arenaVersion',digest?'策略版本 '+digest.slice(0,8):inMatch?'':state.user?'在工作台提交策略后即可出战。':'登录后使用自己的坦克参加排位。');
+  text('loadoutVersionMobile',digest?'策略 '+digest.slice(0,8):state.user?(version?'':'尚未提交策略'):'登录后可参加排位');
   text('nextLoadout',tank && version?'再战使用 '+tank.name+' · '+version.digest.slice(0,8):'');
   const strategyId=inMatch?match.strategy_id:version?.id;
   $('arenaStrategyDetail').hidden=!strategyId;
@@ -933,6 +936,21 @@ bind('repeatSample','click',samplePractice,'battleStatus');
 bind('nextPractice','click',()=>practice(practiceSource),'battleStatus');
 bind('nextBatchRound','click',()=>playBatchRound(state.round+1),'battleStatus');
 bind('repeatBatch','click',()=>startBatch(activeBatch),'battleStatus');
+// Mobile: replay controls stay collapsed until the player asks for the full set.
+bind('replayMore','click',()=>{
+  const bar=$('replayControlsBar');
+  const expanded=bar.dataset.expanded!=='true';
+  bar.dataset.expanded=String(expanded);
+  $('replayMore').setAttribute('aria-expanded',String(expanded));
+  $('replayMore').setAttribute('aria-label',expanded?'收起回放控件':'展开回放控件');
+},'battleStatus');
+// Home-screen practice entry: reuse the same ten-round batch flow as the workbench.
+bind('arenaPractice','click',()=>{
+  if (!state.user) return showDialog('account');
+  const selected=guide.selection();
+  if (!selected) return navigate('/workbench');
+  return startBatch(selected);
+},'queueStatus');
 bind('play','click',()=>animation?stop():start(),'battleStatus');
 bind('speed','click',()=>{
   const playing=Boolean(animation);

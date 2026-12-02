@@ -65,6 +65,14 @@
   </header>
   <main>
     <section id="arenaPage" class="route-page" aria-labelledby="arenaTitle">
+      <div class="loadout-strip" id="loadoutStrip">
+        <span class="loadout-dot" aria-hidden="true"></span>
+        <div class="loadout-text">
+          <strong id="loadoutTankMobile">正在读取出战信息…</strong>
+          <small id="loadoutVersionMobile"></small>
+        </div>
+        <a class="loadout-edit" data-route href="/workbench" aria-label="编辑出战策略"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg></a>
+      </div>
       <div class="dashboard">
         <div class="dashboard-main">
           <section class="battle-card card" aria-label="对战地图与回放">
@@ -103,8 +111,9 @@
                     <button type="button" class="btn primary batch-next" id="repeatBatch" hidden>再练十局</button>
                   </div>
                 </div>
-                <div class="replay-controls" aria-label="战场工具栏">
+                <div class="replay-controls" aria-label="战场工具栏" id="replayControlsBar">
                   <button type="button" class="btn active keep" id="play" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>播放</span></button>
+                  <button type="button" class="btn keep" id="replayMore" aria-expanded="false" aria-controls="replayControls" aria-label="展开回放控件"><svg class="ic" aria-hidden="true"><use href="#i-more"></use></svg></button>
                   <button type="button" class="btn keep" id="speed" aria-label="切换回放倍速"><svg class="ic" aria-hidden="true"><use href="#i-ff"></use></svg><span>1x</span></button>
                   <div class="replaybar" id="replayControls" hidden>
                     <label for="round">局次</label><select id="round" disabled></select>
@@ -146,6 +155,11 @@
                 <details id="roundEvents" class="replay-detail" hidden><summary id="latestRoundResult">已结束局次</summary><ol id="clipEvents"></ol></details>
                 <p id="queueStatus" class="notice" role="status"></p>
                 <button id="retryArena" type="button" hidden>重新读取出战状态</button>
+                <div class="home-actions">
+                  <button type="button" class="btn" id="arenaPractice">练习十局</button>
+                  <a class="btn" data-route href="/leaderboard">查看排行榜</a>
+                  <a class="btn" data-route href="/history">对战历史</a>
+                </div>
               </section>
             </div>
           </section>
