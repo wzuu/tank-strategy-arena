@@ -1,3 +1,4 @@
+import {chooseRecord} from './record-browser.mjs';
 import assert from 'node:assert/strict';
 import {rankedSystemOpponents} from '../src/system-opponents.mjs';
 import {navigateTo} from './arena-navigation-browser.mjs';
@@ -70,7 +71,7 @@ export async function testPointsDisplay(browser,origin) {
       else await page.locator('#queue:enabled').waitFor();
       await nav('/history');
       for (const [index,match] of matches.entries()) {
-        const card=page.locator('#history article').nth(index);
+        const card=await chooseRecord(page,page.locator('#history .record-choice').nth(index));
         const defense=match.slot===1,ownFirst=[tank.name,match.opponent];
         const type=match.kind==='qualification'?'积分定级赛':defense?'积分排位 · 防守系统人机':'积分排位 · 挑战系统人机';
         assert.equal(await card.locator('.record-type').textContent(),type);
@@ -83,8 +84,7 @@ export async function testPointsDisplay(browser,origin) {
         assert.ok(opponentChange.includes('对方积分 '+match.opponent_points_before+' → '+match.opponent_points_after));
         assert.ok(opponentChange.endsWith('排名 第 '+match.opponent_rank_before+' 名 → 第 '+match.opponent_rank_after+' 名'));
         if (match.kind==='qualification') assert.ok(opponentChange.includes('100 → 100（0）'));
-        await card.locator('summary').click();
-        await card.getByRole('button',{name:'回放'}).click();
+        await card.locator('.watch-record').click();
         await page.waitForFunction(name=>document.getElementById('team1').textContent===name,match.opponent);
         assert.deepEqual(await page.locator('#team0,#team1').allTextContents(),ownFirst);
         assert.equal(await page.locator('.scoreboard').getAttribute('data-first'),String(match.slot));

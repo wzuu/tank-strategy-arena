@@ -27,11 +27,11 @@ export async function testLegacyUpgrade(admin,connectionString,migrate) {
     const entries=await db.query('SELECT * FROM entries ORDER BY slot');
     await migrate(db);
     await migrate(db);
-    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows.map(row=>row.version),[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27]);
+    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows.map(row=>row.version),[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28]);
     assert.deepEqual((await db.query("SELECT DISTINCT name FROM strategy_files")).rows,[{name:"策略1"}]);
     assert.equal((await db.query('SELECT 1 FROM queue')).rowCount,0);
     assert.deepEqual((await db.query('SELECT id,status,kind FROM matches')).rows,[{id:match,status:'queued',kind:'legacy'}]);
-    const unknown={tank_color:null,bullet_color:null,match_place:null,match_score:null,bot_key:null,bot_version:null,rank_before:null,rank_after:null,rating_before:null,rating_after:null,decision_review:null,points_before:null,points_after:null};
+    const unknown={tank_color:null,bullet_color:null,match_place:null,match_score:null,match_score_sixths:null,bot_key:null,bot_version:null,rank_before:null,rank_after:null,rating_before:null,rating_after:null,decision_review:null,points_before:null,points_after:null};
     assert.deepEqual((await db.query('SELECT * FROM entries ORDER BY slot')).rows,entries.rows.map(entry=>({...entry,...unknown,skin:null,file_revision:entry.strategy_id})));
     const insert=(mode,kind,system)=>db.query(`INSERT INTO matches(id,season,engine_version,rule_version,seed,ranking_mode,kind,system_opponent)
       VALUES($1,'fixture','test','test',1,$2,$3,$4)`,[randomUUID(),mode,kind,system]);

@@ -1,10 +1,10 @@
 import {trainingLeaders,trainingSystems} from './training-opponents.mjs';
-import {roundScores} from '../public/trio-score.mjs';
+import {trioResult,PODIUM} from '../public/trio-score.mjs';
 import {randomInt,randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {createGunzip} from 'node:zlib';
-import {ENGINE_VERSION,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
 import {COMPATIBLE_RULE_VERSIONS,RULE_VERSION} from './strategy-spec.mjs';
 import {doubaoOpponent} from './system-opponents.mjs';
 import {transaction} from './db.mjs';
@@ -88,17 +88,24 @@ async function resolveTrioOpponents(db,user,config) {
 
 function metadata(row) {
   const trio=Array.isArray(row.opponent.players);
-  const stats=trio?{netScore:0,soleFirsts:0,tiedFirsts:0,places:[0,0,0]}:{wins:0,draws:0,losses:0};
+  const stats=trio?{soleFirsts:0,tiedFirsts:0,places:[0,0,0]}:{wins:0,draws:0,losses:0};
   for (const round of row.summaries) {
     if(trio) {
-      stats.netScore+=roundScores(round.places)[0];
       stats.places[round.places[0]-1]++;
       if(round.places[0]===1) stats[round.places.filter(p=>p===1).length===1?'soleFirsts':'tiedFirsts']++;
     } else if (round.winner===null) stats.draws++;
     else if (round.winner===0) stats.wins++;
     else stats.losses++;
   }
+  if(trio){
+    const final=trioResult(row.summaries);
+    if(row.engine_version===ENGINE_VERSION){
+      stats.matchScore=final.scores[0];stats.scoreSixths=Math.round(final.scores[0]*6);
+      if(row.status==='completed'){stats.matchPlaces=final.places;stats.matchScores=final.scores;}
+    }else stats.netScore=final.scores[0];
+  }
   return {id:row.id,status:row.status,candidateDigest:row.candidate_digest,opponent:row.opponent,ruleVersion:row.rule_version,
+    ...(trio?{scoringVersion:row.summaries[0]?.scoringVersion??(row.engine_version===ENGINE_VERSION?PODIUM:'trio-net-v1')} : {}),
     engineVersion:row.engine_version,plan:row.plan,rounds:row.summaries,stats,queuedAt:row.queued_at,completedAt:row.completed_at};
 }
 
@@ -121,7 +128,7 @@ export async function createSimulation(db,user,body) {
       const {rows:[previous]}=await client.query(`SELECT opponent,opponent_strategy,plan,engine_version,rule_version,colors,self_strategy_id FROM simulations
         WHERE id=$1 AND user_id=$2`,[config.compareTo,user]);
       if (!previous) throw recordMissing();
-      if (![ENGINE_VERSION,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION].includes(previous.engine_version) || previous.rule_version!==RULE_VERSION) {
+      if (![ENGINE_VERSION,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION].includes(previous.engine_version) || previous.rule_version!==RULE_VERSION) {
         throw new HttpError(409,'旧批次使用不同规则或引擎，不能直接对照。');
       }
       if(previous.engine_version!==ENGINE_VERSION && JSON.parse(candidate.strategy).rules.some(rule=>

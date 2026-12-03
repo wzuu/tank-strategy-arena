@@ -11,7 +11,7 @@ import {paintBattle} from '../public/replay-render.mjs';
 import {createReplayTimeline} from '../public/replay-effects.mjs';
 import {audioRate,mixReplayPcm} from '../public/replay-audio.mjs';
 import {clockTime} from '../public/match-view.mjs';
-import {trioResult,viewerOrder} from '../public/trio-score.mjs';
+import {trioResult,viewerOrder,displayScore} from '../public/trio-score.mjs';
 
 const require=createRequire(import.meta.url);
 const width=640,boardHeight=408,header=56,fps=20;
@@ -81,7 +81,7 @@ export async function encodeVideo(compressed,number,signal,viewerSlot=0,renderVe
           ctx.textBaseline='middle';ctx.font='bold 18px '+font;ctx.fillStyle='#242627';
           if (trio) {
             ctx.textAlign='center';
-            order.forEach((slot,i)=>ctx.fillText(clip.players[slot]+'  '+score[slot],(i+.5)*width/3,20,width/3-12));
+            order.forEach((slot,i)=>ctx.fillText(clip.players[slot]+'  '+displayScore(score[slot]),(i+.5)*width/3,20,width/3-12));
           } else {
             ctx.textAlign='left';ctx.fillText(clip.players[viewerSlot],12,20,width/2-65);
             ctx.textAlign='right';ctx.fillText(clip.players[1-viewerSlot],width-12,20,width/2-65);

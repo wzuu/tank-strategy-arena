@@ -12,7 +12,7 @@ import {rankedSystemOpponents} from '../src/system-opponents.mjs';
 import {PREVIOUS_DUEL_ENGINE_VERSION} from '../public/generated/release.mjs';
 import {submitStrategy} from '../src/garage.mjs';
 import {runMatch} from '../src/run-match.mjs';
-import {trioResult} from '../public/trio-score.mjs';
+import {trioResult,seasonAwards} from '../public/trio-score.mjs';
 import {listPersonalHistory} from '../src/personal-history.mjs';
 import {listTrainingMatches} from '../src/training.mjs';
 import {testBotLeaderTraining} from './bot-leader-training.mjs';
@@ -62,7 +62,7 @@ try {
     assert.deepEqual(trioResult(replay.rounds).scores,result.scores);
     assert.deepEqual(replay.rounds.map(r=>r.spawnOrder),[[0,1,2],[1,2,0],[2,0,1]]);
     const history=(await listPersonalHistory(api,p.id,new URLSearchParams('type=ranked'))).matches[0];
-    assert.equal(history.points_after,100+result.scores[0]);
+    assert.equal(history.points_after,100+seasonAwards(result.places)[0]);
     assert.deepEqual(history.participants.map(v=>v.place),result.places);
     for (const v of history.participants.slice(1)) assert.ok(v.pointsAfter>=100);
   }

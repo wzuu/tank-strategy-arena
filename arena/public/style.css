@@ -968,3 +968,59 @@ body.signed-out .login-page{overflow-y:auto;max-height:100dvh;align-items:safe c
 #promptTask button[aria-pressed=true],#promptTask .primary{background:var(--form-accent);border-color:var(--form-accent);color:var(--form-check)}
 #promptTask [role=status]:not(:empty){margin-top:8px}
 .commander-body select{--form-accent:#eac785}
+
+#historyMember{--archive-gold:#efd097;--archive-ink:#e8ebe4;--archive-muted:#b4c5c2;--archive-edge:#405b60;--archive-panel:#142f36;
+  color:var(--archive-ink);background:var(--archive-panel);border:1px solid var(--archive-edge);padding:clamp(12px,1.5vw,24px)}
+#historyMember button{color:var(--archive-ink);background:#17343b;border-color:var(--archive-edge)}
+#historyMember button[aria-pressed=true]{color:var(--archive-gold);border-color:#ad9765;background:#304344}
+#recordTabs{border-bottom:1px solid var(--archive-edge);padding-bottom:6px}
+.report-overview,.report-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.report-overview{margin:16px 0;padding:12px 16px;background:#213d43;border-inline-start:3px solid #c2a16a}
+#historyMember :is(.report-toolbar,.report-overview) h2{margin:0;font:600 19px Georgia,"Songti SC",serif;color:var(--archive-gold)}
+#historyOverview{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:0}
+#historyOverview span{padding-inline-start:12px;border-inline-start:1px solid var(--archive-edge)}
+#historyOverview b{font:600 23px Georgia,serif;color:var(--archive-gold);margin-right:5px}
+.report-toolbar{margin-bottom:12px}.report-toolbar .board-tabs{margin:0}
+#historyListPanel:not([hidden]){display:grid;grid-template-columns:minmax(165px,30%) minmax(0,1fr);gap:12px;min-height:0}
+.report-list-pane,#historyDetail{min-width:0;border:1px solid var(--archive-edge);background:var(--archive-panel)}
+.report-list-pane{display:flex;flex-direction:column}
+#history{display:block;overflow:auto;scrollbar-color:#577271 var(--archive-panel);margin:0}
+#history .record-choice{width:100%;display:flex;gap:10px;text-align:start;align-items:center;padding:10px;border:0;border-bottom:1px solid var(--archive-edge);border-inline-start:3px solid transparent;border-radius:0}
+#history .record-choice[aria-pressed=true]{border-inline-start-color:#e4be78;background:linear-gradient(110deg,#454a3d,#243e43)}
+.place-badge{min-width:30px;min-height:33px;padding:4px 3px 6px;text-align:center;clip-path:polygon(0 0,100% 0,100% 72%,50% 100%,0 72%);color:#182d33;background:#a9bdbc;font:700 16px Georgia,serif}
+.place-badge[data-first=true]{background:#dfbd79}
+.record-who{flex:1;min-width:0}.record-who>*{display:block;overflow-wrap:anywhere}.record-who time,.report-stamp,.report-rounds small{color:var(--archive-muted);font-size:12px}
+.type-tag{border:1px solid #617672;padding:2px 5px;border-radius:3px;white-space:nowrap}
+#historyMember .record-pages{margin:auto 0 0;padding:8px;display:flex;justify-content:space-between;gap:4px;border-top:1px solid var(--archive-edge);font-size:12px}
+#historyMember .record-pages button{padding:4px;min-height:30px}
+#historyDetail{overflow:auto;padding:clamp(10px,1vw,18px);scrollbar-color:#577271 var(--archive-panel)}
+#recordReport .record-detail{padding:0;display:block;justify-items:stretch;color:var(--archive-ink)}
+.report-stamp .record-type{color:var(--archive-gold)}
+.report-hero{width:100%;padding:14px;background:linear-gradient(110deg,#36433c,#263b3d);border:1px solid #847652;display:flow-root}
+.report-stamp{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#recordReport h2{font:600 20px Georgia,"Songti SC",serif;margin:12px 0 3px}
+.report-hero p{margin:0;color:#d2d8c8}.report-place{float:right;margin:12px 0 4px 12px;color:var(--archive-gold)}
+#recordReport h3{font-size:15px;margin:14px 0 6px}.report-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.report-table :is(td,th){font-size:12px;text-align:start;padding:6px 3px;border-bottom:1px solid var(--archive-edge);overflow-wrap:anywhere}
+.report-table th{color:var(--archive-muted);font-weight:500}
+#recordReport .report-rounds{width:100%;margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:6px}
+.report-rounds li{padding:6px 8px;border:1px solid var(--archive-edge);background:#1b363d}.report-rounds li>*{display:block}.report-rounds details{font-size:12px}.report-rounds summary{cursor:pointer;color:var(--archive-gold)}.report-rounds details small{display:block}
+#recordReport .watch-record{display:block;width:fit-content;margin:14px 0 0 auto;background:#ddbd80;color:#192c30}
+#backToList{display:none}
+#historyPanel:has(#historyPlayer:not([hidden])) #historyMember{display:none}
+@media(min-width:960px){
+ #historyPanel>.room-content{padding:clamp(12px,1.2vw,22px)}
+ #historyPanel>.room-content::before{display:none}
+ #historyPanel #historyMember{background:transparent;border:0;padding:0}
+ #historyMember{display:flex;flex-direction:column;height:100%;min-height:0}
+ #historyMember[hidden]{display:none}#historyListPanel,#historyStats{flex:1;min-height:0}
+ #historyStats{overflow:auto}
+ #historyMember .report-list-pane{min-height:0}
+}
+@media(max-width:959px){
+ #historyMember{border-radius:6px}#historyListPanel:not([hidden]){display:block}
+ #historyMember:not(.reading-record) #historyDetail,.reading-record :is(.report-list-pane,.report-toolbar,.report-overview,#recordTabs){display:none}
+ #backToList{display:inline-flex;margin-bottom:10px}
+ #historyDetail{padding:10px}
+ #historyOverview span:first-child{border:0;padding:0}
+}

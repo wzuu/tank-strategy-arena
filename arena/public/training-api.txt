@@ -57,7 +57,7 @@ enemyWeapon 用 eq 读取对手当前武器，取值为 normal、shotgun、laser
 
 rounds 为 1–20，默认 10；seeds 逐局提供 1–4294967295 整数。spawnOrder 逐局提供三个槽位的排列，默认 [[0,1,2],[1,2,0],[2,0,1]] 循环；候选策略始终是槽位 0。新请求不接受 swapSpawns。compareTo 独立决定两份对手策略、种子、出生位及引擎，不可同时传 opponent、rounds、seeds、spawnOrder。
 
-GET 状态包含 id、status、candidateDigest、opponent、ruleVersion、engineVersion、queuedAt、completedAt、plan、rounds、stats。plan 含 seed、spawnOrder。逐局摘要含 round、seed、spawnOrder、places、scores、winner、durationTicks、outcome。stats.netScore 为候选方累计净分，soleFirsts/tiedFirsts 为独得/并列第一次数，places 为第一至第三名次数数组。旧双人批次保留 swapSpawns 和 wins/draws/losses。轮询建议每 1–2 秒一次。
+GET 状态包含 id、status、candidateDigest、opponent、ruleVersion、engineVersion、queuedAt、completedAt、plan、rounds、stats。plan 含 seed、spawnOrder。逐局摘要含 round、seed、spawnOrder、places、scores、winner、durationTicks、outcome。新计分的 stats.matchScore 为候选方累计比赛分，scoreSixths 为其精确六分之一分单位值，完成后 matchPlaces、matchScores 为全员整场名次与比赛分；旧版本 stats.netScore 为候选方累计净分，soleFirsts/tiedFirsts 为独得/并列第一次数，places 为第一至第三名次数数组。旧双人批次保留 swapSpawns 和 wins/draws/losses。轮询建议每 1–2 秒一次。
 
 新附件 formatVersion=2、replay.version=2；旧双人附件仍为 1。附件根包含 formatVersion、simulation（同状态查询）、replay。replay.players 和公开帧用于重播；replay.review 内含 slot:0、strategyId:null、候选摘要 digest 及每局的 {round,events}，只含候选方决策。单局下载的 replay.rounds 只含所选局，review 保留原局号。其他账号访问该批次返回 404。每账号同时 1 批，全站最多 16 批等待或运行；提交每分钟 12 次，查询或列出本人版本共 120 次，下载 30 次。后台逐局执行，有排位待处理时让位。升级后，若旧引擎执行器已退出且旧批次连续 15 分钟没有进展，该批次会标记 failed 并释放名额，可按新规则发起新试跑。
 
@@ -104,8 +104,8 @@ GET 状态包含 id、status、candidateDigest、opponent、ruleVersion、engine
 
 响应为 JSON 对象，含 formatVersion（当前为 1）、matches 数组和 nextCursor。比赛按 (completedAt, id) 升序排列，旧双人排位、主动挑战、被动防守和定级赛均可获取。
 
-三人排位记录使用 formatVersion=2、rankingMode=trio。players 和 participants 按固定槽位 0、1、2 排列。每位参与者有 slot、name、type（player 或 system）、systemId、place、score、pointsBefore/After 和 rankBefore/After。viewerSlot 为持钥玩家的位置。score 和 places 也是按槽位排列的整场净分和名次。独占第一记 win，并列第一记 draw，其他名次记 loss。仅 winnerSlot 不足以区分这些结果。
-rounds 含每局的 seed、spawnOrder（按出生位列出参赛槽位）、places、scores、durationTicks 和 outcome。每局分别与另外两人比较名次，排在对手前面得 1 分，排在后面扣 1 分，并列得 0 分。三局净分决定整场名次和积分变化。人机触及积分下限时，实际积分变化可与 score 不同。
+三人排位记录使用 formatVersion=2、rankingMode=trio。players 和 participants 按固定槽位 0、1、2 排列。每位参与者有 slot、name、type（player 或 system）、systemId、place、score、pointsBefore/After 和 rankBefore/After。viewerSlot 为持钥玩家的位置。score 和 places 也是按槽位排列的整场比赛分（旧场为净分）和名次。独占第一记 win，并列第一记 draw，其他名次记 loss。仅 winnerSlot 不足以区分这些结果。
+rounds 含每局的 seed、spawnOrder（按出生位列出参赛槽位）、places、scores、durationTicks 和 outcome。新场 scoringVersion=trio-podium-v2，rounds[].honor 为终局整数荣誉点。90 秒末先判击毁和荣誉点胜利。超时后存活者按整数荣誉点降序，同点并列；已淘汰者排在存活者之后，按淘汰时间倒序。单局第一、二、三名按 3、1、0 分分配比赛分，并列者均分所占名次的分数。累计比赛分相同，先比独胜局数，再比同组选手直接交手（每局领先 +1、落后 −1、并列 0）；三人比较后仍有两人相同，再比这两人的交手，仍相同则并列。排位三局打满，按整场名次一次分配赛季积分 +4、0、−4，并列均分，人机沿用积分下限。练习与试跑按实际局数累计比赛分。 实际赛季积分变化取 pointsAfter 减 pointsBefore。旧版 trio-net-v1 按每局两两比较累计净分。
 三人下载响应的 formatVersion 和 replay.version 均为 2。三名真实参赛者均可访问该场；每位查阅者的 replay.review 只含自己的决策。现有训练列表继续使用版本 1 的分页封装，跨赛季客户端应按每条比赛记录识别三人格式。
 
 双人历史及练习的版本 1 字段：
@@ -165,7 +165,7 @@ rounds 含每局的 seed、spawnOrder（按出生位列出参赛槽位）、plac
   422  时间范围、页大小或游标无效。
   429  请求过于频繁。每账号每分钟最多查询列表 60 次，下载回放 30 次（与网页回放共用），稍后继续即可。
 
-三人练习：POST /api/practice 为单局，POST /api/practice/batches 保持十局。对手取排除本人的榜单前两名，不足时按 doubao2.1、muse1.3 补足并返回 fallback。十局按 ABC/BCA/CAB 循环出生位，累加净分，历史统计按整批独得第一记胜、并列第一记平、其余记负。旧双人练习原样保留。三人练习训练导出每条记录及附件 formatVersion=2；列表外层游标版本仍为 1，须逐条识别。
+三人练习：POST /api/practice 为单局，POST /api/practice/batches 保持十局。对手取排除本人的榜单前两名，不足时按 doubao2.1、muse1.3 补足并返回 fallback。十局按 ABC/BCA/CAB 循环出生位，累计当场版本的比赛分，历史统计按整批独得第一记胜、并列第一记平、其余记负。旧双人练习原样保留。三人练习训练导出每条记录及附件 formatVersion=2；列表外层游标版本仍为 1，须逐条识别。
 
 工具接入与策略文件
 在网页「策略 → AI 接入」为工具创建具名密钥并私下复制。各业务接口使用 Authorization: Bearer <个人密钥>。一把即可读写策略、坦克、练习、试跑、本人回放及榜单；玩家可按名称撤销其中一把。旧工具不会自动扩权。

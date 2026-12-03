@@ -78,7 +78,10 @@ export function initHistoryStats(api,state) {
       const labels={all:'全部',ranked:'排位',practice:'练习'};
       $('statsStatus').textContent=totals.games?'':'当前筛选没有已完成的对战。';
       const summary='共 '+totals.games+' 场　'+totals.wins+' 胜 / '+totals.draws+' 平 / '+totals.losses+' 负';
-      $('historyOverview').textContent=summary;
+      $('historyOverview').replaceChildren(...[['总场',totals.games],['胜',totals.wins],['平',totals.draws],['负',totals.losses]].map(([label,n])=>{
+        const metric=document.createElement('span'),value=document.createElement('b');
+        value.textContent=n;metric.append(value,' '+label);return metric;
+      }));
       if (!totals.games){shown=null;$('statsData').hidden=true;return;}
       $('statsTotals').textContent=labels[state.historyType]+' · '+summary;
       shown={totals,months:calendarMonths(months)};

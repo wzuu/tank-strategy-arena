@@ -5,5 +5,5 @@ import {simulateRound} from '../public/generated/engine.mjs';
 const {strategies,seed,swap=false,spawnOrder} = workerData;
 const entries = strategies.map((strategy,slot) => ({slot,strategy}));
 const round=simulateRound(entries,seed,spawnOrder ?? swap);
-if(entries.length===3) { round.scores=roundScores(round.places); round.spawnOrder=spawnOrder ?? [0,1,2]; }
+if(entries.length===3) { round.scores=roundScores(round.places,round.scoringVersion); round.spawnOrder=spawnOrder ?? [0,1,2]; }
 parentPort.postMessage(round);

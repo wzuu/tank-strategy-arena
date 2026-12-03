@@ -1,3 +1,4 @@
+import {chooseRecord} from './record-browser.mjs';
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
@@ -190,8 +191,8 @@ export async function testVideos({postgres,workerPool,origin}) {
       await context.addCookies([{name:'arena_session',value:owner.secret,url:origin}]);
       const page=await context.newPage();
       await page.goto(origin+'/history');
-      await page.locator('#history article summary').first().click();
-      await page.locator('#history article button').first().click();
+      await chooseRecord(page);
+      await page.locator('.watch-record').click();
       await page.locator('#round').selectOption('1');
       await page.locator('#replayMute').click();
       const created=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/videos' && r.request().method()==='POST');

@@ -1,5 +1,5 @@
 import {practiceOpponents} from './training-opponents.mjs';
-import {roundScores,trioResult} from '../public/trio-score.mjs';
+import {trioResult} from '../public/trio-score.mjs';
 import {randomInt,randomUUID} from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
 import {createGzip,constants as zlib} from 'node:zlib';
@@ -36,9 +36,7 @@ async function simulateBatch(players,strategies,strategyId,digest,colors,publish
       const round = await simulate(new URL('./practice-round.mjs',import.meta.url),{strategies,seed:randomInt(1,2**32),spawnOrder:[0,1,2].map(slot=>(slot+index)%3)});
       review.rounds.push({round:index+1,events:round.decisions[0]});
       delete round.decisions;
-      round.spawnOrder=[0,1,2].map(slot=>(slot+index)%3);
-      round.scores=roundScores(round.places);
-      rounds.push({round:index+1,winner:round.winner,places:round.places,scores:round.scores,spawnOrder:[0,1,2].map(slot=>(slot+index)%3),durationTicks:round.durationTicks,outcome:round.outcome});
+      rounds.push({round:index+1,winner:round.winner,places:round.places,scores:round.scores,scoringVersion:round.scoringVersion,honor:round.honor,spawnOrder:round.spawnOrder,durationTicks:round.durationTicks,outcome:round.outcome});
       await publish?.({index,total:BATCH_ROUNDS,players,colors,round});
       if (index) yield ',';
       yield JSON.stringify(round);

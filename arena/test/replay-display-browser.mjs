@@ -1,3 +1,4 @@
+import {chooseRecord,recordsList} from './record-browser.mjs';
 import assert from 'node:assert/strict';
 import {navigateTo} from './arena-navigation-browser.mjs';
 
@@ -45,23 +46,23 @@ export async function testReplayDisplay(page) {
   },String(number));
   const center=()=>page.locator('#battle').evaluate(canvas=>Array.from(canvas.getContext('2d').getImageData(400,220,1,1).data));
   try {
-    await navigateTo(page,'/history');
+    await navigateTo(page,'/history');await recordsList(page);
     await page.locator('#historyFilters [data-type=practice]').click();
     await page.locator('#historyStatus').getByText('还没有练习记录。').waitFor();
     await page.locator('#historyFilters [data-type=ranked]').click();
-    const card=page.locator('#history .match-record').first();
-    const ladderCard=page.locator('#history .match-record').filter({hasText:'积分排位'});
+    const card=await chooseRecord(page);
+    const ladderCard=await chooseRecord(page,page.locator('#history .record-choice').nth(1));
     assert.match(await ladderCard.textContent(),/我方积分 -4 → 0（\+4），排名 第 5 名 → 第 2 名/);
     assert.match(await ladderCard.textContent(),/对方积分 7 → 3（-4），排名 第 1 名 → 第 1 名/);
-    await ladderCard.locator('summary').click();
+
     assert.equal(await ladderCard.locator('li').count(),5);
     assert.equal(await ladderCard.locator('.record-score strong').textContent(),'3 : 1');
-    await card.locator('summary').click();
+    await chooseRecord(page);
     assert.match(await card.textContent(),/1 : 1/);
     assert.match(await card.textContent(),/击毁获胜/);
     assert.match(await card.textContent(),/占领获胜/);
     assert.match(await card.textContent(),/超时平局/);
-    await card.getByRole('button',{name:'回放'}).click();
+    await card.locator('.watch-record').click();
     await page.waitForFunction(()=>document.getElementById('lockedId').textContent==='locked-old');
     await page.locator('#round').selectOption('1');
     await seek(0);
@@ -81,8 +82,8 @@ export async function testReplayDisplay(page) {
     assert.equal(await page.locator('#points1').textContent(),'1');
     assert.equal(await page.locator('#drawCount').textContent(),'1 平');
     assert.equal(await page.locator('#clipEvents li').count(),3);
-    await page.locator('#history .match-record').last().locator('summary').click();
-    await page.locator('#history .match-record').last().getByRole('button',{name:'回放'}).click();
+    await chooseRecord(page,page.locator('#history .record-choice').last());
+    await page.locator('.watch-record').click();
     await page.waitForFunction(()=>document.querySelectorAll('#round option').length===1);
     await seek(1);
     assert.equal(await page.locator('#captureStatus').isVisible(),false);
@@ -91,18 +92,19 @@ export async function testReplayDisplay(page) {
     paginated=true;
     for(const width of [390,1280]){
       await page.setViewportSize({width,height:800});
+      await recordsList(page);
       await page.locator('#historyFilters [data-type=practice]').click();
       await page.locator('#historyFilters [data-type=ranked]').click();
-      const ids=()=>page.locator('#history article').evaluateAll(rows=>rows.map(el=>el.dataset.matchId));
+      const ids=()=>page.locator('#history .record-choice').evaluateAll(rows=>rows.map(el=>el.dataset.matchId));
       await page.locator('#history [data-match-id="match-0"]').waitFor();
       assert.ok(await page.locator('#historyPrev').isDisabled());
       const seen=await ids();
       await page.locator('#historyNext').click();
       await page.locator('#historyPageNumber').getByText('第 2 页').waitFor();
       const middle=await ids();seen.push(...middle);
-      const record=page.locator('#history article').first();
-      await record.locator('summary').click();await record.getByText('回放',{exact:true}).click();
-      await page.locator('#backToRecords').click();
+      const record=page.locator('#history .record-choice').first();
+      await chooseRecord(page,record);await page.locator('.watch-record').click();
+      await page.locator('#backToRecords').waitFor();await recordsList(page);
       assert.deepEqual(await ids(),middle);
       await page.locator('#historyNext').click();
       await page.locator('#historyPageNumber').getByText('第 3 页').waitFor();

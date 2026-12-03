@@ -1,3 +1,4 @@
+import {chooseRecord} from './record-browser.mjs';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
@@ -51,15 +52,15 @@ export async function testPlayerGuide(browser,origin) {
     });
     await navigateTo(page,'/history');
     const historyReplay=responseAt('/api/matches/'+batchId+'/replay','GET');
-    await page.locator('#history article').filter({hasText:'练习完成'}).first().locator('summary').click();
-    await page.locator('#history article').filter({hasText:'练习完成'}).first().getByRole('button',{name:'回放'}).click();
+    await chooseRecord(page,page.locator('#history .record-choice').filter({hasText:'练习'}).first());
+    await page.locator('.watch-record').click();
     await historyReplay;
     await page.locator('#batchResults').waitFor();
     assert.equal(batches.length,1);
     assert.deepEqual(Object.keys(batches[0]),['requestId']);
     assert.equal(await page.locator('#batchRounds button').count(),10);
     const scoreText=await page.locator('#batchScore').textContent();
-    assert.match(scoreText,/\d+ 独得第一 \/ \d+ 并列第一 \/ 净分 -?\d+/);
+    assert.match(scoreText,/\d+ 独得第一 \/ \d+ 并列第一 \/ 比赛分 \d+/);
     await page.locator('#batchRounds button').nth(4).click();
     await seekEnd();
     await page.locator('#nextBatchRound').click();
@@ -77,10 +78,10 @@ export async function testPlayerGuide(browser,origin) {
     assert.notEqual(newer.id,version.id);
     await navigateTo(page,'/history');
     await page.locator('#historyFilters [data-type=practice]').click();
-    const row=page.locator('#history article').filter({hasText:name}).filter({hasText:'练习完成'}).first();
-    assert.match(await row.textContent(),/不计排位/);
-    await row.locator('summary').click();
-    await row.getByRole('button',{name:'回放'}).click();
+    const row=page.locator('#history .record-choice').filter({hasText:name}).filter({hasText:'练习'}).first();
+    await chooseRecord(page,row);
+    assert.match(await page.locator('#recordReport').textContent(),/不计排位/);
+    await page.locator('.watch-record').click();
     assert.equal(new URL(page.url()).pathname,'/history');
     await page.locator('#lockedStrategy').waitFor();
     assert.equal(await page.locator('#lockedId').textContent(),version.id);
@@ -112,8 +113,8 @@ export async function testPlayerGuide(browser,origin) {
     assert.ok(Number.isInteger(own.pointsBefore) && Number.isInteger(own.pointsAfter));
     await navigateTo(page,'/history');
     await page.locator('#historyFilters [data-type=ranked]').click();
-    await page.locator('#history article').filter({hasText:name}).first().locator('summary').click();
-    await page.locator('#history article').filter({hasText:name}).getByText('我方积分 '+own.pointsBefore+' → '+own.pointsAfter,{exact:false}).first().waitFor();
+    await chooseRecord(page,page.locator('#history .record-choice').filter({hasText:name}).first());
+    await page.locator('#recordReport tr').filter({hasText:name}).getByText(own.pointsBefore+' → '+own.pointsAfter,{exact:true}).first().waitFor();
     await testReplayDisplay(page);
     assert.deepEqual(errors,[]);
   } finally {

@@ -1,3 +1,4 @@
+import {chooseRecord} from './record-browser.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
@@ -316,10 +317,8 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await editor.getByRole('button',{name:'保存'}).click();await page.locator('#fileLibrary .collection-feedback').getByText('已保存。').waitFor();
         await navigateTo(page,'/history');
         {
-          const row=page.locator('#history article:has(.record-detail button)').first();
-          await row.waitFor();
-          if(!await row.locator('details').evaluate(el=>el.open))await row.locator('summary').click();
-          await row.getByRole('button',{name:'回放',exact:true}).click();
+          await chooseRecord(page);
+          await page.locator('.watch-record').click();
         }
         await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3);
         assert.equal(await page.locator('#board script').count(),0);
@@ -337,10 +336,8 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await second.close();
         await navigateTo(page,'/history');
         {
-          const row=page.locator('#history article:has(.record-detail button)').first();
-          await row.waitFor();
-          if(!await row.locator('details').evaluate(el=>el.open))await row.locator('summary').click();
-          await row.getByRole('button',{name:'回放',exact:true}).click();
+          await chooseRecord(page);
+          await page.locator('.watch-record').click();
         }
         await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3);
         await page.locator('#speed').click();

@@ -1,7 +1,7 @@
 import {COMPATIBLE_RULE_VERSIONS} from './strategy-spec.mjs';
 import {INITIAL_POINTS,POINTS_SEASON} from './ranking-mode.mjs';
 import {findSystemOpponent} from './system-opponents.mjs';
-import {trioResult} from '../public/trio-score.mjs';
+import {trioResult,seasonAwards,PODIUM} from '../public/trio-score.mjs';
 
 // The same stable IDs break ties for the public board, training and matchmaking.
 const seasonScores=`
@@ -70,12 +70,14 @@ export async function settlePoints(client,matchId,season,entries,result,mixed,tr
   const final=trio?trioResult(result.summary):null;
   if (trio && (entries.length!==3 || result.winner!==final.winner)) throw new Error('Invalid trio settlement');
   const margin=trio?0:result.summary.reduce((net,r)=>net+(r.winner===0?1:r.winner===1?-1:0),0);
+  const podium=trio && result.summary[0].scoringVersion===PODIUM;
+  const deltas=podium?seasonAwards(final.places):final?.scores;
   const snapshots=[];
   for (const entry of entries.filter(e=>e.user_id || e.bot_key)) {
     snapshots.push({entry,before:await pointsStanding(client,entry.user_id,season,entry.bot_key,mixed || trio)});
   }
   for (const {entry,before} of snapshots) {
-    const points=(before.points ?? INITIAL_POINTS)+(trio?final.scores[entry.slot]:(entry.slot===0 ? 2 : -2)*margin);
+    const points=(before.points ?? INITIAL_POINTS)+(trio?deltas[entry.slot]:(entry.slot===0 ? 2 : -2)*margin);
     const win=Number(result.winner===entry.slot);
     if (entry.bot_key) {
       if (before.points===null) throw new Error('Missing seasonal bot');
@@ -89,8 +91,8 @@ export async function settlePoints(client,matchId,season,entries,result,mixed,tr
   }
   for (const {entry,before} of snapshots) {
     const after=await pointsStanding(client,entry.user_id,season,entry.bot_key,mixed || trio);
-    await client.query(`UPDATE entries SET points_before=$3,points_after=$4,rank_before=$5,rank_after=$6,match_place=$7,match_score=$8
+    await client.query(`UPDATE entries SET points_before=$3,points_after=$4,rank_before=$5,rank_after=$6,match_place=$7,match_score=$8,match_score_sixths=$9
       WHERE match_id=$1 AND slot=$2`,[matchId,entry.slot,before.points ?? INITIAL_POINTS,after.points,before.rank,after.rank,
-      final?.places[entry.slot],final?.scores[entry.slot]]);
+      final?.places[entry.slot],podium?null:final?.scores[entry.slot],podium?Math.round(final.scores[entry.slot]*6):null]);
   }
 }

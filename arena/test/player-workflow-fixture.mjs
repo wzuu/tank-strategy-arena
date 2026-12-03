@@ -1,3 +1,4 @@
+import {trioResult,seasonAwards} from '../public/trio-score.mjs';
 import {grantToken} from './tool-token-fixture.mjs';
 import assert from 'node:assert/strict';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
@@ -16,9 +17,8 @@ function inspectReplay(replay) {
   assert.equal(replay.version,2);
   assert.equal(replay.rounds.length,10);
   assert.ok(replay.rounds.every(round=>round.frames.length>0 && round.durationTicks>0));
-  const rounds=replay.rounds.map(({winner,durationTicks,outcome,places,scores,spawnOrder},i)=>({round:i+1,winner,durationTicks,outcome,places,scores,spawnOrder}));
-  const score=[0,0,0];
-  for(const round of rounds) round.scores.forEach((value,slot)=>score[slot]+=value);
+  const rounds=replay.rounds.map(({winner,durationTicks,outcome,places,scores,spawnOrder,scoringVersion,honor},i)=>({round:i+1,winner,durationTicks,outcome,places,scores,spawnOrder,scoringVersion,honor}));
+  const {scores:score}=trioResult(rounds);
   return {players:replay.players,rounds,score,digest:hash(JSON.stringify(replay))};
 }
 
@@ -182,15 +182,14 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   assert.deepEqual([trained.type,trained.kind,trained.players,trained.rounds,trained.score],
     ['practice','practice',second.players,second.rounds,second.score]);
   assert.deepEqual([trained.rankBefore,trained.rankAfter,trained.ratingBefore,trained.ratingAfter],[null,null,null,null]);
-  const max=Math.max(...second.score);
-  const expectedWinner=second.score.filter(s=>s===max).length===1?second.score.indexOf(max):null;
+  const expectedWinner=trioResult(second.rounds).winner;
   assert.equal(trained.winnerSlot,expectedWinner);
-  assert.equal(trained.result,second.score[0]===max?(expectedWinner===null?'draw':'win'):'loss');
+  assert.equal(trained.result,trioResult(second.rounds).places[0]===1?(expectedWinner===null?'draw':'win'):'loss');
   assert.equal(all.find(row=>row.id===first.id).players[1],initialLeader.tank_name);
   const ownRank=all.find(row=>row.id===pair[0]);
   assert.equal(ownRank.rankBefore,null);
   assert.equal(ownRank.pointsBefore,100);
-  assert.equal(ownRank.pointsAfter,100+ownRank.score[ownRank.viewerSlot]);
+  assert.equal(ownRank.pointsAfter,100+seasonAwards(ownRank.places)[ownRank.viewerSlot]);
   const exported=await json(machine(history+'/'+second.id+'/replay',{key:reader}),200);
   assert.deepEqual(exported.match,trained);
   assert.equal(inspectReplay(exported.replay).digest,second.digest);

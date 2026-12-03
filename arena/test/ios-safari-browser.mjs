@@ -248,9 +248,9 @@ async function run() {
   await tap('#historyFilters [data-type="practice"]');
   await until(()=>$('#historyFilters [data-type="practice"]').getAttribute('aria-pressed')==='true','practice filter');
   await tap('#historyFilters [data-type="ranked"]');
-  await until(()=>visible('#history article summary'),'ranked history card');
-  if(!visible('#history article button'))await tap('#history article summary');
-  await tap('#history article button');
+  await until(()=>visible('#history .record-choice'),'ranked history card');
+  if(!visible('#recordReport .watch-record'))await tap('#history .record-choice');
+  await tap('#recordReport .watch-record');
   await until(()=>visible('#historyPlayer #replayControls'),'historical playback');
   await nav('/');
   check($('#round').value===round,'arena round was lost');
@@ -261,8 +261,9 @@ async function run() {
   check($('#battleChange').textContent.includes('我方积分 100 →'),'qualification points missing');
   const score=$('#rankScore').textContent.match(/（([^）]+)）/)[1];
   await nav('/history');
-  const card=$('#history article');
-  check(card && card.textContent.includes(score),'history score differs from scoreboard: '+score);
+  const card=$('#recordReport');
+  const tableScores=[...card.querySelectorAll('.report-table tbody tr')].map(tr=>tr.cells[2].textContent).join(' : ');
+  check((tableScores||card.querySelector('.record-score strong')?.textContent)===score,'history score differs from scoreboard: '+score);
   await nav('/');
   check(visible('#battleEnd') && $('#rankScore').textContent.includes(score),'returning home lost the settled result');
   await report('verified',{milestone:'mobile-ranked-arena',score,rounds:3,viewport:[innerWidth,innerHeight]});
@@ -277,8 +278,8 @@ async function run() {
     await report('ranked-passed',{first,second,viewport:[innerWidth,innerHeight]});return;
   }
   await nav('/history');
-  if(!visible('#history article button'))await tap('#history article summary');
-  await tap('#history article button');
+  if(!visible('#recordReport .watch-record'))await tap('#history .record-choice');
+  await tap('#recordReport .watch-record');
   await until(()=>visible('#historyPlayer #replayControls'),'historical replay for MP4 export');
   // On iPhone the runner completes the check after Safari's native Downloads
   // directory contains the matching bytes. Safari may suspend this page there.

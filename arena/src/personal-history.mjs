@@ -10,7 +10,7 @@ export const participantTables=`
   LEFT JOIN LATERAL (
     SELECT jsonb_agg(jsonb_build_object('slot',p.slot,'name',p.tank_name,'type',
       CASE WHEN p.bot_key IS NULL THEN 'player' ELSE 'system' END,'systemId',p.bot_version,
-      'place',p.match_place,'score',p.match_score,'pointsBefore',p.points_before,'pointsAfter',p.points_after,
+      'place',p.match_place,'score',COALESCE(p.match_score_sixths / 6.0,p.match_score),'scoreSixths',p.match_score_sixths,'pointsBefore',p.points_before,'pointsAfter',p.points_after,
       'rankBefore',p.rank_before,'rankAfter',p.rank_after) ORDER BY p.slot) AS participants
     FROM entries p WHERE p.match_id=m.id AND m.ranking_mode='trio'
   ) lineup ON true

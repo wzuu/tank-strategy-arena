@@ -1,5 +1,5 @@
 import {setTimeout as delay} from 'node:timers/promises';
-import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
 import {simulate} from './simulation.mjs';
 
 // A session lock caps simulations across all worker processes. It disappears on process loss.
@@ -21,7 +21,7 @@ export async function processSimulationRound(db) {
       SELECT id,engine_version,candidate,opponent_strategy,plan,jsonb_array_length(summaries) AS done,attempts FROM simulations
       WHERE status IN ('queued','running') AND engine_version=ANY($1)
         AND NOT EXISTS(SELECT 1 FROM matches WHERE engine_version=ANY($2) AND status IN ('queued','running'))
-      ORDER BY queued_at,id LIMIT 1`,[[ENGINE_VERSION,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION],[ENGINE_VERSION,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS]]);
+      ORDER BY queued_at,id LIMIT 1`,[[ENGINE_VERSION,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION],[ENGINE_VERSION,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS]]);
     if (!job) return false;
     if (job.attempts>=3) {
       await client.query("UPDATE simulations SET status='failed',completed_at=clock_timestamp() WHERE id=$1",[job.id]);
@@ -30,10 +30,10 @@ export async function processSimulationRound(db) {
     await client.query("UPDATE simulations SET status='running',attempts=attempts+1,activity_at=clock_timestamp() WHERE id=$1",[job.id]);
     const {seed,swapSpawns,spawnOrder}=job.plan[job.done];
     const round=job.done+1;
-    const {replay,events,winner,places,scores,durationTicks,outcome}=await simulate(new URL('./simulation-round.mjs',import.meta.url),{
+    const {replay,events,winner,places,scores,scoringVersion,honor,durationTicks,outcome}=await simulate(new URL('./simulation-round.mjs',import.meta.url),{
       candidate:job.candidate,opponent:job.opponent_strategy,seed,swapSpawns,spawnOrder,engineVersion:job.engine_version
     });
-    const summary={round,seed,...(spawnOrder?{spawnOrder,places,scores}:{swapSpawns}),winner,durationTicks,outcome};
+    const summary={round,seed,...(spawnOrder?{spawnOrder,places,scores,scoringVersion,honor}:{swapSpawns}),winner,durationTicks,outcome};
     // The public frames, candidate-only events and progress become visible together.
     // After an interruption only the unfinished round is retried with its original seed.
     await client.query('BEGIN');

@@ -55,8 +55,8 @@ function advanceObjective(tick,objective,capture,players) {
 }
 
 // Larger finish values rank ahead. All tanks removed on the same physics tick tie.
-function roundPlaces(players,eliminated,capturer) {
-  const finish=eliminated.map((tick,slot)=>slot===capturer?Infinity:players.find(p=>p.id===slot).alive?Number.MAX_SAFE_INTEGER:tick);
+function roundPlaces(players,eliminated,capturer,honor=null) {
+  const finish=eliminated.map((tick,slot)=>slot===capturer?Infinity:players.find(p=>p.id===slot).alive?(5401+(honor?.[slot]??0)):tick);
   return finish.map(value=>1+finish.filter(other=>other>value).length);
 }
 

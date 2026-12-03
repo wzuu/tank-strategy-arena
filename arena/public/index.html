@@ -222,7 +222,7 @@
             <p id="homeStanding" class="my-standing" role="status"></p>
             <ol id="homeBoard" class="score-list rank-list"></ol>
             <p id="homeBoardStatus" class="empty" role="status"></p>
-            <div class="ranking-foot"><details><summary>计分规则</summary><p class="hint">每局分别与另外两名玩家比较名次，领先 +1、落后 −1、并列 0；三局累计净分决定整场名次。</p></details></div>
+            <div class="ranking-foot"><details><summary>计分规则</summary><p class="hint">每局比赛分 3／1／0，并列均分；总分相同先比独胜，再比直接交手。按整场名次分配赛季积分 +4／0／−4，并列均分。</p></details></div>
           </section>
           <section id="rankResult" class="card" hidden>
             <h2>本场结算</h2>
@@ -324,16 +324,14 @@
             <button id="historyListTab" aria-pressed="true" aria-controls="historyListPanel">历史战绩</button>
             <button id="historyStatsTab" aria-pressed="false" aria-controls="historyStats">战绩统计</button>
           </nav>
-          <div id="historyFilters" class="board-tabs" aria-label="记录类型">
+          <div class="report-overview"><h2>战绩总览</h2><p id="historyOverview" role="status">正在读取战绩统计…</p></div>
+          <div class="report-toolbar"><h2 id="historyAreaTitle">全部战绩</h2><div id="historyFilters" class="board-tabs" aria-label="记录类型">
             <button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="ranked" aria-pressed="false">排位</button><button type="button" data-type="practice" aria-pressed="false">练习</button>
-          </div>
-          <section id="historyListPanel">
-            <h2>战绩总览</h2><p id="historyOverview" class="record-overview" role="status">正在读取战绩统计…</p>
-            <h2>全部战绩</h2>
-            <div class="record-columns" aria-hidden="true"><span>对战时间</span><span>本人名次</span><span>对战类型</span></div>
+          </div></div>
+          <section id="historyListPanel"><div class="report-list-pane">
             <div id="history" class="history-list"></div>
             <p id="historyStatus" class="notice" role="status"></p>
-            <nav class="record-pages" aria-label="战绩分页"><button id="historyPrev" disabled>上一页</button><span id="historyPageNumber" aria-live="polite">第 1 页</span><button id="historyNext" disabled>下一页</button></nav>
+            <nav class="record-pages" aria-label="战绩分页"><button id="historyPrev" disabled>上一页</button><span id="historyPageNumber" aria-live="polite">第 1 页</span><button id="historyNext" disabled>下一页</button></nav></div><section id="historyDetail" aria-label="场次详情" hidden><button id="backToList" type="button">‹ 返回战绩列表</button><div id="recordReport"></div></section>
           </section>
           <section id="historyStats" class="history-stats" aria-label="战绩统计" hidden>
             <h2>战绩统计</h2>
@@ -353,7 +351,7 @@
             </div>
           </section>
         </div>
-        <div id="historyPlayer" class="player-host replay-host" hidden><button id="backToRecords" type="button">返回战绩列表</button></div>
+        <div id="historyPlayer" class="player-host replay-host" hidden><button id="backToRecords" type="button">返回本场详情</button></div>
       </div>
     </section>
   </main>

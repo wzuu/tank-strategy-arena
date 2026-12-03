@@ -3,7 +3,7 @@ import {gzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 import {simulateRound} from '../public/generated/engine.mjs';
 import {simulateRound as simulateLegacyRound} from '../public/generated/engine-v1.mjs';
-import {ENGINE_VERSION,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
 import validate from '../public/generated/validate.mjs';
 import {simulateRound as simulateDuel} from '../public/generated/engine-duel-v2.mjs';
 import {trioResult,roundScores} from '../public/trio-score.mjs';
@@ -16,19 +16,19 @@ export function runMatch({entries,seed,engine_version=ENGINE_VERSION,round_count
   const trio=entries.length===3;
   const previousMap=engine_version===PREVIOUS_TRIO_ENGINE_VERSION;
   const connectedStreetMap=engine_version===CONNECTED_STREET_ENGINE_VERSION;
-  const currentFamily=previousMap || connectedStreetMap || engine_version===PRE_HONOR_ENGINE_VERSION || engine_version===ENGINE_VERSION;
+  const currentFamily=previousMap || connectedStreetMap || engine_version===PRE_HONOR_ENGINE_VERSION || engine_version===LAST_NET_ENGINE || engine_version===ENGINE_VERSION;
   if (!legacy && !duel && !currentFamily) throw new Error('Unsupported pinned engine');
   if ((entries.length!==2 && !(trio && currentFamily && round_count===3)) || !entries.every((entry,index) => entry.slot === index && validate(entry.strategy))) {
     throw new Error('Invalid pinned match entries');
   }
   const firstSeed = Number(seed);
   const derive=label=>createHash('sha256').update(label+':'+firstSeed).digest().readUInt32LE(0) || 1;
-  const simulate=legacy?simulateLegacyRound:duel?(entries,seed,swap)=>simulateDuel(entries,seed,swap,{previousV2}):(entries,seed,swap)=>simulateRound(entries,seed,swap,{previousMap,connectedStreetMap,legacyCapture:engine_version!==ENGINE_VERSION});
+  const simulate=legacy?simulateLegacyRound:duel?(entries,seed,swap)=>simulateDuel(entries,seed,swap,{previousV2}):(entries,seed,swap)=>simulateRound(entries,seed,swap,{previousMap,connectedStreetMap,legacyScoring:engine_version!==ENGINE_VERSION,legacyCapture:engine_version!==ENGINE_VERSION && engine_version!==LAST_NET_ENGINE});
   let rounds;
   if(trio) {
     rounds=[[0,1,2],[1,2,0],[2,0,1]].map(spawnOrder=>{
       const round=simulate(entries,firstSeed,spawnOrder);
-      const scored={...round,scores:roundScores(round.places),seed:firstSeed,spawnOrder};
+      const scored={...round,scores:roundScores(round.places,round.scoringVersion),seed:firstSeed,spawnOrder};
       if(typeof opening==='function' && spawnOrder[0]===0){
         const {decisions,...visible}=scored;
         opening(gzipSync(JSON.stringify({players:entries.map(e=>e.tank_name),colors:entries.map(entryColors),rounds:[visible]})));
@@ -51,8 +51,8 @@ export function runMatch({entries,seed,engine_version=ENGINE_VERSION,round_count
     rounds=[simulate(entries,firstSeed,false),simulate(entries,firstSeed,true),simulate(entries,third,Boolean(third&1))];
   } else throw new Error('Unsupported pinned round count');
   const score = [0,0];
-  const summary = rounds.map(({winner,durationTicks,outcome,places,scores,seed,spawnOrder}) => {
-    if(trio) return {winner,durationTicks,outcome,places,scores,seed,spawnOrder};
+  const summary = rounds.map(({winner,durationTicks,outcome,places,scores,scoringVersion,honor,seed,spawnOrder}) => {
+    if(trio) return {winner,durationTicks,outcome,places,scores,...(scoringVersion?{scoringVersion,honor}:{}),seed,spawnOrder};
     if (winner !== null) score[winner]++;
     return outcome?{winner,durationTicks,outcome}:{winner,durationTicks};
   });

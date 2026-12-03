@@ -7,8 +7,8 @@ import {library} from './library.mjs';
 import {paintBattle} from './replay-render.mjs';
 import {initVideoDownload} from './video-download.mjs';
 import {EXAMPLE} from './generated/strategy-spec.mjs';
-import {viewerOrder} from './trio-score.mjs';
-import {initScoreboard,clockTime,lockedVersion,makeMatchCard,rankedLabel,rankingChange,roundLines} from './match-view.mjs';
+import {viewerOrder,trioResult,displayScore} from './trio-score.mjs';
+import {initScoreboard,clockTime,lockedVersion,recordButton,recordReport,rankedLabel,rankingChange,roundLines} from './match-view.mjs';
 import {initAiWorkflow,openPromptTask} from './ai-workflow.mjs';
 import {initHistoryStats} from './history-stats.mjs';
 import {createReplayTimeline} from './replay-effects.mjs';
@@ -118,7 +118,7 @@ function showRankingMode(data) {
   text('arenaMode',caption);
   text('boardMode',caption);
   $('modeRules').hidden=false;
-  text('modeRulesText',mode==='trio'?'三人各自为战，同一张地图打满三局，轮换出生位。每局与另两人分别比较名次，领先加 1、落后减 1、并列得 0。三局净分决定整场名次和积分变化。':points?'先与 doubao2.1 进行五局定级。之后挑战积分更高、分差最小的玩家或系统人机。每局胜加 2 分、负扣 2 分、平局不计分。'+(Number.isInteger(data.initialPoints)?'人机积分最低为 '+data.initialPoints+' 分。':''):
+  text('modeRulesText',mode==='trio'?'三人各自为战，同一张地图打满三局，轮换出生位。每局比赛分 3／1／0，并列均分。累计同分先比独胜，再比直接交手。整场按名次分配赛季积分 +4／0／−4，并列均分。':points?'先与 doubao2.1 进行五局定级。之后挑战积分更高、分差最小的玩家或系统人机。每局胜加 2 分、负扣 2 分、平局不计分。'+(Number.isInteger(data.initialPoints)?'人机积分最低为 '+data.initialPoints+' 分。':''):
     '每场三局，优先匹配真人。没有合格真人时，从四名系统人机中等概率选择本场对手。赛季榜分为胜场榜和胜率榜。');
 }
 let boardRead=0;
@@ -195,7 +195,7 @@ function matchResult(item) {
     item.status==='running'?'模拟、结算中':'等待模拟'};
   if (item.ranking_mode==='trio') {
     const participants=item.participants??[],mine=participants.find(p=>p.slot===item.slot);
-    const score=viewerOrder(3,item.slot).map(slot=>participants.find(p=>p.slot===slot)?.score??'—').join(' : ');
+    const score=viewerOrder(3,item.slot).map(slot=>displayScore(participants.find(p=>p.slot===slot)?.score)).join(' : ');
     if(mine?.place==null)return {score,result:'暂无名次'};
     const result=mine.place===1?(item.winner_slot===null?'平':'胜'):'负';
     return {score,result:result+' · 第 '+mine.place+' 名'};
@@ -207,12 +207,11 @@ function matchResult(item) {
 }
 function practiceScore(rounds) {
   if(rounds[0]?.places?.length===3) {
-    let sole=0,tied=0,net=0;
+    let sole=0,tied=0;
     for(const {places} of rounds) {
-      net+=places.reduce((score,other)=>score+Math.sign(other-places[0]),0);
       if(places[0]===1) { if(places.filter(p=>p===1).length===1) sole++; else tied++; }
     }
-    return sole+' 独得第一 / '+tied+' 并列第一 / 净分 '+net;
+    return sole+' 独得第一 / '+tied+' 并列第一 / '+(rounds[0].scoringVersion?'比赛分 ':'净分 ')+displayScore(trioResult(rounds).scores[0]);
   }
   let wins=0,losses=0;
   for (const {winner} of rounds) {
@@ -498,22 +497,34 @@ async function playMatch(item) {
   text('battleStatus','');
   const replay=await requestClip('/api/matches/'+item.id+'/replay');
   const type=item.kind==='practice'?'practice':'ranked';
-  if (!replay || route!=='/history' || (state.historyType!=='all' && state.historyType!==type)) return;
+  if (!replay || selectedRecord!==item.id || route!=='/history' || (state.historyType!=='all' && state.historyType!==type)) return;
   if (item.kind==='practice') loadClip(replay,'练习回放','不计排位。',null,{tank:item.tank_id,version:item.strategy_id},{},item);
   else loadClip(replay,'排位回放',systemMatchLabel(item),null,null,{},item);
   $('practice').scrollIntoView({block:'start'});
   $('play').focus();
 }
 let historyRead=0,historyPage=0,historyCursors=[null],historyKey='',historyBusy=false,historyHasMore=false;
+let records=[],selectedRecord=null;
+function selectRecord(id,open=false){
+  const item=records.find(row=>row.id===id);
+  if(selectedRecord!==id)closeHistoryReplay();
+  selectedRecord=item?.id??null;
+  for(const button of $('history').children)button.setAttribute('aria-pressed',String(button.dataset.matchId===selectedRecord));
+  $('historyDetail').hidden=!item;
+  if(open || !item)$('historyMember').classList.toggle('reading-record',Boolean(item && open));
+  const play=row=>playMatch(row).catch(error=>text('historyStatus',error.message));
+  $('recordReport').replaceChildren(...(item?[recordReport(item,{when,result:matchResult(item),change:rankingChange(item),play})]:[]));
+  if(open && phoneScreen.matches)$('backToList').focus();
+}
 function pageControls(){
   $('historyPrev').disabled=historyBusy||historyPage===0;
   $('historyNext').disabled=historyBusy||!historyHasMore;
   text('historyPageNumber','第 '+(historyPage+1)+' 页');
 }
 function closeHistoryReplay(){
+  views.delete('/history');
   if(route!=='/history')return;
   clipRequest?.abort();clipRequest=null;
-  views.delete('/history');
   if(clipMatch)clearPlayer();
   $('historyPlayer').hidden=true;
 }
@@ -533,14 +544,12 @@ async function refreshHistory(page=historyPage){
     const key=JSON.stringify([type,page,matches,hasMore]);
     if(key===historyKey)return false;
     const samePage=page===historyPage;
-    const expanded=samePage?new Set([...$('history').querySelectorAll('details[open]')].map(el=>el.closest('article').dataset.matchId)):new Set();
-    if(!samePage)closeHistoryReplay();
-    const play=item=>playMatch(item).catch(error=>text('historyStatus',error.message));
-    $('history').replaceChildren(...matches.map(item=>{
-      const card=makeMatchCard(item,{when,result:matchResult(item),change:rankingChange(item),play});
-      card.firstElementChild.open=expanded.has(item.id);
-      return card;
-    }));
+    const selected=samePage && matches.some(row=>row.id===selectedRecord)?selectedRecord:matches[0]?.id;
+    if(!samePage || selected!==selectedRecord)$('historyMember').classList.remove('reading-record');
+    records=matches;
+    $('history').replaceChildren(...matches.map(item=>recordButton(item,selectRecord)));
+    selectRecord(selected);
+    if(!samePage)$('history').scrollTop=0;
     if(samePage && historyKey)void stats.refresh(true);
     historyPage=page;historyKey=key;historyHasMore=Boolean(hasMore);
     historyCursors.length=page+1;
@@ -556,6 +565,7 @@ function emptyHistory(type){
 }
 function historyTab(statistics){
   $('historyListPanel').hidden=statistics;
+  text('historyAreaTitle',statistics?'战绩统计':({all:'全部战绩',practice:'练习战绩',ranked:'排位战绩'})[state.historyType]);
   $('historyStats').hidden=!statistics;
   $('historyListTab').setAttribute('aria-pressed',String(!statistics));
   $('historyStatsTab').setAttribute('aria-pressed',String(statistics));
@@ -744,7 +754,10 @@ function mountRoute(path) {
       practiceStream?.abort();practiceStream=null;state.batchPending=false;practicePending=false;batchRequest=null;
       for(const id of ['runSimulation','samplePractice','repeatSample','nextPractice'])$(id).disabled=false;
     }
-    if (state.clip && route!=='/simulation') views.set(route,{clip:state.clip,label:clipLabel,status:clipStatus,source:practiceSource,batch:activeBatch,position:position(),match:clipMatch});
+    if(route==='/history'){
+      views.delete('/history');$('historyMember').classList.remove('reading-record');
+    }
+    if (state.clip && route!=='/simulation' && route!=='/history') views.set(route,{clip:state.clip,label:clipLabel,status:clipStatus,source:practiceSource,batch:activeBatch,position:position(),match:clipMatch});
     savePosition();
     for (const modal of document.querySelectorAll('.collection-dialog[open]')) modal.close();
     if (route==='/workbench' || route==='/setup') aiWorkflow.reset();
@@ -1265,7 +1278,7 @@ bind('historyFilters','click',async event=>{
   void stats.refresh();
   closeHistoryReplay();
   historyRead++;historyBusy=false;historyPage=0;historyCursors=[null];historyHasMore=false;historyKey='';
-  $('history').replaceChildren();pageControls();text('historyStatus','正在读取战绩…');
+  records=[];selectRecord(null);$('history').replaceChildren();historyTab(!$('historyStats').hidden);pageControls();text('historyStatus','正在读取战绩…');
   for (const button of $('historyFilters').children) button.setAttribute('aria-pressed',String(type===button.dataset.type));
   await refreshHistory();
 },'historyStatus');
@@ -1273,11 +1286,15 @@ bind('historyPrev','click',()=>refreshHistory(historyPage-1),'historyStatus');
 bind('historyNext','click',()=>refreshHistory(historyPage+1),'historyStatus');
 bind('historyListTab','click',()=>historyTab(false));
 bind('historyStatsTab','click',()=>historyTab(true));
+bind('backToList','click',()=>{
+  $('historyMember').classList.remove('reading-record');
+  $('history').querySelector('[aria-pressed=true]')?.focus();
+});
 bind('backToRecords','click',()=>{
   const id=clipMatch?.id;
   closeHistoryReplay();
   const card=[...$('history').children].find(el=>el.dataset.matchId===id);
-  (card?.querySelector('summary')??$('historyListTab')).focus();
+  ($('recordReport').querySelector('.watch-record')??card??$('historyListTab')).focus();
 });
 const strategyTabs=[...$('strategyTabs').querySelectorAll('[role=tab]')];
 function selectTab(tab){

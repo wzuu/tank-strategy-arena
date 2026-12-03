@@ -1,10 +1,10 @@
-import {roundScores} from './trio-score.mjs';
+import {roundScores,trioResult,displayScore} from './trio-score.mjs';
 
 const $=id=>document.getElementById(id);
 export const battleSpeeds=[1,1.5,2,3];
 
 function points(round,count){
-  if(round.places)return roundScores(round.places);
+  if(round.places)return roundScores(round.places,round.scoringVersion);
   return Array.from({length:count},(_,slot)=>Number(round.winner===slot));
 }
 function winners(scores){
@@ -60,7 +60,7 @@ export function liveBattle({audio,next,leave,finished}){
       }else{
         const scores=points(clip.rounds[i],clip.players.length),top=winners(scores);
         result.textContent=top.length===1?clip.players[top[0]]+(clip.rounds[i].outcome==='honor'?' 荣誉点获胜':' 获胜'):'并列第一 · '+top.map(s=>clip.players[s]).join('、');
-        const score=document.createElement('small');score.textContent=scores.map((v,s)=>clip.players[s]+' '+(v>0?'+':'')+v).join('　');li.append(score);
+        const score=document.createElement('small');score.textContent=scores.map((v,s)=>clip.players[s]+' '+(v>0 && !clip.rounds[i].scoringVersion?'+':'')+displayScore(v)).join('　');li.append(score);
       }
       return li;
     });
@@ -85,13 +85,14 @@ export function liveBattle({audio,next,leave,finished}){
     if(done<total && clip.rounds[done]){deadline=0;next(done);return;}
     if(done===total && committed){
       deadline=0;call('');
-      const sums=Array(clip.players.length).fill(0);
-      for(const r of clip.rounds)points(r,sums.length).forEach((v,s)=>sums[s]+=v);
-      const top=winners(sums),victory=top.includes(viewer);
+      const final=clip.rounds[0].places?trioResult(clip.rounds):null;
+      const sums=final?.scores??Array(clip.players.length).fill(0);
+      if(!final)for(const r of clip.rounds)points(r,sums.length).forEach((v,s)=>sums[s]+=v);
+      const top=final?final.places.flatMap((p,i)=>p===1?[i]:[]):winners(sums),victory=top.includes(viewer);
       const label=victory?(top.length===1?'胜利':'平局'):'落败';
       $('battleEnd').dataset.outcome=label;
       $('battleVerdict').textContent=label;
-      $('battleTotals').textContent=clip.players.map((name,s)=>name+' '+sums[s]+' 分').join('　');
+      $('battleTotals').textContent=clip.players.map((name,s)=>name+' '+displayScore(sums[s])+' 分').join('　');
       $('battleChange').textContent=detail || '';
       $('battleEnd').hidden=false;finished();return;
     }

@@ -121,7 +121,7 @@ let roundGrid,roundMemory,captureTicks;
 updateTankAI=rankedAction;
 queuePreviewHighlight=()=>{};
 
-function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,connectedStreetMap=false,legacyCapture=false}={}) {
+function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,connectedStreetMap=false,legacyCapture=false,legacyScoring=false}={}) {
   gameState={roundNumber:1,seasonStats:new Map(),playerTankId:null,previousMap,connectedStreetMap,gameplaySeed:(seed>>>0)||1};
   arenaRandom=gameplayRandom;
   pendingRules={...arenaSpec.GAME_RULES};
@@ -171,7 +171,12 @@ function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,con
     if(result) break;
   }
   if(entries.length===3) {
-    result.places=roundPlaces(gameState.tanks,eliminated,['capture','honor'].includes(result.outcome)?result.winner:null);
+    if(!legacyScoring){
+      result.scoringVersion='trio-podium-v2';
+      result.honor=captureTicks.map(ticks=>Math.floor(ticks/60));
+    }
+    result.places=roundPlaces(gameState.tanks,eliminated,['capture','honor'].includes(result.outcome)?result.winner:null,
+      result.outcome==='timeout'?result.honor:null);
     const first=result.places.indexOf(1);
     result.winner=result.places.lastIndexOf(1)===first?first:null;
   }

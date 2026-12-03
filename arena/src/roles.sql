@@ -21,7 +21,7 @@ GRANT SELECT, INSERT, UPDATE ON limits TO arena_api;
 GRANT SELECT ON entries, matches, settings, ratings TO arena_api;
 GRANT SELECT ON season_points TO arena_api;
 GRANT SELECT, INSERT, UPDATE ON season_points TO arena_worker;
-GRANT UPDATE (points_before,points_after,match_place,match_score) ON entries TO arena_worker;
+GRANT UPDATE (points_before,points_after,match_place,match_score,match_score_sixths) ON entries TO arena_worker;
 GRANT INSERT (ranking_mode) ON matches TO arena_api;
 GRANT INSERT (id,kind,season,engine_version,rule_version,seed,system_opponent) ON matches TO arena_api;
 REVOKE INSERT ON entries FROM arena_api;

@@ -17,7 +17,7 @@ function metadata(row) {
 function matchMetadata(row) {
   if (row.ranking_mode==='trio') {
     const mine=row.participants[row.slot];
-    return {formatVersion:2,id:row.id,type:row.type,season:row.season,kind:row.kind,rankingMode:'trio',
+    return {formatVersion:2,id:row.id,type:row.type,season:row.season,kind:row.kind,rankingMode:'trio',scoringVersion:row.rounds?.[0]?.scoringVersion??'trio-net-v1',
       ruleVersion:row.rule_version,engineVersion:row.engine_version,queuedAt:row.queued_at,completedAt:row.completed_at,
       players:row.participants.map(p=>p.name),participants:row.participants,viewerSlot:row.slot,rounds:row.rounds,
       score:row.participants.map(p=>p.score),places:row.participants.map(p=>p.place),winnerSlot:row.winner_slot,

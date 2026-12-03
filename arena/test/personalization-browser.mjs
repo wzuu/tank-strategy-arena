@@ -1,3 +1,4 @@
+import {chooseRecord} from './record-browser.mjs';
 import assert from 'node:assert/strict';
 import {navigateTo} from './arena-navigation-browser.mjs';
 
@@ -20,7 +21,7 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     await navigateTo(page,'/workbench');
     assert.equal(await page.locator('#versionList').count(),0);
     await navigateTo(page,'/history');
-    await page.locator('#historyOverview').getByText('共 '+all.totals.games+' 场',{exact:false}).waitFor();
+    await page.locator('#historyOverview').getByText(all.totals.games+' 总场',{exact:false}).waitFor();
     await page.locator('#historyStatsTab').click();
     const totals=async(label,data)=>{
       await page.locator('#statsTotals').getByText(label+' · 共 '+data.games+' 场　'+data.wins+' 胜 / '+data.draws+' 平 / '+data.losses+' 负').waitFor();
@@ -37,8 +38,8 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     await page.locator('#historyFilters [data-type=practice]').click();
     await totals('练习',practice);
     await page.locator('#historyListTab').click();
-    await page.locator('#history article').first().locator('summary').click();
-    await page.locator('#history article').first().getByRole('button',{name:'回放'}).click();
+    await chooseRecord(page);
+    await page.locator('.watch-record').click();
     await page.locator('#historyPlayer #replayControls').waitFor();
     assert.equal(await page.locator('#battleNames .tk').first().evaluate(icon=>icon.style.color),'rgb(11, 169, 135)');
     assert.equal(await page.locator('#team0').evaluate(name=>name.parentElement.style.borderColor),'rgb(11, 169, 135)');

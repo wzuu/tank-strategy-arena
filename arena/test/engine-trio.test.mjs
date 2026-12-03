@@ -8,7 +8,7 @@ import {PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public
 import {EXAMPLE} from '../src/strategy-spec.mjs';
 import {runMatch} from '../src/run-match.mjs';
 import {strategyData} from '../src/validation.mjs';
-import {trioResult} from '../public/trio-score.mjs';
+import {trioResult,PODIUM,seasonAwards,roundScores} from '../public/trio-score.mjs';
 
 const quiet={version:EXAMPLE.version,rules:[],fallback:{move:'hold',shoot:'never'}};
 const entries=[0,1,2].map(slot=>({slot,tank_name:String(slot),strategy:slot===0?
@@ -39,10 +39,10 @@ test('ranked trio rotates each participant through the three identical starts an
   assert.deepEqual(trioResult(result.summary),{places:result.places,scores:result.scores,winner:result.winner});
   assert.deepEqual(result.summary.map(r=>r.spawnOrder),[[0,1,2],[1,2,0],[2,0,1]]);
   for(const [i,round] of replay.rounds.entries()) {
-    const {winner,durationTicks,outcome,places,scores,spawnOrder,seed}=round;
-    assert.deepEqual({winner,durationTicks,outcome,places,scores,spawnOrder,seed},result.summary[i]);
+    const {winner,durationTicks,outcome,places,scores,spawnOrder,seed,scoringVersion,honor}=round;
+    assert.deepEqual({winner,durationTicks,outcome,places,scores,spawnOrder,seed,scoringVersion,honor},result.summary[i]);
     assert.equal(seed,33);
-    assert.equal(scores.reduce((a,b)=>a+b,0),0);
+    assert.equal(scores.reduce((a,b)=>a+b,0),4);
     assert.deepEqual(round.walls,replay.rounds[0].walls);
     assert.deepEqual(round.objective,replay.rounds[0].objective);
     assert.deepEqual(round.frames[0].tanks.map(t=>t[0]),spawnOrder);
@@ -206,4 +206,24 @@ test('honor discards interrupted fractions, resolves at the deadline, and resets
   clock=5399;ticks[0]=899;
   assert.deepEqual(occupy(1,0),{winner:0,outcome:'honor'});
   assert.deepEqual(advanceObjective(5400,goal,[0,0,0],tanks),{winner:null,outcome:'timeout'});
+});
+
+test('podium scoring shares occupied places and resolves ties in order',()=>{
+  const score=places=>trioResult(places.map(p=>({places:p,scoringVersion:PODIUM})));
+  for(const [places,scores,deltas] of [
+    [[1,2,3],[3,1,0],[4,0,-4]],[[1,1,3],[2,2,0],[2,2,-4]],
+    [[1,2,2],[3,.5,.5],[4,-2,-2]],[[1,1,1],[4/3,4/3,4/3],[0,0,0]]
+  ]){
+    assert.deepEqual(roundScores(places,PODIUM),scores);assert.deepEqual(seasonAwards(places),deltas);
+  }
+  assert.deepEqual(score([[1,2,3],[1,2,3],[3,1,2]]),{scores:[6,5,1],places:[1,2,3],winner:0});
+  assert.deepEqual(score([[1,2,3],[3,2,1],[3,2,1]]),{scores:[3,3,6],places:[2,3,1],winner:2});
+  assert.deepEqual(score([[1,2,3],[3,1,2],[2,3,1]]),{scores:[4,4,4],places:[1,1,1],winner:null});
+  assert.deepEqual(score([[1,3,1],[3,2,1],[3,2,1]]),{scores:[2,2,8],places:[3,2,1],winner:2});
+  assert.deepEqual(score(Array(10).fill([1,1,1])).scores,[40/3,40/3,40/3]);
+  const tanks=[0,1,2].map(id=>({id,alive:true}));
+  for(const [honor,places] of [[[14,6,0],[1,2,3]],[[8,8,2],[1,1,3]],[[5,5,5],[1,1,1]]])
+    assert.deepEqual(roundPlaces(tanks,[null,null,null],null,honor),places);
+  tanks[2].alive=false;
+  assert.deepEqual(roundPlaces(tanks,[null,null,4000],null,[8,7,14]),[1,2,3]);
 });

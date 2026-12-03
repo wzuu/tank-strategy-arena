@@ -1,3 +1,4 @@
+import {chooseRecord} from './record-browser.mjs';
 import assert from 'node:assert/strict';
 import {navigateTo} from './arena-navigation-browser.mjs';
 
@@ -121,9 +122,8 @@ export async function testRankWaitBrowser(browser,origin) {
     assert.equal(await page.locator('.wait-pulse i').first().evaluate(el=>getComputedStyle(el).animationName),'none');
     setStatus('completed');releaseReplay();
     await page.locator('#waitHistory').click();
-    const card=page.locator('#history .match-record').filter({hasText:names[1]});
-    await card.locator('summary').click();
-    await card.getByRole('button',{name:'回放'}).click();
+    const card=await chooseRecord(page);
+    await card.locator('.watch-record').click();
     await page.locator('#historyPlayer #replayControls').waitFor();
     assert.equal(await page.locator('#rankWaiting').isVisible(),false);
     assert.equal(posts(),1);
@@ -183,12 +183,11 @@ export async function testRankWaitBrowser(browser,origin) {
       assert.ok((await page.locator('#battleTotals').innerText()).includes(opponent));
       assert.equal(await page.locator('#rankMatchup').textContent(),label+' · '+tank.name+' 对 '+opponent);
       await navigateTo(page,'/history');
-      const card=page.locator('#history article').first();
+      const card=await chooseRecord(page);
       await card.waitFor();
       assert.equal(await card.locator('.record-type').textContent(),label);
       assert.equal(await card.locator('h2').textContent(),tank.name+' 对 '+opponent);
-      await card.locator('summary').click();
-      await card.getByRole('button',{name:'回放'}).click();
+      await card.locator('.watch-record').click();
       await page.locator('#historyPlayer #replayControls').waitFor();
       assert.equal(await page.locator('#team1').textContent(),opponent);
     },{rankingMode,kind,opponent,systemOpponent});
