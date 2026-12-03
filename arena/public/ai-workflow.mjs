@@ -7,6 +7,7 @@ const tasks={
 };
 
 const scopeNames={strategy_read:'读取策略',history:'读取本人战绩与回放',strategies:'读取和管理策略',tanks:'读取和管理坦克',simulate:'运行和读取模拟对战'};
+const modelVersionInstruction='每次创建或修改策略时，在请求 JSON 顶层填写 modelVersion，使用运行环境提供的本次实际模型名称和版本。无法确认版本时先向玩家核实。接口若返回 422 且 field 为 modelVersion，补全后重新提交。';
 
 async function pairingText(task){
   const response=await fetch('/api/ai-connections/pair',{method:'POST',
@@ -15,6 +16,30 @@ async function pairingText(task){
   if(!response.ok)throw Error(data.error||'配对码生成失败。');
   return '一次性配对码：'+data.code+'。10 分钟内按接口文档申请所需权限，允许范围：'+JSON.stringify(data.scopes)+
     '。请生成并私下保存领取凭证，待玩家批准后自动领取工具凭据。';
+}
+
+async function copyPrompt(prompt){
+  if(typeof ClipboardItem==='function' && navigator.clipboard?.write){
+    const blob=prompt.then(value=>new Blob([value],{type:'text/plain'}));
+    const results=await Promise.allSettled([blob,navigator.clipboard.write([new ClipboardItem({'text/plain':blob})])]);
+    if(results.some(result=>result.status==='rejected'))throw Error('复制失败。');
+  }else await navigator.clipboard.writeText(await prompt);
+}
+
+export async function copyConnectionPrompt(){
+  const prompt=pairingText('create').then(pairing=>[
+    '请先了解坦克策略竞技场。',
+    '请阅读最新策略提示词 '+location.origin+'/strategy-prompt 和公开接口说明 '+location.origin+'/training-api。',
+    pairing,
+    '此授权用于按我的要求管理策略和坦克。连接成功后，请告诉我可以做什么，并等我提出具体需求。',
+    modelVersionInstruction
+  ].join('\n'));
+  try{
+    await copyPrompt(prompt);
+    return null;
+  }catch{
+    return await prompt;
+  }
 }
 
 export function openPromptTask(intent='',defaultTask=''){
@@ -53,15 +78,11 @@ export function openPromptTask(intent='',defaultTask=''){
       hasAccess?'使用你已保存的工具凭据。':await pairingText(task),'',
       '请先读取最新策略提示词 '+origin+'/strategy-prompt 和公开接口说明 '+origin+'/training-api。',
       tasks[task][1],
-      '每次创建或修改策略时，在请求 JSON 顶层填写 modelVersion，使用运行环境提供的本次实际模型名称和版本。无法确认版本时先向玩家核实。接口若返回 422 且 field 为 modelVersion，补全后重新提交。',
+      modelVersionInstruction,
       '涉及已有策略但无法确定文件时，请列出可读的策略名称让我选择。'
     ].join('\n'));
     try{
-      if(typeof ClipboardItem==='function' && navigator.clipboard?.write){
-        const blob=prompt.then(value=>new Blob([value],{type:'text/plain'}));
-        const results=await Promise.allSettled([prompt,navigator.clipboard.write([new ClipboardItem({'text/plain':blob})])]);
-        if(results.some(result=>result.status==='rejected'))throw Error('复制失败。');
-      }else await navigator.clipboard.writeText(await prompt);
+      await copyPrompt(prompt);
       if(!closed){
         feedback.textContent='已复制，可以发给 AI';cancel.textContent='完成';review.hidden=hasAccess;
       }

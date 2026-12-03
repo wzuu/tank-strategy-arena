@@ -126,9 +126,11 @@
       <aside id="mobileRulesChange" hidden><span></span> <button type="button">知道了</button></aside>
       <div id="setupInvite" class="setup-invite" hidden><a data-route href="/setup">配置我的第一辆坦克</a><button type="button" id="skipSetup">跳过</button><span role="status" id="setupInviteStatus"></span></div>
       <section id="mobileArenaSetup" class="mobile-arena-setup" aria-labelledby="mobileArenaSetupTitle">
-        <h2 id="mobileArenaSetupTitle">创建你的坦克</h2>
-        <p id="mobileArenaSetupText">把提示词交给 AI，生成策略并为你的坦克配置出战方案。</p>
+        <h2 id="mobileArenaSetupTitle">连接你的 AI</h2>
+        <p>把连接指令发给 AI，让它了解游戏并发起接入申请。你可以在网页上批准申请。</p>
         <div id="mobileArenaPromptHost" data-theme="light"><button id="mobileArenaPrompt" type="button">复制 AI 连接指令</button></div>
+        <p id="mobilePromptFeedback" role="status"></p>
+        <textarea id="mobilePromptManualCopy" rows="5" readonly aria-label="手动复制 AI 连接指令" hidden></textarea>
         <a id="mobileArenaAccess" data-route href="/workbench">管理 AI 授权</a>
       </section>
       <a id="mobileArenaTankSetup" data-route href="/tanks" hidden>配置坦克和出战策略</a>

@@ -10,7 +10,7 @@ import {initVideoDownload} from './video-download.mjs';
 import {EXAMPLE} from './generated/strategy-spec.mjs';
 import {viewerOrder,trioResult,displayScore} from './trio-score.mjs';
 import {initScoreboard,clockTime,lockedVersion,recordButton,recordReport,rankedLabel,rankingChange,roundLines} from './match-view.mjs';
-import {initAiWorkflow,openPromptTask} from './ai-workflow.mjs';
+import {copyConnectionPrompt,initAiWorkflow,openPromptTask} from './ai-workflow.mjs';
 import {initHistoryStats} from './history-stats.mjs';
 import {createReplayTimeline,replayEffectLabel} from './replay-effects.mjs';
 import {createReplayAudio} from './replay-audio.mjs';
@@ -333,10 +333,16 @@ function showRankWaiting(match) {
   $('waitRetryReplay').hidden=mode!=='replay-error';
 }
 const mobileArena=matchMedia('(max-width:959px)');
-let mobileAccessUser,mobileAccessRead,hasPairedAi=false,hasPersonalAi=false;
+let mobileAccessRead,hasPairedAi,hasPersonalAi,copyingMobilePrompt=false;
 let mobileControls=null,mobileControlsLoading=null,mobileControlsFallbackBound=false;
 function showMobileAccess(){
-  document.body.dataset.mobileArenaAccess=hasPairedAi || hasPersonalAi?'ready':'setup';
+  const access=hasPairedAi || hasPersonalAi?'ready':hasPairedAi===false && hasPersonalAi===false?'setup':'checking';
+  document.body.dataset.mobileArenaAccess=access;
+  if(access==='ready'){
+    text('mobilePromptFeedback','');
+    $('mobilePromptManualCopy').value='';
+    $('mobilePromptManualCopy').hidden=true;
+  }
   if(typeof positionRankAction==='function')positionRankAction();
   renderMobileControls();
 }
@@ -344,19 +350,15 @@ function showMobileAccess(){
 async function refreshMobileAccess(){
   const user=state.user;
   if(!user || !mobileArena.matches || route!=='/' || mobileAccessRead)return;
-  if(mobileAccessUser!==user.id){
-    delete document.body.dataset.mobileArenaAccess;
-    mobileAccessUser=user.id;
-  }
   mobileAccessRead=api('/api/personal-keys','GET',undefined,AbortSignal.timeout(8000));
   try{
     const {keys,canIssue}=await mobileAccessRead;
     if(state.user?.id===user.id && !replacingAccount){
-      hasPersonalAi=canIssue && keys.some(key=>key.first_used_at);
+      hasPersonalAi=Boolean(canIssue && keys.length);
       showMobileAccess();
     }
   }catch{
-    if(!document.body.dataset.mobileArenaAccess)document.body.dataset.mobileArenaAccess='setup';
+    // Keep the last known state until the next status read.
   }finally{mobileAccessRead=null;}
 }
 mobileArena.addEventListener('change',()=>void refreshMobileAccess());
@@ -394,8 +396,6 @@ function showChallenge() {
   const hasStrategy=Boolean(version) || inMatch;
   document.body.dataset.mobileLoadout=hasStrategy?'ready':'setup';
   $('mobileArenaTankSetup').hidden=hasStrategy || !loadoutReady;
-  text('mobileArenaSetupTitle',version?'连接你的 AI':'创建你的坦克');
-  text('mobileArenaSetupText',version?'复制连接指令给 AI。你批准申请、AI 领取凭据后，即可进入对战首页。':'复制提示词并授权 AI，由它为你的坦克生成和绑定策略。');
   text('mobileReplaySummary',inMatch ? (match.tank_name ?? '本场对战') : '暂无对战记录');
   const wait=throttled()?throttleWait():0;
   $('queue').hidden=!hasStrategy || (!submittingChallenge && !pendingRank && finished && !wait);
@@ -819,7 +819,10 @@ function mountRoute(path) {
   placeReplayLabels();
   if(path!=='/') { $('rankWaiting').hidden=true;schedulePendingRead(); }
   for (const [url,entry] of pages) $(entry.id).hidden=url!==path;
-  if(path==='/')void refreshMobileAccess();
+  if(path==='/'){
+    void refreshMobileAccess();
+    void aiWorkflow.refreshConnections();
+  }
   for (const link of document.querySelectorAll('#siteNav a, #mobileArenaNav a')) {
     if (link.pathname===path) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
@@ -1405,10 +1408,27 @@ bind('appMenu','click',()=>setDrawer(!document.body.classList.contains('drawer-o
 $('mobileTankPickerClose').addEventListener('click',()=>closeMobileTankPicker());
 $('mobileTankCreate').addEventListener('click',async()=>{closeMobileTankPicker();await navigate('/tanks');});
 $('mobileTankPicker').addEventListener('toggle',renderMobileControls);
+async function copyMobilePrompt(){
+  if(copyingMobilePrompt || document.body.dataset.mobileArenaAccess!=='setup')return;
+  copyingMobilePrompt=true;
+  const manual=$('mobilePromptManualCopy');
+  manual.hidden=true;manual.value='';
+  text('mobilePromptFeedback','');
+  try{
+    const value=await copyConnectionPrompt();
+    if(route!=='/' || document.body.dataset.mobileArenaAccess!=='setup')return;
+    text('mobilePromptFeedback',value?'请手动复制下方指令。':'已复制，可以发给 AI。');
+    if(value){
+      manual.value=value;manual.hidden=false;manual.focus();manual.select();
+    }
+  }catch(error){
+    text('mobilePromptFeedback',error.message||'连接指令生成失败，请重试。');
+  }finally{copyingMobilePrompt=false;}
+}
 function bindMobileControlFallbacks(){
   if(mobileControlsFallbackBound)return;
   $('mobileRankButtonFallback')?.addEventListener('click',()=>{if(!$('queue').disabled)$('queue').click();});
-  $('mobileArenaPrompt')?.addEventListener('click',()=>openPromptTask('帮我创建一辆坦克，生成一份适合三人对战的策略并绑定到这辆坦克。','create'));
+  $('mobileArenaPrompt')?.addEventListener('click',copyMobilePrompt);
   $('mobileTankButton')?.addEventListener('click',openMobileTankPicker);
   mobileControlsFallbackBound=true;
 }
@@ -1531,7 +1551,7 @@ const aiWorkflow=initAiWorkflow(api,{getUser:()=>state.user,onConnections:({conn
     $('pendingAiAccess').hidden=!pending;
     text('pendingAiStatus',pending?'收到 AI 接入申请，等待你的批准。':'');
   }
-  hasPairedAi=canIssue && connections.some(connection=>connection.status==='active');
+  hasPairedAi=Boolean(canIssue && connections.some(connection=>connection.status==='active'));
   showMobileAccess();
 }});
 for (const tab of ['wins','rate']) bind(tab,'click',async()=>{
@@ -1550,6 +1570,7 @@ function positionRankAction(){ $('heroActions').prepend($('queue')); }
 function renderMobileControls(){
   const controls=mobileControls;
   const queue=$('queue');
+  const promptVisible=mobileLayout.matches && route==='/' && document.body.dataset.mobileArenaAccess==='setup';
   if(!controls){
     const fallback=$('mobileTankName');
     if(fallback)fallback.textContent=state.loadout?.tank?.name ?? (loadoutReady?'配置坦克':'读取中…');
@@ -1561,7 +1582,7 @@ function renderMobileControls(){
       !document.body.hasAttribute('data-playing-round');
     if(fallbackRank){fallbackRank.hidden=!startVisible;fallbackRank.disabled=queue.disabled;fallbackRank.textContent=queue.querySelector('span')?.textContent??'开始排位';}
     const fallbackPrompt=$('mobileArenaPrompt');
-    if(fallbackPrompt)fallbackPrompt.hidden=!(mobileLayout.matches && route==='/' && (document.body.dataset.mobileArenaAccess!=='ready' || document.body.dataset.mobileLoadout==='setup'));
+    if(fallbackPrompt)fallbackPrompt.hidden=!promptVisible;
     return;
   }
   const startVisible=mobileLayout.matches && route==='/' && document.body.dataset.mobileArenaAccess==='ready' &&
@@ -1569,8 +1590,7 @@ function renderMobileControls(){
     !document.body.hasAttribute('data-playing-round');
   controls.update({
     tankName:state.loadout?.tank?.name ?? (loadoutReady?'配置坦克':'读取中…'),
-    activePath:route??'/',expanded:isMobileTankPickerOpen(),startVisible,
-    promptVisible:mobileLayout.matches && route==='/' && (document.body.dataset.mobileArenaAccess!=='ready' || document.body.dataset.mobileLoadout==='setup'),
+    activePath:route??'/',expanded:isMobileTankPickerOpen(),startVisible,promptVisible,
     startDisabled:queue.disabled,startLabel:queue.querySelector('span')?.textContent??'开始排位'
   });
 }
@@ -1584,7 +1604,7 @@ async function mountMobileControls(){
     mobileControls=mountMobileControls({
       tankHost:$('mobileTankControl'),navHost:$('mobileArenaNav'),startHost:$('mobileRankControlHost'),promptHost:$('mobileArenaPromptHost'),tankListHost:$('mobileTankList'),
       onTankClick:openMobileTankPicker,onNavigate:navigate,onStartRank:()=>{const queue=$('queue');if(!queue.disabled)queue.click();},
-      onPrompt:()=>openPromptTask('帮我创建一辆坦克，生成一份适合三人对战的策略并绑定到这辆坦克。','create')
+      onPrompt:copyMobilePrompt
     });
     delete document.body.dataset.glisseFallback;
     renderMobileControls();
