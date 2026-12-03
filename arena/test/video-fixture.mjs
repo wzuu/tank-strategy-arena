@@ -2,6 +2,7 @@ import {chooseRecord} from './record-browser.mjs';
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
+import {get} from 'node:http';
 import {gzipSync} from 'node:zlib';
 import {setTimeout as delay} from 'node:timers/promises';
 import {once} from 'node:events';
@@ -178,10 +179,24 @@ export async function testVideos({postgres,workerPool,origin}) {
   // A disconnect before response completion has no charge and releases the hold.
   const cut=(await (await reserve(randomUUID())).json()).video;
   await postgres.query("UPDATE video_exports SET status='ready',file=$2,digest=$3 WHERE id=$1",[cut.id,Buffer.alloc(20*1024*1024),digest('large')]);
-  const before=(await quota()).completed,ctrl=new AbortController();
-  const stream=await web((await state(cut)).file,{signal:ctrl.signal});
-  const reader=stream.body.getReader();await reader.read();ctrl.abort();await reader.cancel().catch(()=>{});
-  for(let i=0;i<30 && (await quota()).pending;i++)await delay(50);
+  const before=(await quota()).completed;
+  const url=origin+(await state(cut)).file;
+  await new Promise((resolve,reject)=>{
+    const request=get(url,{agent:false,headers:{Cookie:'arena_session='+owner.secret}},response=>{
+      if(response.statusCode!==200){
+        response.resume();
+        reject(Error('Unexpected video status '+response.statusCode));
+        return;
+      }
+      response.once('error',reject);
+      response.once('data',()=>{response.destroy();resolve();});
+      response.once('end',()=>reject(Error('Video ended before the disconnect')));
+    });
+    request.once('error',reject);
+    request.setTimeout(5000,()=>request.destroy(Error('Video did not begin streaming')));
+  });
+  const deadline=Date.now()+5000;
+  while(Date.now()<deadline && (await quota()).pending)await delay(50);
   assert.deepEqual([(await quota()).completed,(await quota()).pending],[before,0]);
   if(process.env.ARENA_BROWSER_TEST==='1') {
     const {chromium}=await import('playwright');
