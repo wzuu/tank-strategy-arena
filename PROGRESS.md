@@ -1,5 +1,9 @@
 # 开发进度
 
+## 2026-12-03 清理遗留分支并归档设计稿
+
+清理 origin 上五个遗留分支：`issue-57-strategy-rule-limit` 与 `raise-player-ranked-limit` 已分别以 #58、#59 squash 提交合入 main（patch-id 与 002c560、089bb48 一致），删除本地与远程分支；`issue-assets/63-powerup-icons`、`issue-assets/66-match-record-design` 为无共同祖先的孤儿分支，先把设计稿归档到 `docs/design/powerup-icons/` 与 `docs/design/match-record/`（含 SVG、PNG 与交互稿 HTML），再删除远程分支，README.md 补记归档说明。归档提交 rebase 到最新 main 后推送（76c0f5d..3f40431）。未涉及数据库迁移与部署变更。
+
 ## 2026-12-03 三人赛的场景感知与动作预览（#72）
 
 应用提交 `329f7c4` 已部署至 https://tank.3kkk.cn，网页、排位与视频进程均运行同一镜像，排位已恢复。含 Chromium 的 64 项回归全部通过。已从公网核验健康状态、引擎指纹、当前赛季、最新提示词及匿名策略校验接口。服务器镜像与本机在种子 70031、出生位 CAB 的固定候选对照中均在第 2859 tick 结束，名次为 [2,1,3]，事件和证据摘要相同。数据库和运行配置已备份至 `/var/backups/tank-strategy-arena/20261203T083628Z-before-329f7c4-zoegH9`，已核验两个归档的 SHA-256 及数据库目录，旧镜像标签为 `tank-strategy-arena:before-329f7c4`。
