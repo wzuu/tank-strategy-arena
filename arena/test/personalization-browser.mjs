@@ -1,6 +1,6 @@
 import {chooseRecord} from './record-browser.mjs';
 import assert from 'node:assert/strict';
-import {navigateTo} from './arena-navigation-browser.mjs';
+import {navigateTo,signIn} from './arena-navigation-browser.mjs';
 
 export async function testPersonalizationBrowser(browser,origin,{token,all,ranked,practice}) {
   const context=await browser.newContext({viewport:{width:390,height:663}});
@@ -60,8 +60,7 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     await page.goto(origin+'/workbench');
     // Signed-out visitors see the login screen first; sign in there.
     const login=async()=>{
-      await page.getByRole('button',{name:'测试账号 A',exact:true}).click();
-      await page.waitForFunction(()=>document.body.classList.contains('signed-in'));
+      await signIn(page,'a');
       await navigateTo(page,'/tanks');
       await page.locator('#tankLibrary .collection-items button').first().click();
     };

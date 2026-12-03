@@ -76,10 +76,11 @@ export async function testCrown(browser,origin){
     await page.keyboard.press('Tab');await tooltip.waitFor();
     assert.equal(await avatar.getAttribute('aria-label'),'账号设置 · '+nickname.trim());
     await page.keyboard.press('Enter');await page.waitForURL('**/account');
+    await page.waitForFunction(()=>document.querySelector('#editNickname input').value.trim().startsWith('scorpion'));
     await page.getByLabel('玩家昵称').fill('小坦克');
     await page.getByRole('button',{name:'保存昵称'}).click();
     await page.getByText('昵称已保存。').waitFor();
-    assert.equal(await avatar.textContent(),'小');
+    await page.waitForFunction(()=>document.getElementById('crown').shadowRoot.querySelector('#profileButton')?.textContent==='小');
     await page.goto(origin);
     await page.waitForFunction(()=>document.getElementById('crown').shadowRoot?.querySelector('#profileButton')?.textContent==='小');
     assert.equal((await avatar.boundingBox()).width,avatarBox.width);
@@ -157,9 +158,8 @@ export async function testCrown(browser,origin){
     for(const [width,height] of [[390,844],[844,390]]){
       await page.setViewportSize({width,height});
       assert.equal(await page.locator('#arenaPlayer').isVisible(),false);
-      await page.locator('#appMenu').click();
+      await page.locator('#mobileArenaNav').getByText('坦克',{exact:true}).click();
       const drawer=page.locator('#siteNav');
-      await drawer.locator('a[href="/tanks"]').click();
       await page.locator('#tankPage').waitFor();
       assert.equal(await page.locator('#tankPage .room-icon').isVisible(),false);
       await page.locator('#appMenu').click();
@@ -215,7 +215,8 @@ export async function testCrown(browser,origin){
       await page.locator('.tank-editor').waitFor();item.name='其他会话更新 '+width;
       await navigateToSection('strategy');await page.waitForFunction(expected=>document.querySelector('.file-editor input')?.value===expected,item.name);
       await list.last().click();await page.locator('#accessTab').click();
-      await navigateToSection('tanks');await navigateToSection('strategy');await list.first().waitFor();
+      await navigateToSection('tanks');await navigateToSection('strategy');
+      await page.waitForFunction(expected=>document.querySelector('.file-editor input')?.value===expected,item.name);
       assert.equal(await name.inputValue(),item.name);assert.equal(await page.locator('#filesTab').getAttribute('aria-selected'),'true');
     }
     await page.route('**/api/personal-keys',route=>route.fulfill({json:{canIssue:true,keys:[]}}));

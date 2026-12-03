@@ -23,6 +23,8 @@ export async function testArenaNavigation(browser,origin,device={}) {
   const context=await browser.newContext({...device,viewport});
   const page=await context.newPage();
   const posts=[],errors=[];
+  let aiConnected=false;
+  await page.route('**/api/personal-keys',route=>route.fulfill({json:{canIssue:true,keys:aiConnected?[{first_used_at:'2026-12-01T00:00:00Z'}]:[]}}));
   page.on('request',request=>{
     if (request.method()==='POST' && new URL(request.url()).pathname==='/api/challenges') posts.push(request.postDataJSON());
   });
@@ -37,7 +39,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
   }
   async function assertFirstScreen() {
     const limit=page.viewportSize().height;
-    for (const id of ['#queue:not([hidden]), #prepareStrategy:not([hidden])']) {
+    for (const id of ['#mobileRankButton:visible, #mobileArenaPrompt:visible']) {
       const box=await page.locator(id==='battle'?'#battle':id).boundingBox();
       assert.ok(box && box.width>40 && box.y>=0 && box.y+box.height<=limit,id+' should fit on the first screen');
     }
@@ -66,13 +68,15 @@ export async function testArenaNavigation(browser,origin,device={}) {
       assert.ok(desktopNav.y<100);
       await page.setViewportSize(mobileViewport);
     }
-    await page.locator('#prepareStrategy').waitFor();
+    await page.locator('#mobileArenaPrompt').waitFor();
     assert.deepEqual(posts,[]);
+    await nav('/tanks');
     await openDrawer(page);
     const drawerBox=await page.locator('#siteNav').boundingBox();
     assert.ok(drawerBox && drawerBox.width>200);
     await page.keyboard.press('Escape');
     await page.waitForFunction(()=>!document.body.classList.contains('drawer-open'));
+    await nav('/');
     await assertFirstScreen();
     await nav('/workbench');
     await page.getByRole('button',{name:'新建策略'}).click();
@@ -90,14 +94,16 @@ export async function testArenaNavigation(browser,origin,device={}) {
     const createdTank=await (await tankRequest).json();
     await page.locator('#tankLibrary .collection-feedback').getByText('已保存。').waitFor();
     const tank={id:createdTank.id,name:'测试玩家 C'};
+    aiConnected=true;
     await nav('/');
     assert.equal(new URL(page.url()).pathname,'/');
+    await page.locator('body[data-mobile-arena-access=ready]').waitFor();
     assert.equal(await page.locator('#arenaTank').textContent(),tank.name);
     assert.ok((await page.locator('#arenaVersion').textContent()).length);
     assert.deepEqual(posts,[]);
     await assertFirstScreen();
     const created=responseAt('/api/challenges');
-    await page.locator('#queue').click();
+    await page.locator('#queue:visible, #mobileRankButton:visible, #mobileRankButtonFallback:visible').click();
     const first=(await (await created).json()).match;
     assert.equal(first.round_count,rounds);
     assert.equal(first.ranking_mode,rules.rankingMode);
@@ -129,6 +135,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await page.locator('#historyPlayer #replayControls').waitFor();
     await page.locator('#round').selectOption('2');
     await nav('/');
+    await page.locator('#arenaPlayer #battleLedger').waitFor({timeout:30000});
     assert.equal(await page.locator('#round').inputValue(),'1');
     await page.reload();
     await page.locator('#arenaPlayer #battleLedger').waitFor();
@@ -183,6 +190,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
     assert.equal(posts.length,2);
     assert.deepEqual(errors,[]);
   } finally {
+    await page.unrouteAll({behavior:'ignoreErrors'});
     await context.close();
   }
 }
@@ -198,21 +206,26 @@ export async function openDrawer(page) {
   await page.waitForFunction(()=>document.body.classList.contains('drawer-open'));
 }
 export async function navigateTo(page,path) {
-  await openDrawer(page);
-  if(!await isPhone(page)){
+  if(await isPhone(page)){
+    const label={'/':'对战','/tanks':'坦克','/leaderboard':'排行榜'}[path];
+    if(label)await page.locator('#mobileArenaNav').getByText(label,{exact:true}).click();
+    else if(await page.evaluate(()=>document.body.dataset.route)==='/')await page.goto(new URL(path,page.url()).href);
+    else {await openDrawer(page);await page.locator('#siteNav a[href="'+path+'"]').click();}
+  }else{
     const target={'/history':'history','/workbench':'strategy','/tanks':'tanks'}[path];
     if(target)await page.locator('[data-nav="'+target+'"]').click();
     else if(path==='/')await page.locator('.titlemark').click();
     else await page.goto(new URL(path,page.url()).href);
-  }else await page.locator('#siteNav a[href="'+path+'"]').click();
+  }
   await page.waitForFunction(target=>location.pathname===target,path);
 }
 
 // Signed-out visitors land on a dedicated login screen, so tests sign in first
 // when they need to reach a routed page.
 export async function signIn(page,choice='a') {
-  await page.locator('body.signed-in, #devLogin:not([hidden])').first().waitFor();
+  await page.locator('body.signed-in, #devLogin:not([hidden]), #mobileLoginChoices:not([inert])').filter({visible:true}).first().waitFor();
   if (await page.locator('body.signed-in').count()) return;
+  if(await page.locator('#mobileLoginStart').isVisible())await page.locator('#mobileLoginStart').click();
   await page.locator(`#devLogin button[data-dev="${choice}"]`).click();
   await page.waitForFunction(()=>document.body.classList.contains('signed-in'));
 }

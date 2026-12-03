@@ -26,21 +26,21 @@ export async function copyAiPrompt(page,origin) {
     await panel.getByRole('button',{name:task,exact:true}).click();
     assert.ok((await needs.inputValue()).includes(sample));
   }
-  await needs.fill(' ');await panel.getByText('复制给 AI',{exact:true}).click();
+  await needs.fill(' ');await panel.getByText('复制 AI 连接指令',{exact:true}).click();
   await panel.getByText('请先填写我的需求。').waitFor();
   assert.equal(await page.evaluate(()=>window.arenaTestClipboard.length),before);
-  await needs.fill('请优化「抢点先锋」');await panel.getByText('复制给 AI',{exact:true}).click();
+  await needs.fill('请优化「抢点先锋」');await panel.getByText('复制 AI 连接指令',{exact:true}).click();
   await panel.getByText('已复制，可以发给 AI').waitFor();
   await panel.getByText('完成',{exact:true}).click();
   await page.waitForFunction(n=>window.arenaTestClipboard.length>n,before);
   const prompt=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
-  assert.match(prompt,/我想做的事：请优化「抢点先锋」/);assert.match(prompt,/密钥：.*已授权可留空/);assert.doesNotMatch(prompt,/铁壁/);
+  assert.match(prompt,/我想做的事：请优化「抢点先锋」/);assert.match(prompt,/一次性配对码：tsa_pair_[A-Za-z0-9_-]{43}/);assert.doesNotMatch(prompt,/铁壁/);
   assert.ok(prompt.includes(origin+'/training-api')&&prompt.includes(origin+'/strategy-prompt'));
   const guide=new URL('/strategy-prompt',origin).href;
   assert.ok(prompt.includes(guide));
   assert.match(prompt,/每次创建或修改策略.*modelVersion.*实际模型名称和版本/);
   assert.match(await (await page.request.get(guide)).text(),/两次各占 0.9 秒总计 0 点/);
-  assert.doesNotMatch(prompt,/tsa_(?:personal|ai|tool)_|Authorization: Bearer/);
+  assert.doesNotMatch(prompt,/tsa_(?:personal|ai|tool|connection)_|Authorization: Bearer/);
 }
 export async function createTestKey(page,name){
   const origin=new URL(page.url()).origin;

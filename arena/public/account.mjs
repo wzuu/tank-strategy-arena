@@ -1,28 +1,76 @@
 import {selectRoomTab} from './room-tabs.mjs';
 const $=id=>document.getElementById(id);
+let glisseStylesRequest;
+export function ensureGlisseStyles(){
+  const existing=$('glisse-styles');
+  if(existing?.dataset.loaded==='true' || existing?.sheet)return Promise.resolve();
+  if(glisseStylesRequest)return glisseStylesRequest;
+  const link=existing??document.createElement('link');
+  if(!existing){link.id='glisse-styles';link.rel='stylesheet';link.href='/generated/glisse.css';}
+  glisseStylesRequest=new Promise((resolve,reject)=>{
+    link.addEventListener('load',()=>{link.dataset.loaded='true';resolve();},{once:true});
+    link.addEventListener('error',()=>reject(new Error('Glisse 样式加载失败。')),{once:true});
+    if(!existing)document.head.prepend(link);
+  }).catch(error=>{
+    link.remove();glisseStylesRequest=null;throw error;
+  });
+  return glisseStylesRequest;
+}
 export function accountPage({api,bind,initAccount,battle,onNickname}){
-  let registering=false;
+  let registering=false,selected=null;
   const choices={passwordLoginChoice:'账号登录',inviteChoice:'邀请码登录',registerChoice:'注册账号'};
-  let selected=null;
-  function showMethod(id){
+  const page=$('loginPage'),mobileChoices=$('mobileLoginChoices');
+  const mobile=matchMedia('(max-width:959px)');
+  function showMethod(view,{method=null,focus}={}){
     const form=$('passwordLoginForm');
-    registering=id==='registerChoice';
-    $('loginChoices').hidden=Boolean(id);
-    $('loginBack').hidden=!id;
-    $('inviteLogin').hidden=id!=='inviteChoice';
-    form.hidden=!(registering || id==='passwordLoginChoice');
+    page.dataset.loginView=view;
+    registering=method==='registerChoice';
+    $('loginChoices').hidden=view==='form';
+    $('loginBack').hidden=view==='start';
+    $('loginBack').lastChild.textContent=view==='methods'?'返回':'返回登录方式';
+    $('inviteLogin').hidden=method!=='inviteChoice';
+    form.hidden=!(registering || method==='passwordLoginChoice');
     form.elements.password.autocomplete=registering?'new-password':'current-password';
     form.elements.password.value='';
     $('invite').value='';
     $('passwordAction').textContent=registering?'注册并登录':'登录';
-    $('loginHeading').textContent=choices[id]??'登录竞技场';
+    $('loginHeading').textContent=choices[method]??'登录竞技场';
     $('accountFeedback').textContent='';
-    const focus=id?(id==='inviteChoice'?$('invite'):form.elements.username):$(selected??'googleLogin');
-    selected=id;
-    focus.focus({preventScroll:true});
+    focus?.focus({preventScroll:true});
   }
-  for(const id of Object.keys(choices))$(id).onclick=()=>showMethod(id);
-  $('loginBack').onclick=()=>showMethod(null);
+  function openMethod(method,opener=method){
+    selected=opener;
+    const focus=method==='inviteChoice'?$('invite'):$('passwordLoginForm').elements.username;
+    showMethod('form',{method,focus});
+  }
+  for(const id of Object.keys(choices))$(id).onclick=()=>openMethod(id);
+  mobileChoices.onclick=e=>{
+    const button=e.target.closest('button');
+    if(button?.id==='mobileLoginStart')showMethod('methods',{focus:$('googleLogin')});
+    if(button?.id==='mobileInviteChoice')openMethod('inviteChoice',button.id);
+  };
+  $('loginBack').onclick=()=>{
+    if(!mobile.matches){
+      showMethod('start',{focus:$(selected==='mobileInviteChoice'?'inviteChoice':selected)});
+    }else if(page.dataset.loginView==='methods' || selected==='mobileInviteChoice'){
+      showMethod('start',{focus:$(page.dataset.loginView==='methods'?'mobileLoginStart':selected)});
+    }else{
+      showMethod('methods',{focus:$(selected==='inviteChoice'?'googleLogin':selected)});
+    }
+  };
+  let enhanced=false;
+  async function enhanceMobileLogin(){
+    if(!mobile.matches || !document.body.classList.contains('signed-out') || enhanced)return;
+    enhanced=true;
+    try{
+      await ensureGlisseStyles();
+      const {mount}=await import('/generated/mobile-login.mjs');
+      mount(mobileChoices);
+    }catch{
+      enhanced=false;
+    }
+  }
+  mobile.addEventListener('change',enhanceMobileLogin);
   bind('passwordLoginForm','submit',async e=>{
     e.preventDefault();
     const form=e.currentTarget,button=$('passwordAction');
@@ -74,7 +122,7 @@ export function accountPage({api,bind,initAccount,battle,onNickname}){
       form.reset();await refresh();$('sessionFeedback').textContent='密码已保存。';
     },'sessionFeedback');
   }
-  return {async open(){
+  return {enhanceMobileLogin,async open(){
     $('changePassword').reset();$('setPassword').reset();tab($('accountUserTab'));await refresh();
     const result=new URLSearchParams(location.search).get('google');
     if(result){

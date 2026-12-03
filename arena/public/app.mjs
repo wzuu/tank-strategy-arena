@@ -1,7 +1,7 @@
 import {enableTabKeys,selectRoomTab} from './room-tabs.mjs';
 import {battleSpeeds as speeds,liveBattle,receivePractice} from './live-battle.mjs';
 import {loadoutLabel} from './strategy-label.mjs';
-import {accountPage} from './account.mjs';
+import {accountPage,ensureGlisseStyles} from './account.mjs';
 import {initSetup} from './setup.mjs';
 import {crownLobby} from './crown.mjs';
 import {library} from './library.mjs';
@@ -332,6 +332,34 @@ function showRankWaiting(match) {
   $('waitRetryMatch').hidden=mode!=='invalid';
   $('waitRetryReplay').hidden=mode!=='replay-error';
 }
+const mobileArena=matchMedia('(max-width:959px)');
+let mobileAccessUser,mobileAccessRead,hasPairedAi=false,hasPersonalAi=false;
+let mobileControls=null,mobileControlsLoading=null,mobileControlsFallbackBound=false;
+function showMobileAccess(){
+  document.body.dataset.mobileArenaAccess=hasPairedAi || hasPersonalAi?'ready':'setup';
+  if(typeof positionRankAction==='function')positionRankAction();
+  renderMobileControls();
+}
+
+async function refreshMobileAccess(){
+  const user=state.user;
+  if(!user || !mobileArena.matches || route!=='/' || mobileAccessRead)return;
+  if(mobileAccessUser!==user.id){
+    delete document.body.dataset.mobileArenaAccess;
+    mobileAccessUser=user.id;
+  }
+  mobileAccessRead=api('/api/personal-keys','GET',undefined,AbortSignal.timeout(8000));
+  try{
+    const {keys,canIssue}=await mobileAccessRead;
+    if(state.user?.id===user.id && !replacingAccount){
+      hasPersonalAi=canIssue && keys.some(key=>key.first_used_at);
+      showMobileAccess();
+    }
+  }catch{
+    if(!document.body.dataset.mobileArenaAccess)document.body.dataset.mobileArenaAccess='setup';
+  }finally{mobileAccessRead=null;}
+}
+mobileArena.addEventListener('change',()=>void refreshMobileAccess());
 function showChallenge() {
   const match=dismissed(state.challenge)?null:state.challenge;
   const {tank,version}=state.loadout ?? {};
@@ -364,6 +392,11 @@ function showChallenge() {
   }
 
   const hasStrategy=Boolean(version) || inMatch;
+  document.body.dataset.mobileLoadout=hasStrategy?'ready':'setup';
+  $('mobileArenaTankSetup').hidden=hasStrategy || !loadoutReady;
+  text('mobileArenaSetupTitle',version?'连接你的 AI':'创建你的坦克');
+  text('mobileArenaSetupText',version?'复制连接指令给 AI。你批准申请、AI 领取凭据后，即可进入对战首页。':'复制提示词并授权 AI，由它为你的坦克生成和绑定策略。');
+  text('mobileReplaySummary',inMatch ? (match.tank_name ?? '本场对战') : '暂无对战记录');
   const wait=throttled()?throttleWait():0;
   $('queue').hidden=!hasStrategy || (!submittingChallenge && !pendingRank && finished && !wait);
   const waitLabel=wait?'请等 '+wait+' 秒':'';
@@ -418,6 +451,8 @@ function showChallenge() {
   $('retryLogin').disabled=retryingArena;
   text('retryArena',retryingArena?'正在重新读取…':'重新读取出战状态');
   crown.render();
+  positionRankAction();
+  renderMobileControls();
   showRankWaiting(match);
   showHomeStanding();
   schedulePendingRead();
@@ -590,6 +625,8 @@ async function initAccount() {
   // Signed-out visitors get a dedicated login screen; the app itself stays hidden.
   document.body.classList.toggle('signed-in',Boolean(user));
   document.body.classList.toggle('signed-out',!user);
+  if(!user)void accountSettings.enhanceMobileLogin();
+  else {void mountMobileControls();void refreshMobileAccess();void aiWorkflow.refreshConnections();}
   renderNickname(user);
   $('appAvatar').hidden=!user;
   $('logout').hidden=!user;
@@ -772,15 +809,18 @@ function mountRoute(path) {
   route=path;
   crown.route(address);
   document.body.dataset.route=path;
+  positionRankAction();
+  renderMobileControls();
+  if(isMobileTankPickerOpen())closeMobileTankPicker(false);
   placeReplayLabels();
   if(path!=='/') { $('rankWaiting').hidden=true;schedulePendingRead(); }
   for (const [url,entry] of pages) $(entry.id).hidden=url!==path;
-  for (const link of $('siteNav').querySelectorAll('a')) {
+  if(path==='/')void refreshMobileAccess();
+  for (const link of document.querySelectorAll('#siteNav a, #mobileArenaNav a')) {
     if (link.pathname===path) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   }
   document.title=$(page.id).querySelector('h1').textContent+' · 坦克策略竞技场';
-  // The app bar carries no page title; navigation lives in the drawer.
   setDrawer(false);
   if (page.host) {
     const host=$(page.host);
@@ -1251,10 +1291,86 @@ bind('retryArena','click',retryArenaRead,'queueStatus');
 bind('retryLogin','click',retryArenaRead);
 bind('queue','click',submitChallenge,'queueStatus');
 // Without a strategy the hero action becomes the AI prompt that produces one.
+$('mobileArenaAccess').addEventListener('click',async event=>{
+  if(event.button!==0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)return;
+  event.preventDefault();
+  event.stopPropagation();
+  await openAiAccess();
+});
+async function openAiAccess(){
+  if(await navigate('/workbench'))selectTab($('accessTab'));
+}
+bind('pendingAiAccess','click',openAiAccess);
+bind('promptReviewAccess','click',()=>{$('promptTask').close();return openAiAccess();});
 bind('prepareStrategy','click',async()=>{
   if (!state.user) return showLogin();
   await copyTrainingPrompt();
 },'queueStatus');
+let mobileTankRead=0,mobileTankOptions=[];
+async function openMobileTankPicker(){
+  if(!state.user)return showLogin();
+  const picker=$('mobileTankPicker'),list=$('mobileTankList'),status=$('mobileTankPickerStatus');
+  const nativePopover='showPopover' in HTMLElement.prototype;
+  if(nativePopover && picker.matches(':popover-open')){closeMobileTankPicker(false);return;}
+  if(!nativePopover && picker.dataset.open==='true'){closeMobileTankPicker(false);return;}
+  const read=++mobileTankRead;
+  if(mobileControls)mobileControls.renderTankOptions([],state.loadout?.tank?.id,selectRankedTank);
+  else list.replaceChildren();
+  $('mobileTankCreate').hidden=true;status.textContent='读取坦克…';
+  if(nativePopover)picker.showPopover();
+  else {picker.dataset.open='true';$('mobileTankButton').setAttribute('aria-expanded','true');}
+  try{
+    const {tanks}=await api('/api/collection/tanks','GET',undefined,AbortSignal.timeout(10000));
+    if(read!==mobileTankRead || !isMobileTankPickerOpen())return;
+    mobileTankOptions=tanks;
+    status.textContent=tanks.length?'':'还没有坦克，可以先创建一辆。';
+    $('mobileTankCreate').hidden=Boolean(tanks.length);
+    if(mobileControls){
+      mobileControls.renderTankOptions(tanks,state.loadout?.tank?.id,tank=>selectRankedTank(tank));
+    }else{
+      list.replaceChildren(...tanks.map(tank=>{
+        const item=document.createElement('div'),button=document.createElement('button');
+        const image=document.createElement('img'),details=document.createElement('span'),name=document.createElement('strong'),strategy=document.createElement('small');
+        button.type='button';button.className='mobile-tank-option';button.setAttribute('aria-pressed',String(Boolean(tank.ranked)));
+        image.src='/art-'+(tank.skin||'dawn')+'.webp';image.alt='';image.loading='lazy';
+        details.className='mobile-tank-option-details';name.textContent=tank.name;
+        strategy.textContent=tank.file_name || '未绑定策略';details.append(name,strategy);
+        const selected=document.createElement('span');selected.className='mobile-tank-selected';selected.textContent=tank.ranked?'当前出战':'';
+        button.append(image,details,selected);button.addEventListener('click',()=>selectRankedTank(tank));
+        item.append(button);return item;
+      }));
+    }
+  }catch(error){status.textContent=error.message||'读取坦克失败，请重试。';}
+}
+function isMobileTankPickerOpen(){
+  const picker=$('mobileTankPicker');
+  return 'showPopover' in HTMLElement.prototype?picker.matches(':popover-open'):picker.dataset.open==='true';
+}
+function closeMobileTankPicker(returnFocus=true){
+  const picker=$('mobileTankPicker');
+  mobileTankRead++;
+  if('hidePopover' in picker) {if(isMobileTankPickerOpen())picker.hidePopover();}
+  else delete picker.dataset.open;
+  renderMobileControls();
+  if(returnFocus)$('mobileTankButton')?.focus({preventScroll:true});
+}
+async function selectRankedTank(tank){
+  if(tank.ranked){closeMobileTankPicker();return;}
+  const status=$('mobileTankPickerStatus');
+  status.textContent='正在切换出战坦克…';
+  const previousId=state.loadout?.tank?.id;
+  mobileTankOptions=mobileTankOptions.map(option=>({...option,ranked:option.id===tank.id}));
+  mobileControls?.renderTankOptions(mobileTankOptions,tank.id,selectRankedTank,true);
+  try{
+    await api('/api/collection/tanks/'+tank.id,'PATCH',{ranked:true});
+    await loadLoadout();
+    closeMobileTankPicker();
+  }catch(error){
+    status.textContent=error.message||'切换失败，请重试。';
+    mobileTankOptions=mobileTankOptions.map(option=>({...option,ranked:option.id===previousId}));
+    mobileControls?.renderTankOptions(mobileTankOptions,previousId,selectRankedTank);
+  }
+}
 // Drawer: on phones #siteNav itself slides in from the left.
 function setDrawer(open) {
   const backdrop=$('appDrawerBackdrop');
@@ -1264,6 +1380,19 @@ function setDrawer(open) {
   document.body.classList.toggle('drawer-open',open);
 }
 bind('appMenu','click',()=>setDrawer(!document.body.classList.contains('drawer-open')),'queueStatus');
+$('mobileTankPickerClose').addEventListener('click',()=>closeMobileTankPicker());
+$('mobileTankCreate').addEventListener('click',async()=>{closeMobileTankPicker();await navigate('/tanks');});
+$('mobileTankPicker').addEventListener('toggle',renderMobileControls);
+function bindMobileControlFallbacks(){
+  if(mobileControlsFallbackBound)return;
+  $('mobileRankButtonFallback')?.addEventListener('click',()=>{if(!$('queue').disabled)$('queue').click();});
+  $('mobileArenaPrompt')?.addEventListener('click',()=>openPromptTask('帮我创建一辆坦克，生成一份适合三人对战的策略并绑定到这辆坦克。','create'));
+  $('mobileTankButton')?.addEventListener('click',openMobileTankPicker);
+  mobileControlsFallbackBound=true;
+}
+$('mobileTankPicker').addEventListener('toggle',renderMobileControls);
+bindMobileControlFallbacks();
+$('mobileTankPicker').addEventListener('click',event=>{if(event.target===$('mobileTankPicker'))closeMobileTankPicker();});
 bind('appDrawerBackdrop','click',()=>setDrawer(false),'queueStatus');
 $('siteNav').addEventListener('click',event=>{
   if (event.target.closest('a[data-route]')) setDrawer(false);
@@ -1374,7 +1503,15 @@ const accountSettings=accountPage({api,bind,initAccount,battle:()=>director.acco
 }});
 const stats=initHistoryStats(api,state);
 const videoDownload=initVideoDownload(api);
-const aiWorkflow=initAiWorkflow(api,{getUser:()=>state.user,ready:()=>accountKnown && !replacingAccount,login:()=>showLogin()});
+const aiWorkflow=initAiWorkflow(api,{getUser:()=>state.user,onConnections:({connections,canIssue})=>{
+  const pending=canIssue && connections.some(connection=>connection.status==='pending');
+  if($('pendingAiAccess').hidden===pending){
+    $('pendingAiAccess').hidden=!pending;
+    text('pendingAiStatus',pending?'收到 AI 接入申请，等待你的批准。':'');
+  }
+  hasPairedAi=canIssue && connections.some(connection=>connection.status==='active');
+  showMobileAccess();
+}});
 for (const tab of ['wins','rate']) bind(tab,'click',async()=>{
   state.board=tab;
   for(const button of ['wins','rate']) $(button).setAttribute('aria-pressed',String(button===tab));
@@ -1386,16 +1523,63 @@ try {
   sessionStorage.removeItem('arena-login-return');
   if (location.pathname==='/' && pages.has(back)) history.replaceState(null,'',back+location.search);
 } catch { /* Login can still return to the arena when storage is unavailable. */ }
-const mobileLayout=matchMedia('(max-width:959px)');
-function positionRankAction() {
+const mobileLayout=mobileArena;
+function positionRankAction(){ $('heroActions').prepend($('queue')); }
+function renderMobileControls(){
+  const controls=mobileControls;
   const queue=$('queue');
-  const mobile=mobileLayout.matches;
-  queue.className=mobile?'hero-cta':'btn primary';
-  $('heroActions').prepend(queue);
+  if(!controls){
+    const fallback=$('mobileTankName');
+    if(fallback)fallback.textContent=state.loadout?.tank?.name ?? (loadoutReady?'配置坦克':'读取中…');
+    const fallbackButton=$('mobileTankButton');
+    if(fallbackButton)fallbackButton.setAttribute('aria-label',state.loadout?.tank?.name?'配置出战坦克，当前 '+state.loadout.tank.name:'配置出战坦克');
+    const queue=$('queue'),fallbackRank=$('mobileRankButtonFallback');
+    const startVisible=mobileLayout.matches && route==='/' && document.body.dataset.mobileArenaAccess==='ready' &&
+      document.body.dataset.mobileLoadout==='ready' && !queue.hidden &&
+      !document.body.hasAttribute('data-playing-round');
+    if(fallbackRank){fallbackRank.hidden=!startVisible;fallbackRank.disabled=queue.disabled;fallbackRank.textContent=queue.querySelector('span')?.textContent??'开始排位';}
+    const fallbackPrompt=$('mobileArenaPrompt');
+    if(fallbackPrompt)fallbackPrompt.hidden=!(mobileLayout.matches && route==='/' && (document.body.dataset.mobileArenaAccess!=='ready' || document.body.dataset.mobileLoadout==='setup'));
+    return;
+  }
+  const startVisible=mobileLayout.matches && route==='/' && document.body.dataset.mobileArenaAccess==='ready' &&
+    document.body.dataset.mobileLoadout==='ready' && !queue.hidden &&
+    !document.body.hasAttribute('data-playing-round');
+  controls.update({
+    tankName:state.loadout?.tank?.name ?? (loadoutReady?'配置坦克':'读取中…'),
+    activePath:route??'/',expanded:isMobileTankPickerOpen(),startVisible,
+    promptVisible:mobileLayout.matches && route==='/' && (document.body.dataset.mobileArenaAccess!=='ready' || document.body.dataset.mobileLoadout==='setup'),
+    startDisabled:queue.disabled,startLabel:queue.querySelector('span')?.textContent??'开始排位'
+  });
 }
-mobileLayout.addEventListener('change',positionRankAction);
-positionRankAction();
+async function mountMobileControls(){
+  if(!mobileLayout.matches || !state.user || mobileControls)return;
+  if(mobileControlsLoading)return mobileControlsLoading;
+  document.body.dataset.glisseFallback='true';
+  mobileControlsLoading=(async()=>{
+    await ensureGlisseStyles();
+    const {mountMobileControls}=await import('/generated/mobile-controls.mjs');
+    mobileControls=mountMobileControls({
+      tankHost:$('mobileTankControl'),navHost:$('mobileArenaNav'),startHost:$('mobileRankControlHost'),promptHost:$('mobileArenaPromptHost'),tankListHost:$('mobileTankList'),
+      onTankClick:openMobileTankPicker,onNavigate:navigate,onStartRank:()=>{const queue=$('queue');if(!queue.disabled)queue.click();},
+      onPrompt:()=>openPromptTask('帮我创建一辆坦克，生成一份适合三人对战的策略并绑定到这辆坦克。','create')
+    });
+    delete document.body.dataset.glisseFallback;
+    renderMobileControls();
+  })().catch(error=>{
+    document.body.dataset.glisseFallback='true';
+    text('queueStatus','手机控件加载失败：'+error.message);
+    bindMobileControlFallbacks();
+    renderMobileControls();
+  }).finally(()=>{mobileControlsLoading=null;});
+  return mobileControlsLoading;
+}
+mobileLayout.addEventListener('change',()=>{
+  if(mobileLayout.matches)void mountMobileControls();
+  positionRankAction();renderMobileControls();
+});
 mountRoute(location.pathname);
+positionRankAction();
 const pageUrl=new URL(location.href);
 if (pageUrl.searchParams.get('login')==='failed') {
   showLogin();
@@ -1414,7 +1598,10 @@ function accountReadFailed(error) {
   if(!accountKnown) identityReadError=readFailure('登录状态读取',error);
   showChallenge();
 }
-initAccount().catch(accountReadFailed).finally(()=>{$('loginChoices').inert=false;});
+initAccount().catch(accountReadFailed).finally(()=>{
+  $('loginChoices').inert=false;
+  $('mobileLoginChoices').inert=false;
+});
 let cycles=0;
 let refreshing=false;
 setInterval(async()=>{
@@ -1422,9 +1609,11 @@ setInterval(async()=>{
   refreshing=true;
   try {
     if (!await verifyAccount()) return;
+    void aiWorkflow.refreshConnections();
     const [,changed]=await Promise.all([pendingTimer || readingPending ? null : refreshChallenge(),refreshHistory(),loadLoadout(true)]);
     if(++cycles%4===0 && route==='/history' && historyPage>0)void stats.refresh(true);
     if (changed || cycles%4===0) await refreshBoard();
+    if(cycles%2===0)void refreshMobileAccess();
   } catch(error) {
     // Polling is best effort; a rejected refresh must never blank the arena or
     // overwrite the visible launch feedback.

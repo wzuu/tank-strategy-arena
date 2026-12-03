@@ -35,12 +35,16 @@
 <rect x="4" y="5" width="27" height="11" rx="3" fill="currentColor" stroke="#111" stroke-width="1.2"/>
 <rect x="18" y="8.5" width="22" height="4" rx="1.2" fill="#27272a" stroke="#111" stroke-width="1"/>
 <circle cx="17" cy="10.5" r="4.6" fill="currentColor" stroke="#111" stroke-width="1.5"/></symbol></svg>
-  <section id="loginPage" class="login-page" aria-label="登录">
+  <section id="loginPage" class="login-page" data-login-view="start" aria-label="登录">
     <div class="login-inner">
       <div class="login-brand">
         <h1>坦克策略竞技场</h1>
       </div>
       <div class="login-actions">
+        <div id="mobileLoginChoices" class="mobile-login-choices" data-theme="light" inert>
+          <button id="mobileLoginStart" class="mobile-login-button" type="button">登录</button>
+          <button id="mobileInviteChoice" class="mobile-login-button" type="button">邀请码登录</button>
+        </div>
         <button id="loginBack" class="login-back" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-back"></use></svg>返回登录方式</button>
         <h2 id="loginHeading">登录竞技场</h2>
         <div id="loginChoices" class="login-choices" inert>
@@ -73,6 +77,8 @@
     </div>
   </section>
 <div id="appShell"><div id="crown"></div>
+  <button id="pendingAiAccess" type="button" class="btn" hidden>审核 AI 接入申请</button>
+  <p id="pendingAiStatus" class="visually-hidden" role="status"></p>
   <header class="action-bar">
     <a class="brand" data-route href="/"><span class="brand-mark"><svg class="tk" aria-hidden="true"><use href="#i-tank"></use></svg></span><span class="brand-text"><strong>坦克策略竞技场</strong><small>TANK STRATEGY ARENA</small></span></a>
     <nav id="siteNav" aria-label="主导航">
@@ -99,15 +105,33 @@
     <button type="button" class="app-menu" id="appMenu" aria-label="打开菜单" aria-expanded="false" aria-controls="siteNav">
       <svg class="ic" aria-hidden="true"><use href="#i-menu"></use></svg>
     </button>
+    <div id="mobileTankControl" class="mobile-tank-control" data-theme="light">
+      <button type="button" id="mobileTankButton" class="mobile-tank-fallback" aria-label="配置出战坦克" aria-haspopup="true" aria-expanded="false" aria-controls="mobileTankPicker">
+        <svg class="tk" aria-hidden="true"><use href="#i-tank"></use></svg><span id="mobileTankName">配置坦克</span>
+      </button>
+    </div>
+    <span class="mobile-arena-title">坦克竞技场</span>
     <button type="button" class="app-avatar" id="appAvatar" aria-label="账号" hidden>
       <img id="appAvatarImage" alt="" referrerpolicy="no-referrer" hidden><span id="appAvatarText">?</span>
     </button>
   </header>
+  <nav id="mobileArenaNav" class="mobile-arena-nav-host" data-theme="light" data-glisse-backdrop aria-label="手机主导航">
+    <a data-route href="/" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg>对战</a>
+    <a data-route href="/tanks"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h16v6H4zM8 13V9h8v4m-2-4 5-4M7 16h.01M12 16h.01M17 16h.01"/></svg>坦克</a>
+    <a data-route href="/leaderboard"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg>排行榜</a>
+  </nav>
   <div class="app-drawer-backdrop" id="appDrawerBackdrop" hidden></div>
-  <main>
+  <main data-glisse-backdrop>
     <section id="arenaPage" class="route-page" aria-labelledby="arenaTitle">
       <aside id="mobileRulesChange" hidden><span></span> <button type="button">知道了</button></aside>
       <div id="setupInvite" class="setup-invite" hidden><a data-route href="/setup">配置我的第一辆坦克</a><button type="button" id="skipSetup">跳过</button><span role="status" id="setupInviteStatus"></span></div>
+      <section id="mobileArenaSetup" class="mobile-arena-setup" aria-labelledby="mobileArenaSetupTitle">
+        <h2 id="mobileArenaSetupTitle">创建你的坦克</h2>
+        <p id="mobileArenaSetupText">把提示词交给 AI，生成策略并为你的坦克配置出战方案。</p>
+        <div id="mobileArenaPromptHost" data-theme="light"><button id="mobileArenaPrompt" type="button">复制 AI 连接指令</button></div>
+        <a id="mobileArenaAccess" data-route href="/workbench">管理 AI 授权</a>
+      </section>
+      <a id="mobileArenaTankSetup" data-route href="/tanks" hidden>配置坦克和出战策略</a>
       <div class="hero-panel" id="heroPanel">
         <div class="hero-meta">
           <span class="hero-eyebrow">当前出战</span>
@@ -130,6 +154,7 @@
       <div class="dashboard">
         <div class="dashboard-main">
           <section class="battle-card card" aria-label="对战地图与回放">
+            <header class="mobile-replay-heading"><h2>对战回放</h2><p id="mobileReplaySummary">暂无对战记录</p><a data-route href="/history">更多记录</a></header>
             <div id="arenaPlayer" class="player-host">
               <section id="practice" class="arena" aria-label="战场">
                 <div class="scoreboard" aria-label="本场比分">
@@ -150,6 +175,9 @@
                     </div>
                   <div class="canvas-wrap">
                     <canvas id="battle" width="836" height="532" aria-label="坦克对战画面"></canvas>
+                    <div id="rankedStageActions" class="ranked-stage-actions">
+                      <div id="mobileRankControlHost" data-theme="light"><button id="mobileRankButtonFallback" type="button" class="mobile-rank-fallback">开始排位</button></div>
+                    </div>
                     <strong id="battleCall" class="battle-call" role="status" hidden></strong>
                     <div id="battleEnd" class="battle-end" role="status" hidden><span>全场结束</span><strong id="battleVerdict"></strong><p id="battleTotals"></p><small id="battleChange"></small><button type="button" id="mobileRankNext">开始新排位</button><button type="button" id="battleLeave">返回大厅</button></div>
                     <div id="rankWaiting" class="rank-wait" hidden>
@@ -242,6 +270,7 @@
             <p id="homeStanding" class="my-standing" role="status"></p>
             <ol id="homeBoard" class="score-list rank-list"></ol>
             <p id="homeBoardStatus" class="empty" role="status"></p>
+            <a class="mobile-board-more" data-route href="/leaderboard">查看完整排行榜</a>
             <div class="ranking-foot"><details><summary>计分规则</summary><p class="hint">每局比赛分 3／1／0，并列均分；总分相同先比独胜，再比直接交手。按整场名次分配赛季积分 +4／0／−4，并列均分。</p></details></div>
           </section>
           <section id="rankResult" class="card" hidden>
@@ -383,6 +412,12 @@
     </section>
   </main>
 </div>
+<div id="mobileTankPicker" class="mobile-tank-picker" popover="auto" aria-labelledby="mobileTankPickerTitle">
+  <header><div><h2 id="mobileTankPickerTitle">选择出战坦克</h2><p>此选择用于下一场排位</p></div><button id="mobileTankPickerClose" type="button" aria-label="关闭">关闭</button></header>
+  <p id="mobileTankPickerStatus" role="status" class="mobile-tank-picker-status"></p>
+  <div id="mobileTankList" role="group" aria-label="我的坦克"></div>
+  <button id="mobileTankCreate" type="button" class="mobile-tank-create" hidden>创建坦克</button>
+</div>
 <dialog id="promptTask" class="modal collection-dialog" aria-labelledby="promptTitle">
   <h2 id="promptTitle">选择 AI 任务</h2>
   <div class="action-group" aria-label="任务" role="group">
@@ -390,9 +425,12 @@
     <button type="button" data-task="review">复盘</button><button type="button" data-task="simulate">模拟</button>
   </div>
   <label for="promptNeeds">我的需求</label><textarea id="promptNeeds" rows="4" disabled></textarea>
-  <p class="hint">首次使用时，请自行向选定的 AI 提供密钥；已有授权时密钥一栏可留空。</p>
+  <p class="hint">首次接入会附带一次性配对码。AI 提交申请后，请在网页核对名称和权限。</p>
+  <label><input id="promptExistingAccess" type="checkbox"> 这个 AI 已有授权</label>
+  <textarea id="promptManualCopy" rows="5" readonly aria-label="手动复制连接指令" hidden></textarea>
+  <button type="button" id="promptReviewAccess" hidden>查看 AI 接入申请</button>
   <p id="promptFeedback" role="status"></p>
-  <div class="action-group editor-actions"><button type="button" id="promptCancel">取消</button><button type="button" class="primary" id="promptSubmit" disabled>复制给 AI</button></div>
+  <div class="action-group editor-actions"><button type="button" id="promptCancel">取消</button><button type="button" class="primary" id="promptSubmit" disabled>复制 AI 连接指令</button></div>
 </dialog>
 <dialog id="setupCreateDialog" class="modal collection-dialog" aria-labelledby="setupCreateTitle">
   <h2 id="setupCreateTitle">新建坦克</h2>
@@ -400,7 +438,7 @@
     <p id="setupCreateError" class="editor-error" role="alert"></p><div class="action-group editor-actions"><button type="button" id="setupCancel">取消</button><button class="primary">创建</button></div>
   </form>
 </dialog>
-<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<svg class="sprite" width="0" height="0" aria-hidden="true"><defs>
 <symbol id="battle-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M15 8q5 4 0 8m3-11q8 7 0 14" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
 <symbol id="battle-silent" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="m16 9 6 6m0-6-6 6" stroke="currentColor" stroke-width="2"/></symbol></defs></svg>
 <dialog id="battleSettings" class="commander-dialog" aria-labelledby="settingsTitle">

@@ -38,6 +38,7 @@ export async function testPointsDisplay(browser,origin) {
       const req=route.request(),path=new URL(req.url()).pathname;
       if (req.method()!=='GET') writes.push(path);
       const send=json=>route.fulfill({json});
+      if(path==='/api/personal-keys') return send({canIssue:true,keys:[{first_used_at:'2026-12-01T00:00:00Z'}]});
       if (path==='/api/me') return send({user:{id:'points-user',nickname:'我的账号'}});
       if (path==='/api/rules') return send({...mode,text:''});
       if (path==='/api/leaderboard') return send({...mode,rows,standing:{rank:1,points:108}});
@@ -68,7 +69,7 @@ export async function testPointsDisplay(browser,origin) {
       await page.locator('#filesTab').waitFor();
       await nav('/');
       if(viewport.width>=960)await page.locator('#launch').waitFor();
-      else await page.locator('#queue:enabled').waitFor();
+      else await page.locator('#queue:visible:enabled, #mobileRankButton:visible:enabled, #mobileRankButtonFallback:visible:enabled').waitFor();
       await nav('/history');
       for (const [index,match] of matches.entries()) {
         const card=await chooseRecord(page,page.locator('#history .record-choice').nth(index));

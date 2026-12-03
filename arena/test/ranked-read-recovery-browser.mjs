@@ -6,6 +6,7 @@ export async function testRankedReadRecovery(browser,origin,cookie) {
     const [name,value]=cookie.split('=');
     await context.addCookies([{name,value,url:origin}]);
     const page=await context.newPage();
+    await page.route('**/api/personal-keys',route=>route.fulfill({json:{canIssue:true,keys:[{first_used_at:'2026-12-01T00:00:00Z'}]}}));
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     try {
@@ -31,7 +32,7 @@ export async function testRankedReadRecovery(browser,origin,cookie) {
       await page.waitForFunction(()=>!document.getElementById('queue').disabled);
       await page.locator('#retryArena').waitFor({state:'hidden'});
       if(path==='/api/challenges') {
-        await page.locator('#queue').click();
+        await page.locator('#queue:visible, #mobileRankButton:visible, #mobileRankButtonFallback:visible').click();
         await page.locator('#queueStatus').getByText('本轮测试暂不创建比赛。',{exact:true}).waitFor();
         assert.equal(posts,1);
       }

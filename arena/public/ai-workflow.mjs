@@ -6,11 +6,27 @@ const tasks={
   simulate:['用「突袭」和两名系统对手做模拟。我希望胜率达到 80% 以上，所有批次加起来最多跑 500 局。告诉我实际跑了几局、赢了几局、有没有达标。','按我指定的目标和总局数上限执行，达到目标或上限时停止。每批 1–20 局，同一时间只运行一批。以独得第一局数除以实际完成局数计算胜率，并列第一单列。报告对手、实际局数、胜局、胜率和是否达标。']
 };
 
-export function openPromptTask(intent=''){
+const scopeNames={strategy_read:'读取策略',history:'读取本人战绩与回放',strategies:'读取和管理策略',tanks:'读取和管理坦克',simulate:'运行和读取模拟对战'};
+
+async function pairingText(task){
+  const response=await fetch('/api/ai-connections/pair',{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({task})});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||'配对码生成失败。');
+  return '一次性配对码：'+data.code+'。10 分钟内按接口文档申请所需权限，允许范围：'+JSON.stringify(data.scopes)+
+    '。请生成并私下保存领取凭证，待玩家批准后自动领取工具凭据。';
+}
+
+export function openPromptTask(intent='',defaultTask=''){
   const dialog=document.getElementById('promptTask'),needs=document.getElementById('promptNeeds');
   const feedback=document.getElementById('promptFeedback'),cancel=document.getElementById('promptCancel');
   const choices=dialog.querySelectorAll('[data-task]'),submit=document.getElementById('promptSubmit');
+  const manual=document.getElementById('promptManualCopy'),existing=document.getElementById('promptExistingAccess');
+  const review=document.getElementById('promptReviewAccess');
   const edits=new Map();
+  let copying=false,closed=false;
+  existing.checked=false;review.hidden=true;manual.hidden=true;manual.value='';
+  dialog.addEventListener('close',()=>{closed=true;manual.value='';manual.hidden=true;},{once:true});
   let selected=null;
   feedback.textContent='';cancel.textContent='取消';needs.value='';needs.disabled=true;submit.disabled=true;
   for(const choice of choices){
@@ -29,26 +45,51 @@ export function openPromptTask(intent=''){
   submit.onclick=async()=>{
     const request=needs.value.trim();
     if(!request){feedback.textContent='请先填写我的需求。';needs.focus();return;}
-    const origin=location.origin;
-    const prompt=['请帮我管理坦克策略竞技场。','','我想做的事：'+request,
-      '密钥：【首次使用时在这里填写给这个 AI 的密钥；已授权可留空】','',
+    if(copying)return;
+    copying=true;submit.disabled=true;
+    const origin=location.origin,task=selected,hasAccess=existing.checked;
+    const prompt=Promise.resolve().then(async()=>[
+      '请帮我管理坦克策略竞技场。','','我想做的事：'+request,
+      hasAccess?'使用你已保存的工具凭据。':await pairingText(task),'',
       '请先读取最新策略提示词 '+origin+'/strategy-prompt 和公开接口说明 '+origin+'/training-api。',
-      tasks[selected][1],
+      tasks[task][1],
       '每次创建或修改策略时，在请求 JSON 顶层填写 modelVersion，使用运行环境提供的本次实际模型名称和版本。无法确认版本时先向玩家核实。接口若返回 422 且 field 为 modelVersion，补全后重新提交。',
-      '涉及已有策略但无法确定文件时，请列出可读的策略名称让我选择。'].join('\n');
-    try{await navigator.clipboard.writeText(prompt);feedback.textContent='已复制，可以发给 AI';cancel.textContent='完成';}
-    catch{feedback.textContent='复制失败，请重试。';}
+      '涉及已有策略但无法确定文件时，请列出可读的策略名称让我选择。'
+    ].join('\n'));
+    try{
+      if(typeof ClipboardItem==='function' && navigator.clipboard?.write){
+        const blob=prompt.then(value=>new Blob([value],{type:'text/plain'}));
+        const results=await Promise.allSettled([prompt,navigator.clipboard.write([new ClipboardItem({'text/plain':blob})])]);
+        if(results.some(result=>result.status==='rejected'))throw Error('复制失败。');
+      }else await navigator.clipboard.writeText(await prompt);
+      if(!closed){
+        feedback.textContent='已复制，可以发给 AI';cancel.textContent='完成';review.hidden=hasAccess;
+      }
+    }catch(error){
+      if(!closed){
+        try{
+          const value=await prompt;
+          if(closed)return;
+          manual.value=value;manual.hidden=false;manual.focus();manual.select();
+          feedback.textContent='请手动复制下方指令。';review.hidden=hasAccess;
+        }catch(failure){if(!closed)feedback.textContent=failure.message||error.message;}
+      }
+    }finally{
+      if(!closed){copying=false;submit.disabled=false;}
+    }
   };
   dialog.showModal();
+  if(defaultTask)dialog.querySelector(`[data-task="${defaultTask}"]`)?.click();
 }
 
-export function initAiWorkflow(api,{getUser}) {
+export function initAiWorkflow(api,{getUser,onConnections}) {
   const root=document.getElementById('aiWorkflow');
   root.innerHTML=`<section class="access-section prompt-actions"><h2>AI 提示词</h2><div class="action-group"><button id="copyAiPrompt">复制 AI 提示词</button><a href="/strategy-prompt" target="_blank" rel="noopener">阅读最新提示词</a></div></section>
+    <section class="access-section tool-access"><h2>AI 接入申请</h2><ul id="aiConnections" aria-label="AI 接入申请"></ul></section>
     <section class="access-section key-creation">
       <div class="key-intro">
-        <h2>新建个人 API 密钥</h2>
-        <p>为每个 AI 单独创建一把密钥，用于管理策略和坦克、模拟对战及读取回放。正式排位由你发起。</p>
+        <h2>个人 API 密钥</h2>
+        <p>已有工具可以继续使用个人密钥。新工具可用上方的连接指令发起申请。</p>
       </div>
       <form id="newKeyForm">
         <label for="personalKeyName">密钥名称</label>
@@ -59,8 +100,44 @@ export function initAiWorkflow(api,{getUser}) {
     </section>
     <section class="access-section tool-access"><header><h2>我的密钥</h2><button id="refreshTools" type="button">刷新列表</button></header><ul id="toolList" aria-label="个人 API 密钥"></ul></section><p id="aiFeedback" role="status"></p>`;
   const $=id=>root.querySelector('#'+id);
-  let serial=0;
-  function reset(){serial++;$('createPersonalKey').disabled=true;$('toolList').replaceChildren();$('personalKeyName').value='';$('aiKeyMeta').textContent='';$('aiFeedback').textContent='';}
+  let serial=0,connectionRead,connectionSignature='';
+  function renderConnections({connections,canIssue}){
+    const signature=JSON.stringify([connections,canIssue]);
+    if(signature===connectionSignature)return;
+    connectionSignature=signature;
+    $('aiConnections').replaceChildren(...connections.map(connection=>{
+      const row=document.createElement('li'),identity=document.createElement('div'),label=document.createElement('strong');
+      const detail=document.createElement('small'),buttons=document.createElement('div');
+      row.className='tool-entry';identity.className='key-identity';buttons.className='key-actions';
+      label.textContent=connection.name;
+      detail.textContent=({pending:'待批准',approved:'待领取',active:'已连接'})[connection.status]+' · '+
+        connection.scopes.map(scope=>scopeNames[scope]).join('、');
+      identity.append(label,detail);
+      if(connection.status==='pending' && canIssue)buttons.append(action('批准',async()=>{
+        await api('/api/ai-connections/'+connection.id,'POST',{});await refreshConnections();
+      }));
+      buttons.append(action(connection.status==='active'?'撤销':'拒绝',async()=>{
+        await api('/api/ai-connections/'+connection.id,'DELETE');await refreshConnections();
+      }));
+      row.append(identity,buttons);
+      return row;
+    }));
+    if(!connections.length){
+      const empty=document.createElement('li');empty.className='key-empty';empty.textContent='暂无 AI 接入申请。';$('aiConnections').append(empty);
+    }
+  }
+  async function refreshConnections(){
+    const owner=getUser()?.id;
+    if(!owner)return null;
+    if(connectionRead)return connectionRead;
+    connectionRead=api('/api/ai-connections','GET',undefined,AbortSignal.timeout(8000)).then(status=>{
+      if(getUser()?.id!==owner || !Array.isArray(status.connections))return null;
+      renderConnections(status);onConnections?.(status);
+      return status;
+    }).catch(()=>null).finally(()=>{connectionRead=null;});
+    return connectionRead;
+  }
+  function reset(){serial++;connectionSignature='';$('aiConnections').replaceChildren();$('createPersonalKey').disabled=true;$('toolList').replaceChildren();$('personalKeyName').value='';$('aiKeyMeta').textContent='';$('aiFeedback').textContent='';}
   function act(fn){return async()=>{try{await fn();}catch(e){$('aiFeedback').textContent=e.message||'操作失败，请重试。';}};}
   function action(label,fn){
     const b=document.createElement('button');b.type='button';b.textContent=label;let busy=false;b.onclick=async()=>{if(busy)return;busy=true;try{await act(fn)();}finally{busy=false;}};return b;
@@ -79,6 +156,7 @@ export function initAiWorkflow(api,{getUser}) {
   }
   async function refresh(){
     if(!getUser()||!root.getClientRects().length)return;
+    void refreshConnections();
     const ticket=++serial;
     try{
       const status=await api('/api/personal-keys');
@@ -113,5 +191,5 @@ export function initAiWorkflow(api,{getUser}) {
   };
   $('copyAiPrompt').onclick=()=>openPromptTask(root.closest('#setupAccess')?document.getElementById('setupIntent').value:'');
   $('refreshTools').onclick=refresh;
-  return {reset,refresh};
+  return {reset,refresh,refreshConnections};
 }

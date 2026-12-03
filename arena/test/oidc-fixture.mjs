@@ -157,6 +157,56 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     const training=token=>fetch(base+'/api/v1/training/matches',{headers:{Authorization:'Bearer '+token}});
     const {token:googleTool}=await issue(existing);
     assert.equal((await keyStatus(existing)).expiresAt,null);
+    assert.equal((await keyStatus(existing)).keys[0].first_used_at,null);
+    assert.ok((await training(googleTool)).ok);
+    const firstUse=(await keyStatus(existing)).keys[0].first_used_at;
+    assert.ok(Number.isFinite(Date.parse(firstUse)));
+    assert.ok((await training(googleTool)).ok);
+    assert.equal((await keyStatus(existing)).keys[0].first_used_at,firstUse);
+
+    {
+      const newPair=async()=>{
+        const response=await post('/api/ai-connections/pair',{task:'simulate'},existing);
+        assert.equal(response.status,201);
+        return (await response.json()).code;
+      };
+      const toolPost=(path,body)=>fetch(base+path,{method:'POST',
+        headers:{'Content-Type':'application/json','X-Real-IP':'192.0.2.16'},body:JSON.stringify(body)});
+      const requestPath='/api/v1/ai-connections',claimSecret=randomBytes(32).toString('base64url');
+      const pairing=await newPair();
+      const ask={code:pairing,claimSecret,name:'模拟测试工具',scopes:['strategy_read','simulate']};
+      const filesPath='/api/v1/account/collection/files';
+      const withBearer=(token,options={})=>fetch(base+filesPath,{
+        ...options,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}
+      });
+      assert.equal((await withBearer(pairing)).status,401);
+      assert.equal((await toolPost(requestPath,{...ask,scopes:['strategies']})).status,403);
+      const requests=await Promise.all([toolPost(requestPath,ask),toolPost(requestPath,ask)]);
+      assert.ok(requests.every(res=>res.status===202));
+      const [first,second]=await Promise.all(requests.map(res=>res.json()));
+      assert.deepEqual(first,second);
+      const connectionPath='/api/ai-connections/'+first.id,claimPath=requestPath+'/'+first.id+'/claim';
+      assert.equal((await toolPost(requestPath,{...ask,claimSecret:randomBytes(32).toString('base64url')})).status,409);
+      assert.deepEqual(await (await toolPost(claimPath,{claimSecret})).json(),{status:'pending'});
+      assert.equal((await toolPost(claimPath,{claimSecret:randomBytes(32).toString('base64url')})).status,401);
+      assert.equal((await post(connectionPath,{},await google('different-tool-owner'))).status,404);
+      assert.equal((await post(connectionPath,{},existing)).status,200);
+      const {token:connectedToken}=await (await toolPost(claimPath,{claimSecret})).json();
+      assert.equal((await (await toolPost(claimPath,{claimSecret})).json()).token,connectedToken);
+      assert.equal((await withBearer(connectedToken)).status,200);
+      assert.equal((await withBearer(connectedToken,{method:'POST',body:'{}'})).status,403);
+      const ranked=await fetch(base+'/api/v1/account/challenges',{method:'POST',
+        headers:{Authorization:'Bearer '+connectedToken,'Content-Type':'application/json'},body:'{}'});
+      assert.equal(ranked.status,403);
+      const removed=await fetch(base+connectionPath,{method:'DELETE',headers:{Origin:origin,cookie:existing}});
+      assert.equal(removed.status,200);
+      assert.equal((await withBearer(connectedToken)).status,401);
+      assert.equal((await toolPost(claimPath,{claimSecret})).status,401);
+      const expired=await newPair();
+      await postgres.query("UPDATE ai_connections SET expires_at=clock_timestamp()-interval '1 second' WHERE pair_digest=$1",
+        [createHash('sha256').update(expired).digest('hex')]);
+      assert.equal((await toolPost(requestPath,{...ask,code:expired})).status,401);
+    }
 
     const credentials={username:'arena-pilot',password:'initial-password'};
     const postAccount=(path,body,cookie)=>fetch(base+path,{method:'POST',redirect:'manual',body:JSON.stringify(body),

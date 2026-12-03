@@ -33,6 +33,7 @@ export async function testRankWaitBrowser(browser,origin) {
     await page.route('**/api/**',async route=>{
       const path=new URL(route.request().url()).pathname;
       const send=(json,status=200)=>route.fulfill({status,json});
+      if(path==='/api/personal-keys') return send({canIssue:true,keys:[{first_used_at:'2026-12-01T00:00:00Z'}]});
       if(path==='/api/me') return send({user:{id:'wait-user',nickname:'等待验收'},dev:true});
       if(path==='/api/loadout') return send({tank,version,versions:[version]});
       if(path==='/api/strategy-drafts') return send({drafts:[]});
@@ -72,9 +73,9 @@ export async function testRankWaitBrowser(browser,origin) {
     });
     try {
       await page.goto(origin+'/battle');
-      await page.locator('#queue:enabled').waitFor();
-      if(viewport.width<960){assert.equal(await page.locator('#arenaPlayer').isVisible(),false);assert.equal(await page.locator('#matchDetails').isVisible(),false);}
-      await page.locator('#queue').click();
+      await page.locator('#queue:visible:enabled, #mobileRankButton:visible:enabled, #mobileRankButtonFallback:visible:enabled').waitFor();
+      if(viewport.width<960){assert.equal(await page.locator('#arenaPlayer').isVisible(),true);assert.equal(await page.locator('#matchDetails').isVisible(),false);}
+      await page.locator('#queue:visible, #mobileRankButton:visible, #mobileRankButtonFallback:visible').click();
       await page.getByRole('button',{name:'正在准备对战',exact:true}).waitFor();
       await page.locator('#queue').evaluate(b=>b.click());
       assert.equal(await page.locator('#rankWaiting').isVisible(),true);
@@ -151,7 +152,7 @@ export async function testRankWaitBrowser(browser,origin) {
     await page.reload();
     await page.getByRole('button',{name:'确认上次排位'}).waitFor();
     assert.equal(posts(),1);
-    await page.locator('#queue').click();
+    await page.locator('#queue:visible, #mobileRankButton:visible, #mobileRankButtonFallback:visible').click();
     await page.getByRole('button',{name:/请等 \d+ 秒/}).waitFor();
     await page.getByRole('button',{name:'确认上次排位'}).click();
     releaseReplay();

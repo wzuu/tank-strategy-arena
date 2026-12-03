@@ -17,13 +17,16 @@ export async function testSetupBrowser(browser,origin,postgres){
       await context.addInitScript(captureClipboard);
       const page=await context.newPage();
       await page.goto(origin);
-      const root=width===390?page.locator('#setupInvite'):page.locator('#crown .setup-prompt');
-      await root.getByRole('button',{name:'跳过'}).click();
-      await root.waitFor({state:'hidden'});await page.reload();await page.locator('body.signed-in').waitFor();
-      assert.equal(await root.isVisible(),false);
       if(width===390){
-        await page.locator('#appMenu').click();await page.locator('#siteNav a[href="/setup"]').click();
-      }else await page.locator('#crown .setup-link').click();
+        await page.locator('#mobileArenaPrompt').waitFor();
+        await page.goto(origin+'/setup');
+      }else{
+        const root=page.locator('#crown .setup-prompt');
+        await root.getByRole('button',{name:'跳过'}).click();
+        await root.waitFor({state:'hidden'});await page.reload();await page.locator('body.signed-in').waitFor();
+        assert.equal(await root.isVisible(),false);
+        await page.locator('#crown .setup-link').click();
+      }
       const next=()=>page.locator('#setupNext').click();
       assert.equal(await page.locator('#setupSteps button').count(),0);
       await page.locator('#setupCreate').click();await page.locator('#setupName').fill('晨星'+width);await page.locator('#setupCreateForm .primary').click();

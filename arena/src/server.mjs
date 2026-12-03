@@ -8,6 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {config} from './config.mjs';
 import {pool,transaction} from './db.mjs';
 import {createAuth} from './auth.mjs';
+import {issuePairCode,requestConnection,claimConnection,manageConnections} from './ai-connections.mjs';
 import {personalKeys,identifyKey} from './history-key.mjs';
 import {listTrainingMatches,downloadTrainingReplay} from './training.mjs';
 import {dryRun,benchmarkCatalog,createSimulation,readSimulation,downloadSimulation,simulationVersions} from './simulation-jobs.mjs';
@@ -36,7 +37,8 @@ const assets = new Map([
   ['/collection-limits.mjs','collection-limits.mjs'],['/live-battle.mjs','live-battle.mjs'],['/video-download.mjs','video-download.mjs'],['/replay-audio.mjs','replay-audio.mjs'],
   ['/history-stats.mjs','history-stats.mjs'],['/confirm-action.mjs','confirm-action.mjs'],
   ['/training-api','training-api.txt'],['/ai-workflow.mjs','ai-workflow.mjs'],
-  ...['engine','strategy-spec','validate','validate-schema','release'].map(name=>[`/generated/${name}.mjs`,`generated/${name}.mjs`])
+  ['/generated/glisse.css','generated/glisse.css'],
+  ...['mobile-login','mobile-controls','engine','strategy-spec','validate','validate-schema','release'].map(name=>[`/generated/${name}.mjs`,`generated/${name}.mjs`])
 ]);
 const mime = {webp:'image/webp',html:'text/html',css:'text/css',mjs:'text/javascript',txt:'text/plain'};
 const auth = createAuth(pool,config);
@@ -94,7 +96,8 @@ function requiredId(id) {
   return id;
 }
 function secureHeaders(res) {
-  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://*.googleusercontent.com; media-src 'self' blob:; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  // Glisse renders the button highlights as PNG data URLs.
+  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://*.googleusercontent.com; media-src 'self' blob:; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('Cross-Origin-Resource-Policy','same-origin');
@@ -134,13 +137,21 @@ async function route(req,res) {
     const body=await requestJson(req);aiEditor(body);validateFileFields(body,true);
     return json(res,{valid:true});
   }
+  const claim=path.match(/^\/api\/v1\/ai-connections\/([^/]+)\/claim$/);
+  if(method==='POST' && (path==='/api/v1/ai-connections' || claim)){
+    res.setHeader('Cache-Control','no-store');
+    await throttle('ai-pair:'+remoteKey(req),120);
+    const body=await requestJson(req,4096);
+    return claim?json(res,await claimConnection(pool,requiredId(claim[1]),body.claimSecret))
+      :json(res,await requestConnection(pool,body),202);
+  }
   if(path.startsWith('/api/v1/account/')){
     const tail=path.slice('/api/v1/account'.length);
     const scope=/^\/collection\/(files|tanks)(?:\/[^/]+(?:\/versions)?)?$/.exec(tail);
-    const needed=scope?(scope[1]==='files'?'strategies':'tanks'):(/^\/challenges\/[^/]+$/.test(tail)?'ranked':({'/leaderboard':'history','/practice/batches':'practice','/challenges':'ranked','/loadout':'tanks','/me':'tanks','/history':'history','/history/stats':'history','/historical-strategies':'strategies'})[tail]);
+    const needed=scope?(scope[1]==='files'?(method==='GET'?'strategy_read':'strategies'):'tanks'):(/^\/challenges\/[^/]+$/.test(tail)?'ranked':({'/leaderboard':'history','/practice/batches':'practice','/challenges':'ranked','/loadout':'tanks','/me':'tanks','/history':'history','/history/stats':'history','/historical-strategies':'strategies'})[tail]);
     if(!needed)throw new HttpError(404,'找不到账号接口。');
     toolUser=await identifyKey(pool,req.headers.authorization,needed);
-    if(!toolUser)throw new HttpError(401,'需要玩家提供有效的个人 API 密钥。',{code:'invalid_key',settings:'/workbench',missingScopes:[needed]});
+    if(!toolUser)throw new HttpError(401,'需要有效的 AI 接入凭据。',{code:'invalid_key',settings:'/workbench',missingScopes:[needed]});
     path='/api'+tail;
   }
   if(method==='GET' && path==='/api/v1/benchmarks')return json(res,{engineVersion:ENGINE_VERSION,opponents:benchmarkCatalog()});
@@ -149,7 +160,7 @@ async function route(req,res) {
     const user=await identifyKey(pool,req.headers.authorization,'unified');
     if (!user) {
       res.setHeader('WWW-Authenticate','Bearer realm="simulations"');
-      throw new HttpError(401,'请提供有效的个人 API 密钥。');
+      throw new HttpError(401,'请提供有效的 AI 接入凭据。');
     }
     if (method==='POST') {
       await throttle('simulation-submit:'+user,12);
@@ -178,7 +189,7 @@ async function route(req,res) {
     const user=await identifyKey(pool,req.headers.authorization,'submit');
     if (!user) {
       res.setHeader('WWW-Authenticate','Bearer realm="strategy-submission"');
-      throw new HttpError(401,'请提供有效的个人 API 密钥。');
+      throw new HttpError(401,'请提供有效的 AI 接入凭据。');
     }
     await throttle('publish:'+user,30);
     const body=await requestJson(req);
@@ -194,7 +205,7 @@ async function route(req,res) {
     const userId=await identifyKey(pool,req.headers.authorization,'upload');
     if (!userId) {
       res.setHeader('WWW-Authenticate','Bearer realm="strategy-upload"');
-      throw new HttpError(401,'请提供有效的个人 API 密钥。');
+      throw new HttpError(401,'请提供有效的 AI 接入凭据。');
     }
     await throttle('upload:'+userId,30);
     const body=await requestJson(req);
@@ -207,7 +218,7 @@ async function route(req,res) {
     const user=await identifyKey(pool,req.headers.authorization);
     if (!user) {
       res.setHeader('WWW-Authenticate','Bearer realm="training-history"');
-      throw new HttpError(401,'请提供有效的个人 API 密钥。');
+      throw new HttpError(401,'请提供有效的 AI 接入凭据。');
     }
     if (training[1]) {
       await throttle('replay:'+user,30);
@@ -307,6 +318,18 @@ async function route(req,res) {
     return json(res,{ok:true});
   }
   if(path==='/api/historical-strategies' && method==='GET')return json(res,{items:(await pool.query('SELECT * FROM legacy_strategy_imports WHERE owner_id=$1 ORDER BY created_at DESC,id',[user.id])).rows});
+  const connection=path.match(/^\/api\/ai-connections(?:\/([^/]+))?$/);
+  if(!toolUser && connection){
+    const target=connection[1];
+    if ((!target && method==='GET') || (target && ['POST','DELETE'].includes(method))){
+      res.setHeader('Cache-Control','no-store');
+      if(target==='pair' && method==='POST'){
+        await throttle('pair-code:'+user.id,30);
+        return json(res,await issuePairCode(pool,user.id,(await requestJson(req,4096)).task),201);
+      }
+      return json(res,await manageConnections(pool,user.id,method,target?requiredId(target):null));
+    }
+  }
   const personal=path.match(/^\/api\/personal-keys(?:\/([^/]+)(\/copy)?)?$/);
   if(personal && !toolUser){
     const [,raw,copy]=personal,id=raw?requiredId(raw):null;
