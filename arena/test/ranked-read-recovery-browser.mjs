@@ -32,7 +32,7 @@ export async function testRankedReadRecovery(browser,origin,cookie) {
       await page.waitForFunction(()=>!document.getElementById('queue').disabled);
       await page.locator('#retryArena').waitFor({state:'hidden'});
       if(path==='/api/challenges') {
-        await page.locator('#queue').click();
+        await page.locator('#queue:visible, #mobileRankButton:visible, #mobileRankButtonFallback:visible').click();
         await page.locator('#queueStatus').getByText('本轮测试暂不创建比赛。',{exact:true}).waitFor();
         assert.equal(posts,1);
       }

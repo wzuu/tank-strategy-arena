@@ -103,7 +103,7 @@ export async function testPlayerGuide(browser,origin) {
     await navigateTo(page,'/workbench');
     await navigateTo(page,'/');
     const submitted=responseAt('/api/challenges');
-    await page.locator('#queue').click();
+    await page.locator('#queue:visible, #mobileRankButton:visible, #mobileRankButtonFallback:visible').click();
     const result=await submitted;
     assert.equal(result.status(),202);
     const {match}=await result.json();

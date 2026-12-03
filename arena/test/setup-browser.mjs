@@ -19,7 +19,7 @@ export async function testSetupBrowser(browser,origin,postgres){
       await page.goto(origin);
       if(width===390){
         await page.locator('#mobileArenaPrompt').waitFor();
-        await page.locator('#appMenu').click();await page.locator('#siteNav a[href="/setup"]').click();
+        await page.goto(origin+'/setup');
       }else{
         const root=page.locator('#crown .setup-prompt');
         await root.getByRole('button',{name:'跳过'}).click();

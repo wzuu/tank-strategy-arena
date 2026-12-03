@@ -40,7 +40,7 @@ export async function testRankedThrottle(browser,origin) {
       });
       await page.goto(origin+'/battle');
       await page.waitForFunction(()=>!document.getElementById('queue').disabled);
-      await page.locator('#queue').click();
+      await page.locator('#queue:visible, #mobileRankButton:visible, #mobileRankButtonFallback:visible').click();
       await page.locator('#queueStatus').getByText('本轮测试暂不创建比赛。',{exact:true}).waitFor();
       // A business refusal must not arm a countdown.
       assert.equal(await page.locator('#queue').isDisabled(),false);
@@ -49,14 +49,14 @@ export async function testRankedThrottle(browser,origin) {
       assert.ok(feedback.y+feedback.height<=page.viewportSize().height);
       assert.equal(posts,1);
       throttled=true;
-      await page.locator('#queue').click();
+      await page.locator('#queue:visible, #mobileRankButton:visible, #mobileRankButtonFallback:visible').click();
       await page.waitForFunction(()=>/请等 \d+ 秒/.test(document.getElementById('queue').textContent));
       assert.ok(await page.locator('#queue').isDisabled());
       assert.match(await page.locator('#queueStatus').textContent(),/请求过于频繁/);
       // A burst limit rejects before any match exists, so the misleading
       // confirmation prompt must never appear.
       assert.notEqual((await page.locator('#queue').textContent()).trim(),'确认上次排位');
-      await page.locator('#queue').click({force:true});
+      await page.locator('#queue').evaluate(button=>button.click());
       await page.waitForTimeout(300);
       assert.equal(posts,2,'a throttled click must stop sending requests');
       // The countdown releases the button on its own once the wait expires.

@@ -157,9 +157,8 @@ export async function testCrown(browser,origin){
     for(const [width,height] of [[390,844],[844,390]]){
       await page.setViewportSize({width,height});
       assert.equal(await page.locator('#arenaPlayer').isVisible(),false);
-      await page.locator('#appMenu').click();
+      await page.locator('#mobileArenaNav').getByText('坦克',{exact:true}).click();
       const drawer=page.locator('#siteNav');
-      await drawer.locator('a[href="/tanks"]').click();
       await page.locator('#tankPage').waitFor();
       assert.equal(await page.locator('#tankPage .room-icon').isVisible(),false);
       await page.locator('#appMenu').click();

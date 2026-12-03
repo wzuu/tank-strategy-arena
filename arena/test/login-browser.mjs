@@ -52,6 +52,7 @@ export async function testLoginBrowser({base,origin,invite,authorize}) {
     const inviteLogin=page.getByRole('button',{name:'使用邀请码登录',exact:true});
     const input=page.getByLabel('邀请码',{exact:true});
     async function logout() {
+      if(new URL(page.url()).pathname==='/')await page.locator('#mobileArenaNav').getByText('坦克',{exact:true}).click();
       await page.locator('#appMenu').click();
       await page.getByRole('button',{name:'退出登录',exact:true}).click();
       await openLogin();

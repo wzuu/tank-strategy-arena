@@ -395,7 +395,7 @@ function showChallenge() {
   document.body.dataset.mobileLoadout=hasStrategy?'ready':'setup';
   $('mobileArenaTankSetup').hidden=hasStrategy || !loadoutReady;
   text('mobileArenaSetupTitle',version?'连接你的 AI':'创建你的坦克');
-  text('mobileArenaSetupText',version?'把专用密钥交给 AI。它首次通过接口认证后，即可进入对战首页。':'复制提示词并授权 AI，由它为你的坦克生成和绑定策略。');
+  text('mobileArenaSetupText',version?'复制连接指令给 AI。你批准申请、AI 领取凭据后，即可进入对战首页。':'复制提示词并授权 AI，由它为你的坦克生成和绑定策略。');
   text('mobileReplaySummary',inMatch ? (match.tank_name ?? '本场对战') : '暂无对战记录');
   const wait=throttled()?throttleWait():0;
   $('queue').hidden=!hasStrategy || (!submittingChallenge && !pendingRank && finished && !wait);
@@ -1535,7 +1535,7 @@ function renderMobileControls(){
     if(fallbackButton)fallbackButton.setAttribute('aria-label',state.loadout?.tank?.name?'配置出战坦克，当前 '+state.loadout.tank.name:'配置出战坦克');
     const queue=$('queue'),fallbackRank=$('mobileRankButtonFallback');
     const startVisible=mobileLayout.matches && route==='/' && document.body.dataset.mobileArenaAccess==='ready' &&
-      document.body.dataset.mobileLoadout==='ready' && !queue.hidden && !unfinished(state.challenge) &&
+      document.body.dataset.mobileLoadout==='ready' && !queue.hidden &&
       !document.body.hasAttribute('data-playing-round');
     if(fallbackRank){fallbackRank.hidden=!startVisible;fallbackRank.disabled=queue.disabled;fallbackRank.textContent=queue.querySelector('span')?.textContent??'开始排位';}
     const fallbackPrompt=$('mobileArenaPrompt');
@@ -1543,7 +1543,7 @@ function renderMobileControls(){
     return;
   }
   const startVisible=mobileLayout.matches && route==='/' && document.body.dataset.mobileArenaAccess==='ready' &&
-    document.body.dataset.mobileLoadout==='ready' && !queue.hidden && !unfinished(state.challenge) &&
+    document.body.dataset.mobileLoadout==='ready' && !queue.hidden &&
     !document.body.hasAttribute('data-playing-round');
   controls.update({
     tankName:state.loadout?.tank?.name ?? (loadoutReady?'配置坦克':'读取中…'),

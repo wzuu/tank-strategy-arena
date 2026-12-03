@@ -39,7 +39,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
   }
   async function assertFirstScreen() {
     const limit=page.viewportSize().height;
-    for (const id of ['#queue:visible, #mobileArenaPrompt:visible']) {
+    for (const id of ['#mobileRankButton:visible, #mobileArenaPrompt:visible']) {
       const box=await page.locator(id==='battle'?'#battle':id).boundingBox();
       assert.ok(box && box.width>40 && box.y>=0 && box.y+box.height<=limit,id+' should fit on the first screen');
     }
@@ -70,11 +70,13 @@ export async function testArenaNavigation(browser,origin,device={}) {
     }
     await page.locator('#mobileArenaPrompt').waitFor();
     assert.deepEqual(posts,[]);
+    await nav('/tanks');
     await openDrawer(page);
     const drawerBox=await page.locator('#siteNav').boundingBox();
     assert.ok(drawerBox && drawerBox.width>200);
     await page.keyboard.press('Escape');
     await page.waitForFunction(()=>!document.body.classList.contains('drawer-open'));
+    await nav('/');
     await assertFirstScreen();
     await nav('/workbench');
     await page.getByRole('button',{name:'新建策略'}).click();
@@ -101,7 +103,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
     assert.deepEqual(posts,[]);
     await assertFirstScreen();
     const created=responseAt('/api/challenges');
-    await page.locator('#queue').click();
+    await page.locator('#queue:visible, #mobileRankButton:visible, #mobileRankButtonFallback:visible').click();
     const first=(await (await created).json()).match;
     assert.equal(first.round_count,rounds);
     assert.equal(first.ranking_mode,rules.rankingMode);
@@ -202,13 +204,17 @@ export async function openDrawer(page) {
   await page.waitForFunction(()=>document.body.classList.contains('drawer-open'));
 }
 export async function navigateTo(page,path) {
-  await openDrawer(page);
-  if(!await isPhone(page)){
+  if(await isPhone(page)){
+    const label={'/':'对战','/tanks':'坦克','/leaderboard':'排行榜'}[path];
+    if(label)await page.locator('#mobileArenaNav').getByText(label,{exact:true}).click();
+    else if(new URL(page.url()).pathname==='/')await page.goto(new URL(path,page.url()).href);
+    else {await openDrawer(page);await page.locator('#siteNav a[href="'+path+'"]').click();}
+  }else{
     const target={'/history':'history','/workbench':'strategy','/tanks':'tanks'}[path];
     if(target)await page.locator('[data-nav="'+target+'"]').click();
     else if(path==='/')await page.locator('.titlemark').click();
     else await page.goto(new URL(path,page.url()).href);
-  }else await page.locator('#siteNav a[href="'+path+'"]').click();
+  }
   await page.waitForFunction(target=>location.pathname===target,path);
 }
 
