@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="light">
   <title>坦克策略竞技场</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/strategy-style.css">
   <script type="module" src="/app.mjs"></script>
 </head>
 <body class="signed-out">
@@ -199,7 +200,19 @@
                     <button type="button" class="btn primary batch-next" id="repeatBatch" hidden>再练十局</button>
                   </div>
                 </div>
-                <aside id="battleLedger" hidden><header><h2>对局记录</h2><output id="battleCount"></output></header><ol id="battleRows"></ol></aside>
+                <aside id="battleLedger" hidden>
+                  <section class="battle-log"><header><h2>对局记录</h2><output id="battleCount"></output></header><ol id="battleRows"></ol></section>
+                  <section id="weaponGuide" aria-labelledby="weaponGuideTitle">
+                    <header><h2 id="weaponGuideTitle">武器图鉴</h2></header>
+                    <ul>
+                      <li><canvas width="64" height="64" data-weapon="normal" aria-hidden="true"></canvas><div><strong>普通炮</strong><p>默认武器。单发炮弹碰墙反弹，也可能击中自己。</p></div></li>
+                      <li><canvas width="64" height="64" data-weapon="shotgun" aria-hidden="true"></canvas><div><strong>散弹</strong><p>一次射出 5 枚炮弹，呈扇形散开。</p></div></li>
+                      <li><canvas width="64" height="64" data-weapon="laser" aria-hidden="true"></canvas><div><strong>激光</strong><p>光束瞬间命中沿途坦克，遇墙可反射一次。</p></div></li>
+                      <li><canvas width="64" height="64" data-weapon="missile" aria-hidden="true"></canvas><div><strong>导弹</strong><p>飞行中自动转向，沿通道追踪目标。</p></div></li>
+                      <li><canvas width="64" height="64" data-weapon="gatling" aria-hidden="true"></canvas><div><strong>加特林</strong><p>开火后快速连射 7 发，弹道略有散布。</p></div></li>
+                    </ul>
+                  </section>
+                </aside>
                 <div class="replay-controls" aria-label="战场工具栏" id="replayControlsBar">
                   <button type="button" class="btn active keep" id="play" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>播放</span></button>
                   <button type="button" class="btn keep" id="replayMore" aria-expanded="false" aria-controls="replayControls" aria-label="展开回放控件"><svg class="ic" aria-hidden="true"><use href="#i-more"></use></svg></button>
@@ -310,7 +323,7 @@
     <section id="workbenchPage" class="route-page page-flow room-page" aria-labelledby="guideTitle" hidden>
       <header class="room-banner page-heading"><svg class="ic room-icon" aria-hidden="true"><use href="#i-sliders"></use></svg><h1 id="guideTitle">策略</h1></header>
       <div class="room-content">
-        <div id="strategyTabs" role="tablist" aria-label="策略" class="action-group">
+        <div id="strategyTabs" role="tablist" aria-label="策略" class="room-tabs">
           <button id="filesTab" role="tab" aria-selected="true" aria-controls="fileLibrary">策略管理</button>
           <button id="accessTab" role="tab" aria-selected="false" aria-controls="aiHome" tabindex="-1">AI 接入</button>
         </div>
@@ -336,18 +349,25 @@
     </section>
     <section id="accountPage" class="route-page page-flow room-page" hidden>
       <header class="room-banner page-heading"><h1>账号设置</h1></header>
-      <div class="room-content"><div class="account-panel">
-        <nav id="accountTabs" class="action-group" aria-label="账号设置"><button data-tab="user">用户设置</button><button data-tab="change">修改密码</button><button data-tab="battle">对战设置</button></nav>
-        <section id="accountUser"><h2 id="accountIdentity"></h2><p id="loginMethods"></p>
+      <div class="room-content">
+        <nav id="accountTabs" class="room-tabs" role="tablist" aria-label="账号设置">
+          <button id="accountUserTab" role="tab" aria-selected="true" aria-controls="accountUser">用户设置</button>
+          <button id="accountChangeTab" role="tab" aria-selected="false" aria-controls="accountChange" tabindex="-1">修改密码</button>
+          <button id="accountBattleTab" role="tab" aria-selected="false" aria-controls="accountBattle" tabindex="-1">对战设置</button>
+        </nav>
+        <div class="account-panel">
+        <section id="accountUser" role="tabpanel" aria-labelledby="accountUserTab"><h2 id="accountIdentity"></h2><p id="loginMethods"></p>
+          <form id="editNickname" class="login-form"><label>玩家昵称<input name="nickname" required autocomplete="nickname" aria-describedby="nicknameHint"></label>
+            <small id="nicknameHint">全站唯一，可用 1 至 8 个字符。</small><button type="submit">保存昵称</button></form>
           <button id="bindGoogle" hidden>绑定 Google 账号</button>
           <form id="setPassword" class="login-form" hidden><label>登录用户名<input name="username" required autocomplete="username" maxlength="32"></label><label>初始密码<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><button>设置用户名和密码</button></form>
         </section>
-        <section id="accountChange" hidden>
+        <section id="accountChange" role="tabpanel" aria-labelledby="accountChangeTab" hidden>
           <p id="invitePasswordNote" hidden>当前账号使用邀请码登录。</p>
           <button id="needsPassword" hidden>先设置用户名和密码</button>
           <form id="changePassword" class="login-form" hidden><label>当前密码<input name="currentPassword" type="password" required autocomplete="current-password"></label><label>新密码<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><label>确认新密码<input name="confirmation" type="password" required autocomplete="new-password"></label><button>保存新密码</button></form>
         </section>
-        <section id="accountBattle" hidden></section>
+        <section id="accountBattle" role="tabpanel" aria-labelledby="accountBattleTab" hidden></section>
         <p id="sessionFeedback" role="status"></p><button id="accountLogout">退出登录</button>
       </div></div>
     </section>
@@ -356,20 +376,20 @@
       <div class="room-content">
         <div id="historyGuest" class="card page-block"><p>登录后可查看个人排位和练习。</p><button id="historyLogin" type="button">登录账号</button></div>
         <div id="historyMember" class="card page-block" hidden>
-          <nav id="recordTabs" class="action-group" aria-label="战绩视图">
-            <button id="historyListTab" aria-pressed="true" aria-controls="historyListPanel">历史战绩</button>
-            <button id="historyStatsTab" aria-pressed="false" aria-controls="historyStats">战绩统计</button>
+          <nav id="recordTabs" role="tablist" class="room-tabs" aria-label="战绩视图">
+            <button id="historyListTab" role="tab" aria-selected="true" aria-controls="historyListPanel">历史战绩</button>
+            <button id="historyStatsTab" tabindex="-1" role="tab" aria-selected="false" aria-controls="historyStats">战绩统计</button>
           </nav>
           <div class="report-overview"><h2>战绩总览</h2><p id="historyOverview" role="status">正在读取战绩统计…</p></div>
           <div class="report-toolbar"><h2 id="historyAreaTitle">全部战绩</h2><div id="historyFilters" class="board-tabs" aria-label="记录类型">
             <button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="ranked" aria-pressed="false">排位</button><button type="button" data-type="practice" aria-pressed="false">练习</button>
           </div></div>
-          <section id="historyListPanel"><div class="report-list-pane">
+          <section id="historyListPanel" role="tabpanel" aria-labelledby="historyListTab"><div class="report-list-pane">
             <div id="history" class="history-list"></div>
             <p id="historyStatus" class="notice" role="status"></p>
             <nav class="record-pages" aria-label="战绩分页"><button id="historyPrev" disabled>上一页</button><span id="historyPageNumber" aria-live="polite">第 1 页</span><button id="historyNext" disabled>下一页</button></nav></div><section id="historyDetail" aria-label="场次详情" hidden><button id="backToList" type="button">‹ 返回战绩列表</button><div id="recordReport"></div></section>
           </section>
-          <section id="historyStats" class="history-stats" aria-label="战绩统计" hidden>
+          <section id="historyStats" class="history-stats" role="tabpanel" aria-labelledby="historyStatsTab" hidden>
             <h2>战绩统计</h2>
             <p class="hint">统计全部已完成的整场对战，按上海时间归入结算月份。排位包含主动和被动场次。十局练习合计一场。三人对战独得第一为胜，并列第一为平，其余为负。</p>
             <p id="statsStatus" class="notice" role="status"></p>

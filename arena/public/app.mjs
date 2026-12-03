@@ -1,3 +1,4 @@
+import {enableTabKeys,selectRoomTab} from './room-tabs.mjs';
 import {battleSpeeds as speeds,liveBattle,receivePractice} from './live-battle.mjs';
 import {loadoutLabel} from './strategy-label.mjs';
 import {accountPage,ensureGlisseStyles} from './account.mjs';
@@ -11,7 +12,7 @@ import {viewerOrder,trioResult,displayScore} from './trio-score.mjs';
 import {initScoreboard,clockTime,lockedVersion,recordButton,recordReport,rankedLabel,rankingChange,roundLines} from './match-view.mjs';
 import {initAiWorkflow,openPromptTask} from './ai-workflow.mjs';
 import {initHistoryStats} from './history-stats.mjs';
-import {createReplayTimeline} from './replay-effects.mjs';
+import {createReplayTimeline,replayEffectLabel} from './replay-effects.mjs';
 import {createReplayAudio} from './replay-audio.mjs';
 
 const $ = id => document.getElementById(id);
@@ -599,12 +600,15 @@ function emptyHistory(type){
   return type==='all'?'还没有对战记录。':type==='ranked'?'还没有排位记录。':'还没有练习记录。';
 }
 function historyTab(statistics){
-  $('historyListPanel').hidden=statistics;
+  selectRoomTab($(statistics?'historyStatsTab':'historyListTab'));
   text('historyAreaTitle',statistics?'战绩统计':({all:'全部战绩',practice:'练习战绩',ranked:'排位战绩'})[state.historyType]);
-  $('historyStats').hidden=!statistics;
-  $('historyListTab').setAttribute('aria-pressed',String(!statistics));
-  $('historyStatsTab').setAttribute('aria-pressed',String(statistics));
   if(statistics){closeHistoryReplay();void stats.refresh();}
+}
+function renderNickname(user){
+  text('accountIdentity',user?.nickname??'');
+  buttonLabel('sessionLink',user?user.nickname:'登录');
+  text('appAvatarText',[...(user?.nickname||'?').trim()][0]?.toUpperCase()??'?');
+  $('appAvatar').title=user?.nickname??'';
 }
 async function initAccount() {
   const {user,dev,onboarding}=await api('/api/me','GET',undefined,AbortSignal.timeout(12000));
@@ -623,20 +627,15 @@ async function initAccount() {
   document.body.classList.toggle('signed-out',!user);
   if(!user)void accountSettings.enhanceMobileLogin();
   else {void mountMobileControls();void refreshMobileAccess();void aiWorkflow.refreshConnections();}
-  // Desktop keeps the account button in the action bar; phones show a round avatar.
-  text('accountIdentity',user?.nickname??'');
-  buttonLabel('sessionLink',user?user.nickname:'登录');
+  renderNickname(user);
   $('appAvatar').hidden=!user;
   $('logout').hidden=!user;
   if (user) {
-    const initial=(user.nickname || '?').trim().slice(0,1).toUpperCase();
-    text('appAvatarText',initial);
     const image=$('appAvatarImage');
     image.hidden=true;
     image.onload=()=>{image.hidden=false;};
     image.onerror=()=>{image.hidden=true;};
     if(user.avatar_url)image.src=user.avatar_url;else image.removeAttribute('src');
-    $('appAvatar').title=user.nickname;
   }
   if(user)text('accountFeedback','');
   if (user) {
@@ -903,7 +902,7 @@ function draw() {
   text('clock',clockTime(frame.tick));
   if (!state.clip) return;
   const first=clipMatch?.slot ?? 0,order=viewerOrder(clip.players.length,first);
-  const caption=clipLabel+'  '+order.map(slot=>clip.players[slot]).join(' 对 ')+(effect?' · '+(effect.type==='dodge'?'极限闪避':effect.impact?'击毁':'击杀慢放'):'');
+  const caption=clipLabel+'  '+order.map(slot=>clip.players[slot]).join(' 对 ')+(effect?' · '+replayEffectLabel(effect,clip.players):'');
   if($('replayLabel').textContent!==caption) text('replayLabel',caption);
   const finished=state.frame===round.frames.length-1 && replayMs>=replayTime.durationMs;
   scoreboard.frame(clip,state.round,state.frame,first,finished);
@@ -939,7 +938,7 @@ function start() {
   if (!state.clip || animation) return;
   const round=state.clip.rounds[state.round];
   if ((!director.active || phoneRank()) && replayMs>=replayTime.durationMs) {
-    if(director.active){director.round(state.round,round);director.timing(replayTime,0);liveFinished=false;showChallenge();}
+    if(director.active){director.round(state.round);director.timing(replayTime,0);liveFinished=false;showChallenge();}
     state.frame=0;
     replayMs=0;
     for (const id of ['nextPractice','nextBatchRound','repeatBatch']) $(id).hidden=true;
@@ -974,7 +973,7 @@ function pickRound(index) {
   text('roundLabel','第 '+(index+1)+' / '+(state.clip.total??state.clip.rounds.length)+' 局');
   const round=state.clip.rounds[index];
   replayTime=createReplayTimeline(round);
-  if(director.active){director.round(index,round);director.timing(replayTime,0);}
+  if(director.active){director.round(index);director.timing(replayTime,0);}
   replayAudio.setRound(round);
   replayMs=0;
   $('seek').max=round.frames.length-1;
@@ -1179,7 +1178,7 @@ bind('round','change',e=>{
 },'battleStatus');
 bind('seek','input',e=>{
   stop();
-  if(director.active){director.round(state.round,state.clip.rounds[state.round]);liveFinished=false;showChallenge();}
+  if(director.active){director.round(state.round);liveFinished=false;showChallenge();}
   state.frame=Number(e.target.value);
   const round=state.clip.rounds[state.round];
   replayMs=state.frame===round.frames.length-1?replayTime.durationMs:replayTime.timeAt(round.frames[state.frame].tick);
@@ -1425,9 +1424,15 @@ bind('historyFilters','click',async event=>{
   void stats.refresh();
   closeHistoryReplay();
   historyRead++;historyBusy=false;historyPage=0;historyCursors=[null];historyHasMore=false;historyKey='';
-  records=[];selectRecord(null);$('history').replaceChildren();historyTab(!$('historyStats').hidden);pageControls();text('historyStatus','正在读取战绩…');
+  $('history').inert=true;$('historyDetail').inert=true;
+  historyTab(!$('historyStats').hidden);pageControls();text('historyStatus','正在读取战绩…');
   for (const button of $('historyFilters').children) button.setAttribute('aria-pressed',String(type===button.dataset.type));
-  await refreshHistory();
+  try{await refreshHistory();}
+  catch(e){
+    if(state.historyType===type){records=[];selectRecord(null);$('history').replaceChildren();throw e;}
+  }finally{
+    if(state.historyType===type){$('history').inert=false;$('historyDetail').inert=false;}
+  }
 },'historyStatus');
 bind('historyPrev','click',()=>refreshHistory(historyPage-1),'historyStatus');
 bind('historyNext','click',()=>refreshHistory(historyPage+1),'historyStatus');
@@ -1445,11 +1450,7 @@ bind('backToRecords','click',()=>{
 });
 const strategyTabs=[...$('strategyTabs').querySelectorAll('[role=tab]')];
 function selectTab(tab){
-  for(const button of strategyTabs){
-    const selected=button===tab;
-    button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
-    $(button.getAttribute('aria-controls')).hidden=!selected;
-  }
+  selectRoomTab(tab);
   if(tab.id==='accessTab')aiWorkflow.refresh();
 }
 async function changeStrategyTab(tab){
@@ -1459,15 +1460,8 @@ async function changeStrategyTab(tab){
   if(allowed!==true)refreshLibrary();
   selectTab(tab);tab.focus();
 }
-for(const tab of strategyTabs){
-  tab.onclick=()=>changeStrategyTab(tab);
-  tab.onkeydown=e=>{
-    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
-    e.preventDefault();
-    const next=e.key==='Home'?strategyTabs[0]:e.key==='End'?strategyTabs[1]:strategyTabs.find(t=>t!==tab);
-    void changeStrategyTab(next);
-  };
-}
+for(const tab of strategyTabs)tab.onclick=()=>changeStrategyTab(tab);
+for(const list of document.querySelectorAll('.room-tabs'))enableTabKeys(list);
 const collectionUi=library({state,api,reload:()=>loadLoadout()});
 function refreshLibrary(){void collectionUi.render(route);}
 const setup=initSetup({state,api,loadLoadout,refreshAccess:()=>aiWorkflow.refresh(),simulate:choice=>{navigate('/simulation');return startBatch(choice);}});
@@ -1503,7 +1497,10 @@ async function runSimulation(){
   }
 }
 bind('runSimulation','click',runSimulation,'battleStatus');
-const accountSettings=accountPage({api,bind,initAccount,battle:()=>director.accountSettings()});
+const accountSettings=accountPage({api,bind,initAccount,battle:()=>director.accountSettings(),onNickname(nickname){
+  state.user.nickname=nickname;renderNickname(state.user);crown.render();
+  refreshBoard().catch(error=>text('boardStatus',error.message));
+}});
 const stats=initHistoryStats(api,state);
 const videoDownload=initVideoDownload(api);
 const aiWorkflow=initAiWorkflow(api,{getUser:()=>state.user,onConnections:({connections,canIssue})=>{

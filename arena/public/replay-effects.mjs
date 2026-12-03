@@ -1,13 +1,33 @@
 const tickMs=1000/60;
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 
+// Older ranked replays recorded reflected self-hits only in the death evidence.
+function replayEliminations(round,events,end) {
+  const eliminations=events.filter(e=>e.type==='kill' || e.type==='selfDestruct');
+  for(const death of round.evidence?.deaths ?? []) {
+    const {tick,killer,victim,weapon,reflected}=death;
+    if(reflected!==true || killer!==victim || !Number.isInteger(victim) || victim<0 ||
+      !Number.isInteger(tick) || tick<0 || tick>end || eliminations.some(e=>e.tick===tick && e.victim===victim)) continue;
+    const tank=round.frames?.find(f=>f.tick>=tick)?.tanks?.find(t=>t[0]===victim);
+    if(tank) eliminations.push({type:'selfDestruct',tick,killer,victim,weapon,reflected,x:tank[1],y:tank[2]});
+  }
+  return eliminations.sort((a,b)=>a.tick-b.tick);
+}
+
+export function replayEffectLabel(effect,players) {
+  if(effect.type==='dodge') return '极限闪避';
+  if(effect.type==='selfDestruct') return effect.impact?(players?.[effect.event.victim]??'坦克')+' · 跳弹自毁':'跳弹自毁慢放';
+  return effect.impact?'击毁':'击杀慢放';
+}
+
 // All times here are screen milliseconds at the player's 1× setting. Seek bars and
 // scoreboard clocks remain on the original physics ticks, including during the hold.
 export function createReplayTimeline(round) {
   const end=round.frames?.at(-1)?.tick ?? round.durationTicks ?? 0;
   const valid=(round.events ?? []).filter(e=>Number.isInteger(e.tick) && e.tick>=0 && e.tick<=end);
+  const eliminations=replayEliminations(round,valid,end);
   const windows=[];
-  for(const event of valid.filter(e=>e.type==='kill').sort((a,b)=>a.tick-b.tick)) {
+  for(const event of eliminations) {
     const start=Math.max(0,event.tick-21),stop=Math.min(end,event.tick+9);
     const previous=windows.at(-1);
     if(previous && start<=previous.stop) {
@@ -34,7 +54,7 @@ export function createReplayTimeline(round) {
     append(window.stop,.5,window.events);
   }
   append(end,1);
-  const terminal=valid.filter(e=>e.type==='kill' && e.tick===end);
+  const terminal=eliminations.filter(e=>e.tick===end);
   if(terminal.length) {
     segments.push({from:end,to:end,begin:elapsed,until:elapsed+300,rate:0,events:terminal});
     elapsed+=300;
@@ -57,19 +77,21 @@ export function createReplayTimeline(round) {
     if(!segment?.events) return null;
     const tick=tickAt(value);
     const event=segment.events.filter(e=>e.tick<=tick+.00001).at(-1) ?? segment.events[0];
-    return {type:event.type,event,impact:event.type==='kill' && tick>=event.tick-.00001};
+    return {type:event.type,event,impact:event.type!=='dodge' && tick>=event.tick-.00001,
+      simultaneous:segment.events.filter(e=>e!==event && e.tick===event.tick)};
   }
-  return {durationMs:elapsed,tickAt,timeAt,effectAt};
+  return {eliminations,durationMs:elapsed,tickAt,timeAt,effectAt};
 }
 
 // The caller has already mapped the canvas context to round.width × round.height.
-export function paintReplayEffect(ctx,round,frame,effect) {
+export function paintReplayEffect(ctx,round,frame,effect,players) {
   if(!effect) return;
+  for(const event of effect.simultaneous ?? []) paintReplayEffect(ctx,round,frame,{event,type:event.type,impact:effect.impact},players);
   const {event}=effect,dodge=effect.type==='dodge';
   const x=event.x,y=event.y;
   if(!Number.isFinite(x) || !Number.isFinite(y)) return;
   ctx.save();
-  const color=dodge?'#0d7490':'#be3437';
+  const color=dodge?'#0d7490':effect.type==='selfDestruct'?'#d58b29':'#be3437';
   const radius=dodge?22:effect.impact?27:18;
   ctx.strokeStyle=color;
   ctx.lineWidth=effect.impact?4:2;
@@ -80,7 +102,7 @@ export function paintReplayEffect(ctx,round,frame,effect) {
     flare.addColorStop(0,'#fff6bb');flare.addColorStop(.24,'#ffb85acc');flare.addColorStop(.64,'#e85e2680');flare.addColorStop(1,'#ae382500');
     ctx.fillStyle=flare;ctx.fill();
     const attacker=frame.tanks.find(t=>t[0]===event.killer);
-    if(attacker){
+    if(attacker && event.killer!==event.victim){
       ctx.save();ctx.setLineDash([4,6]);ctx.strokeStyle='#ffca6699';ctx.lineWidth=1.4;
       ctx.beginPath();ctx.moveTo(attacker[1],attacker[2]);ctx.lineTo(x,y);ctx.stroke();ctx.restore();
     }
@@ -92,7 +114,7 @@ export function paintReplayEffect(ctx,round,frame,effect) {
       ctx.lineTo(x+Math.cos(a)*(r+6),y+Math.sin(a)*(r+6));ctx.stroke();
     }
   }
-  const label=dodge?'极限闪避':effect.impact?'击毁':'击杀慢放';
+  const label=replayEffectLabel(effect,players);
   ctx.font='bold 15px sans-serif';
   ctx.textAlign='center';ctx.textBaseline='middle';
   const width=ctx.measureText(label).width+18;

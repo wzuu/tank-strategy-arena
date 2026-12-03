@@ -13,6 +13,7 @@ import {personalKeys,identifyKey} from './history-key.mjs';
 import {listTrainingMatches,downloadTrainingReplay} from './training.mjs';
 import {dryRun,benchmarkCatalog,createSimulation,readSimulation,downloadSimulation,simulationVersions} from './simulation-jobs.mjs';
 import {videoQuota,videoInfo,reserveVideo,cancelVideo,deliverVideo} from './video-exports.mjs';
+import {nickname} from './profile-name.mjs';
 import {digest,HttpError,parseStrategy,strategyData,uuid} from './validation.mjs';
 import {ownedTank,createTank,saveVersion,trimHistory,listDrafts,saveDraft,bindDraft,getLoadout,submitStrategy} from './garage.mjs';
 import {createChallenge,leaderboard,practiceOpponent} from './ranking.mjs';
@@ -30,8 +31,8 @@ import {ACTIVE_SEASON as SEASON,RANKED_MODE,RANKED_ROUNDS,INITIAL_POINTS} from '
 
 const assets = new Map([
   ...['/','/workbench','/tanks','/account','/modes','/setup','/simulation','/battle','/leaderboard','/history'].map(path=>[path,'index.html']),
-  ...['account.mjs','crown.mjs','crown-view.mjs','setup.mjs','crown.css','library.mjs','skins.mjs','skin-picker.mjs','strategy-label.mjs','art-dawn.webp','art-frost.webp','art-forge.webp'].map(name=>['/'+name,name]),
-  ['/style.css','style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],['/trio-score.mjs','trio-score.mjs'],['/match-view.mjs','match-view.mjs'],
+  ...['room-tabs.mjs','account.mjs','crown.mjs','crown-view.mjs','setup.mjs','crown.css','library.mjs','skins.mjs','skin-picker.mjs','strategy-label.mjs','art-dawn.webp','art-frost.webp','art-forge.webp'].map(name=>['/'+name,name]),
+  ['/style.css','style.css'],['/strategy-style.css','strategy-style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],['/trio-score.mjs','trio-score.mjs'],['/match-view.mjs','match-view.mjs'],
   ['/strategy-error.mjs','strategy-error.mjs'],['/replay-effects.mjs','replay-effects.mjs'],['/replay-render.mjs','replay-render.mjs'],
   ['/collection-limits.mjs','collection-limits.mjs'],['/live-battle.mjs','live-battle.mjs'],['/video-download.mjs','video-download.mjs'],['/replay-audio.mjs','replay-audio.mjs'],
   ['/history-stats.mjs','history-stats.mjs'],['/confirm-action.mjs','confirm-action.mjs'],
@@ -133,7 +134,7 @@ async function route(req,res) {
     throw new HttpError(403,'只有玩家可以在网页发起正式排位。',{code:'player_only'});
   if(method==='POST' && path==='/api/v1/collection/files/validate'){
     await throttle('validate:'+remoteKey(req),60);
-    const body=await requestJson(req);validateFileFields(body,true);aiEditor(body);
+    const body=await requestJson(req);aiEditor(body);validateFileFields(body,true);
     return json(res,{valid:true});
   }
   const claim=path.match(/^\/api\/v1\/ai-connections\/([^/]+)\/claim$/);
@@ -208,7 +209,8 @@ async function route(req,res) {
     }
     await throttle('upload:'+userId,30);
     const body=await requestJson(req);
-    const draft=await saveDraft(pool,userId,strategyData(body.source),aiEditor(body));
+    const editor=aiEditor(body);
+    const draft=await saveDraft(pool,userId,strategyData(body.source),editor);
     return json(res,{draft},201);
   }
   const training=path.match(/^\/api\/v1\/training\/matches(?:\/([^/]+)\/replay)?$/);
@@ -288,6 +290,11 @@ async function route(req,res) {
     return json(res,{user:user?profile:null,dev:config.dev,...(onboarding_pending?{onboarding:true}:{})});
   }
   if (!user) throw new HttpError(401,'请先登录。');
+  if(!toolUser && path==='/api/account/nickname' && method==='PATCH'){
+    const name=nickname((await requestJson(req)).nickname);
+    await pool.query('UPDATE profiles SET nickname=$2 WHERE id=$1',[user.id,name]);
+    return json(res,{nickname:name});
+  }
   if(!toolUser && path==='/api/account/settings' && method==='GET'){
     const {rows:[settings]}=await pool.query(`SELECT p.nickname,l.username,
       left(p.subject,1)='[' AS google,p.subject LIKE 'invite:%' AS invite
@@ -346,7 +353,7 @@ async function route(req,res) {
     if(!versions && (method==='POST'&&!id || ['PATCH','DELETE'].includes(method)&&id)){
       await throttle('library:'+user.id,60);
       const body=method==='DELETE'?{}:await requestJson(req);
-      return json(res,await editCollection(pool,user.id,kind,id,method,body,toolUser&&kind==='files'?aiEditor(body):undefined));
+      return json(res,await editCollection(pool,user.id,kind,id,method,body,toolUser&&kind==='files'&&method!=='DELETE'?aiEditor(body):undefined));
     }
     throw new HttpError(404,'未找到操作。');
   }
@@ -495,6 +502,10 @@ async function route(req,res) {
 export const server=createServer({requestTimeout:12000,headersTimeout:8000},(req,res)=>{
   route(req,res).catch(error=>{
     if (res.headersSent) return res.destroy();
+    if(error.code==='23505'){
+      const conflict={profiles_nickname_unique:'昵称已被使用。',tanks_live_name_unique:'坦克名称已被使用。',tanks_reserved_name:'该名称为系统坦克保留。'}[error.constraint];
+      if(conflict)return json(res,{error:conflict},409);
+    }
     if (error instanceof HttpError) return json(res,{error:error.message,...(error.status===401?{code:'unauthorized',settings:'/workbench'}:{}),...error.details},error.status);
     // Keep uploaded strategies, cookies, database strings and OIDC details out of logs.
     console.error('arena_request_error',/^[A-Z0-9]{5}$/.test(error.code)?error.code:'unknown');

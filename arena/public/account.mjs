@@ -1,3 +1,4 @@
+import {selectRoomTab} from './room-tabs.mjs';
 const $=id=>document.getElementById(id);
 let glisseStylesRequest;
 export function ensureGlisseStyles(){
@@ -15,7 +16,7 @@ export function ensureGlisseStyles(){
   });
   return glisseStylesRequest;
 }
-export function accountPage({api,bind,initAccount,battle}){
+export function accountPage({api,bind,initAccount,battle,onNickname}){
   let registering=false,selected=null;
   const choices={passwordLoginChoice:'账号登录',inviteChoice:'邀请码登录',registerChoice:'注册账号'};
   const page=$('loginPage'),mobileChoices=$('mobileLoginChoices');
@@ -79,15 +80,29 @@ export function accountPage({api,bind,initAccount,battle}){
       form.reset();await initAccount();
     }finally{button.disabled=false;}
   });
-  function tab(name){
-    for(const el of $('accountTabs').querySelectorAll('button'))el.setAttribute('aria-pressed',String(el.dataset.tab===name));
-    $('accountUser').hidden=name!=='user';$('accountChange').hidden=name!=='change';$('accountBattle').hidden=name!=='battle';
+  function tab(button){
+    selectRoomTab(button);
     $('sessionFeedback').textContent='';
-    if(name==='battle')battle();
+    if(button.id==='accountBattleTab')battle();
   }
+  let nicknameRevision=0;
+  bind('editNickname','submit',async e=>{
+    e.preventDefault();
+    const form=e.currentTarget,input=form.elements.nickname,button=form.querySelector('button');
+    if(button.disabled)return;
+    button.disabled=true;nicknameRevision++;
+    try{
+      const {nickname}=await api('/api/account/nickname','PATCH',{nickname:input.value});
+      input.value=nickname;onNickname(nickname);$('sessionFeedback').textContent='昵称已保存。';
+    }finally{nicknameRevision++;button.disabled=false;}
+  },'sessionFeedback');
   async function refresh(){
+    const revision=nicknameRevision;
     const settings=await api('/api/account/settings');
-    $('accountIdentity').textContent=settings.nickname;
+    if(revision===nicknameRevision){
+      $('editNickname').elements.nickname.value=settings.nickname;
+      $('accountIdentity').textContent=settings.nickname;
+    }
     const methods=[settings.username && '用户名和密码（'+settings.username+'）',settings.google && 'Google',settings.invite && '邀请码'].filter(Boolean);
     $('loginMethods').textContent='登录方式 · '+(methods.join('、') || '本地测试');
     $('bindGoogle').hidden=!settings.username||settings.google;
@@ -96,8 +111,8 @@ export function accountPage({api,bind,initAccount,battle}){
     $('needsPassword').hidden=Boolean(settings.username)||settings.invite;
     $('invitePasswordNote').hidden=!settings.invite;
   }
-  $('accountTabs').onclick=e=>{if(e.target.dataset.tab)tab(e.target.dataset.tab);};
-  $('needsPassword').onclick=()=>tab('user');
+  $('accountTabs').onclick=e=>{if(e.target.matches('[role=tab]'))tab(e.target);};
+  $('needsPassword').onclick=()=>{tab($('accountUserTab'));$('accountUserTab').focus();};
   bind('bindGoogle','click',async()=>{const {url}=await api('/api/account/google','POST',{});location.assign(url);},'sessionFeedback');
   for(const [id,path] of [['setPassword','password'],['changePassword','change-password']]){
     bind(id,'submit',async e=>{
@@ -108,7 +123,7 @@ export function accountPage({api,bind,initAccount,battle}){
     },'sessionFeedback');
   }
   return {enhanceMobileLogin,async open(){
-    $('changePassword').reset();$('setPassword').reset();tab('user');await refresh();
+    $('changePassword').reset();$('setPassword').reset();tab($('accountUserTab'));await refresh();
     const result=new URLSearchParams(location.search).get('google');
     if(result){
       $('sessionFeedback').textContent=({linked:'Google 账号已绑定。',conflict:'这个 Google 账号已被绑定，请选择其他账号。',cancelled:'已取消 Google 授权，可重新绑定。',expired:'登录已过期，请重新登录后绑定。'})[result]??'Google 绑定未完成。';

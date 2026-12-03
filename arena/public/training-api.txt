@@ -18,7 +18,7 @@
   POST /api/v1/strategies/validate
   POST /api/v1/strategies
 
-GET 返回 version、text、schema、example 和完整创建提示词 prompt。生成符合当前 schema 的 JSON 后，可以匿名校验。两个 POST 均使用 Content-Type: application/json，请求体为 {"source":"序列化后的策略 JSON 字符串"}。单份策略原文最大 32 KiB，最多 48 条规则，每条最多 4 个条件。校验成功返回 200 和 valid、ruleVersion、digest。校验失败会返回 422 和字段位置，规则条数超限时会注明当前上限，文件超长返回 413。
+GET 返回 version、text、schema、example 和完整创建提示词 prompt。生成符合当前 schema 的 JSON 后，可以匿名校验。两个 POST 均使用 Content-Type: application/json，source 为序列化后的策略 JSON 字符串。匿名校验只需 source；正式提交还必须在正文顶层提供本次实际模型名称和版本 modelVersion。单份策略原文最大 32 KiB，最多 48 条规则，每条最多 4 个条件。校验成功返回 200 和 valid、ruleVersion、digest。校验失败会返回 422 和字段位置，规则条数超限时会注明当前上限，文件超长返回 413。
 
 tank-ranked-v2 支持可选的 mobility，例如 {"forward":115,"reverse":90,"turn":95}。这三个整数分别表示前进、倒车、转向速度的百分比，范围都是 90–115，合计须为 300。省略整个字段时各为 100。练习、试跑和正式对战均使用所选版本的配点，双方前进速度也会影响抵达时间估计。
 
@@ -95,9 +95,9 @@ GET 状态包含 id、status、candidateDigest、opponent、ruleVersion、engine
   comparison = run_trial({"source": revised, "compareTo": baseline["id"]})
   print(baseline["stats"], comparison["stats"])
 
-完成比较并获玩家明确授权后，将选定的最终策略提交一次。下面以玩家选中修订版为例：
+完成比较并获玩家明确授权后，将选定的最终策略提交一次。请将本次实际模型名称和版本写入 MODEL_VERSION 环境变量。下面以玩家选中修订版为例：
 
-  submission = {"source": revised, "requestId": str(uuid.uuid4())}
+  submission = {"modelVersion": os.environ["MODEL_VERSION"], "source": revised, "requestId": str(uuid.uuid4())}
   print(submit("/api/v1/strategies", submission, token)["version"]["id"])
 
 查询与下载训练数据
@@ -138,7 +138,7 @@ rounds 含每局的 seed、spawnOrder（按出生位列出参赛槽位）、plac
 
   GET /api/v1/training/matches/{id}/replay
 
-成功响应是 UTF-8 JSON 附件。根对象含 formatVersion、match（上述同一场元数据）、replay（version、players、rounds）。每局保存 winner、durationTicks、地图尺寸、墙及 frames；支持据点的新版回放另有 outcome、objective 和逐帧 capture。当前排位、模拟和试跑在第 30 秒开放资源点，连续独占每满 1 秒得 1 点，争夺或离点舍弃本段尾数，15 点获胜。新版 objective.honorTarget 为目标点数，帧 honor 按固定槽位给出整数点数，capture 以物理 tick 计入本段尾数；旧回放沿用保存的据点规则。决策可用时 replay.review 含本人 slot、strategyId、digest 及按局排列的 {round,events}。事件以 tick 标时，含 rule（从 0 起的规则号，null 代表 fallback）、move、aim、shoot、fireReason、switchReason。可用它们分析未开火或动作切换的原因。新回放的每局还可带 sounds 数组，每项用 tick（每秒 60 tick）标出 fire、bounce、impact、explosion 或 pickup；开火和拾取事件可带 weapon。网页和视频在特效慢放时同步播放这些音效。缺少声音记录的旧回放仅从画面推断可辨认的事件。旧回放缺少决策时仍可播放。用 match.id 去重、match.ruleVersion 和 match.engineVersion 识别版本。
+成功响应是 UTF-8 JSON 附件。根对象含 formatVersion、match（上述同一场元数据）、replay（version、players、rounds）。每局保存 winner、durationTicks、地图尺寸、墙及 frames；支持据点的新版回放另有 outcome、objective 和逐帧 capture。当前排位、模拟和试跑在第 30 秒开放资源点，连续独占每满 1 秒得 1 点，争夺或离点舍弃本段尾数，15 点获胜。新版 objective.honorTarget 为目标点数，帧 honor 按固定槽位给出整数点数，capture 以物理 tick 计入本段尾数；旧回放沿用保存的据点规则。决策可用时 replay.review 含本人 slot、strategyId、digest 及按局排列的 {round,events}。事件以 tick 标时，含 rule（从 0 起的规则号，null 代表 fallback）、move、aim、shoot、fireReason、switchReason。可用它们分析未开火或动作切换的原因。回放 events 中 kill 表示击毁对手，selfDestruct 表示自己的反弹炮弹击毁本车（killer 与 victim 相同），两者分别统计。新回放的每局还可带 sounds 数组，每项用 tick（每秒 60 tick）标出 fire、bounce、impact、explosion 或 pickup；开火和拾取事件可带 weapon。网页和视频在特效慢放时同步播放这些音效。缺少声音记录的旧回放仅从画面推断可辨认的事件。旧回放缺少决策时仍可播放。用 match.id 去重、match.ruleVersion 和 match.engineVersion 识别版本。
 
 3. 分页和增量下载示例（Python 3 标准库）
 
@@ -183,12 +183,12 @@ rounds 含每局的 seed、spawnOrder（按出生位列出参赛槽位）、plac
 
 工具接入与策略文件
 网页「策略 → AI 接入」可审核新工具并撤销。具名个人 API 密钥保留给现有工具使用，权限范围为策略、坦克、练习、试跑、本人回放及榜单。
-GET /api/v1/account/collection/files、/tanks 查询本人资源（tanks 的完整路径为 /api/v1/account/collection/tanks）。在集合 POST 创建，指定 /{id} 后 PATCH 修改、DELETE 删除。每个账号最多创建 10 份策略和 5 辆坦克。达到上限时创建返回 409，已有资源仍可修改。文件字段 name、style（进攻型、防守型、均衡型）、versionName、source（JSON 字符串）；name 不含风格前缀。新建时省略 name 会分配「策略1」这样的编号，页面自动在名称前显示【风格】。按委托给文件贴标签，更新原文件应 PATCH 同一 id。GET files/{id}/versions 查历史。坦克支持 name、skin（dawn/frost/forge）、fileId（null 解除）、ranked。练习用 POST /api/v1/account/practice/batches。排行榜用 GET /api/leaderboard。正式排位仅由玩家在网页发起。
+GET /api/v1/account/collection/files、/tanks 查询本人资源（tanks 的完整路径为 /api/v1/account/collection/tanks）。在集合 POST 创建，指定 /{id} 后 PATCH 修改、DELETE 删除。每个账号最多创建 10 份策略和 5 辆坦克。达到上限时创建返回 409，已有资源仍可修改。AI 写入必填 modelVersion。其余文件字段有 name、style（进攻型、防守型、均衡型）、versionName、source（JSON 字符串）；name 不含风格前缀。新建时省略 name 会分配「策略1」这样的编号，页面自动在名称前显示【风格】。按委托给文件贴标签，更新原文件应 PATCH 同一 id。GET files/{id}/versions 查历史。坦克支持 name、skin（dawn/frost/forge）、fileId（null 解除）、ranked。坦克名称全站唯一，系统坦克名保留；创建或改名遇到 409 时请选择其他名称。练习用 POST /api/v1/account/practice/batches。排行榜用 GET /api/leaderboard。正式排位仅由玩家在网页发起。
 GET /api/v1/account/challenges/{id} 可读取本人的排位进度，GET /api/v1/account/history 及 /api/v1/account/history/stats 可查本人历史及统计。创建练习批次请传 tank、version 和可复用的 requestId。
 按 type=all 分页查本人对局，筛选 match.strategyRef.fileId 与 revisionId，下载回放核对本人槽位和局次，引用实际证据，按风格优化并更新同一文件。旧场可能缺少关联或决策，应如实说明。当前三人赛兼容 v1/v2，默认瞄准最近存活敌人；校验能用与实战效果分开说明。
 
-文件预检：匿名 POST /api/v1/collection/files/validate，传与创建相同的正文。source 是策略 JSON 字符串（不超过 32 KiB，符合当前规则）；name、versionName 可省略，如提供须为 1–32 个可见字符、无控制或格式字符；versionName 至少包含一个汉字。style 可省略或填进攻型、防守型、均衡型。预检不保存。字段失败返回 error、code、field 和 rule；密钥无效时在 settings 指定的工作台检查或复制当前密钥。
-AI 写入文件（包括兼容上传和正式提交接口）时请在 JSON 正文传 modelVersion，例如 "GPT-6.2 Astra"。每次发送实际执行此写入的模型名称和版本，最多 120 个可见字符。旧客户端省略该字段时，页面标注「AI（版本未知）」。文件返回 modified_at、editor_kind 和 editor_model；模型信息由写入工具报告。
+文件预检：匿名 POST /api/v1/collection/files/validate，传与创建相同的正文，包含 modelVersion。source 是策略 JSON 字符串（不超过 32 KiB，符合当前规则）；name、versionName 可省略，如提供须为 1–32 个可见字符、无控制或格式字符；versionName 至少包含一个汉字。style 可省略或填进攻型、防守型、均衡型。预检不保存。字段失败返回 error、code、field 和 rule；密钥无效时在 settings 指定的工作台检查或复制当前密钥。
+AI 创建或修改策略（含重命名、改变风格、兼容上传和正式提交）必须在请求 JSON 顶层填写 modelVersion，值为本次实际使用的模型名称和版本，1 至 120 个可见字符。缺失或无效时返回 HTTP 422，field 为 modelVersion。请核实运行环境报告的模型标识，补全后重试。文件返回 modified_at、editor_kind 和 editor_model；模型信息由写入工具报告。
 
 AI 训练诊断及固定基准
 GET /api/v1/benchmarks 可公开读取四个基准的 id、名称、策略 JSON 和规范化 SHA-256。新建试跑的 opponent 可用 {"type":"system","systemIds":["grok4.7-v1","deepseek4.1flash-v1"]}。两个 ID 须不同，顺序对应槽位 1 和 2。省略时沿用 doubao2.1-v1 和 muse1.3-v1。compareTo 锁定原批对手、引擎、种子及出生位。

@@ -125,7 +125,7 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
       assert.deepEqual(files.map(f=>f.style).sort(),['均衡型','进攻型','防守型'].sort());
       assert.equal(new Set(files.map(f=>f.digest)).size,3);
       assert.ok(files.every(f=>f.compatible&&f.description.length>8));
-      const {id:tank}=await (await post('/api/collection/tanks',{name:'入门试车'},cookie)).json();
+      const {id:tank}=await (await post('/api/collection/tanks',{name:'入门试车'+(await account(cookie)).id.slice(0,8)},cookie)).json();
       for(const file of files){
         const bound=await fetch(base+'/api/collection/tanks/'+tank,{method:'PATCH',headers:{Origin:origin,'Content-Type':'application/json',cookie},body:JSON.stringify({fileId:file.id})});
         assert.equal(bound.status,200);
@@ -213,6 +213,9 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
       headers:{Origin:origin,'X-Real-IP':'192.0.2.55','Content-Type':'application/json',...(cookie?{cookie}:{})}});
     const registered=sessionCookie(await postAccount('/api/auth/register',credentials));
     const pilot=await account(registered);
+    assert.equal(pilot.nickname,'arena-pi');
+    const rename=await fetch(base+'/api/account/nickname',{method:'PATCH',headers:{Origin:origin,Cookie:registered,'Content-Type':'application/json'},body:JSON.stringify({nickname:'王牌'})});
+    assert.equal(rename.status,200);
     const pilotTank=randomUUID();
     await postgres.query('INSERT INTO tanks(id,owner_id,name) VALUES($1,$2,$3)',[pilotTank,pilot.id,'注册坦克']);
     async function linkGoogle(subject,expected,override=registered,cancel=false){
@@ -230,12 +233,14 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     await linkGoogle('pilot-google','linked');
     const googlePilot=await google('pilot-google');
     assert.equal((await account(googlePilot)).id,pilot.id);
+    assert.equal((await account(googlePilot)).nickname,'王牌');
     assert.equal((await (await fetch(base+'/api/tanks',{headers:{cookie:googlePilot}})).json()).tanks[0].id,pilotTank);
     assert.equal((await postAccount('/api/account/password',credentials,existing)).status,409);
     const otherCred={username:'other-player',password:'starting-password'};
     assert.equal((await postAccount('/api/account/password',otherCred,existing)).status,200);
     const viaPassword=sessionCookie(await postAccount('/api/auth/password',otherCred));
     assert.equal((await account(viaPassword)).id,legacyId);
+    assert.equal((await account(viaPassword)).nickname,'老玩家');
     const change=(currentPassword)=>postAccount('/api/account/change-password',{currentPassword,password:'updated-password'},viaPassword);
     assert.equal((await change('wrong-password')).status,403);
     assert.equal((await change(otherCred.password)).status,200);
@@ -309,7 +314,7 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     assert.equal(Date.parse((await keyStatus(lastSession)).expiresAt),nearExpiry.getTime());
     assert.equal((await training(invitedTool)).status,200);
     const upload=()=>fetch(base+'/api/v1/strategy-drafts',{method:'POST',
-      headers:{Authorization:'Bearer '+invitedTool,'Content-Type':'application/json'},body:JSON.stringify({source:JSON.stringify(EXAMPLE)})});
+      headers:{Authorization:'Bearer '+invitedTool,'Content-Type':'application/json'},body:JSON.stringify({source:JSON.stringify(EXAMPLE),modelVersion:'Test v1'})});
     assert.equal((await upload()).status,201);
     await delay(Math.max(0,nearExpiry.getTime()-Date.now()+25));
     await denied(valid);

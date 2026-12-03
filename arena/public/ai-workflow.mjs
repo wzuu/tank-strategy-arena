@@ -52,7 +52,9 @@ export function openPromptTask(intent='',defaultTask=''){
       '请帮我管理坦克策略竞技场。','','我想做的事：'+request,
       hasAccess?'使用你已保存的工具凭据。':await pairingText(task),'',
       '请先读取最新策略提示词 '+origin+'/strategy-prompt 和公开接口说明 '+origin+'/training-api。',
-      tasks[task][1],'涉及已有策略但无法确定文件时，请列出可读的策略名称让我选择。'
+      tasks[task][1],
+      '每次创建或修改策略时，在请求 JSON 顶层填写 modelVersion，使用运行环境提供的本次实际模型名称和版本。无法确认版本时先向玩家核实。接口若返回 422 且 field 为 modelVersion，补全后重新提交。',
+      '涉及已有策略但无法确定文件时，请列出可读的策略名称让我选择。'
     ].join('\n'));
     try{
       if(typeof ClipboardItem==='function' && navigator.clipboard?.write){

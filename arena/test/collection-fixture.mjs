@@ -22,16 +22,33 @@ export async function testCollection({postgres,origin,request}){
   await ok(web(basePath+'/'+credentials[0].id,'DELETE'));
   await ok(machine('/api/v1/account/collection/files',credentials[0].token),401);
   await ok(machine('/api/v1/account/collection/files',credentials[1].token));
-  const bad={versionName:'U2',source:JSON.stringify(EXAMPLE)};
+  const bad={modelVersion:'Test v1',versionName:'U2',source:JSON.stringify(EXAMPLE)};
   for(const endpoint of ['/api/v1/collection/files/validate','/api/v1/account/collection/files']){
     const rejected=await ok(machine(endpoint,endpoint.endsWith('validate')?'':credentials[1].token,'POST',bad),422);
     assert.equal(rejected.field,'versionName');assert.equal(rejected.code,'invalid_field');
   }
   const activeKey=credentials[1].token;
+  const tankUrl='/api/v1/account/collection/tanks';
+  await ok(machine(tankUrl,activeKey,'POST',{name:'GROK4.7'}),409);
+  const tempTank=await ok(machine(tankUrl,activeKey,'POST',{name:'归还测试'}));
+  await ok(web('/api/collection/tanks','POST',{name:'归还测试'}),409);
+  await ok(machine(tankUrl+'/'+tempTank.id,activeKey,'DELETE'));
+  const reused=await ok(web('/api/collection/tanks','POST',{name:'归还测试'}));
+  assert.notEqual(reused.id,tempTank.id);
+  await ok(web('/api/collection/tanks/'+reused.id,'DELETE'));
   const fieldUrl='/api/v1/account/collection/files';
+  for(const endpoint of [fieldUrl,'/api/v1/collection/files/validate','/api/v1/strategy-drafts','/api/v1/strategies']){
+    const rejected=await ok(machine(endpoint,activeKey,'POST',{source:JSON.stringify(EXAMPLE)}),422);
+    assert.equal(rejected.field,'modelVersion');assert.match(rejected.error,/重新提交/);
+  }
   const sourceFile=await ok(machine(fieldUrl,activeKey,'POST',{source:JSON.stringify(EXAMPLE),modelVersion:'Model v1'}));
   const fileUrl='/api/collection/files/'+sourceFile.id;
   const created=await ok(web(fileUrl));
+  for(const modelVersion of [undefined,null,'   ',42,'x'.repeat(121),'a\nb']){
+    const rejected=await ok(machine(fieldUrl+'/'+sourceFile.id,activeKey,'PATCH',{name:'错误写入',modelVersion}),422);
+    assert.equal(rejected.field,'modelVersion');
+  }
+  assert.deepEqual(await ok(web(fileUrl)),created);
   assert.equal(created.modified_at,created.created_at);
   assert.equal(created.editor_kind,'ai');assert.equal(created.editor_model,'Model v1');
   await ok(web(fileUrl,'PATCH',{name:'手动修改',modelVersion:'忽略'}));
@@ -44,11 +61,11 @@ export async function testCollection({postgres,origin,request}){
   const a=credentials[1], key=await ok(web(basePath,'POST',{name:'复盘助手'}),201);
   const b=await ok(web(basePath+'/'+key.id+'/copy','POST',{}));
   const base='/api/v1/account/collection/';
-  const source=JSON.stringify(EXAMPLE),f=await ok(machine(base+'files',a.token,'POST',{name:'C2',style:'防守型',source}));
+  const source=JSON.stringify(EXAMPLE),f=await ok(machine(base+'files',a.token,'POST',{modelVersion:'Test v1',name:'C2',style:'防守型',source}));
   const makeTank=(name,skin)=>ok(machine(base+'tanks',a.token,'POST',{name,skin,fileId:f.id,ranked:true}));
   const left=await makeTank('甲','dawn'),right=await makeTank('乙','forge');
   assert.match((await ok(machine(base+'files/'+f.id,a.token,'DELETE'),409)).error,/甲|乙/);
-  await ok(machine(base+'files/'+f.id,a.token,'PATCH',{name:'守点',style:'均衡型',source:JSON.stringify({...EXAMPLE,rules:[]})}));
+  await ok(machine(base+'files/'+f.id,a.token,'PATCH',{modelVersion:'Test v2',name:'守点',style:'均衡型',source:JSON.stringify({...EXAMPLE,rules:[]})}));
   const versions=(await ok(machine(base+'files/'+f.id+'/versions',a.token))).versions;
   assert.equal(versions.length,2);assert.equal(versions[1].id,f.revision);
   await ok(machine('/api/v1/account/challenges',a.token,'POST',{}),403);
@@ -66,7 +83,7 @@ export async function testCollection({postgres,origin,request}){
   assert.deepEqual(downloaded.match.strategyRef,saved.strategyRef);
   assert.equal(downloaded.replay.rounds.length,10);
   const unnamed=await Promise.all([
-    ok(machine(base+'files',a.token,'POST',{source})),
+    ok(machine(base+'files',a.token,'POST',{modelVersion:'Test v1',source})),
     ok(web('/api/collection/files','POST',{source}))
   ]);
   assert.deepEqual(unnamed.map(f=>f.name).sort(),['策略1','策略2']);
@@ -78,7 +95,7 @@ export async function testCollection({postgres,origin,request}){
   // Seed 9 files so the two real endpoint requests race for the final slot.
   await postgres.query("INSERT INTO strategy_files(owner_id,name,style) SELECT $1,'文件'||n,'均衡型' FROM generate_series(1,9) n",[id]);
   const finalFile={name:'最后一份',source};
-  assert.deepEqual((await Promise.all([machine(base+'files',a.token,'POST',finalFile),web('/api/collection/files','POST',finalFile)])).map(r=>r.status).sort(),[200,409]);
+  assert.deepEqual((await Promise.all([machine(base+'files',a.token,'POST',{...finalFile,modelVersion:'Test v1'}),web('/api/collection/files','POST',finalFile)])).map(r=>r.status).sort(),[200,409]);
   const extraArchive=randomUUID();
   await postgres.query("INSERT INTO legacy_strategy_imports(id,owner_id,name,digest,rule_version,strategy,created_at) VALUES($1,$2,'旧策略','old','old',$3,now())",[extraArchive,id,EXAMPLE]);
   await ok(web('/api/collection/files','POST',{importId:extraArchive}),409);

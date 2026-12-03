@@ -1,5 +1,5 @@
 import {EXAMPLE,LIMITS} from './generated/strategy-spec.mjs';
-import {strategyLabel,nextStrategyName} from './strategy-label.mjs';
+import {strategyLabel,strategyIdentity,nextStrategyName} from './strategy-label.mjs';
 import {skinPicker} from './skin-picker.mjs';
 import {MAX_TANKS,MAX_STRATEGIES} from './collection-limits.mjs';
 import validate from './generated/validate.mjs';
@@ -38,13 +38,22 @@ export function library({state,api,reload}){
     const fileMode=path==='/workbench',kind=fileMode?'files':'tanks';
     const area=document.getElementById(fileMode?'fileLibrary':'tankLibrary');
     const seq=++sequence,owner=state.user?.id;
-    guard=null;
-    area.textContent='正在读取…';
-    if(!owner){area.textContent='登录后管理自己的策略与坦克。';return;}
+    const prior=area.dataset.owner===owner && area.querySelector('.collection-feedback');
+    if(!owner){guard=null;area.removeAttribute('data-owner');area.inert=false;area.textContent='登录后管理自己的策略与坦克。';return;}
+    area.dataset.owner=owner;
+    if(!prior){guard=null;area.textContent='正在读取…';}
+    area.inert=true;
     let files,tanks;
     try{[files,tanks]=await Promise.all(['files','tanks'].map(async k=>(await api('/api/collection/'+k))[k]));}
-    catch(e){if(seq===sequence && location.pathname===path && state.user?.id===owner)area.textContent=e.message;return;}
+    catch(e){
+      if(seq===sequence && location.pathname===path && state.user?.id===owner){
+        area.inert=false;(prior||area).textContent=e.message;
+      }
+      return false;
+    }
     if(seq!==sequence||location.pathname!==path||state.user?.id!==owner)return;
+    area.inert=false;
+    const scroll=area.querySelector('.collection-items')?.scrollTop??0;
     const items=fileMode?files:tanks;
     const limit=fileMode?MAX_STRATEGIES:MAX_TANKS,unit=fileMode?'份策略':'辆坦克';
     const list=node('div'),rail=node('aside'),toolbar=node('header'),editor=node('section'),notice=node('p');
@@ -62,17 +71,18 @@ export function library({state,api,reload}){
     const panes=node('div');panes.className='collection-panes';
     rail.setAttribute('aria-label',fileMode?'策略列表':'坦克列表');rail.append(list);panes.append(rail,editor);
     area.replaceChildren(toolbar,panes,notice);
+    function tankCaption(tank){
+      const bound=files.find(f=>f.id===tank.file_id);
+      return (tank.ranked?'出战 · ':'')+(bound?strategyLabel(bound):'未绑定策略');
+    }
     for(const item of items){
       const b=button('',async()=>{if(selected?.id!==item.id && await allowChange())edit(item);});
       const title=fileMode?strategyLabel(item):item.name;
       b.setAttribute('aria-label',title);
-      if(fileMode){
-        const styleTag=node('span',item.style??'均衡型');styleTag.className='strategy-style';styleTag.dataset.style=item.style??'均衡型';
-        b.append(styleTag,node('strong',title.slice(title.indexOf('】')+1)));
-      }else b.append(node('strong',title));
+      if(fileMode)b.append(...strategyIdentity(item.name,item.style??'均衡型'));
+      else b.append(node('strong',title));
       if(!fileMode){
-        const bound=files.find(f=>f.id===item.file_id);
-        b.append(node('small',(item.ranked?'出战 · ':'')+(bound?strategyLabel(bound):'未绑定策略')));
+        b.append(node('small',tankCaption(item)));
         if(skinNames[item.skin]){
           const image=new Image();image.src='/art-'+item.skin+'.webp';image.alt=skinNames[item.skin];b.prepend(image);
         }
@@ -86,7 +96,9 @@ export function library({state,api,reload}){
       add.setAttribute('aria-pressed','false');
     }
     if(initial)edit(initial);else idle();
+    list.scrollTop=scroll;
     if(focusId!==undefined)(buttons.get(focusId)??add).focus({preventScroll:true});
+    return true;
     function edit(item,focus=false){
       selected=item;dirty=false;notice.textContent='';
       for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(id===item?.id));
@@ -131,13 +143,29 @@ export function library({state,api,reload}){
         const file=select([['','未绑定'],...files.map(f=>[f.id,strategyLabel(f)])],item?.file_id);
         let skin=item?item.skin??'legacy':'dawn';
         const cards=node('div');skinPicker(cards,skin,key=>{skin=key;dirty=true;},state.user?.colors);
-        const ranked=node('input');ranked.type='checkbox';ranked.checked=Boolean(item?.ranked);ranked.disabled=ranked.checked;
-        const rankedLabel=field('设为出战坦克',ranked);rankedLabel.className='checkbox-field';
-        fields.append(field('绑定策略',file));form.append(cards,rankedLabel);
+        fields.append(field('绑定策略',file));form.append(cards);
+        if(item){
+          const deploy=button(item.ranked?'当前出战坦克':'设为出战坦克',async()=>{
+            if(pending || item.ranked)return;
+            pending=true;deploy.disabled=true;error.textContent='';
+            try{
+              await api(url,'PATCH',{ranked:true});
+              if(seq!==sequence || !form.isConnected || state.user?.id!==owner)return;
+              for(const tank of tanks){
+                tank.ranked=tank.id===item.id;
+                buttons.get(tank.id).querySelector('small').textContent=tankCaption(tank);
+              }
+              deploy.textContent='当前出战坦克';notice.textContent='已设为出战坦克。';
+              await reload();
+            }catch(e){error.textContent=e.message;}
+            finally{pending=false;deploy.disabled=item.ranked;}
+          });
+          deploy.disabled=item.ranked;form.append(deploy);
+        }
         payload=()=>({
           name:name.value,
           ...(file.value!==(item?.file_id??'')?{fileId:file.value||null}:{}),
-          ...(skin==='legacy'?{}:{skin}),ranked:ranked.checked
+          ...(skin==='legacy'?{}:{skin})
         });
       }
       const controls=node('div');controls.className='action-group editor-actions';
@@ -164,8 +192,8 @@ export function library({state,api,reload}){
           const result=await api(url,method,body);
           if(state.user?.id!==owner||location.pathname!==path||!form.isConnected)return;
           dirty=false;
-          await Promise.all([reload(),render(path,method==='DELETE'?null:result.id)]);
-          if(location.pathname===path)area.querySelector('[role=status]').textContent=method==='DELETE'?'已删除。':'已保存。';
+          const [,updated]=await Promise.all([reload(),render(path,method==='DELETE'?null:result.id)]);
+          if(updated && location.pathname===path)area.querySelector('[role=status]').textContent=method==='DELETE'?'已删除。':'已保存。';
         }catch(e){(form.isConnected?error:area.querySelector('[role=status]')??notice).textContent=e.message;}
         finally{pending=false;for(const b of controls.children)b.disabled=false;}
       }

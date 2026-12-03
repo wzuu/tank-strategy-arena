@@ -63,10 +63,10 @@ export function initHistoryStats(api,state) {
     if (!state.user || location.pathname!=='/history') return;
     const next=state.user.id+'/'+state.historyType;
     if (!force && key===next) return;
-    const same=key===next;
+    const sameAccount=key.startsWith(state.user.id+'/');
     key=next;
     const token=++request;
-    if(!same){
+    if(!sameAccount){
       shown=null;$('statsData').hidden=true;
       $('historyOverview').textContent='正在读取战绩统计…';
     }

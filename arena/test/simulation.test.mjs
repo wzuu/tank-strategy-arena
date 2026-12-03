@@ -62,7 +62,7 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     const {personalKeys}=await import('../src/history-key.mjs');
     async function account() {
       const id=randomUUID();
-      await admin.query('INSERT INTO profiles(id,subject,nickname,tool_mode) VALUES($1,$2,$3,false)',[id,'trial-'+id,'试跑玩家']);
+      await admin.query('INSERT INTO profiles(id,subject,nickname,tool_mode) VALUES($1,$2,$3,false)',[id,'trial-'+id,id.slice(0,8)]);
       const key=await personalKeys(apiPool,id,'POST',null,{name:'模拟测试'});
       const {token}=await personalKeys(apiPool,id,'POST',key.id);
       return {id,token};

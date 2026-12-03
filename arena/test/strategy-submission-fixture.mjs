@@ -11,7 +11,7 @@ export async function testSubmission({postgres,request,origin}) {
   const cookie='arena_session='+session;
   const web=(path,body)=>request(path,{cookie,method:body===undefined?'GET':'POST',body});
   const ai=(path,token,body)=>fetch(origin+path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-    body:JSON.stringify(body)});
+    body:JSON.stringify({modelVersion:'Test v1',...body})});
   async function read(call,status=200) {
     const res=await call;
     assert.equal(res.status,status,await res.clone().text());
@@ -59,14 +59,14 @@ export async function testSubmission({postgres,request,origin}) {
   assert.equal((await postgres.query('SELECT count(*)::int AS n FROM entries WHERE user_id=$1 AND slot=0',[user])).rows[0].n,1);
   for (const count of [4,5,7]) {
     const id=randomUUID(),token=randomBytes(32).toString('base64url');
-    await postgres.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',[id,'garage:'+id,'玩家昵称']);
+    await postgres.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',[id,'garage:'+id,'玩家昵称'+count]);
     await postgres.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 hour')",[digest(token),id]);
     const otherCookie='arena_session='+token;
     assert.deepEqual(await read(request('/api/loadout',{cookie:otherCookie})),{tank:null,version:null,versions:[]});
     const denied=await read(request(versionList,{cookie:otherCookie}),404);
     assert.deepEqual(Object.keys(denied),['error']);
     const {rows:tanks}=await postgres.query(`INSERT INTO tanks(id,owner_id,name)
-      SELECT gen_random_uuid(),$1,'旧车 '||n FROM generate_series(1,$2) n RETURNING id,name`,[id,count]);
+      SELECT gen_random_uuid(),$1,'旧车 '||$2::int||'-'||n FROM generate_series(1,$2) n RETURNING id,name`,[id,count]);
     const original=tanks.sort((a,b)=>a.id.localeCompare(b.id))[0];
     const legacyVersion=randomUUID();
     await postgres.query("INSERT INTO strategies(id,tank_id,rule_version,digest,strategy) VALUES($1,$2,'archived','old','{}')",[legacyVersion,original.id]);
@@ -75,7 +75,7 @@ export async function testSubmission({postgres,request,origin}) {
     const result=await send();
     assert.deepEqual(await send(),result);
     if (count>=5) assert.deepEqual(result.tank,original);
-    else assert.equal(result.tank.name,'玩家昵称');
+    else assert.equal(result.tank.name,'玩家昵称'+count);
     assert.equal((await postgres.query('SELECT 1 FROM tanks WHERE owner_id=$1',[id])).rowCount,Math.max(5,count));
     assert.equal((await postgres.query('SELECT 1 FROM strategies WHERE id=$1 AND tank_id=$2',[legacyVersion,original.id])).rowCount,1);
   }

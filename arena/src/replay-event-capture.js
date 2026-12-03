@@ -1,6 +1,6 @@
 // A read-only observer of the arena's sprite controls and collision substeps.
 export function createReplayEventCapture(moveGhost,radius,clearance=8) {
-  const players=new Map(),kills=[],dodges=[],deaths=[];
+  const players=new Map(),eliminations=[],dodges=[],deaths=[];
   const sounds=[];
   let soundTick,heard=new Set();
   function sound(tick,type,weapon) {
@@ -92,8 +92,10 @@ export function createReplayEventCapture(moveGhost,radius,clearance=8) {
     }
     if(victim.alive) sound(tick,'impact');
     if(victim.alive && victim.shieldTimer<=0) sound(tick,'explosion');
-    if(victim.alive && victim.shieldTimer<=0 && Number.isInteger(killer) && killer>=0 && killer<=2 && killer!==victim.id)
-      kills.push({type:'kill',tick,killer,victim:victim.id,x:victim.x,y:victim.y,weapon,reflected:Boolean(reflected)});
+    if(victim.alive && victim.shieldTimer<=0 && Number.isInteger(killer) && killer>=0 && killer<=2 && (killer!==victim.id || reflected)) {
+      const type=killer===victim.id?'selfDestruct':'kill';
+      eliminations.push({type,tick,killer,victim:victim.id,x:victim.x,y:victim.y,weapon,reflected:Boolean(reflected)});
+    }
   }
   function events() {
     const chosen=[],bySlot=[-Infinity,-Infinity,-Infinity];
@@ -103,7 +105,7 @@ export function createReplayEventCapture(moveGhost,radius,clearance=8) {
       bySlot[event.slot]=event.tick;
       if(chosen.length===2) break;
     }
-    return [...chosen,...kills].sort((a,b)=>a.tick-b.tick);
+    return [...chosen,...eliminations].sort((a,b)=>a.tick-b.tick);
   }
   return {movement,advance,sample,finish,kill,events,sound,sounds,evidence:()=>({version:1,dodges,deaths})};
 }

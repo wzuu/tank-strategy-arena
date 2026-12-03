@@ -21,6 +21,10 @@ export async function migrate(db) {
         ON CONFLICT(season,bot_key) DO UPDATE SET version_id=excluded.version_id,name=excluded.name`,
       [POINTS_SEASON,bot.key,bot.id,bot.name,INITIAL_POINTS]);
     }
+    if(!applied.has(30)){
+      await client.query(await readFile(new URL('030.sql',import.meta.url),'utf8'));
+      await client.query('INSERT INTO arena_migrations VALUES(30)');
+    }
   });
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

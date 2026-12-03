@@ -18,6 +18,16 @@ export async function createTank(client,user,name,{reuseWhenFull=false}={}) {
     if (reuseWhenFull) return (await client.query('SELECT id,name FROM tanks WHERE owner_id=$1 AND NOT archived ORDER BY created_at,id LIMIT 1',[user])).rows[0];
     throw new HttpError(409,'每个账号最多创建 '+MAX_TANKS+' 辆坦克。');
   }
+  if(reuseWhenFull){
+    for(let n=1;;n++){
+      const suffix=n===1?'':'-'+n;
+      const candidate=[...cleanName].slice(0,32-suffix.length).join('')+suffix;
+      const {rows:[tank]}=await client.query(`INSERT INTO tanks(id,owner_id,name)
+        SELECT $1,$2,$3 WHERE NOT reserved_tank_name($3)
+        ON CONFLICT (arena_name_key(name)) WHERE NOT archived DO NOTHING RETURNING id,name`,[randomUUID(),user,candidate]);
+      if(tank)return tank;
+    }
+  }
   return (await client.query('INSERT INTO tanks(id,owner_id,name) VALUES($1,$2,$3) RETURNING id,name',
     [randomUUID(),user,cleanName])).rows[0];
 }

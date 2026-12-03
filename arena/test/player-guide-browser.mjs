@@ -40,7 +40,7 @@ export async function testPlayerGuide(browser,origin) {
     const key=await createTestKey(page,'验收客户端');
     const headers={Authorization:'Bearer '+key,'Content-Type':'application/json'};
     const post=async(path,data)=>{const r=await fetch(origin+'/api/v1/account/collection/'+path,{method:'POST',headers,body:JSON.stringify(data)});assert.ok(r.ok);return r.json();};
-    const file=await post('files',{source:manual,name:'守点',style:'防守型'});
+    const file=await post('files',{modelVersion:'Test v1',source:manual,name:'守点',style:'防守型'});
     const name='练习车 '+randomUUID().slice(0,5);
     const tank=await post('tanks',{name,fileId:file.id,ranked:true});
     const version={id:tank.versionId};

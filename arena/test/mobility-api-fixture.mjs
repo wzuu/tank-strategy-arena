@@ -54,7 +54,7 @@ export async function verifyMobilityApi({origin,account,admin,work}) {
     await expect(request(publish,credential,source),401);
   }
   for (const endpoint of [check,trial,publish]) {
-    const error=await expect(request(endpoint,token,invalid),422);
+    const error=await expect(request(endpoint,token,endpoint===publish?{...invalid,modelVersion:'Test v1'}:invalid),422);
     assert.match(error.error,/mobility.*300/);
   }
   const job=await expect(request(trial,token,{...source,seeds:[27]}),202);
@@ -62,7 +62,7 @@ export async function verifyMobilityApi({origin,account,admin,work}) {
   assert.equal(await work(),true);
   const {replay}=await expect(request(trial+'/'+job.id+'/replay',token),200);
   assert.equal(replay.review.digest,accepted.digest);
-  const {version}=await expect(request(publish,token,source),201);
+  const {version}=await expect(request(publish,token,{...source,modelVersion:'Test v1'}),201);
   assert.equal(version.digest,accepted.digest);
   const {rows:[saved]}=await admin.query('SELECT strategy FROM strategies WHERE id=$1',[version.id]);
   assert.deepEqual(saved.strategy,candidate);

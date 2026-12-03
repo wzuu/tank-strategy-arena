@@ -15,6 +15,7 @@ const MAP_INSET_RATIO=0.02;
 // The approved artwork uses a 24-unit grid inside the existing 21-unit pickup.
 const pickupBacking=[7,1,17,1,23,7,23,17,17,23,7,23,1,17,1,7];
 const pickupArt={
+  normal:{color:'#D9D6BE',shapes:[[6,15,12,9,18,6,16,12,10,18],[4,18,6,16,9,19,7,21]]},
   shotgun:{color:'#FFBB72',shapes:[[4,8,6,6,10,12,8,14],[10.6,4,13.4,4,13.4,11,10.6,11],[18,6,20,8,16,14,14,12],[9,17,12,13,15,17,12,20]]},
   laser:{color:'#78E4F3',shapes:[[4,16,8,12,12,16,8,20],[10,11.8,17,4.8,19.2,7,12.2,14],[5,8,6,5,7,8,10,9,7,10,6,12,5,10,3,9]]},
   missile:{color:'#FF967D',shapes:[[11,9,15,6,19,5,18,10,15,14,15,18,12,20,11,15,9,13,5,12,8,9],[7,15,9,17,5,20,4,20]],window:[13,9,15,8,16,9,15,11,13,11]},
@@ -29,11 +30,11 @@ function fillShape(ctx,points){
   ctx.fill();
 }
 
-function paintPickup(ctx,x,y,type){
+export function paintWeaponIcon(ctx,x,y,type,size=21){
   const art=pickupArt[type],back='#10292F';
   ctx.save();
-  ctx.translate(x-10.5,y-10.5);
-  ctx.scale(21/24,21/24);
+  ctx.translate(x-size/2,y-size/2);
+  ctx.scale(size/24,size/24);
   ctx.fillStyle=back;
   fillShape(ctx,pickupBacking);
   ctx.strokeStyle=art?.color??'#b5c6bd';
@@ -64,7 +65,7 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
   ctx.scale((width-inset*2)/round.width,(height-inset*2)/round.height);
   paintTerrain(ctx,round,light);
   paintObjective(ctx,round,frame);
-  for(const [x,y,type] of frame.powerups)paintPickup(ctx,x,y,type);
+  for(const [x,y,type] of frame.powerups)paintWeaponIcon(ctx,x,y,type);
   for(const [id,x,y,angle,alive,shield,weapon,turretAngle=angle] of frame.tanks) {
     if (!alive) continue;
     const [fallback,dark]=tankColors[id];
@@ -145,7 +146,7 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
     ctx.lineWidth=3;
     ctx.stroke();
   }
-  paintReplayEffect(ctx,round,frame,effect);
+  paintReplayEffect(ctx,round,frame,effect,players);
   ctx.restore();
 }
 

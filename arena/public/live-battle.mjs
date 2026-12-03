@@ -1,4 +1,5 @@
 import {roundScores,trioResult,displayScore} from './trio-score.mjs';
+import {paintWeaponIcon} from './replay-render.mjs';
 
 const $=id=>document.getElementById(id);
 export const battleSpeeds=[1,1.5,2,3];
@@ -11,7 +12,10 @@ function winners(scores){
   return scores.map((value,slot)=>value===Math.max(...scores)?slot:-1).filter(slot=>slot>=0);
 }
 export function liveBattle({audio,next,leave,finished}){
-  let clip,total,viewer,done,current,committed,detail,timer,deadline,kills,killIndex,holdUntil;
+  for(const icon of $('weaponGuide').querySelectorAll('canvas')){
+    paintWeaponIcon(icon.getContext('2d'),icon.width/2,icon.height/2,icon.dataset.weapon,icon.width);
+  }
+  let clip,total,viewer,done,current,committed,detail,timer,deadline,eliminations,eliminationIndex,holdUntil;
   let defaults={speed:1,...audio.preferences},speed=1;
   try{
     const saved=JSON.parse(localStorage.getItem('tsa.battle.defaults'));
@@ -104,26 +108,29 @@ export function liveBattle({audio,next,leave,finished}){
       document.body.dataset.liveBattle='';$('battleLedger').hidden=false;$('battleTools').hidden=false;
       speed=defaults.speed;audio.configure(defaults);controls();
     },
-    round(i,round){
-      $('battleEnd').hidden=true;current=i;done=i;killIndex=0;holdUntil=0;deadline=0;clearTimeout(timer);
-      kills=(round.events??[]).filter(e=>e.type==='kill' && e.tick<=round.frames.at(-1).tick).sort((a,b)=>a.tick-b.tick);
+    round(i){
+      $('battleEnd').hidden=true;current=i;done=i;eliminationIndex=0;holdUntil=0;deadline=0;clearTimeout(timer);
       call('');ledger();
     },
     frame(now,time,candidate){
       if(holdUntil && now<holdUntil)return time;
       if(holdUntil){holdUntil=0;call('');}
-      const event=kills[killIndex];
+      const event=eliminations[eliminationIndex];
       if(!event || event.ms>candidate)return candidate;
       const lines=[];
-      while(killIndex<kills.length && kills[killIndex].tick===event.tick){
-        const {killer,victim}=kills[killIndex++];
-        lines.push(killer===victim?clip.players[victim]+' 被反弹炮火击毁':
+      while(eliminationIndex<eliminations.length && eliminations[eliminationIndex].tick===event.tick){
+        const {type,killer,victim}=eliminations[eliminationIndex++];
+        lines.push(type==='selfDestruct'?clip.players[victim]+' 被自己的反弹炮弹击毁':
           (clip.players[killer]??'战场炮火')+' 击毁 '+(clip.players[victim]??'坦克'));
       }
       call(lines.join('　·　'));holdUntil=now+1500;
       return event.ms;
     },
-    timing(timeline,offset){kills=kills.map(e=>({...e,ms:timeline.timeAt(e.tick)}));killIndex=kills.findIndex(e=>e.ms>=offset);if(killIndex<0)killIndex=kills.length;},
+    timing(timeline,offset){
+      eliminations=timeline.eliminations.map(e=>({...e,ms:timeline.timeAt(e.tick)}));
+      eliminationIndex=eliminations.findIndex(e=>e.ms>=offset);
+      if(eliminationIndex<0)eliminationIndex=eliminations.length;
+    },
     accountSettings(){settings(true);},
     get holding(){return Boolean(holdUntil);},
     endRound(){done=current+1;deadline=performance.now()+3000;ledger();advance();},

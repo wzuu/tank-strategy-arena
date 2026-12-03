@@ -51,7 +51,9 @@ test('only actual opposing eliminations are kill effects, including reflected an
   capture.kill(victim,0,'normal',true,1);
   capture.kill({...victim,alive:false},1,'laser',false,2);
   capture.kill({...victim,shieldTimer:.2},1,'shotgun',false,3);
-  assert.deepEqual(capture.events(),[]);
+  capture.kill(victim,0,'normal',false,4);
+  capture.kill({...victim,shieldTimer:.2},0,'normal',true,5);
+  assert.deepEqual(capture.events(),[{type:'selfDestruct',tick:1,killer:0,victim:0,x:0,y:0,weapon:'normal',reflected:true}]);
   for(const [seed,swap,a,weapon,reflected] of [
     [1,false,EXAMPLE,'normal',false],[41,false,EXAMPLE,'normal',true],
     [3428989595,false,LEGACY_EXAMPLE,'laser'],[535203442,true,EXAMPLE,'shotgun'],
@@ -112,4 +114,20 @@ test('playback has one slow window per effect, kill priority, terminal hold and 
   assert.equal(time.tickAt(time.durationMs-1),end);
   assert.equal(time.effectAt(time.durationMs),null);
   for(const tick of [0,20,30,45,59,61,150,160,179,180]) near(time.tickAt(time.timeAt(tick)),tick);
+});
+
+test('a recorded or archived ricochet self-hit gets the same slow motion and terminal impact exactly once',()=>{
+  const death={tick:60,killer:2,victim:2,weapon:'normal',reflected:true};
+  const round={frames:[{tick:0,tanks:[]},{tick:60,tanks:[[2,44,55,0,false]]}],evidence:{deaths:[death]}};
+  const event={...death,type:'selfDestruct',x:44,y:55};
+  for(const source of [round,{...round,events:[event]},{...round,evidence:undefined,events:[event]}]){
+    const time=createReplayTimeline(source);
+    assert.deepEqual(time.eliminations,[event]);
+    assert.ok(Math.abs(time.timeAt(60)-time.timeAt(39)-700)<1e-5);
+    assert.equal(time.effectAt(time.timeAt(55)).type,'selfDestruct');
+    assert.equal(time.effectAt(time.timeAt(60)+299).impact,true);
+  }
+  for(const deaths of [[],[{...death,reflected:false}],[{...death,killer:0}]]){
+    assert.deepEqual(createReplayTimeline({...round,evidence:{deaths}}).eliminations,[]);
+  }
 });

@@ -136,7 +136,7 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
   assert.deepEqual([muse.kind,muse.systemOpponent,muse.players[1],muse.result],['system','muse1.3-v1','muse1.3','win']);
   const passive=list.matches.find(row=>row.id===challengeId);
   assert.deepEqual([passive.kind,passive.systemOpponent,passive.viewerSlot,passive.players],['challenge',null,1,actual.players]);
-  assert.equal(passive.players[0],system.players[1]);
+  assert.equal(passive.players[0],'豆包挑战者');
   const archived=batch.matches[0];
   assert.deepEqual(archived,{
     strategyRef:{fileId:null,revisionId:null,tankVersionId:av},id:archive.boundary[0],type:'ranked',season:'archived-training',kind:'legacy',systemOpponent:null,ruleVersion:'archived-rules',engineVersion:'archived-engine',

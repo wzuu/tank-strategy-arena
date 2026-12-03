@@ -2,7 +2,7 @@
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO arena_api, arena_worker;
 GRANT SELECT, INSERT ON profiles, tanks, strategies TO arena_api;
-GRANT UPDATE (ranked_tank_id) ON profiles TO arena_api;
+GRANT UPDATE (nickname,ranked_tank_id) ON profiles TO arena_api;
 GRANT UPDATE (tank_color,bullet_color) ON profiles TO arena_api;
 GRANT EXECUTE ON FUNCTION trim_strategy_history(uuid,text[]) TO arena_api;
 GRANT SELECT (colors),INSERT (colors) ON simulations TO arena_api;

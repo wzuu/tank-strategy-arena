@@ -15,8 +15,8 @@ export async function testLegacyUpgrade(admin,connectionString,migrate) {
     await db.query("INSERT INTO matches(id,season,engine_version,rule_version,seed) VALUES($1,'old','old','old',1)",[match]);
     for (const slot of [0,1,2]) {
       const user=randomUUID(),tank=randomUUID(),version=randomUUID();
-      await db.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$2)',[user,'legacy-'+slot]);
-      await db.query("INSERT INTO tanks(id,owner_id,name) VALUES($1,$2,'prior tank')",[tank,user]);
+      await db.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',[user,'legacy-'+slot,'相同且超过八个字符的旧昵称']);
+      await db.query('INSERT INTO tanks(id,owner_id,name) VALUES($1,$2,$3)',[tank,user,slot===2?'doubao2.1':'prior tank']);
       await db.query("INSERT INTO strategies(id,tank_id,rule_version,digest,strategy) VALUES($1,$2,'old','hash','{}')",[version,tank]);
       if (slot<2) {
         await db.query("INSERT INTO entries VALUES($1,$2,$3,$4,$5,'prior tank')",[match,slot,user,tank,version]);
@@ -27,12 +27,14 @@ export async function testLegacyUpgrade(admin,connectionString,migrate) {
     const entries=await db.query('SELECT * FROM entries ORDER BY slot');
     await migrate(db);
     await migrate(db);
-    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows.map(row=>row.version),[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,31,32]);
+    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows.map(row=>row.version),[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32]);
     assert.deepEqual((await db.query("SELECT DISTINCT name FROM strategy_files")).rows,[{name:"策略1"}]);
     assert.equal((await db.query('SELECT 1 FROM queue')).rowCount,0);
     assert.deepEqual((await db.query('SELECT id,status,kind FROM matches')).rows,[{id:match,status:'queued',kind:'legacy'}]);
     const unknown={tank_color:null,bullet_color:null,match_place:null,match_score:null,match_score_sixths:null,bot_key:null,bot_version:null,rank_before:null,rank_after:null,rating_before:null,rating_after:null,decision_review:null,points_before:null,points_after:null};
     assert.deepEqual((await db.query('SELECT * FROM entries ORDER BY slot')).rows,entries.rows.map(entry=>({...entry,...unknown,skin:null,file_revision:entry.strategy_id})));
+    assert.equal((await db.query('SELECT DISTINCT arena_name_key(nickname) FROM profiles WHERE length(nickname)<=8')).rowCount,3);
+    assert.equal((await db.query('SELECT DISTINCT arena_name_key(name) FROM tanks WHERE NOT reserved_tank_name(name)')).rowCount,3);
     const insert=(mode,kind,system)=>db.query(`INSERT INTO matches(id,season,engine_version,rule_version,seed,ranking_mode,kind,system_opponent)
       VALUES($1,'fixture','test','test',1,$2,$3,$4)`,[randomUUID(),mode,kind,system]);
     for(const opponent of ['doubao2.1-v1','muse1.3-v1','grok4.7-v1','deepseek4.1flash-v1']) await insert('elo','system',opponent);
