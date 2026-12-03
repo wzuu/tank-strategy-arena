@@ -3,7 +3,7 @@ import {randomBytes} from 'node:crypto';
 import Ajv2020 from 'ajv/dist/2020.js';
 import {digest} from '../src/validation.mjs';
 
-export async function verifyMobilityApi({origin,account,authorize,admin,work}) {
+export async function verifyMobilityApi({origin,account,admin,work}) {
   const {id,token}=await account();
   const publicRules=await (await fetch(origin+'/api/rules')).json();
   const guide=await (await fetch(origin+'/training-api')).text();
@@ -48,13 +48,11 @@ export async function verifyMobilityApi({origin,account,authorize,admin,work}) {
   }
   const readOnly='tsa_hist_'+randomBytes(32).toString('base64url');
   await admin.query('INSERT INTO history_api_keys (user_id,digest) VALUES ($1,$2)',[id,digest(readOnly)]);
-  await expect(request('/api/v1/training/matches',readOnly),200);
+  await expect(request('/api/v1/training/matches',readOnly),401);
   for (const credential of [null,readOnly]) {
     await expect(request(trial,credential,source),401);
     await expect(request(publish,credential,source),401);
   }
-  await expect(request(publish,token,source),403);
-  await authorize(id);
   for (const endpoint of [check,trial,publish]) {
     const error=await expect(request(endpoint,token,invalid),422);
     assert.match(error.error,/mobility.*300/);

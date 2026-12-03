@@ -41,17 +41,9 @@ export async function testCollection({postgres,origin,request}){
   await ok(machine(fieldUrl+'/'+sourceFile.id,activeKey,'PATCH',{modelVersion:'Model v3',style:'无效'}),422);
   assert.deepEqual(await ok(web(fileUrl)),savedByAI);
   await ok(web(fileUrl,'DELETE'));
-  const {token:master}=await ok(web('/api/ai-key/prepare','POST',{}));
-  async function grant(scopes){
-    const approval=await ok(machine('/api/v1/access',master,'POST',{name:'同名工具',scopes}),201);
-    const poll=()=>machine('/api/v1/access/'+approval.id+'/claim','','POST',{requestSecret:approval.requestSecret});
-    assert.equal((await ok(poll())).status,'pending');
-    await ok(web('/api/tools/'+approval.id,'POST',{}));
-    return {id:approval.id,...await ok(poll())};
-  }
-  const a=await grant(['strategies','tanks','practice','history']),b=await grant(['history']);
+  const a=credentials[1], key=await ok(web(basePath,'POST',{name:'复盘助手'}),201);
+  const b=await ok(web(basePath+'/'+key.id+'/copy','POST',{}));
   const base='/api/v1/account/collection/';
-  await ok(machine(base+'files',master),401);await ok(machine(base+'files',b.token),403);
   const source=JSON.stringify(EXAMPLE),f=await ok(machine(base+'files',a.token,'POST',{name:'C2',style:'防守型',source}));
   const makeTank=(name,skin)=>ok(machine(base+'tanks',a.token,'POST',{name,skin,fileId:f.id,ranked:true}));
   const left=await makeTank('甲','dawn'),right=await makeTank('乙','forge');
@@ -97,10 +89,7 @@ export async function testCollection({postgres,origin,request}){
   await ok(web('/api/collection/tanks/'+left.id,'DELETE'));
   await ok(machine(base+'tanks',a.token,'POST',{name:'替补'}));
 
-  await ok(web('/api/tools/'+a.id,'DELETE'));await ok(machine(base+'tanks',a.token),401);
-  await ok(machine('/api/v1/training/matches',b.token));await ok(machine('/api/v1/training/matches',master),401);
-  const pending=await ok(machine('/api/v1/access',master,'POST',{name:'等待中',scopes:['history']}),201);
-  await ok(web('/api/ai-key/rotate','POST',{}));
-  await ok(machine('/api/v1/training/matches',b.token),401);
-  await ok(machine('/api/v1/access/'+pending.id+'/claim','','POST',{requestSecret:pending.requestSecret}),401);
+  await ok(web(basePath+'/'+a.id,'DELETE'));
+  await ok(machine(base+'tanks',a.token),401);
+  await ok(machine('/api/v1/training/matches',b.token));
 }

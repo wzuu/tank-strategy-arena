@@ -1,9 +1,9 @@
-import {grantToken} from './tool-token-fixture.mjs';
+import {issuePersonalKey} from './personal-key-fixture.mjs';
 import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
 
 const api='/api/v1/training/matches';
-const keyPath='/api/ai-key';
+const keyPath='/api/personal-keys';
 const id=index=>'00000000-0000-4000-8001-'+String(index).padStart(12,'0');
 const timestamp=fraction=>'2002-03-04T01:02:03.'+fraction+'Z';
 
@@ -50,14 +50,8 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
     ...(token?{Authorization:'Bearer '+token}:{}),...options.headers
   }});
   const key=(cookie,method='GET')=>request(keyPath,{cookie,method});
-  async function issue(cookie,action='prepare') {
-    const response=await request(keyPath+'/'+action,{cookie,method:'POST',body:{}});
-    assert.equal(response.status,200);
-    const data=await response.json();
-    assert.ok(data.token && data.createdAt);
-    assert.equal(data.expiresAt,null);
-    return data;
-  }
+  const issue=cookie=>issuePersonalKey((path,body)=>request(path,{cookie,method:'POST',body}));
+  const revoke=(cookie,id)=>request(keyPath+'/'+id,{cookie,method:'DELETE'});
   const query=(token,params={})=>machine(api+'?'+new URLSearchParams(params),token);
   async function page(token,params={}) {
     const response=await query(token,params);
@@ -72,19 +66,15 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
   const archive=await archivedMatches(postgres,{at,bt,av,bv},actual);
 
   assert.equal((await key()).status,401);
-  await key(a,'DELETE');
-  assert.equal((await (await key(a)).json()).key,null);
+  assert.deepEqual((await (await key(a)).json()).keys,[]);
   assert.equal((await machine(api)).status,401);
   assert.equal((await request(api,{cookie:a})).status,401);
-  async function authorize(cookie,master){
-    return {token:await grantToken(origin,master.token,['history'],path=>request(path,{cookie,method:'POST',body:{}}))};
-  }
   const first=await issue(a);
   const status=await (await key(a)).json();
-  assert.deepEqual(status.key,{createdAt:first.createdAt,expiresAt:null});
+  assert.equal(status.keys[0].id,first.id);
   assert.ok(!JSON.stringify(status).includes(first.token));
-  assert.ok((await issue(a)).token===first.token);
-  const reader=await authorize(a,await issue(a,'rotate'));
+  const reader=await issue(a);
+  await revoke(a,first.id);
   assert.ok(first.token!==reader.token);
   assert.equal((await machine(api,first.token)).status,401);
   assert.equal((await download(challengeId,first.token)).status,401);
@@ -92,8 +82,8 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
   assert.equal((await machine('/api/history',reader.token)).status,401);
   assert.equal((await machine('/api/challenges',reader.token,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
     body:JSON.stringify({tank:at,version:av})})).status,403);
-  const opponent=await authorize(b,await issue(b));
-  const outsider=await authorize(c,await issue(c));
+  const opponent=await issue(b);
+  const outsider=await issue(c);
   assert.deepEqual((await page(outsider.token)).matches,[]);
   assert.equal((await download(challengeId,outsider.token)).status,404);
   assert.equal((await download(placement,opponent.token)).status,404);
@@ -175,8 +165,8 @@ export async function testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,pl
   }
   assert.equal((await request('/api/auth/logout',{cookie:b,method:'POST',body:{}})).status,200);
   assert.equal((await machine(api,opponent.token)).status,200);
-  assert.equal((await key(a,'DELETE')).status,200);
-  assert.equal((await (await key(a)).json()).key,null);
+  assert.equal((await revoke(a,reader.id)).status,200);
+  assert.deepEqual((await (await key(a)).json()).keys,[]);
   assert.equal((await machine(api,reader.token)).status,401);
   assert.equal((await download(challengeId,reader.token)).status,401);
 }

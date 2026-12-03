@@ -41,15 +41,15 @@ export async function copyAiPrompt(page,origin) {
   assert.match(await (await page.request.get(guide)).text(),/两次各占 0.9 秒总计 0 点/);
   assert.doesNotMatch(prompt,/tsa_(?:personal|ai|tool)_|Authorization: Bearer/);
 }
-export async function approveTool(page,name,scopes) {
+export async function createTestKey(page,name){
   const origin=new URL(page.url()).origin;
-  const main=await (await page.request.post(origin+'/api/ai-key/prepare',{headers:{origin},data:{}})).json();
-  const pending=await (await page.request.post(origin+'/api/v1/access',{headers:{Authorization:'Bearer '+main.token},data:{name,scopes}})).json();
-  assert.ok(pending.id);
-  const approval=await page.request.post(origin+'/api/tools/'+pending.id,{headers:{origin},data:{}});
-  assert.equal(approval.status(),200);
-  const claimed=await (await page.request.post(origin+'/api/v1/access/'+pending.id+'/claim',{data:{requestSecret:pending.requestSecret}})).json();
-  assert.ok(claimed.token);return claimed.token;
+  const post=(path,data)=>page.request.post(origin+path,{headers:{origin},data});
+  const created=await post('/api/personal-keys',{name});
+  assert.equal(created.status(),201);
+  const {id}=await created.json();
+  const copied=await post('/api/personal-keys/'+id+'/copy',{});
+  assert.equal(copied.status(),200);
+  return (await copied.json()).token;
 }
 export async function testAiPromptBrowser(page,origin) {
   await page.addInitScript(captureClipboard,true);

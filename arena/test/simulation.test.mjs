@@ -59,12 +59,12 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     http.listen(httpSocket);
     await once(http,'listening');
     const path='/api/v1/simulations';
-    const {manageAiKey}=await import('../src/history-key.mjs');
+    const {personalKeys}=await import('../src/history-key.mjs');
     async function account() {
       const id=randomUUID();
       await admin.query('INSERT INTO profiles(id,subject,nickname,tool_mode) VALUES($1,$2,$3,false)',[id,'trial-'+id,'试跑玩家']);
-      const {token}=await manageAiKey(apiPool,id,'prepare');
-      await admin.query('UPDATE ai_api_keys SET legacy_business=true WHERE user_id=$1',[id]);
+      const key=await personalKeys(apiPool,id,'POST',null,{name:'模拟测试'});
+      const {token}=await personalKeys(apiPool,id,'POST',key.id);
       return {id,token};
     }
     const a=await account(),b=await account();
@@ -331,7 +331,7 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
       }
     });
     await t.test('published schema, anonymous validation, trial and submission agree on mobility and sensors',()=>
-      verifyMobilityApi({origin,account,admin,authorize:id=>manageAiKey(apiPool,id,'prepare',true),
+      verifyMobilityApi({origin,account,admin,
         work:()=>processSimulationRound(worker)}));
   } finally {
     if (http) await new Promise(resolve=>http.close(resolve));

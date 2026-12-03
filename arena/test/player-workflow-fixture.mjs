@@ -1,5 +1,5 @@
 import {trioResult,seasonAwards} from '../public/trio-score.mjs';
-import {grantToken} from './tool-token-fixture.mjs';
+import {issuePersonalKey} from './personal-key-fixture.mjs';
 import assert from 'node:assert/strict';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {EXAMPLE,RULE_VERSION} from '../src/strategy-spec.mjs';
@@ -40,10 +40,8 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
     assert.equal(response.status,status);
     return response.json();
   }
-  const key=async(p,action='prepare')=>{
-    const master=(await json(web(p,'/api/ai-key/'+action,'POST',{}),200)).token;
-    return grantToken(origin,master,['history','strategies'],path=>web(p,path,'POST',{}));
-  };
+  const key=p=>issuePersonalKey((path,body)=>web(p,path,'POST',body));
+  const revoke=(p,id)=>web(p,'/api/personal-keys/'+id,'DELETE');
   const example=JSON.stringify(EXAMPLE);
   const quiet=JSON.stringify({...EXAMPLE,rules:[],fallback:{move:'hold',shoot:'never'}});
   const validate=source=>machine('/api/v1/strategies/validate',{body:{source}});
@@ -60,9 +58,9 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   assert.equal(valid.ruleVersion,RULE_VERSION);
   assert.equal((await validate('invalid')).status,422);
   assert.equal((await validate(' '.repeat(33000))).status,413);
-  const firstKey=await key(owner);
-  const keyStatus=await json(web(owner,'/api/ai-key'),200);
-  assert.ok(keyStatus.key.createdAt && !JSON.stringify(keyStatus).includes(firstKey));
+  const {token:firstKey,id:firstId}=await key(owner);
+  const keyStatus=await json(web(owner,'/api/personal-keys'),200);
+  assert.ok(keyStatus.keys[0].created_at && !JSON.stringify(keyStatus).includes(firstKey));
   assert.equal((await upload(undefined)).status,401);
   assert.equal((await web(owner,uploads,'POST',{source:example})).status,401);
   assert.deepEqual((await json(machine(history,{key:firstKey}),200)).matches,[]);
@@ -86,11 +84,12 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   const defending=await localTank(leader,quiet,'榜首坦克');
   const attacker=await localTank(third,example,'挑战坦克');
   assert.equal((await bind(owner,draft,{tank:defending.tank.id})).status,404);
-  const reader=await key(owner,'rotate');
+  await revoke(owner,firstId);
+  const {token:reader,id:readerId}=await key(owner);
   assert.equal((await upload(firstKey)).status,401);
   assert.equal((await machine(history,{key:firstKey})).status,401);
   assert.equal((await upload(reader)).status,201);
-  const visitorReader=await key(leader);
+  const {token:visitorReader}=await key(leader);
   const batch=(p,binding,requestId)=>web(p,batchPath,'POST',{tank:binding.tank.id,version:binding.version.id,requestId});
   const standing=async()=>({
     board:(await json(request('/api/leaderboard?by=wins'),200)).rows,
@@ -198,7 +197,7 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   const improved=await json(upload(reader,quiet),201);
   const revision=await json(bind(owner,improved.draft,{tank:own.tank.id}),201);
   assert.notEqual(revision.version.id,own.version.id);
-  assert.equal((await web(owner,'/api/ai-key','DELETE')).status,200);
+  assert.equal((await revoke(owner,readerId)).status,200);
   assert.equal((await machine(history,{key:reader})).status,401);
   assert.equal((await upload(reader,quiet)).status,401);
 }

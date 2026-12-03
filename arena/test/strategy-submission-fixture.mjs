@@ -1,3 +1,4 @@
+import {issuePersonalKey} from './personal-key-fixture.mjs';
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {EXAMPLE,LEGACY_EXAMPLE} from '../src/strategy-spec.mjs';
@@ -18,23 +19,10 @@ export async function testSubmission({postgres,request,origin}) {
   }
   const current=()=>read(web('/api/loadout'));
   const source=JSON.stringify(LEGACY_EXAMPLE),nextSource=JSON.stringify(EXAMPLE);
-  const {token}=await read(web('/api/ai-key/prepare',{}));
-  await postgres.query('UPDATE ai_api_keys SET legacy_business=true WHERE user_id=$1',[user]);
+  const {token}=await issuePersonalKey(web);
   const official='/api/v1/strategies';
-  await read(ai(official,token,{source}),403);
   const {draft}=await read(ai('/api/v1/strategy-drafts',token,{source}),201);
   assert.deepEqual(await current(),{tank:null,version:null,versions:[]});
-  await read(web('/api/ai-key'));
-  await read(web('/api/ai-key/prepare',{}));
-  await read(ai(official,token,{source}),403);
-  const uploadOnly='tsa_upload_'+randomBytes(32).toString('base64url');
-  await postgres.query('INSERT INTO strategy_upload_keys(user_id,digest) VALUES($1,$2)',[user,digest(uploadOnly)]);
-  await read(ai(official,uploadOnly,{source}),401);
-  await read(ai('/api/v1/strategy-drafts',uploadOnly,{source}),201);
-  assert.equal((await read(web('/api/ai-key/prepare',{enableSubmission:true}))).token,token);
-  await read(ai(official,token,{source}),403);
-  // Simulate a credential which had already received submission consent before the migration.
-  await postgres.query('UPDATE ai_api_keys SET can_submit=true WHERE user_id=$1',[user]);
   await read(ai(official,token,{source:'{}'}),422);
   const requestId=randomUUID();
   const [first,clone]=await Promise.all([read(ai(official,token,{source,requestId}),201),read(ai(official,token,{source,requestId}),201)]);

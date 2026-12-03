@@ -42,10 +42,20 @@ export function openPromptTask(intent=''){
 
 export function initAiWorkflow(api,{getUser}) {
   const root=document.getElementById('aiWorkflow');
-  root.innerHTML=`<section class="access-section"><h2>AI 提示词</h2><div class="action-group"><button id="copyAiPrompt">复制 AI 提示词</button><a href="/strategy-prompt" target="_blank" rel="noopener">阅读最新提示词</a></div></section>
-    <section class="access-section"><h2>新建个人 API 密钥</h2><p>为每个 AI 单独创建一把密钥。持钥者可管理策略和坦克、练习和读取回放。正式排位由你亲自开始。</p>
-    <form id="newKeyForm"><label>密钥名称 <input id="personalKeyName" maxlength="32" required placeholder="例如：日常教练"></label> <button id="createPersonalKey" disabled>创建密钥</button></form><p id="aiKeyMeta"></p></section>
-    <section class="access-section tool-access"><header><h2>我的密钥</h2><button id="refreshTools">刷新列表</button></header><div id="toolList"></div></section><p id="aiFeedback" role="status"></p>`;
+  root.innerHTML=`<section class="access-section prompt-actions"><h2>AI 提示词</h2><div class="action-group"><button id="copyAiPrompt">复制 AI 提示词</button><a href="/strategy-prompt" target="_blank" rel="noopener">阅读最新提示词</a></div></section>
+    <section class="access-section key-creation">
+      <div class="key-intro">
+        <h2>新建个人 API 密钥</h2>
+        <p>为每个 AI 单独创建一把密钥，用于管理策略和坦克、模拟对战及读取回放。正式排位由你发起。</p>
+      </div>
+      <form id="newKeyForm">
+        <label for="personalKeyName">密钥名称</label>
+        <input id="personalKeyName" maxlength="32" required placeholder="例如：日常教练">
+        <button id="createPersonalKey" class="primary" type="submit" disabled>创建密钥</button>
+      </form>
+      <p id="aiKeyMeta"></p>
+    </section>
+    <section class="access-section tool-access"><header><h2>我的密钥</h2><button id="refreshTools" type="button">刷新列表</button></header><ul id="toolList" aria-label="个人 API 密钥"></ul></section><p id="aiFeedback" role="status"></p>`;
   const $=id=>root.querySelector('#'+id);
   let serial=0;
   function reset(){serial++;$('createPersonalKey').disabled=true;$('toolList').replaceChildren();$('personalKeyName').value='';$('aiKeyMeta').textContent='';$('aiFeedback').textContent='';}
@@ -69,29 +79,27 @@ export function initAiWorkflow(api,{getUser}) {
     if(!getUser()||!root.getClientRects().length)return;
     const ticket=++serial;
     try{
-      const [status,oldTools]=await Promise.all([api('/api/personal-keys'),api('/api/tools')]);
+      const status=await api('/api/personal-keys');
       if(ticket!==serial)return;
       $('createPersonalKey').disabled=!status.canIssue;
       $('aiKeyMeta').textContent=status.expiresAt?'密钥截止 '+new Date(status.expiresAt).toLocaleString():'密钥有效至撤销。';
-      const rows=[];
-      function row(name,buttons){
-        const el=document.createElement('div'),label=document.createElement('strong'),actions=document.createElement('div');
-        el.className='tool-entry';label.textContent=name;actions.className='action-group';actions.append(...buttons);el.append(label,actions);rows.push(el);
-      }
-      for(const key of status.keys){
+      const rows=status.keys.map(key=>{
+        const el=document.createElement('li'),identity=document.createElement('div'),label=document.createElement('strong');
+        const created=document.createElement('small'),actions=document.createElement('div');
+        el.className='tool-entry';
+        identity.className='key-identity';label.textContent=key.name;created.textContent='创建于 '+new Date(key.created_at).toLocaleDateString('zh-CN');identity.append(label,created);
         const copy=action('复制密钥',()=>copyKey(key.id));copy.disabled=!status.canIssue;
-        row(key.name,[copy,action('撤销',async()=>{
+        const revoke=action('撤销',async()=>{
           if(!await confirmAction({title:'撤销「'+key.name+'」？',description:'使用这把密钥的 AI 会立即失去访问权限。',accept:'撤销密钥',danger:true}))return;
           await api('/api/personal-keys/'+key.id,'DELETE');await refresh();
-        })]);
+        });
+        revoke.className='key-revoke';actions.className='key-actions';actions.append(copy,revoke);
+        el.append(identity,actions);return el;
+      });
+      if(!rows.length){
+        const empty=document.createElement('li');empty.className='key-empty';empty.textContent='暂无个人 API 密钥。';rows.push(empty);
       }
-      for(const tool of oldTools)row('旧接入 · '+tool.name,[action('移除旧授权',async()=>{
-        if(await confirmAction({title:'移除「'+tool.name+'」的授权？',description:'此工具将失去这份授权提供的访问权限。',accept:'移除旧授权',danger:true})){await api('/api/tools/'+tool.id,'DELETE');await refresh();}
-      })]);
-      if(status.hasOldKeys)row('旧版凭据',[action('清除旧版凭据',async()=>{
-        if(await confirmAction({title:'清除旧版凭据？',description:'旧主密钥及其全部旧工具授权将立即失效。新建的具名密钥继续有效。',accept:'清除旧授权',danger:true})){await api('/api/ai-key','DELETE');await refresh();}
-      })]);
-      $('toolList').replaceChildren(...(rows.length?rows:['暂无个人 API 密钥。']));
+      $('toolList').replaceChildren(...rows);
     }catch(e){if(ticket===serial)$('aiFeedback').textContent=e.message;}
   }
   $('newKeyForm').onsubmit=async e=>{

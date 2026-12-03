@@ -1,4 +1,3 @@
-import {requestAccess,claimAccess,manageAccess} from './tool-access.mjs';
 import {editInTransaction,collection,editCollection,revisions,validateFileFields,aiEditor} from './collection.mjs';
 import {practiceOpponents} from './training-opponents.mjs';
 import {createServer} from 'node:http';
@@ -9,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {config} from './config.mjs';
 import {pool,transaction} from './db.mjs';
 import {createAuth} from './auth.mjs';
-import {personalKeys,aiKeyStatus,manageAiKey,identifyKey,legacyKeyStatus,revokeLegacyKey} from './history-key.mjs';
+import {personalKeys,identifyKey} from './history-key.mjs';
 import {listTrainingMatches,downloadTrainingReplay} from './training.mjs';
 import {dryRun,benchmarkCatalog,createSimulation,readSimulation,downloadSimulation,simulationVersions} from './simulation-jobs.mjs';
 import {videoQuota,videoInfo,reserveVideo,cancelVideo,deliverVideo} from './video-exports.mjs';
@@ -127,12 +126,6 @@ async function route(req,res) {
     res.setHeader('Content-Type','text/plain; charset=utf-8');res.setHeader('Cache-Control','no-cache');
     return res.end('提示词修订 '+digest(AI_PROMPT).slice(0,12)+' · 当前三人排位 · 可接受 '+COMPATIBLE_RULE_VERSIONS.join('、')+'。以下 JSON 输出要求适用于策略文件的 source。使用工具后向玩家报告文件名、改动和依据。默认选择最近的存活敌方。生成或修改具名策略文件前，按打法选择进攻型、防守型或均衡型。用本人对局的 strategyRef.fileId 与 revisionId 定位文件，引用回放局次与时间说明修改依据。既有策略的实战效果需由对局确认。\n\n'+AI_PROMPT+'\n当前规则 '+config.publicOrigin.origin+'/api/rules。每次生成或优化前重新读取本页。仅在玩家委托下修改指定文件，参考风格、实际参赛版本和本人回放；缺少实战时如实说明。');
   }
-  if(method==='POST' && path==='/api/v1/access'){
-    await throttle('tool-request:'+remoteKey(req),30);
-    return json(res,await requestAccess(pool,req.headers.authorization,await requestJson(req)),201);
-  }
-  const claim=path.match(/^\/api\/v1\/access\/([^/]+)\/claim$/);
-  if(method==='POST' && claim)return json(res,await claimAccess(pool,requiredId(claim[1]),(await requestJson(req)).requestSecret));
   if(method==='POST' && (path==='/api/v1/account/challenges' || (['/api/challenges','/api/queue'].includes(path) && req.headers.authorization)))
     throw new HttpError(403,'只有玩家可以在网页发起正式排位。',{code:'player_only'});
   if(method==='POST' && path==='/api/v1/collection/files/validate'){
@@ -155,7 +148,7 @@ async function route(req,res) {
     const user=await identifyKey(pool,req.headers.authorization,'unified');
     if (!user) {
       res.setHeader('WWW-Authenticate','Bearer realm="simulations"');
-      throw new HttpError(401,'请提供有效的统一 AI 密钥。');
+      throw new HttpError(401,'请提供有效的个人 API 密钥。');
     }
     if (method==='POST') {
       await throttle('simulation-submit:'+user,12);
@@ -184,7 +177,7 @@ async function route(req,res) {
     const user=await identifyKey(pool,req.headers.authorization,'submit');
     if (!user) {
       res.setHeader('WWW-Authenticate','Bearer realm="strategy-submission"');
-      throw new HttpError(401,'请提供有效的统一 AI 密钥。');
+      throw new HttpError(401,'请提供有效的个人 API 密钥。');
     }
     await throttle('publish:'+user,30);
     const body=await requestJson(req);
@@ -200,7 +193,7 @@ async function route(req,res) {
     const userId=await identifyKey(pool,req.headers.authorization,'upload');
     if (!userId) {
       res.setHeader('WWW-Authenticate','Bearer realm="strategy-upload"');
-      throw new HttpError(401,'请提供有效的策略上传密钥。');
+      throw new HttpError(401,'请提供有效的个人 API 密钥。');
     }
     await throttle('upload:'+userId,30);
     const body=await requestJson(req);
@@ -212,7 +205,7 @@ async function route(req,res) {
     const user=await identifyKey(pool,req.headers.authorization);
     if (!user) {
       res.setHeader('WWW-Authenticate','Bearer realm="training-history"');
-      throw new HttpError(401,'请提供有效的历史 API 密钥。');
+      throw new HttpError(401,'请提供有效的个人 API 密钥。');
     }
     if (training[1]) {
       await throttle('replay:'+user,30);
@@ -316,10 +309,6 @@ async function route(req,res) {
       return json(res,await personalKeys(pool,user.id,method,id,method==='POST'?await requestJson(req):{}),method==='POST'&&!id?201:200);
     }
   }
-  const grants=path.match(/^\/api\/tools(?:\/([^/]+))?$/);
-  if(grants && (method==='GET'&&!grants[1] || ['DELETE','POST'].includes(method)&&grants[1])){
-    return json(res,await manageAccess(pool,user.id,grants[1]?requiredId(grants[1]):null,method));
-  }
   const resource=path.match(/^\/api\/collection\/(files|tanks)(?:\/([^/]+)(\/versions)?)?$/);
   if(resource){
     const [,kind,raw,versions]=resource,id=raw?requiredId(raw):null;
@@ -365,24 +354,6 @@ async function route(req,res) {
     const body=await requestJson(req);
     if(req.headers.accept==='application/x-ndjson')return streamPracticeBatch(res,pool,user.id,body,/\bgzip\b(?!\s*;\s*q=0(?:\.0*)?(?:\s*,|$))/i.test(req.headers['accept-encoding']??''));
     return sendPracticeBatch(res,await createPracticeBatch(pool,user.id,body));
-  }
-  if (path==='/api/ai-key') {
-    if (method==='GET') return json(res,await aiKeyStatus(pool,user.id));
-    if (method==='DELETE') return json(res,await manageAiKey(pool,user.id,'revoke'));
-  }
-  if ((path==='/api/ai-key/prepare' || path==='/api/ai-key/rotate') && method==='POST') {
-    const body=await requestJson(req);
-    const prepare=path.endsWith('/prepare');
-    return json(res,await manageAiKey(pool,user.id,prepare ? 'prepare' : 'rotate',false));
-  }
-  if (path==='/api/history-key' || path==='/api/upload-key') {
-    const scope=path==='/api/upload-key' ? 'upload' : 'history';
-    if (method==='GET') return json(res,await legacyKeyStatus(pool,user.id,scope));
-    if (method==='POST') throw new HttpError(410,'旧密钥已停止签发，请在策略工作台获取统一 AI 密钥。');
-    if (method==='DELETE') {
-      await revokeLegacyKey(pool,user.id,scope);
-      return json(res,{ok:true});
-    }
   }
   if (path==='/api/strategy-drafts') {
     if (method==='GET') return json(res,{drafts:await listDrafts(pool,user.id)});

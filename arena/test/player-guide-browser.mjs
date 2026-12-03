@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {EXAMPLE} from '../src/strategy-spec.mjs';
-import {captureClipboard,copyAiPrompt,approveTool} from './ai-prompt-browser.mjs';
+import {captureClipboard,copyAiPrompt,createTestKey} from './ai-prompt-browser.mjs';
 import {testReplayDisplay} from './replay-display-browser.mjs';
 import {navigateTo,settledMatch,signIn} from './arena-navigation-browser.mjs';
 
@@ -37,7 +37,7 @@ export async function testPlayerGuide(browser,origin) {
     await page.locator('#filesTab').waitFor();
     assert.deepEqual(await page.getByRole('tab').allTextContents(),['策略管理','AI 接入']);
     await copyAiPrompt(page,origin);
-    const key=await approveTool(page,'验收客户端',['strategies','tanks']);
+    const key=await createTestKey(page,'验收客户端');
     const headers={Authorization:'Bearer '+key,'Content-Type':'application/json'};
     const post=async(path,data)=>{const r=await fetch(origin+'/api/v1/account/collection/'+path,{method:'POST',headers,body:JSON.stringify(data)});assert.ok(r.ok);return r.json();};
     const file=await post('files',{source:manual,name:'守点',style:'防守型'});

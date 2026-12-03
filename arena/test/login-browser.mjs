@@ -16,7 +16,7 @@ export async function testLoginBrowser({base,origin,invite,authorize}) {
       const request=route.request();
       const {pathname,search}=new URL(request.url());
       if (pathname==='/api/auth/start') starts.push(request.postDataJSON());
-      if (request.method()==='POST' && ['/api/ai-key/prepare','/api/challenges'].includes(pathname)) actions.push(pathname);
+      if (request.method()==='POST' && ['/api/personal-keys','/api/challenges'].includes(pathname)) actions.push(pathname);
       const headers={'X-Real-IP':'192.0.2.14'};
       if (request.method()==='POST') {
         headers.Origin=await request.headerValue('origin');

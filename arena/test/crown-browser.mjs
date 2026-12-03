@@ -192,19 +192,9 @@ export async function testCrown(browser,origin){
       await navigateToSection('tanks');await navigateToSection('strategy');await list.first().waitFor();
       assert.equal(await name.inputValue(),item.name);assert.equal(await page.locator('#filesTab').getAttribute('aria-selected'),'true');
     }
-    const revoked=[];
-    await page.route('**/api/personal-keys',route=>route.fulfill({json:{canIssue:true,hasOldKeys:true,keys:[]}}));
-    await page.route('**/api/tools',route=>route.fulfill({json:[{id:'old-tool',name:'训练助手'}]}));
-    for(const path of ['/api/tools/old-tool','/api/ai-key']){
-      await page.route('**'+path,route=>{revoked.push(route.request().method()+' '+path);return route.fulfill({json:{}});});
-    }
+    await page.route('**/api/personal-keys',route=>route.fulfill({json:{canIssue:true,keys:[]}}));
     await page.locator('#accessTab').click();
-    for(const [trigger,heading,confirm] of [['移除旧授权','移除「训练助手」的授权？','移除旧授权'],['清除旧版凭据','清除旧版凭据？','清除旧授权']]){
-      await page.locator('#toolList').getByRole('button',{name:trigger}).click();
-      const dialog=page.getByRole('dialog');assert.equal(await dialog.locator('h2').innerText(),heading);
-      const response=page.waitForResponse(r=>r.request().method()==='DELETE');
-      await dialog.getByRole('button',{name:confirm}).click();await response;await dialog.waitFor({state:'hidden'});
-    }
-    assert.deepEqual(revoked,['DELETE /api/tools/old-tool','DELETE /api/ai-key']);
+    await page.getByText('暂无个人 API 密钥。').waitFor();
+    assert.equal(await page.locator('#toolList button').count(),0);
   }finally{await context.close();}
 }

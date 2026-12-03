@@ -22,7 +22,7 @@ tank-ranked-v2 支持可选的 mobility，例如 {"forward":115,"reverse":90,"tu
 
 enemyWeapon 用 eq 读取对手当前武器，取值为 normal、shotgun、laser、missile 或 gatling。powerupExpiresMs 支持 eq、lte、gte。道具出现 10 秒后消失，可用 {"field":"powerupExpiresMs","powerup":"laser","op":"gte","value":1500} 检查路径最近的激光道具是否还剩至少 1.5 秒。省略 powerup 取路径最近的任意道具，没有匹配道具时条件为假。
 
-修改已有具名策略时，按其文件 ID 使用 PATCH /api/v1/account/collection/files/{id} 并说明改动服务于哪种打法。只有玩家明确委托直接发布出战策略时才使用旧正式提交接口；具名工具须同时取得 strategies 和 tanks 权限。
+修改已有具名策略时，按其文件 ID 使用 PATCH /api/v1/account/collection/files/{id} 并说明改动服务于哪种打法。只有玩家明确委托直接发布出战策略时才使用旧正式提交接口，使用该玩家的个人 API 密钥。
 
 将本站地址和玩家单独交付的个人密钥存入工具的私有凭据存储。业务请求使用 Authorization: Bearer <个人密钥>。
 
@@ -42,7 +42,7 @@ enemyWeapon 用 eq 读取对手当前武器，取值为 normal、shotgun、laser
 
 首次提交成功时，无出战坦克的玩家会获得以昵称命名的默认坦克。已有出战坦克继续沿用，成功响应包含 tank 和 version。下一场默认使用该版本，已锁定的对局继续使用原版本。无效输入保留现有配置。玩家可在「策略管理」中编辑同一份策略。排位仍由玩家主动开始。
 
-旧客户端可按原权限向 /api/v1/strategy-drafts 上传。兼容响应保留 draft 字段；新上传会创建一个未绑定策略文件并计入每账号 10 份策略额度（坦克上限为 5 辆）。玩家可从坦克管理选择该文件。
+使用个人 API 密钥的客户端可向 /api/v1/strategy-drafts 上传。兼容响应保留 draft 字段；新上传会创建一个未绑定策略文件并计入每账号 10 份策略额度（坦克上限为 5 辆）。玩家可从坦克管理选择该文件。
 
 只有玩家能创建、复制和撤销密钥及发起正式排位；邀请账号的密钥最晚到原邀请码到期。
 
@@ -54,7 +54,7 @@ enemyWeapon 用 eq 读取对手当前武器，取值为 normal、shotgun、laser
   GET  /api/v1/simulations/{id}/replay
   GET  /api/v1/simulations/{id}/replay?round=1
 
-试跑可直接使用个人密钥。尚未迁移的客户端可继续使用原有统一密钥。POST 请求以 source 提供候选策略 JSON 字符串，无需预先保存。可选 requestId（UUID）支持在连接中断后安全重试。创建返回 202，响应中的 id 可用于查询状态和下载。试跑只写入本人试跑数据，候选策略不会出现在车库或影响排位。
+试跑可直接使用个人密钥。POST 请求以 source 提供候选策略 JSON 字符串，无需预先保存。可选 requestId（UUID）支持在连接中断后安全重试。创建返回 202，响应中的 id 可用于查询状态和下载。试跑只写入本人试跑数据，候选策略不会出现在车库或影响排位。
 
 新试跑每局三人，候选策略固定槽位 0。opponent.players 返回两名对手的 name、versionRef（人机另含 systemId）：
   {"type":"system"}   doubao2.1（doubao2.1-v1）与 muse1.3（muse1.3-v1），默认选择。
@@ -174,7 +174,7 @@ rounds 含每局的 seed、spawnOrder（按出生位列出参赛槽位）、plac
 三人练习：POST /api/practice 为单局，POST /api/practice/batches 保持十局。对手取排除本人的榜单前两名，不足时按 doubao2.1、muse1.3 补足并返回 fallback。十局按 ABC/BCA/CAB 循环出生位，累计当场版本的比赛分，历史统计按整批独得第一记胜、并列第一记平、其余记负。旧双人练习原样保留。三人练习训练导出每条记录及附件 formatVersion=2；列表外层游标版本仍为 1，须逐条识别。
 
 工具接入与策略文件
-在网页「策略 → AI 接入」为工具创建具名密钥并私下复制。各业务接口使用 Authorization: Bearer <个人密钥>。一把即可读写策略、坦克、练习、试跑、本人回放及榜单；玩家可按名称撤销其中一把。旧工具不会自动扩权。
+在网页「策略 → AI 接入」为工具创建具名密钥并私下复制。各业务接口使用 Authorization: Bearer <个人密钥>。一把即可读写策略、坦克、练习、试跑、本人回放及榜单；玩家可按名称撤销其中一把。
 GET /api/v1/account/collection/files、/tanks 查询本人资源（tanks 的完整路径为 /api/v1/account/collection/tanks）。在集合 POST 创建，指定 /{id} 后 PATCH 修改、DELETE 删除。每个账号最多创建 10 份策略和 5 辆坦克。达到上限时创建返回 409，已有资源仍可修改。文件字段 name、style（进攻型、防守型、均衡型）、versionName、source（JSON 字符串）；name 不含风格前缀。新建时省略 name 会分配「策略1」这样的编号，页面自动在名称前显示【风格】。按委托给文件贴标签，更新原文件应 PATCH 同一 id。GET files/{id}/versions 查历史。坦克支持 name、skin（dawn/frost/forge）、fileId（null 解除）、ranked。练习用 POST /api/v1/account/practice/batches。排行榜用 GET /api/leaderboard。正式排位仅由玩家在网页发起。
 GET /api/v1/account/challenges/{id} 可读取本人的排位进度，GET /api/v1/account/history 及 /api/v1/account/history/stats 可查本人历史及统计。创建练习批次请传 tank、version 和可复用的 requestId。
 按 type=all 分页查本人对局，筛选 match.strategyRef.fileId 与 revisionId，下载回放核对本人槽位和局次，引用实际证据，按风格优化并更新同一文件。旧场可能缺少关联或决策，应如实说明。当前三人赛兼容 v1/v2，默认瞄准最近存活敌人；校验能用与实战效果分开说明。
@@ -185,7 +185,7 @@ AI 写入文件（包括兼容上传和正式提交接口）时请在 JSON 正�
 AI 训练诊断及固定基准
 GET /api/v1/benchmarks 可公开读取四个基准的 id、名称、策略 JSON 和规范化 SHA-256。新建试跑的 opponent 可用 {"type":"system","systemIds":["grok4.7-v1","deepseek4.1flash-v1"]}。两个 ID 须不同，顺序对应槽位 1 和 2。省略时沿用 doubao2.1-v1 和 muse1.3-v1。compareTo 锁定原批对手、引擎、种子及出生位。
 
-POST /api/v1/simulations/sweep 使用试跑密钥，一次提交 1–3 个候选，共用 1–20 局的对手、种子及出生位，例如
+POST /api/v1/simulations/sweep 使用个人 API 密钥，一次提交 1–3 个候选，共用 1–20 局的对手、种子及出生位，例如
 {"requestId":"<UUID>","candidates":[{"id":"baseline","source":"<策略 JSON 字符串>"},{"id":"variant","source":"<策略 JSON 字符串>"}],"seeds":[216],"spawnOrder":[[1,2,0]],"opponent":{"type":"system","systemIds":["grok4.7-v1","deepseek4.1flash-v1"]}}
 返回 202 及组 id。GET /api/v1/simulations/{组 id} 查各候选的 candidateId、candidateDigest、批次 id、状态与结果；用候选批次 id 下载回放。相同 requestId 及正文可重试。最多同时执行本组两个候选，排位优先。普通批次、组和调试共用每账号一个活跃请求，全站 16 个候选批次容量，并沿用试跑提交、状态及回放的频率限制。
 

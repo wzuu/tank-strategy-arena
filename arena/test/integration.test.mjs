@@ -424,7 +424,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
       const {testTraining}=await import('./training-fixture.mjs');
       await testTraining({postgres,request,origin,a,b,c,at,bt,av,bv,placement,systemMatch,museMatch:repeat,challengeId});
     });
-    await t.test('unified AI keys and legacy credential migration',async()=>{
+    await t.test('retired credentials and connection routes are inaccessible',async()=>{
       const {testAiKeyUpgrade}=await import('./ai-key-upgrade.mjs');
       await testAiKeyUpgrade({postgres,request,origin});
     });
@@ -432,11 +432,11 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
       const {testPlayerWorkflow}=await import('./player-workflow-fixture.mjs');
       await testPlayerWorkflow({postgres,workerPool,request,origin});
     });
-    await t.test('official strategy publishing, upgraded consent and pinned loadouts',async()=>{
+    await t.test('official strategy publishing and pinned loadouts',async()=>{
       const {testSubmission}=await import('./strategy-submission-fixture.mjs');
       await testSubmission({postgres,request,origin});
     });
-    await t.test('named files, scoped tool access, shared bindings and ranked skin snapshots',async()=>{
+    await t.test('named files, personal key access, shared bindings and ranked skin snapshots',async()=>{
       const {testCollection}=await import('./collection-fixture.mjs');
       await testCollection({postgres,request,origin});
     });

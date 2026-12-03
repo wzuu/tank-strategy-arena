@@ -1,4 +1,4 @@
-import {grantToken} from './tool-token-fixture.mjs';
+import {issuePersonalKey} from './personal-key-fixture.mjs';
 import {createServer} from 'node:https';
 import {generateKeyPairSync,sign,createHash,randomBytes,randomUUID} from 'node:crypto';
 import {execFile,spawn} from 'node:child_process';
@@ -152,15 +152,11 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     assert.deepEqual(await account(existing),{id:legacyId,nickname:'老玩家',avatar_url:null,colors:null});
     const garage=await fetch(base+'/api/tanks',{headers:{cookie:existing}});
     assert.equal((await garage.json()).tanks[0].id,tankId);
-    const prepare=cookie=>post('/api/ai-key/prepare',{},cookie);
+    const issue=cookie=>issuePersonalKey((path,body)=>post(path,body,cookie));
+    const keyStatus=cookie=>fetch(base+'/api/personal-keys',{headers:{cookie}}).then(response=>response.json());
     const training=token=>fetch(base+'/api/v1/training/matches',{headers:{Authorization:'Bearer '+token}});
-    const legacyIssued=await prepare(existing);
-    assert.equal(legacyIssued.status,200);
-    const legacyReader=await legacyIssued.json();
-    assert.ok(legacyReader.token);
-    assert.equal(legacyReader.expiresAt,null);
-    assert.equal((await training(legacyReader.token)).status,401);
-    const googleTool=await grantToken(base,legacyReader.token,['history'],path=>post(path,{},existing));
+    const {token:googleTool}=await issue(existing);
+    assert.equal((await keyStatus(existing)).expiresAt,null);
 
     const credentials={username:'arena-pilot',password:'initial-password'};
     const postAccount=(path,body,cookie)=>fetch(base+path,{method:'POST',redirect:'manual',body:JSON.stringify(body),
@@ -238,10 +234,8 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     assert.deepEqual(await account(second),invited);
     assert.deepEqual(await expiry(),validUntil);
     assert.notEqual((await account(await enter(await invite()))).id,invited.id);
-    const firstKey=await prepare(first);
-    assert.equal(firstKey.status,200);
-    const original=await firstKey.json();
-    assert.equal(Date.parse(original.expiresAt),validUntil.getTime());
+    const original=await issue(first);
+    assert.equal(Date.parse((await keyStatus(first)).expiresAt),validUntil.getTime());
 
     assert.equal((await post('/api/auth/logout',{},first)).status,200);
     assert.equal(await account(first),null);
@@ -249,7 +243,7 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     assert.deepEqual(await account(relogged),invited);
     const afterLogin=await (await fetch(base+'/api/collection/files',{headers:{cookie:relogged}})).json();
     assert.deepEqual(afterLogin.files.map(f=>f.id).sort(),survivingFiles);
-    assert.ok((await (await prepare(relogged)).json()).token===original.token);
+    assert.ok((await (await post('/api/personal-keys/'+original.id+'/copy',{},relogged)).json()).token===original.token);
     await postgres.query("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE digest=$1",[hash(second.split('=')[1])]);
     assert.equal(await account(second),null);
     // A code near expiry still issues its normal independent session.
@@ -261,12 +255,8 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
       'SELECT extract(epoch FROM expires_at-now())::integer AS seconds FROM sessions WHERE digest=$1',
       [hash(lastSession.split('=')[1])]);
     assert.ok(Math.abs(stored.seconds-43200)<60);
-    const rotatedKey=await post('/api/ai-key/rotate',{},lastSession);
-    assert.equal(rotatedKey.status,200);
-    const invitedReader=await rotatedKey.json();
-    assert.equal(Date.parse(invitedReader.expiresAt),nearExpiry.getTime());
-    assert.equal((await training(invitedReader.token)).status,401);
-    const invitedTool=await grantToken(base,invitedReader.token,['history','strategies'],path=>post(path,{},lastSession));
+    const invitedTool=original.token;
+    assert.equal(Date.parse((await keyStatus(lastSession)).expiresAt),nearExpiry.getTime());
     assert.equal((await training(invitedTool)).status,200);
     const upload=()=>fetch(base+'/api/v1/strategy-drafts',{method:'POST',
       headers:{Authorization:'Bearer '+invitedTool,'Content-Type':'application/json'},body:JSON.stringify({source:JSON.stringify(EXAMPLE)})});
@@ -276,15 +266,13 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     assert.deepEqual(await account(lastSession),invited);
     assert.equal((await training(invitedTool)).status,401);
     assert.equal((await upload()).status,401);
-    assert.equal((await post('/api/ai-key/rotate',{},lastSession)).status,403);
     assert.equal((await fetch(base+'/api/history',{headers:{cookie:lastSession}})).status,200);
-    assert.equal((await prepare(lastSession)).status,403);
-    const keyStatus=()=>fetch(base+'/api/ai-key',{headers:{cookie:lastSession}}).then(response=>response.json());
-    assert.equal((await keyStatus()).canIssue,false);
-    const revoked=await fetch(base+'/api/ai-key',{method:'DELETE',headers:{Origin:origin,cookie:lastSession}});
+    assert.equal((await post('/api/personal-keys',{name:'过期'},lastSession)).status,403);
+    assert.equal((await post('/api/personal-keys/'+original.id+'/copy',{},lastSession)).status,403);
+    assert.equal((await keyStatus(lastSession)).canIssue,false);
+    const revoked=await fetch(base+'/api/personal-keys/'+original.id,{method:'DELETE',headers:{Origin:origin,cookie:lastSession}});
     assert.equal(revoked.status,200);
-    assert.equal((await keyStatus()).key,null);
-    assert.equal((await prepare(lastSession)).status,403);
+    assert.deepEqual((await keyStatus(lastSession)).keys,[]);
   } finally {
     if (web && web.exitCode===null && web.signalCode===null) {web.kill('SIGTERM');await once(web,'exit');}
     if (provider.listening) await new Promise(resolve=>provider.close(resolve));
