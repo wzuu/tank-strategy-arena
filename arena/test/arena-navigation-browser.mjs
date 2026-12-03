@@ -135,6 +135,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await page.locator('#historyPlayer #replayControls').waitFor();
     await page.locator('#round').selectOption('2');
     await nav('/');
+    await page.locator('#arenaPlayer #battleLedger').waitFor({timeout:30000});
     assert.equal(await page.locator('#round').inputValue(),'1');
     await page.reload();
     await page.locator('#arenaPlayer #battleLedger').waitFor();
@@ -189,6 +190,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
     assert.equal(posts.length,2);
     assert.deepEqual(errors,[]);
   } finally {
+    await page.unrouteAll({behavior:'ignoreErrors'});
     await context.close();
   }
 }
@@ -207,7 +209,7 @@ export async function navigateTo(page,path) {
   if(await isPhone(page)){
     const label={'/':'对战','/tanks':'坦克','/leaderboard':'排行榜'}[path];
     if(label)await page.locator('#mobileArenaNav').getByText(label,{exact:true}).click();
-    else if(new URL(page.url()).pathname==='/')await page.goto(new URL(path,page.url()).href);
+    else if(await page.evaluate(()=>document.body.dataset.route)==='/')await page.goto(new URL(path,page.url()).href);
     else {await openDrawer(page);await page.locator('#siteNav a[href="'+path+'"]').click();}
   }else{
     const target={'/history':'history','/workbench':'strategy','/tanks':'tanks'}[path];

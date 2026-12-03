@@ -69,7 +69,7 @@ export async function testPointsDisplay(browser,origin) {
       await page.locator('#filesTab').waitFor();
       await nav('/');
       if(viewport.width>=960)await page.locator('#launch').waitFor();
-      else await page.locator('#queue:enabled').waitFor();
+      else await page.locator('#queue:visible:enabled, #mobileRankButton:visible:enabled, #mobileRankButtonFallback:visible:enabled').waitFor();
       await nav('/history');
       for (const [index,match] of matches.entries()) {
         const card=await chooseRecord(page,page.locator('#history .record-choice').nth(index));

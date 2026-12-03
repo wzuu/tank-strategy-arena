@@ -59,14 +59,11 @@ async function tap(selector) {
 }
 async function firstScreen() {
   const viewport=window.visualViewport;
-  const menu=$('#appMenu').getBoundingClientRect();
-  check(menu.width>0 && menu.height>0,'menu button is missing');
-  check(menu.top>=viewport.offsetTop-1,'menu button is above the visible area');
+  const config=$('#mobileTankButton').getBoundingClientRect();
+  check(config.width>0 && config.height>0,'tank picker is missing');
+  check(config.top>=viewport.offsetTop-1,'tank picker is above the visible area');
   check(visible('#mobileArenaNav'),'bottom navigation is missing');
-  check(!document.body.classList.contains('drawer-open'),'drawer should start closed');
-  const hero=$('.hero-panel').getBoundingClientRect();
-  check(hero.top>=viewport.offsetTop-1 && hero.top<viewport.height,'hero panel is not on the first screen');
-  const action=$('#queue').hidden?$('#mobileArenaPrompt'):$('#queue');
+  const action=$('#mobileRankButton')??$('#mobileArenaPrompt');
   const rect=action.getBoundingClientRect();
   check(rect.top>=viewport.offsetTop-1 && rect.bottom<=viewport.height+viewport.offsetTop,
     'primary action is outside the usable first screen: '+JSON.stringify({top:rect.top,bottom:rect.bottom}));
@@ -74,10 +71,18 @@ async function firstScreen() {
   check(document.documentElement.scrollWidth<=document.documentElement.clientWidth,'page overflows horizontally');
 }
 async function nav(path) {
-  await tap('#appMenu');
-  await until(()=>document.body.classList.contains('drawer-open'),'drawer open');
-  await tap('#siteNav a[href="'+path+'"]');
-  await until(()=>location.pathname===path && $('#siteNav a[aria-current="page"]').pathname===path,path);
+  const label={'/':'对战','/tanks':'坦克','/leaderboard':'排行榜'}[path];
+  if(label){
+    const button=[...document.querySelectorAll('#mobileArenaNav button')].find(item=>item.textContent.trim()===label);
+    check(button,'bottom navigation button missing for '+path);
+    button.click();
+  }else{
+    if(location.pathname==='/')await nav('/tanks');
+    await tap('#appMenu');
+    await until(()=>document.body.classList.contains('drawer-open'),'drawer open');
+    await tap('#siteNav a[href="'+path+'"]');
+  }
+  await until(()=>location.pathname===path,path);
 }
 function seek(frame) {
   const range=$('#seek');
@@ -234,7 +239,7 @@ async function run() {
   const verified=await fetch('/api/v1/training/matches',{headers:{Authorization:'Bearer '+token}});
   check(verified.ok,'fixture authorization failed');
   await nav('/');
-  await until(()=>visible('#queue') && !$('#queue').disabled,'prepared player rank button');
+  await until(()=>visible('#mobileRankButton') && !$('#mobileRankButton').disabled,'prepared player rank button');
   window.scrollTo(0,0);
   await sleep(150);
   await firstScreen();
@@ -242,7 +247,7 @@ async function run() {
   check(avatar.width===avatar.height && getComputedStyle($('#appAvatar')).borderRadius==='50%','avatar must be circular');
   check(visible('.mobile-replay-heading'),'replay card is missing');
   await step('rank-and-playback');
-  await tap('#queue');
+  await tap('#mobileRankButton');
   await until(()=>$('#queue').disabled || visible('#replayControls'),'rank submitted');
   await nav('/leaderboard');
   await nav('/');

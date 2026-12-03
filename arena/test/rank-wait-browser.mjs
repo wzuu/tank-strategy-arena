@@ -73,7 +73,7 @@ export async function testRankWaitBrowser(browser,origin) {
     });
     try {
       await page.goto(origin+'/battle');
-      await page.locator('#queue:enabled').waitFor();
+      await page.locator('#queue:visible:enabled, #mobileRankButton:visible:enabled, #mobileRankButtonFallback:visible:enabled').waitFor();
       if(viewport.width<960){assert.equal(await page.locator('#arenaPlayer').isVisible(),true);assert.equal(await page.locator('#matchDetails').isVisible(),false);}
       await page.locator('#queue:visible, #mobileRankButton:visible, #mobileRankButtonFallback:visible').click();
       await page.getByRole('button',{name:'正在准备对战',exact:true}).waitFor();
