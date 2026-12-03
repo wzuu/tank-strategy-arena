@@ -4,8 +4,8 @@ import {randomInt,randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {createGunzip} from 'node:zlib';
-import {ENGINE_VERSION,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
-import {COMPATIBLE_RULE_VERSIONS,RULE_VERSION} from './strategy-spec.mjs';
+import {podiumEngine,ENGINE_VERSION,PRE_WORLD_ENGINE,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
+import {usesWorldState,COMPATIBLE_RULE_VERSIONS,RULE_VERSION} from './strategy-spec.mjs';
 import {simulate} from './simulation.mjs';
 import {doubaoOpponent,findSystemOpponent,rankedSystemOpponents} from './system-opponents.mjs';
 import {transaction,inTransaction} from './db.mjs';
@@ -104,13 +104,13 @@ function metadata(row) {
   }
   if(trio){
     const final=trioResult(row.summaries);
-    if(row.engine_version===ENGINE_VERSION){
+    if(podiumEngine(row.engine_version)){
       stats.matchScore=final.scores[0];stats.scoreSixths=Math.round(final.scores[0]*6);
       if(row.status==='completed'){stats.matchPlaces=final.places;stats.matchScores=final.scores;}
     }else stats.netScore=final.scores[0];
   }
   return {id:row.id,status:row.status,...(row.sweep_id?{sweepId:row.sweep_id,candidateId:row.candidate_label}:{}),candidateDigest:row.candidate_digest,opponent:row.opponent,ruleVersion:row.rule_version,
-    ...(trio?{scoringVersion:row.summaries[0]?.scoringVersion??(row.engine_version===ENGINE_VERSION?PODIUM:'trio-net-v1')} : {}),
+    ...(trio?{scoringVersion:row.summaries[0]?.scoringVersion??(podiumEngine(row.engine_version)?PODIUM:'trio-net-v1')} : {}),
     engineVersion:row.engine_version,plan:row.plan,rounds:row.summaries,stats,queuedAt:row.queued_at,completedAt:row.completed_at};
 }
 
@@ -159,15 +159,16 @@ export async function createSimulation(db,user,body,sweep=false) {
       const {rows:[previous]}=await client.query(`SELECT opponent,opponent_strategy,plan,engine_version,rule_version,colors,self_strategy_id FROM simulations
         WHERE id=$1 AND user_id=$2`,[config.compareTo,user]);
       if (!previous) throw recordMissing();
-      if (![ENGINE_VERSION,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION].includes(previous.engine_version) || previous.rule_version!==RULE_VERSION) {
+      if (![ENGINE_VERSION,PRE_WORLD_ENGINE,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION].includes(previous.engine_version) || previous.rule_version!==RULE_VERSION) {
         throw new HttpError(409,'旧批次使用不同规则或引擎，不能直接对照。');
       }
-      if(![ENGINE_VERSION,LAST_NET_ENGINE].includes(previous.engine_version) && candidates.some(c=>JSON.parse(c.strategy).rules.some(rule=>
+      if(![ENGINE_VERSION,PRE_WORLD_ENGINE,LAST_NET_ENGINE].includes(previous.engine_version) && candidates.some(c=>JSON.parse(c.strategy).rules.some(rule=>
         rule.when.some(c=>['ownCaptureMs','enemyCaptureMs'].includes(c.field) && c.value>5000)))){
         throw new HttpError(409,'旧批次使用累计 5 秒的据点规则，无法使用超过 5000 毫秒的占点条件。');
       }
       for(const c of candidates){
         const proposed=JSON.parse(c.strategy);
+        if(previous.engine_version!==ENGINE_VERSION && usesWorldState(proposed))throw new HttpError(409,'旧引擎不支持全局状态或新动作，请在当前引擎建立对照基线。');
         if([PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION].includes(previous.engine_version)){
           const actions=[proposed.fallback,...proposed.rules.map(r=>r.do)];
           if(actions.some(a=>a.moveTarget || a.aimTarget) || proposed.rules.some(r=>r.when.some(c=>c.target)))throw new HttpError(409,'旧引擎不支持显式选择对手。');

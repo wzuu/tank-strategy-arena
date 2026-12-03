@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import Ajv2020 from 'ajv/dist/2020.js';
 import standaloneCode from 'ajv/dist/standalone/index.js';
+import {buildShotPreview} from './build-shot-preview.mjs';
 import {addDuelReplayEvents} from './duel-replay-v2.mjs';
 import {addReplayEventCapture} from './build-replay-events.mjs';
 import {GAME_RULES,LIMITS,SCHEMA,RULE_VERSION} from './strategy-spec.mjs';
@@ -32,7 +33,7 @@ editFunction('evaluateActionSafety', 'evaluateDodgeReaction', text => text
   .replace('wallMargin, tti,', 'wallMargin, tti, firstImpact,'));
 editFunction('spawnPowerup', 'updateTankAI', text => text.replace('rot: (Math.random()', 'rot: (arenaRandom()'));
 
-const adapter=(await Promise.all(['./arena-map.js','./arena-grid.js','./arena-decisions.js','./engine-adapter.js'].map(readSource))).join('\n');
+const adapter=(await Promise.all(['./arena-map.js','./arena-grid.js','./arena-decisions.js','./game-state-fields.js','./engine-adapter.js'].map(readSource))).join('\n');
 const legacy=await readSource('./engine-v1.js');
 const spec=await readSource('./strategy-spec.mjs');
 const globals="const window = globalThis;\nlet arenaRandom = Math.random;\n";
@@ -71,7 +72,8 @@ const fingerprintLimits={...LIMITS,rules:24};
 const fingerprintSchema=structuredClone(SCHEMA);
 for (const branch of [fingerprintSchema.then,fingerprintSchema.else])
   branch.properties.rules.maxItems=fingerprintLimits.rules;
-const physicsHash=createHash('sha256').update(engine.replaceAll('\r\n','\n')).update(JSON.stringify([GAME_RULES,fingerprintLimits,fingerprintSchema])).digest('hex');
+const preview=buildShotPreview(core);
+const physicsHash=createHash('sha256').update(engine.replaceAll('\r\n','\n')).update(preview).update(JSON.stringify([GAME_RULES,fingerprintLimits,fingerprintSchema])).digest('hex');
 const version=physicsHash==='7e519880edadd062f982e6e75841cef35c57bb60b422cdc13ea8ba2bf9118886'
   ? '63f038a4ce248490caaab827' : physicsHash.slice(0,24);
 const ajv = new Ajv2020({strict: true, allErrors: false, ownProperties: true, code: {source: true, esm: true}});
@@ -90,7 +92,7 @@ await Promise.all([
     bundle:true,format:'esm',minify:true,define:{'process.env.NODE_ENV':'"production"'}
   }),
   copyFile(fileURLToPath(import.meta.resolve('glisse/styles.css')),new URL('glisse.css',assets)),
-  writeFile(new URL('engine.mjs', assets), addReplayEventCapture(engine,await readSource('./training-observer.js')+'\n'+await readSource('./replay-event-capture.js'))),
+  writeFile(new URL('engine.mjs', assets), addReplayEventCapture(engine,await readSource('./training-observer.js')+'\n'+await readSource('./replay-event-capture.js'))+'\n'+preview),
   writeFile(new URL('engine-duel-v2.mjs',assets),addDuelReplayEvents(duelEngine)),
   writeFile(new URL('engine-v1.mjs', assets), frozenCore+legacy+'\nexport {simulateRound};\n'),
   writeFile(new URL('strategy-spec.mjs', assets), spec),
@@ -110,5 +112,5 @@ export function validate(data) {
 }
 export default validate;
 `),
-  writeFile(new URL('release.mjs', assets), `export const ENGINE_VERSION = '${version}';\nexport const SEASON = '${RULE_VERSION}-${version}';\nexport const LAST_NET_ENGINE='d9d1cee042036c62bff59717';\nexport const PRE_HONOR_ENGINE_VERSION='68068ee5c24bbccdb4561c54';\nexport const CONNECTED_STREET_ENGINE_VERSION='f6d720e9e47f1d8488a1db6a';\nexport const PREVIOUS_TRIO_ENGINE_VERSION='37c573edd9fc850102d542e4';\nexport const PREVIOUS_DUEL_ENGINE_VERSION='82d26eee2b3a8aad874f550b';\nexport const PREVIOUS_V2_ENGINE_VERSION='63f038a4ce248490caaab827';\nexport const PREVIOUS_ENGINE_VERSIONS=['925de089f6823ef19240a78b','a62cbeabeaf8531119f99d4e'];\n`)
+  writeFile(new URL('release.mjs', assets), `export const ENGINE_VERSION = '${version}';\nexport const SEASON = '${RULE_VERSION}-${version}';\nexport const PRE_WORLD_ENGINE='f008c0802ba38441691acdfb';\nexport const podiumEngine=id=>id===ENGINE_VERSION || id===PRE_WORLD_ENGINE;\nexport const LAST_NET_ENGINE='d9d1cee042036c62bff59717';\nexport const PRE_HONOR_ENGINE_VERSION='68068ee5c24bbccdb4561c54';\nexport const CONNECTED_STREET_ENGINE_VERSION='f6d720e9e47f1d8488a1db6a';\nexport const PREVIOUS_TRIO_ENGINE_VERSION='37c573edd9fc850102d542e4';\nexport const PREVIOUS_DUEL_ENGINE_VERSION='82d26eee2b3a8aad874f550b';\nexport const PREVIOUS_V2_ENGINE_VERSION='63f038a4ce248490caaab827';\nexport const PREVIOUS_ENGINE_VERSIONS=['925de089f6823ef19240a78b','a62cbeabeaf8531119f99d4e'];\n`)
 ]);

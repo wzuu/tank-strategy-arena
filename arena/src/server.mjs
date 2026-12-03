@@ -125,7 +125,7 @@ async function route(req,res) {
     await pool.query('SELECT 1');
     return json(res,{ok:true,engine:ENGINE_VERSION});
   }
-  if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,scoringVersion:PODIUM,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,text:RULE_TEXT,prompt:AI_PROMPT,example:EXAMPLE,schema:publishedSchema});
+  if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,engineVersion:ENGINE_VERSION,scoringVersion:PODIUM,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,text:RULE_TEXT,prompt:AI_PROMPT,example:EXAMPLE,schema:publishedSchema});
   if(method==='GET' && path==='/strategy-prompt'){
     res.setHeader('Content-Type','text/plain; charset=utf-8');res.setHeader('Cache-Control','no-cache');
     return res.end('提示词修订 '+digest(AI_PROMPT).slice(0,12)+' · 当前三人排位 · 可接受 '+COMPATIBLE_RULE_VERSIONS.join('、')+'。以下 JSON 输出要求适用于策略文件的 source。使用工具后向玩家报告文件名、改动和依据。默认选择最近的存活敌方。生成或修改具名策略文件前，按打法选择进攻型、防守型或均衡型。用本人对局的 strategyRef.fileId 与 revisionId 定位文件，引用回放局次与时间说明修改依据。既有策略的实战效果需由对局确认。\n\n'+AI_PROMPT+'\n当前规则 '+config.publicOrigin.origin+'/api/rules。每次生成或优化前重新读取本页。仅在玩家委托下修改指定文件，参考风格、实际参赛版本和本人回放；缺少实战时如实说明。');

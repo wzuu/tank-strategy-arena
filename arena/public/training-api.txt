@@ -205,3 +205,5 @@ POST /api/v1/simulations/dry-run 使用同一凭据，传普通试跑正文，ro
 本地复现：检出与服务器相应的项目版本，在 arena 目录运行 npm ci、npm run build。准备 plan.json，例如
 {"candidates":["src/doubao2.1.json","src/muse1.3.json"],"systemIds":["grok4.7-v1","deepseek4.1flash-v1"],"seed":216,"rounds":500,"workers":2}
 运行 npm run train:local -- plan.json results.json。每个候选从相同 seed 开始逐局递增，默认每局轮换出生位。上例本地运行 1000 局。可用 spawnOrder:[1,2,0] 固定出生位；单候选、单局可加 "trace":true 导出逐 tick 诊断。核对 engineVersion、两个基准版本及顺序、种子和出生位之后，再和线上结果比对。本地筛选不改变出战配置。
+
+v2 场景感知：GET /api/rules 返回 engineVersion、字段范围与选择器、动作及示例。生成策略前重新读取 /strategy-prompt。支持按槽位读坦克、按距离读多发子弹、访问墙格与道具、选定格子或闪避方向，并区分 0.42 秒与 1.2 秒风险。shotOutcome=windowEnd 表示预览到截止仍未确定，unavailable 表示本次无法预览。本人 dry-run 的 analysis.inputs[].conditionValues 按规则/条件位置给出观测值。使用新能力前先在当前引擎做基线，再用 compareTo 复用地图、出生位、对手和引擎。旧批次可复跑原策略，无法用于新字段的对照。

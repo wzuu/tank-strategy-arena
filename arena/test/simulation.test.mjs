@@ -11,7 +11,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import EmbeddedPostgres from 'embedded-postgres';
 import {stopLocalDatabase} from '../src/stop-local-database.mjs';
 import pg from 'pg';
-import {ENGINE_VERSION,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,PRE_WORLD_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
 import {ACTIVE_SEASON} from '../src/ranking-mode.mjs';
 import {simulateRound as simulateDuel} from '../public/generated/engine-duel-v2.mjs';
 import {simulateRound} from '../public/generated/engine.mjs';
@@ -29,7 +29,7 @@ async function freePort() {
   return port;
 }
 
-test('private background trials pin opponents, seeds, spawns and candidate-only reviews', {timeout:120000},async t=>{
+test('private background trials pin opponents, seeds, spawns and candidate-only reviews', {timeout:process.env.ARENA_WORLD_BENCH?1200000:120000},async t=>{
   const directory=await mkdtemp(join(tmpdir(),'tank-trial-'));
   const httpSocket=createServer().listen(0,'127.0.0.1');
   await once(httpSocket,'listening');
@@ -88,6 +88,12 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     const rules=await (await fetch(origin+'/api/rules')).json();
     assert.ok(rules.example.rules.some(rule=>rule.do.move==='capture'));
     const source=JSON.stringify(rules.example),initial=await countState();
+    if(process.env.ARENA_WORLD_BENCH==='1'){
+      const {worldStateBenchmark}=await import('./world-state-benchmark.mjs');
+      await worldStateBenchmark(body=>expect(call(a.token,'',body),202),id=>expect(call(a.token,'/'+id),200),
+        ()=>processSimulationRound(worker));
+      return;
+    }
     await t.test('strategy rule cap agrees across documentation, validation and background trials',async()=>{
       const {token}=await account();
       const guide=await (await fetch(origin+'/training-api')).text();
@@ -183,7 +189,7 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     for (const _ of again.plan) assert.equal(await processSimulationRound(worker),true);
     assert.deepEqual((await expect(call(a.token,'/'+again.id+'/replay'),200)).replay,full.replay);
     // Every archived trio runner accepted by the queue must also support compareTo.
-    for(const engine of [PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION]) {
+    for(const engine of [PRE_WORLD_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION]) {
       await admin.query("DELETE FROM limits WHERE bucket LIKE 'simulation-submit:%'");
       const archived=await expect(call(a.token,'',{source,seeds:[33]}),202);
       await admin.query('UPDATE simulations SET engine_version=$2 WHERE id=$1',[archived.id,engine]);
@@ -191,6 +197,11 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
       const paired=await expect(call(a.token,'',{source,compareTo:archived.id}),202);
       assert.equal(paired.engineVersion,engine);
       await processSimulationRound(worker);
+      if(engine===PRE_WORLD_ENGINE){
+        const unsupported={...EXAMPLE,fallback:{move:'toCell',cell:4,shoot:'never'}};
+        const failure=await expect(call(a.token,'',{source:JSON.stringify(unsupported),compareTo:archived.id}),409);
+        assert.match(JSON.stringify(failure),/当前引擎建立对照基线/);
+      }
       assert.deepEqual((await expect(call(a.token,'/'+paired.id+'/replay'),200)).replay,
         (await expect(call(a.token,'/'+archived.id+'/replay'),200)).replay);
     }
@@ -302,6 +313,9 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
       assert.equal(catalog.opponents.length,4);
       const systemIds=catalog.opponents.slice(-2).map(o=>o.id),order=[1,2,0],seed=216;
       const config={opponent:{type:'system',systemIds},seeds:[seed],spawnOrder:[order]};
+      const observed={...EXAMPLE,rules:[{when:[{field:'physicsTick',op:'lte',value:20},{field:'cellWallLeft',cell:0,op:'eq',value:true}],
+        do:{move:'toCell',cell:10,shoot:'never'}},...EXAMPLE.rules]};
+      const source=JSON.stringify(observed);
       const spec={...config,candidates:['one','two','three'].map(id=>({id,source})),requestId:randomUUID()};
       const dryBody={...config,source,requestId:randomUUID()};
       const dry=await expect(call(user.token,'/dry-run',dryBody),200);
@@ -311,7 +325,8 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
       assert.equal(dry.round.trainingReports,undefined);
       assert.deepEqual(await expect(call(user.token,'/dry-run',dryBody),200),dry);
       await expect(call(user.token,'/dry-run',{source,opponent:{type:'system',systemIds:[systemIds[0],systemIds[0]]}}),422);
-      const local=simulateRound([EXAMPLE,...systemIds.map(id=>findSystemOpponent(id).strategy)].map((strategy,slot)=>({slot,strategy})),seed,order);
+      assert.deepEqual(dry.analysis.inputs[0].conditionValues[0],[1,true]);
+      const local=simulateRound([observed,...systemIds.map(id=>findSystemOpponent(id).strategy)].map((strategy,slot)=>({slot,strategy})),seed,order);
       assert.deepEqual([dry.round.places,dry.round.durationTicks,dry.round.events],[local.places,local.durationTicks,local.events]);
       const group=await expect(call(user.token,'/sweep',spec),202);
       assert.equal((await expect(call(user.token,'/sweep',spec),202)).id,group.id);

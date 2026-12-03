@@ -14,10 +14,16 @@ function resolveTarget(tank,players,selector='nearest') {
   return nearest;
 }
 
+function readCondition(condition,signals,targetSignals){
+  const {field,target,powerup}=condition;
+  const source=target?targetSignals(target):signals;
+  if(Object.hasOwn(arenaSpec.WORLD_FIELDS,field))return source?.world?.(condition);
+  return powerup?source?.items?.[powerup]?.[field]:source?.[field];
+}
 function evaluateStrategy(strategy,signals,targetSignals,available) {
-  return strategy.rules.findIndex(({when,do:action})=>available(action,when) && when.every(({field,op,value,powerup,target})=>{
-    const source=target?targetSignals(target):signals;
-    const actual=powerup?source?.items?.[powerup]?.[field]:source?.[field];
+  return strategy.rules.findIndex(({when,do:action})=>available(action,when) && when.every(condition=>{
+    const {op,value}=condition;
+    const actual=readCondition(condition,signals,targetSignals);
     if(actual==null) return false;
     return op==='eq'?actual===value:op==='lte'?actual<=value:actual>=value;
   }));
@@ -195,5 +201,6 @@ function gameSignals(tank,enemy,memory,tick,stationary,look=memory) {
     ownCaptureMs:elapsedMs(captureTicks[tank.id]),enemyCaptureMs:elapsedMs(captureTicks[enemy.id]),
     objectiveEtaMs:active?eta(tank,from,objectiveId):null,enemyObjectiveEtaMs:active?eta(enemy,to,objectiveId):null
   });
+  if(memory.world)signals.world=condition=>worldValue(condition,tank,enemy,memory,context,look,tick);
   return {signals,nearest,context};
 }

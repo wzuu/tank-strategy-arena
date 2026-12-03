@@ -60,18 +60,25 @@ function rankedAction(tank, dt) {
     if(item){command=navigateTo(tank,item);memory.goal=item;}
   }
   if(move==='evade') {
-    const score=action=>{
-      const v=evaluateDodgeReaction(tank,action.move,action.turn);
-      return -v.threat*200-(v.hitsWall?35:0)-(v.hitsTank?20:0)+Math.min(v.minTimeClearance,50)+Math.min(v.travel,30)*.2;
-    };
-    command={move:0,turn:0};
-    let best=score(command);
-    for(const candidate of CANDIDATE_ACTIONS) {
-      const value=score(candidate);
-      if(value>best){command=candidate;best=value;}
+    const incoming=action.evadeDirection && action.evadeDirection!=='safest' ? orderedBullets(tank,memory,tick)[action.bulletIndex??0]:null;
+    if(incoming){
+      const side=action.evadeDirection==='left'?-1:1;
+      const direction=Math.atan2(incoming.vy,incoming.vx)+side*Math.PI/2;
+      command=aimAt(tank,{x:tank.x+Math.cos(direction)*100,y:tank.y+Math.sin(direction)*100});
+    }else{
+      const score=candidate=>{
+        const v=action.evadeDirection==='safest'?evaluateActionSafety(tank,candidate.move,candidate.turn,1.2,false):evaluateDodgeReaction(tank,candidate.move,candidate.turn);
+        return -v.threat*200-(v.hitsWall?35:0)-(v.hitsTank?20:0)+Math.min(v.minTimeClearance,50)+Math.min(v.travel,30)*.2;
+      };
+      command={move:0,turn:0};
+      let best=score(command);
+      for(const candidate of CANDIDATE_ACTIONS) {
+        const value=score(candidate);
+        if(value>best){command=candidate;best=value;}
+      }
     }
   }
-  let movePoint=null;
+  let movePoint=move==='toCell'?center(action.cell):null;
   if(move==='flank') movePoint=center(context.flank);
   if(move==='cover' && context.cover!==null) movePoint=center(context.cover);
   if(move==='junction' && context.junction!==null) movePoint=center(context.junction);
@@ -144,9 +151,9 @@ function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,con
     const fields=new Set(strategy.rules.flatMap(rule=>rule.when.map(c=>c.field)));
     const actions=[...strategy.rules.map(r=>r.do),strategy.fallback];
     const seekBounce=actions.some(a=>a.move==='seekBounce');
-    const needsBounce=seekBounce || actions.some(a=>a.aim==='bounce') || fields.has('bounceShot') || fields.has('shotOpportunity');
+    const needsBounce=seekBounce || actions.some(a=>a.aim==='bounce') || strategy.rules.some(r=>r.when.some(c=>c.shotAim==='bounce')) || fields.has('bounceShot') || fields.has('shotOpportunity');
     const tank=gameState.tanks.find(t=>t.id===slot);
-    return {strategy,looks:[],legacy:strategy.version==='tank-ranked-v1',needsBounce,seekBounce,
+    return {strategy,world:arenaSpec.usesWorldState(strategy),looks:[],legacy:strategy.version==='tank-ranked-v1',needsBounce,seekBounce,
       typedItems:strategy.rules.some(r=>r.when.some(c=>c.powerup)),
       shootingFields:fields.has('directShot') || fields.has('shotOpportunity'),
       needsRisk:['forwardRisk','reverseRisk','holdRisk'].some(key=>fields.has(key)),
@@ -161,10 +168,13 @@ function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,con
     laserOwners:gameState.lasers.map(l=>l.ownerId),
     lasers:gameState.lasers.map(l=>l.points.map(p=>[p.x,p.y]))
   });
+  const measureMotion=roundMemory.some(m=>m.world);
   const frames=[snapshot()];
   let result;
   for(let tick=1;tick<=arenaSpec.LIMITS.roundSeconds*60;tick++) {
+    if(measureMotion)for(const t of gameState.tanks){t.beforeX=t.x;t.beforeY=t.y;}
     stepPhysics(FIXED_DT);
+    if(measureMotion)for(const t of gameState.tanks){t.velocityX=(t.x-t.beforeX)/FIXED_DT;t.velocityY=(t.y-t.beforeY)/FIXED_DT;}
     for(const tank of gameState.tanks) if(!tank.alive && eliminated[tank.id]===null) eliminated[tank.id]=tick;
     result=advanceObjective(tick,roundGrid.objective,captureTicks,gameState.tanks);
     if(result || tick%(60/arenaSpec.LIMITS.replayHz)===0) frames.push(snapshot());

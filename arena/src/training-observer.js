@@ -31,7 +31,9 @@ function observeTrainingDecision(report,tank,memory,tick,signals,stationary,avai
     if(full){
       const nearest=target(),look=(memory.trainingLooks??=[])[nearest.id]??={};
       const measured=gameSignals(tank,nearest,{...memory,legacy:false,typedItems:true,shootingFields:true,needsBounce:true,needsRisk:false},tick,stationary,look).signals;
-      report.inputs.push({tick,rule,matching,reason,...measured,forwardRisk:risks[0],holdRisk:risks[1],reverseRisk:risks[2]});
+      const observed=memory.world?memory.strategy.rules.map(r=>r.when.map(c=>readCondition(c,signals,signalsFor)??null)):undefined;
+      delete measured.world;
+      report.inputs.push({tick,rule,matching,reason,conditionValues:observed,...measured,forwardRisk:risks[0],holdRisk:risks[1],reverseRisk:risks[2]});
     }
   }
 }
