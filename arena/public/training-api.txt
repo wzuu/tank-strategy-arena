@@ -130,7 +130,7 @@ rounds 含每局的 seed、spawnOrder（按出生位列出参赛槽位）、plac
 
   GET /api/v1/training/matches/{id}/replay
 
-成功响应是 UTF-8 JSON 附件。根对象含 formatVersion、match（上述同一场元数据）、replay（version、players、rounds）。每局保存 winner、durationTicks、地图尺寸、墙及 frames；支持据点的新版回放另有 outcome、objective 和逐帧 capture。当前排位、模拟和试跑在第 30 秒开放资源点，连续独占每满 1 秒得 1 点，争夺或离点舍弃本段尾数，15 点获胜。新版 objective.honorTarget 为目标点数，帧 honor 按固定槽位给出整数点数，capture 以物理 tick 计入本段尾数；旧回放沿用保存的据点规则。决策可用时 replay.review 含本人 slot、strategyId、digest 及按局排列的 {round,events}。事件以 tick 标时，含 rule（从 0 起的规则号，null 代表 fallback）、move、aim、shoot、fireReason、switchReason。可用它们分析未开火或动作切换的原因。新回放的每局还可带 sounds 数组，每项用 tick（每秒 60 tick）标出 fire、bounce、impact、explosion 或 pickup；开火和拾取事件可带 weapon。网页和视频在特效慢放时同步播放这些音效。缺少声音记录的旧回放仅从画面推断可辨认的事件。旧回放缺少决策时仍可播放。用 match.id 去重、match.ruleVersion 和 match.engineVersion 识别版本。
+成功响应是 UTF-8 JSON 附件。根对象含 formatVersion、match（上述同一场元数据）、replay（version、players、rounds）。每局保存 winner、durationTicks、地图尺寸、墙及 frames；支持据点的新版回放另有 outcome、objective 和逐帧 capture。当前排位、模拟和试跑在第 30 秒开放资源点，连续独占每满 1 秒得 1 点，争夺或离点舍弃本段尾数，15 点获胜。新版 objective.honorTarget 为目标点数，帧 honor 按固定槽位给出整数点数，capture 以物理 tick 计入本段尾数；旧回放沿用保存的据点规则。决策可用时 replay.review 含本人 slot、strategyId、digest 及按局排列的 {round,events}。事件以 tick 标时，含 rule（从 0 起的规则号，null 代表 fallback）、move、aim、shoot、fireReason、switchReason。可用它们分析未开火或动作切换的原因。回放 events 中 kill 表示击毁对手，selfDestruct 表示自己的反弹炮弹击毁本车（killer 与 victim 相同），两者分别统计。新回放的每局还可带 sounds 数组，每项用 tick（每秒 60 tick）标出 fire、bounce、impact、explosion 或 pickup；开火和拾取事件可带 weapon。网页和视频在特效慢放时同步播放这些音效。缺少声音记录的旧回放仅从画面推断可辨认的事件。旧回放缺少决策时仍可播放。用 match.id 去重、match.ruleVersion 和 match.engineVersion 识别版本。
 
 3. 分页和增量下载示例（Python 3 标准库）
 

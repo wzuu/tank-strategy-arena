@@ -145,7 +145,7 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
     ctx.lineWidth=3;
     ctx.stroke();
   }
-  paintReplayEffect(ctx,round,frame,effect);
+  paintReplayEffect(ctx,round,frame,effect,players);
   ctx.restore();
 }
 

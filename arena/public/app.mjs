@@ -12,7 +12,7 @@ import {viewerOrder,trioResult,displayScore} from './trio-score.mjs';
 import {initScoreboard,clockTime,lockedVersion,recordButton,recordReport,rankedLabel,rankingChange,roundLines} from './match-view.mjs';
 import {initAiWorkflow,openPromptTask} from './ai-workflow.mjs';
 import {initHistoryStats} from './history-stats.mjs';
-import {createReplayTimeline} from './replay-effects.mjs';
+import {createReplayTimeline,replayEffectLabel} from './replay-effects.mjs';
 import {createReplayAudio} from './replay-audio.mjs';
 
 const $ = id => document.getElementById(id);
@@ -861,7 +861,7 @@ function draw() {
   text('clock',clockTime(frame.tick));
   if (!state.clip) return;
   const first=clipMatch?.slot ?? 0,order=viewerOrder(clip.players.length,first);
-  const caption=clipLabel+'  '+order.map(slot=>clip.players[slot]).join(' 对 ')+(effect?' · '+(effect.type==='dodge'?'极限闪避':effect.impact?'击毁':'击杀慢放'):'');
+  const caption=clipLabel+'  '+order.map(slot=>clip.players[slot]).join(' 对 ')+(effect?' · '+replayEffectLabel(effect,clip.players):'');
   if($('replayLabel').textContent!==caption) text('replayLabel',caption);
   const finished=state.frame===round.frames.length-1 && replayMs>=replayTime.durationMs;
   scoreboard.frame(clip,state.round,state.frame,first,finished);
@@ -897,7 +897,7 @@ function start() {
   if (!state.clip || animation) return;
   const round=state.clip.rounds[state.round];
   if ((!director.active || phoneRank()) && replayMs>=replayTime.durationMs) {
-    if(director.active){director.round(state.round,round);director.timing(replayTime,0);liveFinished=false;showChallenge();}
+    if(director.active){director.round(state.round);director.timing(replayTime,0);liveFinished=false;showChallenge();}
     state.frame=0;
     replayMs=0;
     for (const id of ['nextPractice','nextBatchRound','repeatBatch']) $(id).hidden=true;
@@ -932,7 +932,7 @@ function pickRound(index) {
   text('roundLabel','第 '+(index+1)+' / '+(state.clip.total??state.clip.rounds.length)+' 局');
   const round=state.clip.rounds[index];
   replayTime=createReplayTimeline(round);
-  if(director.active){director.round(index,round);director.timing(replayTime,0);}
+  if(director.active){director.round(index);director.timing(replayTime,0);}
   replayAudio.setRound(round);
   replayMs=0;
   $('seek').max=round.frames.length-1;
@@ -1137,7 +1137,7 @@ bind('round','change',e=>{
 },'battleStatus');
 bind('seek','input',e=>{
   stop();
-  if(director.active){director.round(state.round,state.clip.rounds[state.round]);liveFinished=false;showChallenge();}
+  if(director.active){director.round(state.round);liveFinished=false;showChallenge();}
   state.frame=Number(e.target.value);
   const round=state.clip.rounds[state.round];
   replayMs=state.frame===round.frames.length-1?replayTime.durationMs:replayTime.timeAt(round.frames[state.frame].tick);
