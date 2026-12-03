@@ -20,7 +20,8 @@ function rankedRequestId(user,key) {
   const hex=bytes.subarray(0,16).toString('hex');
   return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
 }
-const dailyChallengeLimit=20;
+const dailyPlayerChallengeLimit=360;
+const dailyBotChallengeLimit=20;
 
 async function activeUsage(client,user,botKey=null) {
   const {rows:[usage]}=await client.query(`
@@ -50,7 +51,7 @@ export async function createScheduledBotMatch(client,botKey) {
     WHERE b.season=$1 AND b.bot_key=$2`,[ACTIVE_SEASON,botKey]);
   if (!bot) return null;
   const usage=await activeUsage(client,null,botKey);
-  if (usage.busy || usage.daily>=dailyChallengeLimit) return null;
+  if (usage.busy || usage.daily>=dailyBotChallengeLimit) return null;
   const opponents=await trioOpponents(client,'system:'+botKey,bot.points);
   if (!opponents) return null;
   const id=randomUUID();
@@ -87,7 +88,8 @@ export async function createChallenge(db, user, tank, version, key) {
     if (!challenger) throw new HttpError(404,'找不到适用于当前规则的策略。');
     const usage=await activeUsage(client,user);
     if (usage.busy) throw new HttpError(409,'本账号已有一场待结算的主动排位。');
-    if (usage.daily>=dailyChallengeLimit) throw new HttpError(429,'已达到 24 小时内主动发起 20 场的排位上限。');
+    if (usage.daily>=dailyPlayerChallengeLimit)
+      throw new HttpError(429,`已达到 24 小时内主动发起 ${dailyPlayerChallengeLimit} 场的排位上限。`);
     const {points}=await pointsStanding(client,user);
     const kind=points===null?'qualification':'challenge';
     const opponents=await trioOpponents(client,'player:'+user,points,kind==='qualification');
