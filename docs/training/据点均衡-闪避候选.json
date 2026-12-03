@@ -1,0 +1,112 @@
+{
+  "version": "tank-ranked-v2",
+  "rules": [
+    {
+      "when": [
+        {
+          "field": "incomingImpactMs",
+          "op": "lte",
+          "value": 420
+        }
+      ],
+      "do": {
+        "move": "evade",
+        "aim": "enemy",
+        "shoot": "safe"
+      }
+    },
+    {
+      "when": [
+        {
+          "field": "holdRisk",
+          "op": "gte",
+          "value": 25
+        }
+      ],
+      "do": {
+        "move": "evade",
+        "aim": "enemy",
+        "shoot": "safe"
+      }
+    },
+    {
+      "when": [
+        {
+          "field": "objectiveState",
+          "op": "eq",
+          "value": "own"
+        }
+      ],
+      "do": {
+        "move": "guard",
+        "aim": "enemy",
+        "shoot": "safe"
+      }
+    },
+    {
+      "when": [
+        {
+          "field": "objectiveActive",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "do": {
+        "move": "capture",
+        "aim": "enemy",
+        "shoot": "safe"
+      }
+    },
+    {
+      "when": [
+        {
+          "field": "enemyVisible",
+          "op": "eq",
+          "value": false
+        },
+        {
+          "field": "noProgressMs",
+          "op": "gte",
+          "value": 900
+        }
+      ],
+      "do": {
+        "move": "flank",
+        "aim": "junction",
+        "shoot": "safe",
+        "minDurationMs": 600,
+        "interruptOnThreat": true
+      }
+    },
+    {
+      "when": [
+        {
+          "field": "powerupDistancePx",
+          "op": "lte",
+          "value": 150
+        }
+      ],
+      "do": {
+        "move": "collect",
+        "shoot": "safe"
+      }
+    },
+    {
+      "when": [
+        {
+          "field": "enemyDistancePx",
+          "op": "lte",
+          "value": 75
+        }
+      ],
+      "do": {
+        "move": "retreat",
+        "shoot": "safe"
+      }
+    }
+  ],
+  "fallback": {
+    "move": "pursue",
+    "shoot": "safe"
+  }
+}

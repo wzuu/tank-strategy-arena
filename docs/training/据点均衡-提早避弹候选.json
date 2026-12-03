@@ -1,0 +1,590 @@
+{
+  "rules": [
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "evade",
+        "shoot": "never"
+      },
+      "when": [
+        {
+          "op": "lte",
+          "field": "incomingImpactMs",
+          "value": 420
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "evade",
+        "shoot": "never"
+      },
+      "when": [
+        {
+          "op": "gte",
+          "field": "holdRisk",
+          "value": 52
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "retreat",
+        "shoot": "never"
+      },
+      "when": [
+        {
+          "op": "lte",
+          "field": "incomingImpactMs",
+          "value": 300
+        },
+        {
+          "op": "eq",
+          "field": "deadEnd",
+          "value": true
+        },
+        {
+          "op": "gte",
+          "field": "forwardRisk",
+          "value": 75
+        },
+        {
+          "op": "lte",
+          "field": "reverseRisk",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "evade",
+        "shoot": "never"
+      },
+      "when": [
+        {
+          "op": "lte",
+          "field": "incomingImpactMs",
+          "value": 300
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "contest",
+        "shoot": "never"
+      },
+      "when": [
+        {
+          "op": "eq",
+          "field": "objectiveState",
+          "value": "enemy"
+        },
+        {
+          "op": "gte",
+          "field": "enemyCaptureMs",
+          "value": 12000,
+          "target": "other1"
+        },
+        {
+          "op": "lte",
+          "field": "objectiveEtaMs",
+          "value": 4800
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "contest",
+        "shoot": "never"
+      },
+      "when": [
+        {
+          "op": "eq",
+          "field": "objectiveState",
+          "value": "enemy"
+        },
+        {
+          "op": "gte",
+          "field": "enemyCaptureMs",
+          "value": 12000,
+          "target": "other2"
+        },
+        {
+          "op": "lte",
+          "field": "objectiveEtaMs",
+          "value": 4800
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "guard",
+        "shoot": "safe"
+      },
+      "when": [
+        {
+          "op": "eq",
+          "field": "objectiveState",
+          "value": "own"
+        },
+        {
+          "op": "eq",
+          "field": "weapon",
+          "value": "laser"
+        },
+        {
+          "op": "eq",
+          "field": "directShot",
+          "value": true
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "guard",
+        "shoot": "safe"
+      },
+      "when": [
+        {
+          "op": "eq",
+          "field": "objectiveState",
+          "value": "own"
+        },
+        {
+          "op": "eq",
+          "field": "weapon",
+          "value": "missile"
+        },
+        {
+          "op": "eq",
+          "field": "directShot",
+          "value": true
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "guard",
+        "shoot": "safe"
+      },
+      "when": [
+        {
+          "op": "eq",
+          "field": "objectiveState",
+          "value": "own"
+        },
+        {
+          "op": "eq",
+          "field": "directShot",
+          "value": true
+        },
+        {
+          "op": "lte",
+          "field": "enemyDistancePx",
+          "value": 160
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "guard",
+        "shoot": "never"
+      },
+      "when": [
+        {
+          "op": "eq",
+          "field": "objectiveState",
+          "value": "own"
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "capture",
+        "shoot": "safe"
+      },
+      "when": [
+        {
+          "op": "eq",
+          "field": "objectiveState",
+          "value": "empty"
+        },
+        {
+          "op": "lte",
+          "field": "objectiveEtaMs",
+          "value": 6000
+        },
+        {
+          "op": "eq",
+          "field": "directShot",
+          "value": true
+        },
+        {
+          "op": "lte",
+          "field": "enemyDistancePx",
+          "value": 160
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "capture",
+        "shoot": "never"
+      },
+      "when": [
+        {
+          "op": "eq",
+          "field": "objectiveState",
+          "value": "empty"
+        },
+        {
+          "op": "lte",
+          "field": "objectiveEtaMs",
+          "value": 6000
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "contest",
+        "shoot": "safe"
+      },
+      "when": [
+        {
+          "op": "eq",
+          "field": "objectiveState",
+          "value": "enemy"
+        },
+        {
+          "op": "lte",
+          "field": "objectiveEtaMs",
+          "value": 4200
+        },
+        {
+          "op": "eq",
+          "field": "directShot",
+          "value": true
+        },
+        {
+          "op": "lte",
+          "field": "enemyDistancePx",
+          "value": 160
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "contest",
+        "shoot": "never"
+      },
+      "when": [
+        {
+          "op": "eq",
+          "field": "objectiveState",
+          "value": "enemy"
+        },
+        {
+          "op": "lte",
+          "field": "objectiveEtaMs",
+          "value": 4200
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "contest",
+        "shoot": "safe"
+      },
+      "when": [
+        {
+          "op": "eq",
+          "field": "objectiveState",
+          "value": "contested"
+        },
+        {
+          "op": "lte",
+          "field": "objectiveEtaMs",
+          "value": 3800
+        },
+        {
+          "op": "eq",
+          "field": "directShot",
+          "value": true
+        },
+        {
+          "op": "lte",
+          "field": "enemyDistancePx",
+          "value": 160
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "contest",
+        "shoot": "never"
+      },
+      "when": [
+        {
+          "op": "eq",
+          "field": "objectiveState",
+          "value": "contested"
+        },
+        {
+          "op": "lte",
+          "field": "objectiveEtaMs",
+          "value": 3800
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "junction",
+        "move": "flank",
+        "shoot": "never",
+        "minDurationMs": 360,
+        "interruptOnThreat": true
+      },
+      "when": [
+        {
+          "op": "gte",
+          "field": "noProgressMs",
+          "value": 1100
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "collect",
+        "shoot": "safe",
+        "powerup": "laser"
+      },
+      "when": [
+        {
+          "op": "lte",
+          "field": "powerupEtaMs",
+          "value": 2100,
+          "powerup": "laser"
+        },
+        {
+          "op": "gte",
+          "field": "powerupExpiresMs",
+          "value": 3000,
+          "powerup": "laser"
+        },
+        {
+          "op": "eq",
+          "field": "directShot",
+          "value": true
+        },
+        {
+          "op": "lte",
+          "field": "enemyDistancePx",
+          "value": 160
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "collect",
+        "shoot": "never",
+        "powerup": "laser"
+      },
+      "when": [
+        {
+          "op": "lte",
+          "field": "powerupEtaMs",
+          "value": 2100,
+          "powerup": "laser"
+        },
+        {
+          "op": "gte",
+          "field": "powerupExpiresMs",
+          "value": 3000,
+          "powerup": "laser"
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "collect",
+        "shoot": "safe",
+        "powerup": "missile"
+      },
+      "when": [
+        {
+          "op": "lte",
+          "field": "powerupEtaMs",
+          "value": 2100,
+          "powerup": "missile"
+        },
+        {
+          "op": "gte",
+          "field": "powerupExpiresMs",
+          "value": 3000,
+          "powerup": "missile"
+        },
+        {
+          "op": "eq",
+          "field": "directShot",
+          "value": true
+        },
+        {
+          "op": "lte",
+          "field": "enemyDistancePx",
+          "value": 160
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "collect",
+        "shoot": "never",
+        "powerup": "missile"
+      },
+      "when": [
+        {
+          "op": "lte",
+          "field": "powerupEtaMs",
+          "value": 2100,
+          "powerup": "missile"
+        },
+        {
+          "op": "gte",
+          "field": "powerupExpiresMs",
+          "value": 3000,
+          "powerup": "missile"
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "collect",
+        "shoot": "safe"
+      },
+      "when": [
+        {
+          "op": "lte",
+          "field": "powerupEtaMs",
+          "value": 2100
+        },
+        {
+          "op": "gte",
+          "field": "powerupExpiresMs",
+          "value": 3000
+        },
+        {
+          "op": "eq",
+          "field": "directShot",
+          "value": true
+        },
+        {
+          "op": "lte",
+          "field": "enemyDistancePx",
+          "value": 160
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "collect",
+        "shoot": "never"
+      },
+      "when": [
+        {
+          "op": "lte",
+          "field": "powerupEtaMs",
+          "value": 2100
+        },
+        {
+          "op": "gte",
+          "field": "powerupExpiresMs",
+          "value": 3000
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "junction",
+        "shoot": "safe"
+      },
+      "when": [
+        {
+          "op": "eq",
+          "field": "weapon",
+          "value": "laser"
+        },
+        {
+          "op": "eq",
+          "field": "directShot",
+          "value": true
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "junction",
+        "shoot": "safe"
+      },
+      "when": [
+        {
+          "op": "eq",
+          "field": "weapon",
+          "value": "missile"
+        },
+        {
+          "op": "eq",
+          "field": "directShot",
+          "value": true
+        }
+      ]
+    },
+    {
+      "do": {
+        "aim": "enemy",
+        "move": "junction",
+        "shoot": "safe"
+      },
+      "when": [
+        {
+          "op": "eq",
+          "field": "directShot",
+          "value": true
+        },
+        {
+          "op": "lte",
+          "field": "enemyDistancePx",
+          "value": 160
+        }
+      ]
+    }
+  ],
+  "version": "tank-ranked-v2",
+  "fallback": {
+    "aim": "enemy",
+    "move": "junction",
+    "shoot": "never"
+  }
+}
