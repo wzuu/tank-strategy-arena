@@ -27,4 +27,6 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
-      - run: node --test --test-isolation=none --test-reporter=tap test/integration.test.mjs
+      # The suite closes its resources. Report the test result before
+      # embedded-postgres's process-level exit hook can take over.
+      - run: node --test --test-isolation=none --test-force-exit --test-reporter=tap test/integration.test.mjs
