@@ -101,6 +101,7 @@ export async function testPointsDisplay(browser,origin) {
       assert.equal(await board.count(),rows.length);
       assert.deepEqual(writes,[]);
     } finally {
+      await page.unrouteAll({behavior:'wait'});
       await context.close();
     }
   }

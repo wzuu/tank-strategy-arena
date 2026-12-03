@@ -1196,7 +1196,8 @@ body .action-confirm button.danger-action:hover,body.signed-in .route-page .edit
  .mobile-arena-setup p{color:#555}
  .mobile-arena-setup button:not(.lg-button){min-height:48px;border:0;border-radius:12px;background:#171717;color:white;font-weight:650}
  .mobile-arena-setup a{display:grid;place-items:center;min-height:44px}
- body:not([data-mobile-arena-access=ready]):not([data-live-battle]) #arenaPage .mobile-arena-setup{display:grid}
+ body[data-mobile-arena-access=setup]:not([data-live-battle]) #arenaPage .mobile-arena-setup{display:grid}
+ #mobilePromptFeedback:empty{position:absolute}
  body:not([data-mobile-arena-access=ready]):not([data-live-battle]) #arenaPage>:is(.hero-panel,.dashboard){display:none}
  body[data-mobile-arena-access=ready]:not([data-live-battle]) #arenaPage .hero-panel:not(:has(button:not([hidden]))){display:none}
  body[data-live-battle] #arenaPage .mobile-replay-heading{display:none}
@@ -1260,6 +1261,5 @@ body .action-confirm button.danger-action:hover,body.signed-in .route-page .edit
  #rankedStageActions .mobile-rank-fallback{width:100%;min-height:50px;border:0;border-radius:18px;background:#171717;color:#fff;font-size:16px;font-weight:700;box-shadow:0 8px 26px #0005}
  #rankedStageActions .mobile-rank-fallback[hidden]{display:none}
  body[data-live-battle] #rankedStageActions{display:none}
- body[data-route="/"][data-mobile-arena-access=ready][data-mobile-loadout=setup]:not([data-live-battle]) #arenaPage .mobile-arena-setup{display:grid}
  body[data-route="/"][data-mobile-arena-access=ready][data-mobile-loadout=setup]:not([data-live-battle]) #arenaPage>:is(.hero-panel,.dashboard){display:none}
 }

@@ -85,6 +85,7 @@ export async function testRankWaitBrowser(browser,origin) {
       assert.deepEqual(errors,[]);
     } finally {
       accepting.release();replaying.release();
+      await page.unrouteAll({behavior:'wait'});
       await context.close();
     }
   }

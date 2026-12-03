@@ -14,11 +14,50 @@ export async function testSetupBrowser(browser,origin,postgres){
     const context=await browser.newContext({viewport:{width,height:850}});
     try{
       await context.addCookies([{url:origin,name:'arena_session',value:session}]);
-      await context.addInitScript(captureClipboard);
+      await context.addInitScript(captureClipboard,width===390);
       const page=await context.newPage();
       await page.goto(origin);
       if(width===390){
-        await page.locator('#mobileArenaPrompt').waitFor();
+        const promptButton=page.locator('#mobileArenaPrompt');
+        await promptButton.click();
+        await page.locator('#mobilePromptFeedback').getByText(/已复制，可以发给 AI/).waitFor();
+        assert.ok(await page.locator('#promptTask').isHidden());
+        const prompt=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
+        assert.ok(prompt.includes(origin+'/strategy-prompt') && prompt.includes(origin+'/training-api'));
+        assert.doesNotMatch(prompt,/tsa_(?:personal|connection)_/);
+        assert.equal(await page.evaluate(()=>window.arenaTestClipboard.length),1);
+        await page.evaluate(()=>{
+          navigator.clipboard.write=async()=>{throw new DOMException('Denied','NotAllowedError');};
+          navigator.clipboard.writeText=navigator.clipboard.write;
+        });
+        await promptButton.click();
+        const manualPrompt=page.locator('#mobilePromptManualCopy');
+        await manualPrompt.waitFor();
+        assert.ok(await page.locator('#promptTask').isHidden());
+        const code=(await manualPrompt.inputValue()).match(/tsa_pair_[A-Za-z0-9_-]{43}/)?.[0];
+        assert.ok(code);
+        const claimSecret=randomBytes(32).toString('base64url');
+        const request=await page.request.post(origin+'/api/v1/ai-connections',{data:{
+          code,claimSecret,name:'手机策略助手',scopes:['strategies','tanks']
+        }});
+        assert.equal(request.status(),202);
+        const {id:connection}=await request.json();
+        const headers={origin};
+        const grant=origin+'/api/ai-connections/'+connection;
+        assert.ok((await page.request.post(grant,{headers,data:{}})).ok());
+        const claimed=await page.request.post(origin+'/api/v1/ai-connections/'+connection+'/claim',{data:{claimSecret}});
+        assert.equal((await claimed.json()).status,'active');
+        const tankSetup=page.locator('#mobileArenaTankSetup');
+        await tankSetup.waitFor();
+        assert.ok(await promptButton.isHidden());
+        assert.equal(await manualPrompt.inputValue(),'');
+        assert.ok((await page.request.delete(grant,{headers})).ok());
+        await promptButton.waitFor();
+        const issued=await page.request.post(origin+'/api/personal-keys',{headers,data:{name:'既有个人密钥'}});
+        assert.equal(issued.status(),201);
+        await page.reload();
+        await tankSetup.waitFor();
+        assert.ok(await promptButton.isHidden());
         await page.goto(origin+'/setup');
       }else{
         const root=page.locator('#crown .setup-prompt');

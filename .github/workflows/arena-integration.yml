@@ -1,0 +1,32 @@
+name: Arena integration
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: arena
+    env:
+      ARENA_BROWSER_TEST: '1'
+      ARENA_OIDC_TEST: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.0'
+          cache: npm
+          cache-dependency-path: arena/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      # The suite closes its resources. Report the test result before
+      # embedded-postgres's process-level exit hook can take over.
+      - run: node --test --test-isolation=none --test-force-exit --test-reporter=tap test/integration.test.mjs

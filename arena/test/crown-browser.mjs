@@ -223,5 +223,8 @@ export async function testCrown(browser,origin){
     await page.locator('#accessTab').click();
     await page.getByText('暂无个人 API 密钥。').waitFor();
     assert.equal(await page.locator('#toolList button').count(),0);
-  }finally{await context.close();}
+  }finally{
+    await page.unrouteAll({behavior:'wait'});
+    await context.close();
+  }
 }
