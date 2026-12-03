@@ -29,6 +29,7 @@ button:focus-visible,a:focus-visible{outline:2px solid #f2dca0;outline-offset:3p
 .tab-notch{position:absolute;right:10px;width:4px;height:16px;background:#8e764c;clip-path:polygon(0 0,100% 50%,0 100%)}
 .titlemark{display:flex;align-items:center;gap:12px;white-space:nowrap;font:600 23px/1 var(--title);letter-spacing:3px;color:#dbd4b9;text-shadow:0 2px 3px #071820}
 .titlemark .crest{width:40px;height:47px;filter:drop-shadow(0 2px 2px #06151a)}
+.brand-tagline{margin-inline-start:8px;border-inline-start:1px solid #9c88615c;padding-inline-start:18px;font:500 14px/19px var(--ui);letter-spacing:1.15px;color:#c9bd9c;text-shadow:0 1px 2px #0a1c24}
 .nav-engraving{flex:1;height:5px;border-block:1px solid #95a09136;transform:skewX(-45deg);margin-inline:8px 0;position:relative}
 .nav-engraving i{position:absolute;right:0;top:-4px;width:9px;height:9px;border:1px solid #a59469;background:#143039;transform:skew(45deg) rotate(45deg)}
 .command-nav nav{display:flex;height:75px;align-items:center}
@@ -236,9 +237,13 @@ body{width:100%;height:auto;min-height:100vh;overflow-x:hidden;overflow-y:auto}
 @media (max-width:1420px){
   .ladder{padding-inline:13px}.board li{gap:9px}.board li>span{font-size:14px}
 }
+@media (max-width:1350px){
+  .command-nav{padding-inline:20px;gap:18px}.command-nav nav a{width:83px}
+  .brand-tagline{margin-inline-start:2px;padding-inline-start:10px;font-size:13px;letter-spacing:.5px}
+}
 @media (max-width:1150px){
   .workspace{margin-inline:16px;grid-template-columns:182px minmax(0,1fr) 232px;gap:12px}
-  .command-nav{padding-inline:20px;gap:18px}.command-nav nav a{width:83px}
+  .command-nav{gap:12px}.command-nav nav a{width:75px}
   .play-tab{width:190px}.titlemark{font-size:19px;gap:7px}.titlemark .crest{width:34px}
   .module-head h2{font-size:19px}
   .standings .personal{padding-inline:12px}.personal-numbers{gap:10px}
