@@ -20,17 +20,29 @@ export async function pointsStanding(db,user,season=POINTS_SEASON,botKey=null,mi
 
 export async function pointsLeaderboard(db,user,season=POINTS_SEASON) {
   const {rows:[result]}=await db.query(`
-    WITH ranked AS (${rankedScores}), page AS (
+    WITH candidates AS (
+      (SELECT 'player:'||user_id AS id,user_id,NULL::text AS bot_key,points,games,wins
+       FROM season_points WHERE season=$1 ORDER BY points DESC,user_id LIMIT 100)
+      UNION ALL SELECT 'system:'||bot_key,NULL,bot_key,points,games,wins FROM season_bots WHERE season=$1
+    ), leaders AS (
+      SELECT * FROM candidates ORDER BY points DESC,id COLLATE "C" LIMIT 100
+    ), ranked AS (
+      SELECT *,rank() OVER(ORDER BY points DESC)::int AS rank FROM leaders
+    ), mine AS (
+      SELECT points FROM season_points WHERE season=$1 AND user_id=$2
+    ), page AS (
       SELECT r.*,CASE WHEN r.bot_key IS NULL THEN 'player' ELSE 'system' END AS type,
         p.nickname,COALESCE(b.name,t.name) AS tank_name
       FROM ranked r LEFT JOIN profiles p ON p.id=r.user_id
       LEFT JOIN archived_ranked_tanks a ON a.user_id=r.user_id AND a.season=$1
       LEFT JOIN tanks t ON t.id=CASE WHEN a.user_id IS NULL THEN p.ranked_tank_id ELSE a.tank_id END
       LEFT JOIN season_bots b ON b.season=$1 AND b.bot_key=r.bot_key
-      ORDER BY r.points DESC,r.id COLLATE "C" LIMIT 100)
+    )
     SELECT COALESCE((SELECT jsonb_agg(to_jsonb(b)-'user_id'-'id' ORDER BY b.points DESC,b.id COLLATE "C") FROM page b),'[]'::jsonb) AS rows,
       CASE WHEN $2::uuid IS NOT NULL THEN jsonb_build_object(
-        'rank',(SELECT rank FROM ranked WHERE user_id=$2),'points',(SELECT points FROM ranked WHERE user_id=$2)) END AS standing`,
+        'rank',(SELECT 1+(SELECT count(*) FROM season_points WHERE season=$1 AND points>mine.points)
+                         +(SELECT count(*) FROM season_bots WHERE season=$1 AND points>mine.points) FROM mine),
+        'points',(SELECT points FROM mine)) END AS standing`,
   [season,user]);
   return result;
 }

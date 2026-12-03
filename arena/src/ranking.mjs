@@ -218,11 +218,14 @@ function standingsQuery(by, columns) {
 }
 
 export async function leaderboard(db,by,user=null,season=ACTIVE_SEASON) {
+  if(season===ACTIVE_SEASON){
+    return {season,activeSeason:season,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,...await pointsLeaderboard(db,user,season)};
+  }
   const {rows:seasons}=await db.query(`SELECT season,mode FROM (
     SELECT DISTINCT season,ranking_mode AS mode FROM matches
     UNION SELECT DISTINCT season,CASE WHEN season=$1 OR season LIKE 'trio-%' THEN 'trio' ELSE 'points' END FROM season_bots
   ) all_seasons ORDER BY season`,[ACTIVE_SEASON]);
-  const mode=season===ACTIVE_SEASON?'trio':seasons.find(row=>row.season===season)?.mode;
+  const mode=seasons.find(row=>row.season===season)?.mode;
   if (!mode) throw new HttpError(404,'找不到该赛季。');
   const info={season,rankingMode:mode,rankedRounds:mode==='points'?5:3,seasons,activeSeason:ACTIVE_SEASON};
   if (mode!=='elo') return {...info,...await pointsLeaderboard(db,user,season)};

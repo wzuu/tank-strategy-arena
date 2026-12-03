@@ -60,7 +60,7 @@
           <button type="button" data-dev="c">测试账号 C</button>
         </div>
         <button id="retryLogin" type="button" hidden>重新读取登录状态</button>
-        <p><a href="/strategy-prompt">最新策略提示词</a> · <button type="button" id="guestPrompt">复制公开接入说明</button></p><p id="accountFeedback" class="login-feedback" role="status"></p>
+        <p><a href="/strategy-prompt">最新策略提示词</a> · <button type="button" id="guestPrompt">复制 AI 提示词</button></p><p id="accountFeedback" class="login-feedback" role="status"></p>
       </div>
     </div>
   </section>
@@ -253,7 +253,7 @@
           <section data-panel="skin" hidden><h2>选择皮肤</h2><p>车体和子弹使用同一套外观，应用后生效。</p><div id="setupSkins" class="skin-cards"></div></section>
           <section data-panel="file" hidden><h2>选择策略</h2><label>我的策略<select id="setupFile"></select></label><p id="setupFileDetail"></p><div class="row wrap"><button id="setupRefresh">刷新策略</button><button data-step="ai">用 AI 生成策略</button></div></section>
           <section data-panel="ai" hidden><h2>请 AI 写一份策略</h2><label>想要什么打法？<textarea id="setupIntent" placeholder="例如，敌人逼近时拉开距离再反击"></textarea></label>
-            <button id="setupCopy">复制给 AI 的指令</button><p>在下方为 AI 创建一把具名密钥，单独复制给它即可上传策略。</p>
+            <button id="setupCopy">复制 AI 提示词</button><p>在下方为 AI 创建一把具名密钥，单独复制给它即可上传策略。</p>
             <div id="setupAccess"></div><button id="setupReturn">返回并刷新策略</button></section>
           <section data-panel="apply" hidden><h2>应用与模拟</h2><p id="setupSummary"></p><button id="setupApply">应用到这辆坦克</button><p id="setupSaved"></p><button id="setupPlay" hidden>用这套配置开始模拟</button></section>
           <div class="setup-navigation"><button id="setupBack" type="button">上一步</button><button id="setupNext" type="button" class="primary">下一步</button></div>
@@ -286,8 +286,7 @@
       <header class="room-banner page-heading"><svg class="ic room-icon" aria-hidden="true"><use href="#i-trophy"></use></svg><div><span class="eyebrow">SEASON RANKING</span><h1 id="leaderTitle">排行榜</h1></div><a class="btn" data-route href="/">返回竞技场</a></header>
       <div class="room-content">
         <section class="card score" id="standings" aria-labelledby="boardTitle">
-          <div class="card-hd"><h2 id="boardTitle"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg> <span id="rankingTitle">赛季榜单</span></h2><span id="boardMode"></span></div>
-          <label id="seasonChoice" hidden>赛季 <select id="boardSeason"></select></label>
+          <div class="card-hd"><h2 id="boardTitle"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg> <span id="rankingTitle">当前赛季积分榜</span></h2><span id="boardMode"></span></div>
           <div class="board-tabs" id="eloTabs" hidden>
             <button id="wins" class="btn" type="button" aria-pressed="true">胜场榜</button>
             <button id="rate" class="btn" type="button" aria-pressed="false">胜率榜</button>
@@ -359,6 +358,17 @@
     </section>
   </main>
 </div>
+<dialog id="promptTask" class="modal collection-dialog" aria-labelledby="promptTitle">
+  <h2 id="promptTitle">选择 AI 任务</h2>
+  <div class="action-group" aria-label="任务" role="group">
+    <button type="button" data-task="create">生成策略</button><button type="button" data-task="optimize">优化策略</button>
+    <button type="button" data-task="review">复盘</button><button type="button" data-task="simulate">模拟</button>
+  </div>
+  <label for="promptNeeds">我的需求</label><textarea id="promptNeeds" rows="4" disabled></textarea>
+  <p class="hint">首次使用时，请自行向选定的 AI 提供密钥；已有授权时密钥一栏可留空。</p>
+  <p id="promptFeedback" role="status"></p>
+  <div class="action-group editor-actions"><button type="button" id="promptCancel">取消</button><button type="button" class="primary" id="promptSubmit" disabled>复制给 AI</button></div>
+</dialog>
 <dialog id="setupCreateDialog" class="modal collection-dialog" aria-labelledby="setupCreateTitle">
   <h2 id="setupCreateTitle">新建坦克</h2>
   <form id="setupCreateForm" class="library-editor"><label>名称<input id="setupName" maxlength="32" required autocomplete="off"></label>

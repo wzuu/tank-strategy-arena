@@ -10,6 +10,9 @@ export async function testPointsDisplay(browser,origin) {
     {type:'player',tank_name:'muse1.3',nickname:'系统人机',...tied},
     ...rankedSystemOpponents.map(bot=>({type:'system',tank_name:bot.name,bot_key:bot.key,nickname:null,...tied}))];
   assert.equal(rows.filter(entry=>entry.type==='system').length,4);
+  for(let i=rows.length;i<100;i++){
+    rows.push({type:'player',tank_name:'测试坦克'+i,nickname:'测试玩家'+i,points:90-i,games:1,wins:0,rank:i+1});
+  }
   const frame=tick=>({tick,tanks:[[0,80,80,0,true,0,'laser'],[1,280,120,0,true,0,'shotgun']],bullets:[],powerups:[],lasers:[]});
   const rounds=[0,0,0,1,null].map(winner=>({winner,outcome:winner==null?'timeout':'elimination',durationTicks:120,
     width:836,height:532,walls:[],frames:[frame(0),frame(120)]}));
@@ -51,7 +54,8 @@ export async function testPointsDisplay(browser,origin) {
       const board=page.locator('#board li');
       await page.locator('#myStanding').getByText('本榜第 1 名 · 积分 108').waitFor();
       assert.equal(await board.count(),rows.length);
-      for (const [index,entry] of rows.entries()) {
+      for (const index of [0,1,2,3,4,5,99]) {
+        const entry=rows[index];
         const row=board.nth(index);
         assert.equal(await row.locator('.rank').textContent(),String(entry.rank));
         assert.equal(await row.locator('strong').textContent(),entry.tank_name);

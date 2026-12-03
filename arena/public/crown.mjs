@@ -1,5 +1,5 @@
 import {loadoutLabel} from './strategy-label.mjs';
-import {trainingPrompt} from './ai-workflow.mjs';
+import {openPromptTask} from './ai-workflow.mjs';
 import {markup,symbols} from './crown-view.mjs';
 export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup}){
   const host=document.getElementById('crown'),root=host.attachShadow({mode:'open'});
@@ -12,6 +12,7 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
   const begin=document.createElement('button'),skip=document.createElement('button'),status=document.createElement('span');
   begin.textContent='配置我的第一辆坦克';begin.onclick=()=>go('/setup');skip.textContent='跳过';
   skip.onclick=()=>dismissSetup().catch(e=>{status.textContent=e.message;});invite.append(begin,skip,status);q('.armory').prepend(invite);
+  const initials=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
   const slides=[['dawn','熔金曙光'],['frost','霜境前哨'],['forge','赤炉之心']];
   let i=0,mode='rank',page='',battle=false;
   function slide(n){i=(n+3)%3;q('#art').src='/art-'+slides[i][0]+'.webp';q('#art').alt=q('#artname').textContent=slides[i][1];qa('[data-slide]').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));}
@@ -28,7 +29,11 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
       else link.removeAttribute('aria-current');
     }
     const t=state.loadout?.tank,v=state.loadout?.version;
-    btn.textContent=state.user?.nickname??'登录';
+    const nickname=state.user?.nickname?.trim() || '登录';
+    const initial=initials?.segment(nickname).containing(0).segment??Array.from(nickname)[0];
+    btn.textContent=initial.toUpperCase();
+    btn.setAttribute('aria-label','账号设置 · '+nickname);
+    q('#profileName').textContent=nickname;
     q('.profile h2').textContent=state.user?.nickname??'游客';
     q('.ready').textContent=v?'就绪':'待整备';q('.load-field strong').textContent=t?.name??'未选择坦克';
     q('.load-field:last-child strong').textContent=v?loadoutLabel(v):'未绑定';
@@ -63,9 +68,9 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
   qa('[data-slide]').forEach(b=>b.onclick=()=>slide(+b.dataset.slide));
   qa('[data-choice]').forEach(b=>b.onclick=()=>select(b.dataset.choice));
   q('#confirm').onclick=()=>{if(mode==='sim'){go('/simulation');startSim();return;}navigate('/battle');battle=true;render('/');if(!state.user){login();return;}startRank();};
-  const btn=document.createElement('button');btn.textContent='账号';btn.onclick=()=>document.getElementById('sessionLink').click();q('.command-nav nav').append(btn);
+  const btn=q('#profileButton');btn.onclick=()=>document.getElementById('sessionLink').click();
   const copy=document.createElement('button');copy.textContent='复制 AI 提示词';copy.className='gear-link';
-  copy.onclick=async()=>{try{await navigator.clipboard.writeText(trainingPrompt(location.origin));copy.textContent='已复制公开指引';}catch{copy.textContent='复制失败，点击重试';}};
+  copy.onclick=()=>openPromptTask();
   q('.gear-link').before(copy);
   return {render,route(path){battle=path==='/battle';render(battle?'/':path);},showBattle(){battle=true;render();}};
 }

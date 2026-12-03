@@ -147,9 +147,9 @@ export async function testArenaNavigation(browser,origin,device={}) {
     assert.equal(await page.locator('#eloTabs').isVisible(),false);
     const own=await page.locator('#myStanding').textContent();
     assert.ok(own.includes('本榜第 '+standing.rank+' 名'));
-    await page.locator('#boardSeason').selectOption('archived-elo');
-    await page.getByText('历史赛季 · Elo',{exact:true}).waitFor();
-    assert.equal(await page.locator('#eloTabs').isVisible(),true);
+    assert.equal(await page.locator('#standings select').count(),0);
+    assert.equal(await page.locator('#rankingTitle').textContent(),'当前赛季积分榜');
+    assert.equal(await page.locator('#eloTabs').isVisible(),false);
     await nav('/');
     await page.waitForFunction(expected=>document.getElementById('arenaStanding').textContent.includes(expected),score);
     assert.match(await page.locator('#arenaMode').textContent(),/三人积分排位/);

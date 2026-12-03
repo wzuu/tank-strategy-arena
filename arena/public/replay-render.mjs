@@ -12,6 +12,48 @@ const MAP_WALL='#81938c';
 // with the canvas so the web view and the exported video keep the same framing.
 const MAP_INSET_RATIO=0.02;
 
+// The approved artwork uses a 24-unit grid inside the existing 21-unit pickup.
+const pickupBacking=[7,1,17,1,23,7,23,17,17,23,7,23,1,17,1,7];
+const pickupArt={
+  shotgun:{color:'#FFBB72',shapes:[[4,8,6,6,10,12,8,14],[10.6,4,13.4,4,13.4,11,10.6,11],[18,6,20,8,16,14,14,12],[9,17,12,13,15,17,12,20]]},
+  laser:{color:'#78E4F3',shapes:[[4,16,8,12,12,16,8,20],[10,11.8,17,4.8,19.2,7,12.2,14],[5,8,6,5,7,8,10,9,7,10,6,12,5,10,3,9]]},
+  missile:{color:'#FF967D',shapes:[[11,9,15,6,19,5,18,10,15,14,15,18,12,20,11,15,9,13,5,12,8,9],[7,15,9,17,5,20,4,20]],window:[13,9,15,8,16,9,15,11,13,11]},
+  gatling:{color:'#CFB4FF',shapes:[[8,4,16,4,20,8,20,15,16,19,8,19,4,15,4,8]],bores:[[9,9.5],[15,9.5],[12,15]]}
+};
+
+function fillShape(ctx,points){
+  ctx.beginPath();
+  ctx.moveTo(points[0],points[1]);
+  for(let i=2;i<points.length;i+=2)ctx.lineTo(points[i],points[i+1]);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function paintPickup(ctx,x,y,type){
+  const art=pickupArt[type],back='#10292F';
+  ctx.save();
+  ctx.translate(x-10.5,y-10.5);
+  ctx.scale(21/24,21/24);
+  ctx.fillStyle=back;
+  fillShape(ctx,pickupBacking);
+  ctx.strokeStyle=art?.color??'#b5c6bd';
+  ctx.lineJoin='round';
+  ctx.lineWidth=1.5;
+  ctx.stroke();
+  if(art){
+    ctx.fillStyle=art.color;
+    for(const shape of art.shapes)fillShape(ctx,shape);
+    ctx.fillStyle=back;
+    if(art.window)fillShape(ctx,art.window);
+    for(const [cx,cy] of art.bores??[]){
+      ctx.beginPath();
+      ctx.arc(cx,cy,2,0,Math.PI*2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 export function paintBattle(ctx,width,height,round,frame,players,effect=null,colors=null,labelScale=1,light=false) {
   // The wrapper supplies the rounded, padded frame; the canvas paints the arena inside it.
   ctx.clearRect(0,0,width,height);
@@ -22,17 +64,7 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
   ctx.scale((width-inset*2)/round.width,(height-inset*2)/round.height);
   paintTerrain(ctx,round,light);
   paintObjective(ctx,round,frame);
-  for(const [x,y,type] of frame.powerups) {
-    ctx.fillStyle='#cfcfcb';
-    ctx.strokeStyle='#555';
-    ctx.lineWidth=1.8;
-    ctx.fillRect(x-10.5,y-10.5,21,21);
-    ctx.strokeRect(x-10.5,y-10.5,21,21);
-    ctx.fillStyle='#171717';
-    ctx.font='700 11px system-ui';
-    ctx.textAlign='center';
-    ctx.fillText(weaponLabels[type]?.[0] ?? '',x,y+4);
-  }
+  for(const [x,y,type] of frame.powerups)paintPickup(ctx,x,y,type);
   for(const [id,x,y,angle,alive,shield,weapon,turretAngle=angle] of frame.tanks) {
     if (!alive) continue;
     const [fallback,dark]=tankColors[id];

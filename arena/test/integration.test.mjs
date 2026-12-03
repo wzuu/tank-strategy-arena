@@ -303,9 +303,9 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         page.on('pageerror',error=>pageErrors.push(error.message));
         await page.goto(origin+'/workbench');
         await page.getByRole('button',{name:'测试账号 A',exact:true}).click();
-        await page.getByRole('button',{name:'测试玩家 A',exact:true}).waitFor();
+        await page.getByRole('button',{name:'账号设置 · 测试玩家 A',exact:true}).waitFor();
         await page.reload();
-        await page.getByRole('button',{name:'测试玩家 A',exact:true}).waitFor();
+        await page.getByRole('button',{name:'账号设置 · 测试玩家 A',exact:true}).waitFor();
         const {testAiPromptBrowser}=await import('./ai-prompt-browser.mjs');
         await testAiPromptBrowser(page,origin);
         await page.locator('#filesTab').click();

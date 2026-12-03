@@ -17,8 +17,24 @@ export async function copyAiPrompt(page,origin) {
   await page.locator('#accessTab').click();
   const before=await page.evaluate(()=>window.arenaTestClipboard.length);
   await page.locator('#copyAiPrompt').click();
+  const panel=page.locator('#promptTask'),needs=panel.getByLabel('我的需求');
+  assert.equal(await page.evaluate(()=>window.arenaTestClipboard.length),before);
+  await panel.getByText('取消',{exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.arenaTestClipboard.length),before);
+  await page.locator('#copyAiPrompt').click();
+  for(const [task,sample] of [['生成策略','突袭'],['复盘','举一局'],['模拟','500 局'],['优化策略','铁壁']]){
+    await panel.getByRole('button',{name:task,exact:true}).click();
+    assert.ok((await needs.inputValue()).includes(sample));
+  }
+  await needs.fill(' ');await panel.getByText('复制给 AI',{exact:true}).click();
+  await panel.getByText('请先填写我的需求。').waitFor();
+  assert.equal(await page.evaluate(()=>window.arenaTestClipboard.length),before);
+  await needs.fill('请优化「抢点先锋」');await panel.getByText('复制给 AI',{exact:true}).click();
+  await panel.getByText('已复制，可以发给 AI').waitFor();
+  await panel.getByText('完成',{exact:true}).click();
   await page.waitForFunction(n=>window.arenaTestClipboard.length>n,before);
   const prompt=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
+  assert.match(prompt,/我想做的事：请优化「抢点先锋」/);assert.match(prompt,/密钥：.*已授权可留空/);assert.doesNotMatch(prompt,/铁壁/);
   assert.ok(prompt.includes(origin+'/training-api')&&prompt.includes(origin+'/strategy-prompt'));
   const guide=new URL('/strategy-prompt',origin).href;
   assert.ok(prompt.includes(guide));

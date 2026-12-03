@@ -9,7 +9,7 @@ import {initVideoDownload} from './video-download.mjs';
 import {EXAMPLE} from './generated/strategy-spec.mjs';
 import {viewerOrder} from './trio-score.mjs';
 import {initScoreboard,clockTime,lockedVersion,makeMatchCard,rankedLabel,rankingChange,roundLines} from './match-view.mjs';
-import {initAiWorkflow,trainingPrompt} from './ai-workflow.mjs';
+import {initAiWorkflow,openPromptTask} from './ai-workflow.mjs';
 import {initHistoryStats} from './history-stats.mjs';
 import {createReplayTimeline} from './replay-effects.mjs';
 import {createReplayAudio} from './replay-audio.mjs';
@@ -122,34 +122,20 @@ function showRankingMode(data) {
     '每场三局，优先匹配真人。没有合格真人时，从四名系统人机中等概率选择本场对手。赛季榜分为胜场榜和胜率榜。');
 }
 let boardRead=0;
-let boardSeason='';
-$('boardSeason').addEventListener('change',()=>{boardSeason=$('boardSeason').value;refreshBoard().catch(error=>text('boardStatus',error.message));});
 async function refreshBoard() {
   const tab=state.board,read=++boardRead;
-  const season=route==='/leaderboard'?boardSeason:'';
   const params=new URLSearchParams();
   if (tab) params.set('by',tab);
-  if (season) params.set('season',season);
   const data=await api('/api/leaderboard'+(params.size?'?'+params:''));
   if (read!==boardRead || tab!==state.board) return;
   const points=data.rankingMode!=='elo',standing=data.standing;
-  if (!season) {
-    showRankingMode(data);
-    state.standing=standing;state.crownBoard=data.rows;crown.render();
-    showHomeStanding();
-  } else text('boardMode','历史赛季 · '+(points?'积分':'Elo'));
-  const archives=(data.seasons ?? []).filter(row=>row.season!==data.activeSeason);
-  $('seasonChoice').hidden=!archives.length;
-  const boardSelect=$('boardSeason');
-  if (boardSelect.dataset.seasons!==JSON.stringify(archives)) {
-    boardSelect.dataset.seasons=JSON.stringify(archives);
-    boardSelect.replaceChildren(option('','当前赛季'),...archives.map(row=>option(row.season,row.season)));
-  }
-  boardSelect.value=season;
+  showRankingMode(data);
+  state.standing=standing;state.crownBoard=data.rows;crown.render();
+  showHomeStanding();
   state.board=points?'points':tab==='rate'?'rate':'wins';
   $('eloTabs').hidden=points;
-  text('rankingTitle',points?'赛季积分榜':'赛季榜单');
-  text('boardLegend',points?'玩家与系统人机按赛季积分排名，同分并列。':'平局计入场次，满 10 场参与胜率排名。');
+  text('rankingTitle',points?'当前赛季积分榜':'当前赛季榜单');
+  text('boardLegend',points?'最多展示 100 条记录。玩家与系统人机按积分排名，同分并列。':'平局计入场次，满 10 场参与胜率排名。');
   let personal=state.user?'暂无排名':'登录后可查看个人排名。';
   if (standing) {
     const rank=standing.rank==null?(points?'尚未定级':'暂无排名'):'本榜第 '+standing.rank+' 名';
@@ -159,8 +145,8 @@ async function refreshBoard() {
   text('myStanding',personal);
   text('homeStanding',personal);
   const rows=renderBoardRows(data.rows,points);
-  $('board').replaceChildren(...rows.map(row=>row.cloneNode(true)));
-  $('homeBoard').replaceChildren(...rows.slice(0,8));
+  $('board').replaceChildren(...rows);
+  $('homeBoard').replaceChildren(...rows.slice(0,8).map(row=>row.cloneNode(true)));
   text('boardStatus',data.rows.length?'':'本榜暂时没有符合条件的战绩。');
   text('homeBoardStatus',data.rows.length?'':'本榜暂时没有符合条件的战绩。');
 }
@@ -795,7 +781,7 @@ function mountRoute(path) {
   if(['/workbench','/tanks'].includes(path))refreshLibrary();
   if (path==='/workbench') aiWorkflow.refresh();
   if (state.user && (path==='/' || path==='/workbench')) loadLoadout(true).catch(error=>text('queueStatus',error.message));
-  if (path==='/leaderboard' || (path==='/' && boardSeason)) refreshBoard().catch(error=>text('boardStatus',error.message));
+  if (path==='/leaderboard') refreshBoard().catch(error=>text('boardStatus',error.message));
   if (path==='/') {
     if (!previewStarted) previewArena();
     showChallenge();
@@ -1102,10 +1088,7 @@ bind('speed','click',()=>{
   $('speed').title='当前倍速 '+speeds[speedIndex]+'x';
   if (playing) start();
 },'battleStatus');
-async function copyTrainingPrompt() {
-  await navigator.clipboard.writeText(trainingPrompt(location.origin));
-  text('queueStatus','已复制公开接入说明。');
-}
+function copyTrainingPrompt() {openPromptTask();}
 bind('historyLogin','click',showLogin);
 bind('copyAiPromptBar','click',copyTrainingPrompt,'queueStatus');
 bind('fullscreen','click',async ()=>{
@@ -1349,7 +1332,7 @@ async function runSimulation(){
   }
 }
 bind('runSimulation','click',runSimulation,'battleStatus');
-$('guestPrompt').onclick=()=>navigator.clipboard.writeText(trainingPrompt(location.origin)).then(()=>text('accountFeedback','已复制公开接入说明。'),()=>text('accountFeedback','复制失败，请直接打开提示词。'));
+$('guestPrompt').onclick=copyTrainingPrompt;
 const accountSettings=accountPage({api,bind,initAccount,battle:()=>director.accountSettings()});
 const stats=initHistoryStats(api,state);
 const videoDownload=initVideoDownload(api);

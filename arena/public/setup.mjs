@@ -1,3 +1,4 @@
+import {openPromptTask} from './ai-workflow.mjs';
 import {MAX_TANKS} from './collection-limits.mjs';
 import {strategyLabel} from './strategy-label.mjs';
 import {skinPicker} from './skin-picker.mjs';
@@ -114,12 +115,7 @@ export function initSetup({state,api,simulate,loadLoadout,refreshAccess}){
     }catch(e){$(createDialog.open?'setupCreateError':'setupStatus').textContent=e.message;}
     finally{createForm.inert=false;createDialog.oncancel=null;}
   };
-  action('setupCopy',async()=>{
-    const intent=$('setupIntent').value.trim();
-    if(!intent)throw Error('请先写下想要的打法。');
-    await navigator.clipboard.writeText('请先读取最新规则和提示词 '+location.origin+'/strategy-prompt 以及公开接口说明 '+location.origin+'/training-api。我的打法需求：'+intent+'。请校验策略，根据需要设置风格标签，按我的授权上传到我的策略列表，完成后告诉我策略名。');
-    $('setupStatus').textContent='已复制公开指令，可以发给你的 AI。';
-  });
+  action('setupCopy',()=>openPromptTask($('setupIntent').value));
   action('setupReturn',async()=>{setStep('file');await refresh({feedback:true});});
   action('setupRefresh',()=>refresh({feedback:true}));
   action('setupApply',async()=>{

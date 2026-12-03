@@ -1,6 +1,44 @@
-export function trainingPrompt(origin) {
-  return '请帮我管理坦克策略竞技场。每次创建或优化策略前，先读取最新提示词 '+origin+'/strategy-prompt 和公开接口说明 '+origin+'/training-api。用授权工具读取本人对局，按当场版本、风格与我的委托修改指定策略文件。';
+const tasks={
+  create:['帮我生成一份进攻型策略，叫「突袭」，保存到我的策略列表。','按我的要求命名、标注风格并保存策略，告诉我保存的名称。'],
+  optimize:['帮我优化「铁壁」。保留防守风格，敌人逼近时优先拉开距离，把修改保存回「铁壁」。','定位原策略文件并保留其风格，按委托保存回同一文件，说明改动。'],
+  review:['读一下我的战绩，找出最近使用「铁壁」的对局。举一局说明它为什么丢分，再据此优化「铁壁」。','读取我自己的战绩和回放，按那场实际使用的策略版本分析。没有相关对局时请说明；仅在我要求时修改策略。'],
+  simulate:['用「突袭」和两名系统对手做模拟。我希望胜率达到 80% 以上，所有批次加起来最多跑 500 局。告诉我实际跑了几局、赢了几局、有没有达标。','按我指定的目标和总局数上限执行，达到目标或上限时停止。每批 1–20 局，同一时间只运行一批。以独得第一局数除以实际完成局数计算胜率，并列第一单列。报告对手、实际局数、胜局、胜率和是否达标。']
+};
+
+export function openPromptTask(intent=''){
+  const dialog=document.getElementById('promptTask'),needs=document.getElementById('promptNeeds');
+  const feedback=document.getElementById('promptFeedback'),cancel=document.getElementById('promptCancel');
+  const choices=dialog.querySelectorAll('[data-task]'),submit=document.getElementById('promptSubmit');
+  const edits=new Map();
+  let selected=null;
+  feedback.textContent='';cancel.textContent='取消';needs.value='';needs.disabled=true;submit.disabled=true;
+  for(const choice of choices){
+    choice.setAttribute('aria-pressed','false');
+    choice.onclick=()=>{
+      if(selected)edits.set(selected,needs.value);
+      selected=choice.dataset.task;
+      for(const b of choices)b.setAttribute('aria-pressed',String(b===choice));
+      needs.disabled=false;submit.disabled=false;
+      needs.value=edits.get(selected)??(intent.trim()||tasks[selected][0]);
+      feedback.textContent='';cancel.textContent='取消';needs.focus();
+    };
+  }
+  needs.oninput=()=>{feedback.textContent='';cancel.textContent='取消';};
+  cancel.onclick=()=>dialog.close();
+  submit.onclick=async()=>{
+    const request=needs.value.trim();
+    if(!request){feedback.textContent='请先填写我的需求。';needs.focus();return;}
+    const origin=location.origin;
+    const prompt=['请帮我管理坦克策略竞技场。','','我想做的事：'+request,
+      '密钥：【首次使用时在这里填写给这个 AI 的密钥；已授权可留空】','',
+      '请先读取最新策略提示词 '+origin+'/strategy-prompt 和公开接口说明 '+origin+'/training-api。',
+      tasks[selected][1],'涉及已有策略但无法确定文件时，请列出可读的策略名称让我选择。'].join('\n');
+    try{await navigator.clipboard.writeText(prompt);feedback.textContent='已复制，可以发给 AI';cancel.textContent='完成';}
+    catch{feedback.textContent='复制失败，请重试。';}
+  };
+  dialog.showModal();
 }
+
 export function initAiWorkflow(api,{getUser}) {
   const root=document.getElementById('aiWorkflow');
   root.innerHTML=`<section class="access-section"><h2>AI 提示词</h2><div class="action-group"><button id="copyAiPrompt">复制 AI 提示词</button><a href="/strategy-prompt" target="_blank" rel="noopener">阅读最新提示词</a></div></section>
@@ -62,7 +100,7 @@ export function initAiWorkflow(api,{getUser}) {
     catch(e){$('aiFeedback').textContent=e.message;}
     finally{await refresh();}
   };
-  $('copyAiPrompt').onclick=act(async()=>{await navigator.clipboard.writeText(trainingPrompt(location.origin));$('aiFeedback').textContent='已复制公开接入说明。';});
+  $('copyAiPrompt').onclick=()=>openPromptTask(root.closest('#setupAccess')?document.getElementById('setupIntent').value:'');
   $('refreshTools').onclick=refresh;
   return {reset,refresh};
 }

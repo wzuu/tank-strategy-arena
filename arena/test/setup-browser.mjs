@@ -30,6 +30,10 @@ export async function testSetupBrowser(browser,origin,postgres){
       await next();await page.locator('#setupSkins [data-skin=frost]').click();await next();
       await page.locator('[data-step=ai]').click();await page.locator('#setupIntent').fill('需要一份守点反击的策略');
       await page.locator('#setupCopy').click();
+      await page.locator('#promptTask [data-task=create]').click();
+      assert.equal(await page.locator('#promptNeeds').inputValue(),'需要一份守点反击的策略');
+      await page.locator('#promptSubmit').click();await page.locator('#promptFeedback').getByText('已复制，可以发给 AI').waitFor();
+      await page.locator('#promptCancel').click();
       const prompt=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
       assert.ok(prompt.includes('/strategy-prompt')&&prompt.includes('守点反击')&&!prompt.includes('tsa_ai_'));
       await page.locator('#setupReturn').click();

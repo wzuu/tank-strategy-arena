@@ -4,19 +4,27 @@ export async function testCrown(browser,origin){
   const context=await browser.newContext();
   const page=await context.newPage(),posts=[];
   const files=Array.from({length:50},(_,i)=>({id:String(i+1),name:'战术 '+(i+1),style:'均衡型',compatible:true,modified_at:'2026-12-02T06:35:00Z',editor_kind:i?'ai':'player',editor_model:i?'模型 v2':null,targeting:'最近存活敌方',strategy:{}}));
+  let nickname=' scorpion Purple With A Long Nickname ';
   const rows=Array.from({length:12},(_,i)=>({rank:i+1,tank_name:'榜单坦克'+(i+1),points:120-i,games:1,wins:0,type:'player',nickname:'参赛者'}));
   await page.route('**/api/**',async route=>{
     const path=new URL(route.request().url()).pathname;
     if(route.request().method()==='POST')posts.push(path);
     const fixtures={
-      '/api/me':{user:{id:'crown-test',nickname:'大厅玩家'}},'/api/collection/files':{files},
-      '/api/collection/tanks':{tanks:[]},'/api/historical-strategies':{items:[]},
+      '/api/me':{user:{id:'crown-test',nickname}},'/api/collection/files':{files},
+      '/api/collection/tanks':{tanks:[{id:'one',name:'主坦克',ranked:true},{id:'two',name:'备用坦克',ranked:false}]},'/api/historical-strategies':{items:[]},
       '/api/loadout':{tank:null,version:null,versions:[]},'/api/challenges':{match:null},
       '/api/leaderboard':{rows,rankingMode:'trio',rankedRounds:3},'/api/history':{matches:[]},'/api/strategy-drafts':{drafts:[]}
     };
     if(Object.hasOwn(fixtures,path))return route.fulfill({json:fixtures[path]});
     return route.continue();
   });
+  async function checkFocus(field){
+    const before=await field.boundingBox();await field.focus();
+    const css=await field.evaluate(el=>({outline:getComputedStyle(el).outlineStyle,shadow:getComputedStyle(el).boxShadow}));
+    assert.equal(css.outline,'none');assert.match(css.shadow,/inset/);
+    const after=await field.boundingBox();
+    assert.equal(after.width,before.width);assert.equal(after.height,before.height);
+  }
   async function viewportFits(){
     const dimensions=await page.evaluate(()=>{
       const el=document.scrollingElement;
@@ -28,6 +36,23 @@ export async function testCrown(browser,origin){
     await page.goto(origin);
     await page.locator('body.signed-in').waitFor();
     const launch=page.locator('#launch');
+    const avatar=page.locator('#profileButton'),tooltip=page.locator('#profileName');
+    await page.setViewportSize({width:960,height:650});
+    await page.locator('[data-nav=history]').click();
+    await avatar.hover();await tooltip.waitFor();
+    assert.equal(await avatar.textContent(),'S');
+    assert.equal(await tooltip.textContent(),nickname.trim());
+    const avatarBox=await avatar.boundingBox(),navBox=await page.locator('[data-nav=history]').boundingBox();
+    assert.equal(avatarBox.width,avatarBox.height);
+    assert.ok(avatarBox.x-navBox.x-navBox.width>=16 && avatarBox.x+avatarBox.width<=960);
+    await page.mouse.move(0,0);
+    await page.locator('[data-nav=history]').focus();
+    await page.keyboard.press('Tab');await tooltip.waitFor();
+    assert.equal(await avatar.getAttribute('aria-label'),'账号设置 · '+nickname.trim());
+    await page.keyboard.press('Enter');await page.waitForURL('**/account');
+    nickname='小坦克';await page.goto(origin);
+    await page.waitForFunction(()=>document.getElementById('crown').shadowRoot?.querySelector('#profileButton')?.textContent==='小');
+    assert.equal((await avatar.boundingBox()).width,avatarBox.width);
     for(const [width,height] of [[1024,650],[1280,720],[1440,900],[1920,945]]){
       await page.setViewportSize({width,height});await viewportFits();
       const home=page.locator('#crown #home');
@@ -60,6 +85,7 @@ export async function testCrown(browser,origin){
           await last.click();
           assert.equal(await last.getAttribute('aria-pressed'),'true');
           assert.equal(await page.locator('#fileLibrary .collection-editor').getByLabel('名称',{exact:true}).inputValue(),'战术 50');
+          for(const input of await page.locator('#fileLibrary form :is(input,select,textarea)').all())await checkFocus(input);
           const editorInfo=page.locator('#fileLibrary .editor-heading small');
           assert.match(await editorInfo.innerText(),/修改者 AI · 模型 v2/);
           await page.locator('#fileLibrary .collection-items button').first().click();
@@ -69,6 +95,23 @@ export async function testCrown(browser,origin){
           assert.equal(await page.locator('#aiHome summary').count(),0);
           await page.locator('#filesTab').click();
 
+        }
+        if(target==='tanks'){
+          const ranked=page.getByRole('checkbox',{name:'设为出战坦克'});
+          await page.getByRole('button',{name:'主坦克',exact:true}).click();
+          assert.ok(await ranked.isChecked() && await ranked.isDisabled());
+          const muted=await ranked.evaluate(el=>getComputedStyle(el).backgroundColor);
+          await page.getByRole('button',{name:'备用坦克',exact:true}).click();
+          const name=page.locator('.tank-editor').getByLabel('名称');
+          await checkFocus(name);
+          await page.keyboard.press('Tab');
+          await checkFocus(page.locator('.tank-editor select'));
+          await ranked.locator('..').click();
+          assert.ok(await ranked.isChecked());
+          assert.notEqual(await ranked.evaluate(el=>getComputedStyle(el).backgroundColor),muted);
+          await ranked.press('Space');
+          assert.ok(!await ranked.isChecked());
+          await page.locator('.tank-editor').getByText('取消',{exact:true}).click();
         }
         const fits=await page.locator('#appShell>main').evaluate(el=>el.scrollHeight<=el.clientHeight+1);
         assert.ok(fits,target+' must fit the desktop workspace');

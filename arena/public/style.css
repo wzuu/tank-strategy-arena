@@ -208,8 +208,6 @@ canvas{display:block;max-inline-size:100%}
 .personal-standing{padding:9px 12px;margin:2px 0 8px;background:var(--soft);border-inline-start:3px solid var(--ink);border-radius:3px;font-weight:650;font-size:12px}
 .board-tabs{display:flex;gap:6px;margin-block:8px}
 .board-tabs .btn,.board-tabs button{min-height:31px;font-size:11px}
-#boardSeason{max-width:100%}
-#seasonChoice{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
 
 /* Battle names */
 .battle-card summary{font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px;padding:4px 0}
@@ -915,3 +913,58 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
 #accountLogout{margin-top:12px}
 .account-panel input:not([type=checkbox]):not([type=range]){display:block;width:100%;margin-top:5px}
 body.signed-out .login-page{overflow-y:auto;max-height:100dvh;align-items:safe center}
+
+#standings .card-hd{flex-wrap:wrap;row-gap:6px;margin-bottom:16px}
+#standings .personal-standing{margin:0 0 14px}
+#standings .score-list{margin:0}
+#standings .legend{margin-top:16px;padding-top:12px}
+#boardStatus:empty{display:none}
+
+:root {
+  --form-accent:#26646c; --form-check:#fff; --form-edge:#627479;
+  --form-surface:#fff; --form-disabled:#819195; --form-disabled-surface:#e4e9e8;
+}
+.commander-dialog {
+  --form-accent:#eac785; --form-check:#152c34; --form-edge:#95aaa9;
+  --form-surface:#15343d; --form-disabled:#89978e; --form-disabled-surface:#32474a;
+}
+@media(min-width:960px){
+  body.signed-in .route-page,.collection-dialog{
+    --form-accent:#eac785; --form-check:#152c34; --form-edge:#95aaa9;
+    --form-surface:#15343d; --form-disabled:#89978e; --form-disabled-surface:#32474a;
+  }
+}
+:root :is(input:not([type=checkbox],[type=range],[type=button],[type=submit]),select,textarea):focus {
+  border-color:var(--form-accent); outline:0; box-shadow:inset 0 0 0 2px var(--form-accent);
+}
+:root input[type=range]{accent-color:var(--form-accent)}
+:root input[type=range]:focus-visible,:root input[type=checkbox]:focus-visible {
+  outline:2px solid var(--form-accent); outline-offset:1px;
+}
+:root input[type=checkbox] {
+  appearance:none; display:inline-grid; place-content:center; vertical-align:middle; flex:none;
+  width:18px; height:18px; min-height:0; padding:0; border:1px solid var(--form-edge);
+  border-radius:3px; background:var(--form-surface); color:var(--form-check); cursor:pointer;
+}
+:root input[type=checkbox]:checked{background:var(--form-accent);border-color:var(--form-accent)}
+:root input[type=checkbox]:checked::after {
+  content:""; width:11px; height:9px; background:currentColor;
+  clip-path:polygon(0 46%,17% 29%,41% 55%,83% 0,100% 16%,43% 100%);
+}
+:root input[type=checkbox]:disabled{cursor:default;opacity:1;background:var(--form-disabled-surface);border-color:var(--form-disabled)}
+:root input[type=checkbox]:disabled:checked{background:var(--form-disabled)}
+@media(max-width:959px){
+  #arenaPlayer #round:focus{border-color:var(--form-accent)}
+}
+@media(forced-colors:active){
+  :root input[type=checkbox]{appearance:auto}
+  :root input[type=checkbox]:checked::after{content:none}
+  :root :is(input:not([type=button]),select,textarea):focus{outline:2px solid Highlight;outline-offset:-2px}
+}
+
+#promptTask>label{display:block;margin:18px 0 6px;font-weight:650}
+#promptTask textarea{min-height:6em;font:inherit;color:inherit}
+#promptTask .editor-actions{margin-top:16px}
+#promptTask button[aria-pressed=true],#promptTask .primary{background:var(--form-accent);border-color:var(--form-accent);color:var(--form-check)}
+#promptTask [role=status]:not(:empty){margin-top:8px}
+.commander-body select{--form-accent:#eac785}
