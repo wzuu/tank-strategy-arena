@@ -9,10 +9,16 @@ import {ENGINE_VERSION,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET
 const {candidate,opponent,seed,swapSpawns,spawnOrder,engineVersion=ENGINE_VERSION}=workerData;
 if (![ENGINE_VERSION,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION].includes(engineVersion)) throw new Error('Unsupported pinned trial engine');
 const runner=[ENGINE_VERSION,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION].includes(engineVersion)?simulateRound:simulateDuel;
-const {decisions,...round}=runner([candidate,...(spawnOrder?opponent:[opponent])].map((strategy,slot)=>({slot,strategy})),seed,spawnOrder ?? swapSpawns,
-  {legacyScoring:engineVersion!==ENGINE_VERSION,legacyCapture:engineVersion!==ENGINE_VERSION && engineVersion!==LAST_NET_ENGINE,previousV2:engineVersion===PREVIOUS_V2_ENGINE_VERSION,previousMap:engineVersion===PREVIOUS_TRIO_ENGINE_VERSION,
+const startedAt=performance.timeOrigin+performance.now();
+const {decisions,trainingReports,...round}=runner([candidate,...(spawnOrder?opponent:[opponent])].map((strategy,slot)=>({slot,strategy})),seed,spawnOrder ?? swapSpawns,
+  {reviewSlots:engineVersion===ENGINE_VERSION?[0]:[],fullTrace:workerData.dryRun===true,legacyScoring:engineVersion!==ENGINE_VERSION,legacyCapture:engineVersion!==ENGINE_VERSION && engineVersion!==LAST_NET_ENGINE,previousV2:engineVersion===PREVIOUS_V2_ENGINE_VERSION,previousMap:engineVersion===PREVIOUS_TRIO_ENGINE_VERSION,
     connectedStreetMap:engineVersion===CONNECTED_STREET_ENGINE_VERSION});
+const execution={startedAt,finishedAt:performance.timeOrigin+performance.now()};
 if(spawnOrder) { round.spawnOrder=spawnOrder; round.scores=roundScores(round.places,round.scoringVersion); }
-const replay=gzipSync(JSON.stringify(round));
-if (replay.length>4*1024*1024) throw new Error('Round replay exceeds storage limit');
-parentPort.postMessage({replay,events:decisions[0],winner:round.winner,...(spawnOrder?{places:round.places,scores:round.scores,scoringVersion:round.scoringVersion,honor:round.honor}:{}),durationTicks:round.durationTicks,outcome:round.outcome});
+if(workerData.dryRun){
+  parentPort.postMessage({trace:gzipSync(JSON.stringify({engineVersion,seed,opponent:workerData.opponentInfo,slot:0,round,events:decisions[0],analysis:trainingReports[0]}))});
+}else{
+  const replay=gzipSync(JSON.stringify(round));
+  if (replay.length>4*1024*1024) throw new Error('Round replay exceeds storage limit');
+  parentPort.postMessage({replay,execution,events:decisions[0],analysis:trainingReports?.[0],evidence:round.evidence,winner:round.winner,...(spawnOrder?{places:round.places,scores:round.scores,scoringVersion:round.scoringVersion,honor:round.honor}:{}),durationTicks:round.durationTicks,outcome:round.outcome});
+}

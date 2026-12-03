@@ -186,7 +186,8 @@ export async function settle(db, job, result) {
       const entry=job.entries.find(e=>e.user_id===user);
       const review=result.decisions ? {
         slot:entry.slot,strategyId:entry.strategy_id,digest:entry.digest,
-        rounds:result.decisions.map((pair,i)=>({round:i+1,events:pair[entry.slot]}))
+        ...(result.reports?.[0]?.[entry.slot]?{summary:result.reports.map(r=>({hits:r[entry.slot].hits,blocked:r[entry.slot].blocked,fallbackTicks:r[entry.slot].fallbackTicks}))}:{}),
+        rounds:result.decisions.map((pair,i)=>({round:i+1,events:pair[entry.slot],...(result.reports?.[i]?.[entry.slot]?{analysis:result.reports[i][entry.slot]}:{})}))
       } : null;
       if (review) await client.query('UPDATE entries SET decision_review=$3 WHERE match_id=$1 AND user_id=$2',[job.id,user,review]);
     }

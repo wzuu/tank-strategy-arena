@@ -66,7 +66,7 @@ export async function listPersonalHistory(db,userId,params) {
     SELECT h.id,h.type,h.kind,h.season,h.status,h.queued_at,COALESCE(h.completed_at,h.queued_at)::text AS cursor_time,h.completed_at,
       h.strategy_digest,h.version_name,h.rule_version,h.ranking_mode,h.round_count,h.points_before,h.points_after,h.participants,
       h.opponent_points_before,h.opponent_points_after,h.opponent_rank_before,h.opponent_rank_after,
-      h.rounds,h.winner_slot,COALESCE(octet_length(h.replay),0)>0 AS has_replay,h.slot,h.tank_id,h.strategy_id,h.tank_name,h.system_opponent,h.opponent,
+      h.decision_review->'summary' AS rule_analysis,h.rounds,h.winner_slot,COALESCE(octet_length(h.replay),0)>0 AS has_replay,h.slot,h.tank_id,h.strategy_id,h.tank_name,h.system_opponent,h.opponent,
       h.rank_before,h.rank_after,h.rating_before,h.rating_after
     FROM ${historySource(type)} WHERE ($2::timestamptz IS NULL OR (COALESCE(h.completed_at,h.queued_at),h.id)<($2,$3::uuid))
     ORDER BY COALESCE(h.completed_at,h.queued_at) DESC,h.id DESC LIMIT $4`,[userId,time,before,requested===null?size:size+1]);

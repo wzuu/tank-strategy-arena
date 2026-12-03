@@ -4,7 +4,7 @@ import {sendReplayEnvelope} from './replay-response.mjs';
 
 const FORMAT_VERSION = 1;
 const utcFormat = 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"';
-const metadataColumns = `
+const metadataColumns = `h.decision_review->'summary' AS rule_analysis,
   h.strategy_id,h.version_name,h.file_revision,(SELECT r.file_id FROM file_revisions r WHERE r.id=h.file_revision) AS file_id,h.id,h.type,h.season,h.kind,h.system_opponent,h.rule_version,h.engine_version,h.participants,
   to_char(h.queued_at AT TIME ZONE 'UTC','${utcFormat}') AS queued_at,
   to_char(h.completed_at AT TIME ZONE 'UTC','${utcFormat}') AS completed_at,
@@ -17,7 +17,7 @@ function metadata(row) {
 function matchMetadata(row) {
   if (row.ranking_mode==='trio') {
     const mine=row.participants[row.slot];
-    return {formatVersion:2,id:row.id,type:row.type,season:row.season,kind:row.kind,rankingMode:'trio',scoringVersion:row.rounds?.[0]?.scoringVersion??'trio-net-v1',
+    return {formatVersion:2,ruleAnalysis:row.rule_analysis??null,id:row.id,type:row.type,season:row.season,kind:row.kind,rankingMode:'trio',scoringVersion:row.rounds?.[0]?.scoringVersion??'trio-net-v1',
       ruleVersion:row.rule_version,engineVersion:row.engine_version,queuedAt:row.queued_at,completedAt:row.completed_at,
       players:row.participants.map(p=>p.name),participants:row.participants,viewerSlot:row.slot,rounds:row.rounds,
       score:row.participants.map(p=>p.score),places:row.participants.map(p=>p.place),winnerSlot:row.winner_slot,

@@ -8,6 +8,10 @@ export const pool = new pg.Pool({
 pool.on('error', () => console.error('database_idle_connection_error'));
 export async function transaction(db, work) {
   const client = await db.connect();
+  try{return await inTransaction(client,work);}
+  finally{client.release();}
+}
+export async function inTransaction(client,work){
   try {
     await client.query('BEGIN');
     const result = await work(client);
@@ -16,7 +20,5 @@ export async function transaction(db, work) {
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
-  } finally {
-    client.release();
   }
 }

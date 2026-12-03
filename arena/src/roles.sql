@@ -79,3 +79,8 @@ GRANT SELECT, INSERT, DELETE ON personal_ai_keys TO arena_api;
 
 GRANT SELECT, INSERT, UPDATE (password_hash) ON password_logins TO arena_api;
 GRANT UPDATE (subject) ON profiles TO arena_api;
+
+GRANT SELECT(sweep_id,candidate_label,sweep_index),INSERT(sweep_id,candidate_label,sweep_index) ON simulations TO arena_api;
+GRANT SELECT(sweep_id) ON simulations TO arena_worker;
+GRANT SELECT,INSERT,UPDATE,DELETE ON simulation_debug_cache TO arena_api;
+GRANT DELETE,SELECT(expires_at,trace),UPDATE(trace) ON simulation_debug_cache TO arena_worker;

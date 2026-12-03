@@ -14,6 +14,12 @@ GET 返回 version、text、schema、example 和完整创建提示词 prompt。�
 
 tank-ranked-v2 支持可选的 mobility，例如 {"forward":115,"reverse":90,"turn":95}。这三个整数分别表示前进、倒车、转向速度的百分比，范围都是 90–115，合计须为 300。省略整个字段时各为 100。练习、试跑和正式对战均使用所选版本的配点，双方前进速度也会影响抵达时间估计。
 
+风险与道具字段（新建三人局）
+  forwardRisk / holdRisk / reverseRisk：未来 0.42 秒保持当前朝向并前进／停留／后退的游戏风险分。对时间同步的弹道取最高接近威胁，越近、越急得分越高；威胁乘 100 四舍五入，预测碰墙或碰车再加 25，最高 100。它是游戏内部评分，不是命中百分比。例如 {"field":"forwardRisk","op":"gte","value":70} 只在前进风险达到 70 时成立；要估计某策略的触发频率，应在固定种子组对本方实际采样计算达到阈值的比例，再检查是否被靠前规则遮挡。
+  shielded / enemyShielded：出生护盾持续 1.5 个模拟秒，剩余时间大于 0 为真；物理每秒 60 tick。回放从中途截取时只看到剩余时长。
+  ammo：加特林连射途中取剩余发数；持有尚未使用的特殊武器为 1；普通炮为 4 减本人仍在场上的普通弹数量。它不是整场弹药量。
+  条件中的 powerup 按类型筛选后取路径预计用时最短的匹配道具；省略类型时取当前最近道具。距离字段是画布直线像素，ETA 是格间路径预计毫秒。没有匹配道具时相应条件为假；两个不同限定各自求值。
+
 enemyWeapon 用 eq 读取对手当前武器，取值为 normal、shotgun、laser、missile 或 gatling。powerupExpiresMs 支持 eq、lte、gte。道具出现 10 秒后消失，可用 {"field":"powerupExpiresMs","powerup":"laser","op":"gte","value":1500} 检查路径最近的激光道具是否还剩至少 1.5 秒。省略 powerup 取路径最近的任意道具，没有匹配道具时条件为假。
 
 修改已有具名策略时，按其文件 ID 使用 PATCH /api/v1/account/collection/files/{id} 并说明改动服务于哪种打法。只有玩家明确委托直接发布出战策略时才使用旧正式提交接口；具名工具须同时取得 strategies 和 tanks 权限。
@@ -59,7 +65,7 @@ rounds 为 1–20，默认 10；seeds 逐局提供 1–4294967295 整数。spawn
 
 GET 状态包含 id、status、candidateDigest、opponent、ruleVersion、engineVersion、queuedAt、completedAt、plan、rounds、stats。plan 含 seed、spawnOrder。逐局摘要含 round、seed、spawnOrder、places、scores、winner、durationTicks、outcome。新计分的 stats.matchScore 为候选方累计比赛分，scoreSixths 为其精确六分之一分单位值，完成后 matchPlaces、matchScores 为全员整场名次与比赛分；旧版本 stats.netScore 为候选方累计净分，soleFirsts/tiedFirsts 为独得/并列第一次数，places 为第一至第三名次数数组。旧双人批次保留 swapSpawns 和 wins/draws/losses。轮询建议每 1–2 秒一次。
 
-新附件 formatVersion=2、replay.version=2；旧双人附件仍为 1。附件根包含 formatVersion、simulation（同状态查询）、replay。replay.players 和公开帧用于重播；replay.review 内含 slot:0、strategyId:null、候选摘要 digest 及每局的 {round,events}，只含候选方决策。单局下载的 replay.rounds 只含所选局，review 保留原局号。其他账号访问该批次返回 404。每账号同时 1 批，全站最多 16 批等待或运行；提交每分钟 12 次，查询或列出本人版本共 120 次，下载 30 次。后台逐局执行，有排位待处理时让位。升级后，若旧引擎执行器已退出且旧批次连续 15 分钟没有进展，该批次会标记 failed 并释放名额，可按新规则发起新试跑。
+新附件 formatVersion=2、replay.version=2；旧双人附件仍为 1。附件根包含 formatVersion、simulation（同状态查询）、replay。replay.players 和公开帧用于重播；replay.review 内含 slot:0、strategyId:null、候选摘要 digest 及每局的 {round,events}，只含候选方决策。单局下载的 replay.rounds 只含所选局，review 保留原局号。其他账号访问该批次返回 404。每账号同时 1 个活跃训练请求，全站最多 16 个候选批次等待或运行；提交每分钟 12 次，查询或列出本人版本共 120 次，下载 30 次。普通批次逐局执行，sweep 组可并行。排位待处理时停止派发下一局训练。升级后，若旧引擎执行器已退出且旧批次连续 15 分钟没有进展，该批次会标记 failed 并释放名额，可按新规则发起新试跑。
 
 例如先试跑一个候选版，再用同条件测试修订版。复用上面的 submit、origin 与 source：
 
@@ -175,3 +181,19 @@ GET /api/v1/account/challenges/{id} 可读取本人的排位进度，GET /api/v1
 
 文件预检：匿名 POST /api/v1/collection/files/validate，传与创建相同的正文。source 是策略 JSON 字符串（不超过 32 KiB，符合当前规则）；name、versionName 可省略，如提供须为 1–32 个可见字符、无控制或格式字符；versionName 至少包含一个汉字。style 可省略或填进攻型、防守型、均衡型。预检不保存。字段失败返回 error、code、field 和 rule；密钥无效时在 settings 指定的工作台检查或复制当前密钥。
 AI 写入文件（包括兼容上传和正式提交接口）时请在 JSON 正文传 modelVersion，例如 "GPT-6.2 Astra"。每次发送实际执行此写入的模型名称和版本，最多 120 个可见字符。旧客户端省略该字段时，页面标注「AI（版本未知）」。文件返回 modified_at、editor_kind 和 editor_model；模型信息由写入工具报告。
+
+AI 训练诊断及固定基准
+GET /api/v1/benchmarks 可公开读取四个基准的 id、名称、策略 JSON 和规范化 SHA-256。新建试跑的 opponent 可用 {"type":"system","systemIds":["grok4.7-v1","deepseek4.1flash-v1"]}。两个 ID 须不同，顺序对应槽位 1 和 2。省略时沿用 doubao2.1-v1 和 muse1.3-v1。compareTo 锁定原批对手、引擎、种子及出生位。
+
+POST /api/v1/simulations/sweep 使用试跑密钥，一次提交 1–3 个候选，共用 1–20 局的对手、种子及出生位，例如
+{"requestId":"<UUID>","candidates":[{"id":"baseline","source":"<策略 JSON 字符串>"},{"id":"variant","source":"<策略 JSON 字符串>"}],"seeds":[216],"spawnOrder":[[1,2,0]],"opponent":{"type":"system","systemIds":["grok4.7-v1","deepseek4.1flash-v1"]}}
+返回 202 及组 id。GET /api/v1/simulations/{组 id} 查各候选的 candidateId、candidateDigest、批次 id、状态与结果；用候选批次 id 下载回放。相同 requestId 及正文可重试。最多同时执行本组两个候选，排位优先。普通批次、组和调试共用每账号一个活跃请求，全站 16 个候选批次容量，并沿用试跑提交、状态及回放的频率限制。
+
+POST /api/v1/simulations/dry-run 使用同一凭据，传普通试跑正文，rounds 固定 1。例如 {"requestId":"<UUID>","source":"<策略 JSON 字符串>","seeds":[216],"spawnOrder":[[1,2,0]],"opponent":{"type":"system"}}。一次返回 gzip 编码的 JSON，curl 可用 --compressed。round.frames 包含从 0 至结束的每个物理 tick，含坦克、子弹、护盾、道具；analysis.inputs 是候选槽位 0 有决策的 tick 和感知值。正在执行返回 409，资源忙时按 429/503 退避。成功调试缓存 10 分钟；不生成正式试跑批次、排位、策略或战绩。
+
+新记录的 replay.review.rounds[n].analysis 提供本人逐规则 hits（实际执行 tick 数）、blocked（条件满足但有前序匹配）、fallbackTicks。runs 压缩连续的实际规则和被挡规则区间，start/end 均包含，rule 从 0 开始，-1 为 fallback；动作锁定时实际执行规则可能不同于第一个匹配的规则。risks 按 [tick,forwardRisk,holdRisk,reverseRisk] 取样，普通回放每 3 tick，逐 tick 调试每个决策 tick。旧记录没有 analysis 时数据不可得，不能用有界采样的 events 代替全量统计。
+每局摘要和回放的 evidence.dodges 包含引擎确认的闪避：同一对手子弹若按之前的操作继续将与自己接触，而实际移动后近弹通过且本人存活；按弹、按槽位去重，不受画面精彩镜头数量限制。evidence.deaths 含 tick、victim、killer（可为自己）、weapon、reflected、distancePx（阵亡时两辆车中心的直线像素）、nearWall（车心到最近墙线不超过一个车身直径）和 coverNearby（相邻可达格对击杀方具有遮挡，与策略 coverNearby 同口径；自伤时为 null）。个人排位的同口径数据在训练下载的本人 review 中，规则计数亦在元数据 ruleAnalysis 中；列表中的 rounds 含公共事件。
+
+本地复现：检出与服务器相应的项目版本，在 arena 目录运行 npm ci、npm run build。准备 plan.json，例如
+{"candidates":["src/doubao2.1.json","src/muse1.3.json"],"systemIds":["grok4.7-v1","deepseek4.1flash-v1"],"seed":216,"rounds":500,"workers":2}
+运行 npm run train:local -- plan.json results.json。每个候选从相同 seed 开始逐局递增，默认每局轮换出生位。上例本地运行 1000 局。可用 spawnOrder:[1,2,0] 固定出生位；单候选、单局可加 "trace":true 导出逐 tick 诊断。核对 engineVersion、两个基准版本及顺序、种子和出生位之后，再和线上结果比对。本地筛选不改变出战配置。

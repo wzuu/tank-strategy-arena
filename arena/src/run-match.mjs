@@ -23,14 +23,14 @@ export function runMatch({entries,seed,engine_version=ENGINE_VERSION,round_count
   }
   const firstSeed = Number(seed);
   const derive=label=>createHash('sha256').update(label+':'+firstSeed).digest().readUInt32LE(0) || 1;
-  const simulate=legacy?simulateLegacyRound:duel?(entries,seed,swap)=>simulateDuel(entries,seed,swap,{previousV2}):(entries,seed,swap)=>simulateRound(entries,seed,swap,{previousMap,connectedStreetMap,legacyScoring:engine_version!==ENGINE_VERSION,legacyCapture:engine_version!==ENGINE_VERSION && engine_version!==LAST_NET_ENGINE});
+  const simulate=legacy?simulateLegacyRound:duel?(entries,seed,swap)=>simulateDuel(entries,seed,swap,{previousV2}):(entries,seed,swap)=>simulateRound(entries,seed,swap,{reviewSlots:trio && engine_version===ENGINE_VERSION?entries.filter(e=>e.user_id).map(e=>e.slot):[],previousMap,connectedStreetMap,legacyScoring:engine_version!==ENGINE_VERSION,legacyCapture:engine_version!==ENGINE_VERSION && engine_version!==LAST_NET_ENGINE});
   let rounds;
   if(trio) {
     rounds=[[0,1,2],[1,2,0],[2,0,1]].map(spawnOrder=>{
       const round=simulate(entries,firstSeed,spawnOrder);
       const scored={...round,scores:roundScores(round.places,round.scoringVersion),seed:firstSeed,spawnOrder};
       if(typeof opening==='function' && spawnOrder[0]===0){
-        const {decisions,...visible}=scored;
+        const {decisions,trainingReports,...visible}=scored;
         opening(gzipSync(JSON.stringify({players:entries.map(e=>e.tank_name),colors:entries.map(entryColors),rounds:[visible]})));
       }
       return scored;
@@ -51,8 +51,9 @@ export function runMatch({entries,seed,engine_version=ENGINE_VERSION,round_count
     rounds=[simulate(entries,firstSeed,false),simulate(entries,firstSeed,true),simulate(entries,third,Boolean(third&1))];
   } else throw new Error('Unsupported pinned round count');
   const score = [0,0];
-  const summary = rounds.map(({winner,durationTicks,outcome,places,scores,scoringVersion,honor,seed,spawnOrder}) => {
-    if(trio) return {winner,durationTicks,outcome,places,scores,...(scoringVersion?{scoringVersion,honor}:{}),seed,spawnOrder};
+  const reports=rounds.map(round=>{const report=round.trainingReports;delete round.trainingReports;return report;});
+  const summary = rounds.map(({evidence,winner,durationTicks,outcome,places,scores,scoringVersion,honor,seed,spawnOrder}) => {
+    if(trio) return {...(evidence?{evidence}:{}),winner,durationTicks,outcome,places,scores,...(scoringVersion?{scoringVersion,honor}:{}),seed,spawnOrder};
     if (winner !== null) score[winner]++;
     return outcome?{winner,durationTicks,outcome}:{winner,durationTicks};
   });
@@ -66,6 +67,6 @@ export function runMatch({entries,seed,engine_version=ENGINE_VERSION,round_count
   const replay = gzipSync(JSON.stringify({version:trio?2:1,players:entries.map(({tank_name})=>tank_name),
     ...(colors.some(Boolean)?{colors}:{}),...(trio?aggregate:{}),rounds}));
   if (replay.length > 12*1024*1024) throw new Error('Replay budget exceeded');
-  return {...aggregate,summary,replay,decisions};
+  return {...aggregate,summary,replay,decisions,reports};
 }
 if (parentPort) parentPort.postMessage(runMatch(workerData,workerData.preview?opening=>parentPort.postMessage({opening}):null));

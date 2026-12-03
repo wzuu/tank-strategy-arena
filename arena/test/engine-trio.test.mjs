@@ -227,3 +227,24 @@ test('podium scoring shares occupied places and resolves ties in order',()=>{
   tanks[2].alive=false;
   assert.deepEqual(roundPlaces(tanks,[null,null,4000],null,[8,7,14]),[1,2,3]);
 });
+
+test('private rule counts distinguish an executing rule from an identical shadowed rule',()=>{
+  const rule={when:[{field:'remainingMs',op:'gte',value:0}],do:{move:'hold',shoot:'never'}};
+  const ours={...quiet,rules:[rule,rule]};
+  const players=[ours,quiet,EXAMPLE].map((strategy,slot)=>({slot,user_id:'player-'+slot,tank_name:'player '+slot,strategy}));
+  const traced=simulateRound(players,217,[0,1,2],{reviewSlots:[0],fullTrace:true});
+  const plain=simulateRound(players,217,[0,1,2]);
+  const own=traced.trainingReports[0],steps=own.inputs.length;
+  assert.ok(steps>0);
+  assert.deepEqual(own.hits,[steps,0]);assert.deepEqual(own.blocked,[0,steps]);
+  assert.ok(traced.trainingReports.slice(1).every(r=>r===null));
+  assert.deepEqual(traced.decisions,plain.decisions);
+  assert.deepEqual(traced.events,plain.events);assert.deepEqual(traced.places,plain.places);
+  const sampled=new Map(traced.frames.map(f=>[f.tick,f]));
+  for(const frame of plain.frames)assert.deepEqual(sampled.get(frame.tick),frame);
+  const result=runMatch({entries:players,seed:217,round_count:3},opening=>{
+    assert.doesNotMatch(gunzipSync(opening).toString(),/trainingReports|fallbackTicks|"hits":/);
+  });
+  assert.doesNotMatch(gunzipSync(result.replay).toString(),/trainingReports|fallbackTicks|"hits":/);
+  assert.equal(result.reports[0][0].hits.length,2);assert.equal(result.reports[0][1].hits.length,0);
+});

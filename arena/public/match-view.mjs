@@ -140,6 +140,23 @@ export function recordReport(item,{when,result,change,play}){
         }
         cell.append(detail);
       }
+      if(item.type==='ranked' && item.participants?.length===3){
+        const review=node('details');review.append(node('summary','我的规则复盘'));
+        const data=item.rule_analysis?.[i];
+        if(data){
+          data.hits.forEach((hits,n)=>review.append(node('small','规则 '+(n+1)+' · 命中 '+hits+' · 被挡 '+data.blocked[n])));
+          review.append(node('small','默认动作 '+data.fallbackTicks+' 次'));
+        }else review.append(node('small','此局未记录完整的规则命中数据。'));
+        if(r.evidence){
+          review.append(node('small','确认闪避 '+r.evidence.dodges.filter(d=>d.slot===item.slot).length+' 次'));
+          for(const d of r.evidence.deaths){
+            const names=item.participants.map(p=>p.name);
+            review.append(node('small',names[d.victim]+' · '+(d.victim===d.killer?'自身弹药':names[d.killer])+' · '+d.weapon+
+              (d.distancePx==null?'':' · '+d.distancePx+' 像素')+(d.reflected?' · 反弹':'')));
+          }
+        }
+        cell.append(review);
+      }
       list.append(cell);
     });
     body.append(list);

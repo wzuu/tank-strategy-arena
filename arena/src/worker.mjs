@@ -20,6 +20,8 @@ async function run() {
     try {
       if (Date.now() - cleaned >= 600_000) {
         for (const table of ['sessions','login_attempts','limits']) await pool.query(`DELETE FROM ${table} WHERE expires_at < now()`);
+        await pool.query("UPDATE simulation_debug_cache SET trace=''::bytea WHERE expires_at<clock_timestamp() AND octet_length(trace)>0");
+        await pool.query("DELETE FROM simulation_debug_cache WHERE expires_at<clock_timestamp() AND trace IS NULL");
         cleaned = Date.now();
       }
       const job = await leaseMatch(pool);

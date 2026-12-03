@@ -77,7 +77,7 @@ const validator = standaloneCode(ajv, ajv.compile(SCHEMA));
 if (/\brequire\(/.test(validator)) throw new Error('Browser validator contains an external dependency');
 await mkdir(assets, {recursive: true});
 await Promise.all([
-  writeFile(new URL('engine.mjs', assets), addReplayEventCapture(engine,await readSource('./replay-event-capture.js'))),
+  writeFile(new URL('engine.mjs', assets), addReplayEventCapture(engine,await readSource('./training-observer.js')+'\n'+await readSource('./replay-event-capture.js'))),
   writeFile(new URL('engine-duel-v2.mjs',assets),addDuelReplayEvents(duelEngine)),
   writeFile(new URL('engine-v1.mjs', assets), frozenCore+legacy+'\nexport {simulateRound};\n'),
   writeFile(new URL('strategy-spec.mjs', assets), spec),

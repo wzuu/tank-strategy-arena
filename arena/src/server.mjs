@@ -11,7 +11,7 @@ import {pool,transaction} from './db.mjs';
 import {createAuth} from './auth.mjs';
 import {personalKeys,aiKeyStatus,manageAiKey,identifyKey,legacyKeyStatus,revokeLegacyKey} from './history-key.mjs';
 import {listTrainingMatches,downloadTrainingReplay} from './training.mjs';
-import {createSimulation,readSimulation,downloadSimulation,simulationVersions} from './simulation-jobs.mjs';
+import {dryRun,benchmarkCatalog,createSimulation,readSimulation,downloadSimulation,simulationVersions} from './simulation-jobs.mjs';
 import {videoQuota,videoInfo,reserveVideo,cancelVideo,deliverVideo} from './video-exports.mjs';
 import {digest,HttpError,parseStrategy,strategyData,uuid} from './validation.mjs';
 import {ownedTank,createTank,saveVersion,trimHistory,listDrafts,saveDraft,bindDraft,getLoadout,submitStrategy} from './garage.mjs';
@@ -61,9 +61,8 @@ function redirect(res,path) {
   res.writeHead(303,{'Location':path,'Cache-Control':'no-store'});
   res.end();
 }
-async function requestJson(req) {
+async function requestJson(req,max=96*1024) {
   if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new HttpError(415,'仅接受 JSON 请求。');
-  const max=96*1024;
   if (Number(req.headers['content-length'])>max) { req.resume(); throw new HttpError(413,'请求过大。'); }
   let size=0;
   const parts=[];
@@ -150,8 +149,9 @@ async function route(req,res) {
     if(!toolUser)throw new HttpError(401,'需要玩家提供有效的个人 API 密钥。',{code:'invalid_key',settings:'/workbench',missingScopes:[needed]});
     path='/api'+tail;
   }
+  if(method==='GET' && path==='/api/v1/benchmarks')return json(res,{engineVersion:ENGINE_VERSION,opponents:benchmarkCatalog()});
   const simulation=path.match(/^\/api\/v1\/simulations(?:\/([^/]+)(\/replay)?)?$/);
-  if (simulation && ((method==='POST' && !simulation[1]) || (method==='GET' && simulation[1]))) {
+  if (simulation && ((method==='POST' && (!simulation[1] || ['sweep','dry-run'].includes(simulation[1])) && !simulation[2]) || (method==='GET' && simulation[1]))) {
     const user=await identifyKey(pool,req.headers.authorization,'unified');
     if (!user) {
       res.setHeader('WWW-Authenticate','Bearer realm="simulations"');
@@ -159,7 +159,13 @@ async function route(req,res) {
     }
     if (method==='POST') {
       await throttle('simulation-submit:'+user,12);
-      return json(res,await createSimulation(pool,user,await requestJson(req)),202);
+      const sweep=simulation[1]==='sweep',body=await requestJson(req,sweep?3*96*1024:96*1024);
+      if(simulation[1]==='dry-run'){
+        const trace=await dryRun(pool,user,body);
+        res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Content-Encoding':'gzip','Cache-Control':'private, no-store'});
+        return res.end(trace);
+      }
+      return json(res,await createSimulation(pool,user,body,sweep),202);
     }
     if (simulation[2]) {
       await throttle('simulation-replay:'+user,30);

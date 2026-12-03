@@ -296,6 +296,40 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
       await background;
     }
     assert.deepEqual(await countState(),before);
+    await t.test('named baselines, private diagnostics, single tick debug and concurrent candidate sweep',async()=>{
+      await admin.query("DELETE FROM limits WHERE bucket LIKE 'simulation-submit:%'");
+      const user=await account(),catalog=await (await fetch(origin+'/api/v1/benchmarks')).json();
+      assert.equal(catalog.opponents.length,4);
+      const systemIds=catalog.opponents.slice(-2).map(o=>o.id),order=[1,2,0],seed=216;
+      const config={opponent:{type:'system',systemIds},seeds:[seed],spawnOrder:[order]};
+      const spec={...config,candidates:['one','two','three'].map(id=>({id,source})),requestId:randomUUID()};
+      const dryBody={...config,source,requestId:randomUUID()};
+      const dry=await expect(call(user.token,'/dry-run',dryBody),200);
+      assert.equal(dry.round.frames.length,dry.round.durationTicks+1);
+      assert.equal(dry.round.frames.at(-1).tick,dry.round.durationTicks);
+      assert.ok(dry.analysis.inputs.length && dry.analysis.risks.length);
+      assert.equal(dry.round.trainingReports,undefined);
+      assert.deepEqual(await expect(call(user.token,'/dry-run',dryBody),200),dry);
+      await expect(call(user.token,'/dry-run',{source,opponent:{type:'system',systemIds:[systemIds[0],systemIds[0]]}}),422);
+      const local=simulateRound([EXAMPLE,...systemIds.map(id=>findSystemOpponent(id).strategy)].map((strategy,slot)=>({slot,strategy})),seed,order);
+      assert.deepEqual([dry.round.places,dry.round.durationTicks,dry.round.events],[local.places,local.durationTicks,local.events]);
+      const group=await expect(call(user.token,'/sweep',spec),202);
+      assert.equal((await expect(call(user.token,'/sweep',spec),202)).id,group.id);
+      await expect(call(user.token,'/dry-run',{...dryBody,requestId:randomUUID()}),429);
+      await expect(call(b.token,'/'+group.id),404);
+      await processSimulationRound(worker);await processSimulationRound(worker);
+      const done=await expect(call(user.token,'/'+group.id),200);
+      assert.equal(done.status,'completed');assert.deepEqual(done.groups.map(g=>g.candidateId),['one','two','three']);
+      const times=done.groups.map(g=>g.rounds[0].execution).sort((a,b)=>a.startedAt-b.startedAt);
+      assert.ok(times[1].startedAt<times[0].finishedAt && times[2].startedAt>=Math.min(times[0].finishedAt,times[1].finishedAt));
+      for(const g of done.groups){
+        const r=g.rounds[0];assert.deepEqual(r.evidence,dry.round.evidence);
+        assert.deepEqual([r.places,r.scores,r.durationTicks],[local.places,dry.round.scores,local.durationTicks]);
+        const attachment=await expect(call(user.token,'/'+g.id+'/replay'),200);
+        assert.deepEqual(attachment.replay.review.rounds[0].analysis.hits,dry.analysis.hits);
+        assert.deepEqual(attachment.replay.review.rounds[0].analysis.blocked,dry.analysis.blocked);
+      }
+    });
     await t.test('published schema, anonymous validation, trial and submission agree on mobility and sensors',()=>
       verifyMobilityApi({origin,account,admin,authorize:id=>manageAiKey(apiPool,id,'prepare',true),
         work:()=>processSimulationRound(worker)}));

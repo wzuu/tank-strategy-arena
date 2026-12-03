@@ -127,3 +127,5 @@ npm test
 生产使用持久的私网 PostgreSQL、HTTPS 反向代理和 Google OIDC 客户端。所有 Web 实例还需共用并备份同一份 32 字节主秘密 `AI_KEY_SECRET`，以便重启或恢复后能再次复制原 AI 密钥。API 与排位 worker 使用独立的低权限数据库账号，迁移和运维使用管理员账号。配置项见 [API 环境变量示例](arena/.env.api.example) 和 [worker 环境变量示例](arena/.env.worker.example)，迁移、启动、升级与备份步骤见 [部署手册](arena/DEPLOYMENT.txt)。
 
 训练与试跑均采用三人自由对战。十局练习累计比赛分，优先使用排除本人的榜单前两名，不足由内置对手补足。AI 试跑支持 system、leader、self 两名对手快照，以逐局 spawnOrder 控制出生位；新附件为格式 2，旧双人批次仍可读取。详细参数见 `arena/public/training-api.txt`。
+
+本地 AI 试跑使用 `cd arena`、`npm ci`、`npm run build` 和 `npm run train:local -- plan.json results.json`。计划示例、公开基准、线上参数扫描、单局逐 tick 调试以及个人复盘字段见 [训练接口说明](arena/public/training-api.txt)。
