@@ -1,3 +1,4 @@
+import {confirmAction} from './confirm-action.mjs';
 const tasks={
   create:['帮我生成一份进攻型策略，叫「突袭」，保存到我的策略列表。','按我的要求命名、标注风格并保存策略，告诉我保存的名称。'],
   optimize:['帮我优化「铁壁」。保留防守风格，敌人逼近时优先拉开距离，把修改保存回「铁壁」。','定位原策略文件并保留其风格，按委托保存回同一文件，说明改动。'],
@@ -50,7 +51,7 @@ export function initAiWorkflow(api,{getUser}) {
   function reset(){serial++;$('createPersonalKey').disabled=true;$('toolList').replaceChildren();$('personalKeyName').value='';$('aiKeyMeta').textContent='';$('aiFeedback').textContent='';}
   function act(fn){return async()=>{try{await fn();}catch(e){$('aiFeedback').textContent=e.message||'操作失败，请重试。';}};}
   function action(label,fn){
-    const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=act(fn);return b;
+    const b=document.createElement('button');b.type='button';b.textContent=label;let busy=false;b.onclick=async()=>{if(busy)return;busy=true;try{await act(fn)();}finally{busy=false;}};return b;
   }
   async function copyKey(id){
     const owner=getUser()?.id;
@@ -80,15 +81,15 @@ export function initAiWorkflow(api,{getUser}) {
       for(const key of status.keys){
         const copy=action('复制密钥',()=>copyKey(key.id));copy.disabled=!status.canIssue;
         row(key.name,[copy,action('撤销',async()=>{
-          if(!confirm('撤销「'+key.name+'」后，使用它的 AI 会立即失去访问权限。'))return;
+          if(!await confirmAction({title:'撤销「'+key.name+'」？',description:'使用这把密钥的 AI 会立即失去访问权限。',accept:'撤销密钥',danger:true}))return;
           await api('/api/personal-keys/'+key.id,'DELETE');await refresh();
         })]);
       }
       for(const tool of oldTools)row('旧接入 · '+tool.name,[action('移除旧授权',async()=>{
-        if(confirm('移除这个旧工具授权？')){await api('/api/tools/'+tool.id,'DELETE');await refresh();}
+        if(await confirmAction({title:'移除「'+tool.name+'」的授权？',description:'此工具将失去这份授权提供的访问权限。',accept:'移除旧授权',danger:true})){await api('/api/tools/'+tool.id,'DELETE');await refresh();}
       })]);
       if(status.hasOldKeys)row('旧版凭据',[action('清除旧版凭据',async()=>{
-        if(confirm('清除旧主密钥及其全部旧工具授权？新建的具名密钥继续有效。')){await api('/api/ai-key','DELETE');await refresh();}
+        if(await confirmAction({title:'清除旧版凭据？',description:'旧主密钥及其全部旧工具授权将立即失效。新建的具名密钥继续有效。',accept:'清除旧授权',danger:true})){await api('/api/ai-key','DELETE');await refresh();}
       })]);
       $('toolList').replaceChildren(...(rows.length?rows:['暂无个人 API 密钥。']));
     }catch(e){if(ticket===serial)$('aiFeedback').textContent=e.message;}

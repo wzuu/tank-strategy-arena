@@ -1,14 +1,22 @@
 import assert from 'node:assert/strict';
+import {EXAMPLE} from '../src/strategy-spec.mjs';
 
 export async function testCrown(browser,origin){
   const context=await browser.newContext();
   const page=await context.newPage(),posts=[];
   const files=Array.from({length:50},(_,i)=>({id:String(i+1),name:'战术 '+(i+1),style:'均衡型',compatible:true,modified_at:'2026-12-02T06:35:00Z',editor_kind:i?'ai':'player',editor_model:i?'模型 v2':null,targeting:'最近存活敌方',strategy:{}}));
+  const deleted=[];
   let nickname=' scorpion Purple With A Long Nickname ';
   const rows=Array.from({length:12},(_,i)=>({rank:i+1,tank_name:'榜单坦克'+(i+1),points:120-i,games:1,wins:0,type:'player',nickname:'参赛者'}));
   await page.route('**/api/**',async route=>{
     const path=new URL(route.request().url()).pathname;
     if(route.request().method()==='POST')posts.push(path);
+    if(path.startsWith('/api/collection/files/') && route.request().method()==='DELETE'){
+      const id=path.split('/').pop();deleted.push(id);
+      if(id==='1')return route.fulfill({status:409,json:{error:'主坦克正在使用这份策略。'}});
+      files.splice(files.findIndex(file=>file.id===id),1);
+      return route.fulfill({json:{}});
+    }
     const fixtures={
       '/api/me':{user:{id:'crown-test',nickname}},'/api/collection/files':{files},
       '/api/collection/tanks':{tanks:[{id:'one',name:'主坦克',ranked:true},{id:'two',name:'备用坦克',ranked:false}]},'/api/historical-strategies':{items:[]},
@@ -111,7 +119,8 @@ export async function testCrown(browser,origin){
           assert.notEqual(await ranked.evaluate(el=>getComputedStyle(el).backgroundColor),muted);
           await ranked.press('Space');
           assert.ok(!await ranked.isChecked());
-          await page.locator('.tank-editor').getByText('取消',{exact:true}).click();
+          await page.locator('#tankLibrary .collection-heading').getByText('刷新').click();
+          await page.getByRole('button',{name:'放弃修改并离开'}).click();
         }
         const fits=await page.locator('#appShell>main').evaluate(el=>el.scrollHeight<=el.clientHeight+1);
         assert.ok(fits,target+' must fit the desktop workspace');
@@ -137,5 +146,65 @@ export async function testCrown(browser,origin){
       await page.locator('#appMenu').click();
       await drawer.locator('a[href="/"]').click();
     }
+    for(const width of [1440,390]){
+      await page.setViewportSize({width,height:844});
+      await page.goto(origin+'/workbench');
+      const list=page.locator('#fileLibrary .collection-items button'),form=page.locator('.file-editor');
+      const name=form.getByLabel('名称',{exact:true}),remove=form.getByRole('button',{name:'删除',exact:true});
+      const confirm=page.getByRole('dialog'),safe=confirm.getByRole('button',{name:'取消',exact:true});
+      async function navigateToSection(key){
+        if(width>959)return page.locator('[data-nav='+key+']').click();
+        await page.locator('#appMenu').click();
+        await page.locator('#siteNav a[href="'+(key==='strategy'?'/workbench':'/tanks')+'"]').click();
+      }
+      await list.first().waitFor();
+      const item=files[0];
+      await remove.click();assert.equal(await confirm.locator('h2').innerText(),'删除「'+item.name+'」？');
+      assert.ok(await safe.evaluate(el=>el===document.activeElement));
+      await page.keyboard.press('Escape');await confirm.waitFor({state:'hidden'});
+      assert.ok(await remove.evaluate(el=>el===document.activeElement));
+      const count=deleted.length;
+      await remove.click();await safe.click();assert.equal(deleted.length,count);
+      await remove.click();await confirm.getByText('删除策略').click();
+      await form.getByRole('alert').getByText('主坦克正在使用这份策略。').waitFor();
+      assert.equal(deleted.length,count+1);
+      await list.last().click();await remove.click();await confirm.getByText('删除策略').click();
+      await page.locator('#fileLibrary .collection-feedback').getByText('已删除。').waitFor();
+      assert.equal(deleted.length,count+2);
+      const picker=form.getByLabel('选择 JSON 文件'),content=form.getByLabel('策略内容');
+      const valid=JSON.stringify(EXAMPLE);
+      await picker.setInputFiles({name:'ok.json',mimeType:'application/json',buffer:Buffer.from(valid)});
+      await form.getByText('ok.json',{exact:true}).waitFor();assert.equal(await content.inputValue(),valid);
+      await picker.setInputFiles([]);assert.equal(await content.inputValue(),valid);
+      await picker.setInputFiles({name:'large.json',mimeType:'application/json',buffer:Buffer.alloc(32769)});
+      await form.getByRole('alert').getByText(/32 KiB/).waitFor();assert.equal(await content.inputValue(),valid);
+      await picker.setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{')});
+      await form.getByRole('alert').getByText(/有效的 JSON/).waitFor();
+      await form.getByRole('button',{name:'保存'}).click();
+      await form.getByRole('alert').getByText(/有效的 JSON/).waitFor();
+      await name.fill('临时名称');await navigateToSection('tanks');
+      await confirm.getByText('继续编辑').click();assert.equal(await name.inputValue(),'临时名称');
+      if(width<=959)await page.keyboard.press('Escape');
+      await navigateToSection('tanks');await confirm.getByText('放弃修改并离开').click();
+      await page.locator('.tank-editor').waitFor();item.name='其他会话更新 '+width;
+      await navigateToSection('strategy');await list.first().waitFor();assert.equal(await name.inputValue(),item.name);
+      await list.last().click();await page.locator('#accessTab').click();
+      await navigateToSection('tanks');await navigateToSection('strategy');await list.first().waitFor();
+      assert.equal(await name.inputValue(),item.name);assert.equal(await page.locator('#filesTab').getAttribute('aria-selected'),'true');
+    }
+    const revoked=[];
+    await page.route('**/api/personal-keys',route=>route.fulfill({json:{canIssue:true,hasOldKeys:true,keys:[]}}));
+    await page.route('**/api/tools',route=>route.fulfill({json:[{id:'old-tool',name:'训练助手'}]}));
+    for(const path of ['/api/tools/old-tool','/api/ai-key']){
+      await page.route('**'+path,route=>{revoked.push(route.request().method()+' '+path);return route.fulfill({json:{}});});
+    }
+    await page.locator('#accessTab').click();
+    for(const [trigger,heading,confirm] of [['移除旧授权','移除「训练助手」的授权？','移除旧授权'],['清除旧版凭据','清除旧版凭据？','清除旧授权']]){
+      await page.locator('#toolList').getByRole('button',{name:trigger}).click();
+      const dialog=page.getByRole('dialog');assert.equal(await dialog.locator('h2').innerText(),heading);
+      const response=page.waitForResponse(r=>r.request().method()==='DELETE');
+      await dialog.getByRole('button',{name:confirm}).click();await response;await dialog.waitFor({state:'hidden'});
+    }
+    assert.deepEqual(revoked,['DELETE /api/tools/old-tool','DELETE /api/ai-key']);
   }finally{await context.close();}
 }

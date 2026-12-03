@@ -61,7 +61,7 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
     q('.champion small').textContent=first?'第 '+first.rank+' 名':'';
     const nums=qa('.personal-numbers strong');nums[0].textContent=state.standing?.rank??'未定级';nums[1].textContent=state.standing?.points??'—';
   }
-  function go(path){battle=false;navigate(path);render(path);}
+  function go(path){return navigate(path);}
   q('#launch').onclick=()=>go(page==='/'&&!battle?'/modes':'/');
   for(const [s,path] of [['.titlemark','/'],['[data-nav=leaderboard]','/leaderboard'],['.gear-link','/tanks'],['[data-nav=strategy]','/workbench'],['[data-nav=tanks]','/tanks'],['[data-nav=history]','/history']])q(s).onclick=e=>{e.preventDefault();go(path);};
   q('#prev').onclick=()=>slide(i-1);q('#next').onclick=()=>slide(i+1);

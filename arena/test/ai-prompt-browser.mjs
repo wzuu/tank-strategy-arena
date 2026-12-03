@@ -69,6 +69,6 @@ export async function testAiPromptBrowser(page,origin) {
     await row.getByText('复制密钥').click();
     await page.waitForFunction(()=>window.arenaTestClipboard.length>=4);
     assert.equal(await page.evaluate(()=>window.arenaTestClipboard.at(-1)),first);
-    page.once('dialog',d=>d.accept());await row.getByText('撤销').click();await row.waitFor({state:'hidden'});
+    await row.getByText('撤销').click();await page.getByRole('button',{name:'撤销密钥',exact:true}).click();await row.waitFor({state:'hidden'});
   }finally{page.off('request',observe);}
 }

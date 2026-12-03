@@ -749,6 +749,7 @@ function mountRoute(path) {
   const page=pages.get(path);
   if (!page || path===route) return;
   if (route) {
+    collectionUi.leave();
     if(route==='/simulation'){
       simulationVisit++;
       practiceStream?.abort();practiceStream=null;state.batchPending=false;practicePending=false;batchRequest=null;
@@ -792,7 +793,7 @@ function mountRoute(path) {
   if(path==='/setup')openSetup();
   if(path==='/account' && state.user)void accountSettings.open().catch(e=>text('sessionFeedback',e.message));
   if(['/workbench','/tanks'].includes(path))refreshLibrary();
-  if (path==='/workbench') aiWorkflow.refresh();
+  if (path==='/workbench') selectTab($('filesTab'));
   if (state.user && (path==='/' || path==='/workbench')) loadLoadout(true).catch(error=>text('queueStatus',error.message));
   if (path==='/leaderboard') refreshBoard().catch(error=>text('boardStatus',error.message));
   if (path==='/') {
@@ -807,9 +808,20 @@ function mountRoute(path) {
   }
   window.scrollTo(0,0);
 }
-function navigate(path) {
-  if (path!==location.pathname) history.pushState(null,'',path);
-  mountRoute(path);
+let historyIndex=history.state?.arenaIndex??0;
+history.replaceState({...history.state,arenaIndex:historyIndex},'');
+function guardedNavigation(path,apply){
+  if(path===route)return apply();
+  const allowed=collectionUi.allowLeave();
+  if(allowed===true)return apply();
+  if(allowed!==false)return allowed.then(ok=>ok && apply());
+  return false;
+}
+function navigate(path,entry={}){
+  return guardedNavigation(path,()=>{
+    if(path!==location.pathname)history.pushState({...entry,arenaIndex:++historyIndex},'',path);
+    mountRoute(path);return true;
+  });
 }
 document.addEventListener('click',event=>{
   const link=event.target.closest('a[data-route]');
@@ -817,7 +829,14 @@ document.addEventListener('click',event=>{
   event.preventDefault();
   navigate(link.pathname);
 });
-window.addEventListener('popstate',()=>mountRoute(location.pathname));
+window.addEventListener('popstate',async()=>{
+  const path=location.pathname,index=history.state?.arenaIndex;
+  const moved=await guardedNavigation(path,()=>{historyIndex=index??historyIndex;mountRoute(path);return true;});
+  if(!moved && location.pathname===path){
+    if(Number.isInteger(index) && index!==historyIndex)history.go(historyIndex-index);
+    else history.pushState({arenaIndex:historyIndex},'',route);
+  }
+});
 window.addEventListener('pagehide',savePosition);
 const phoneScreen=matchMedia('(max-width:959px)');
 function placeReplayLabels(){
@@ -1162,8 +1181,7 @@ bind('logout','click',logout,'sessionFeedback');
 bind('accountLogout','click',logout,'sessionFeedback');
 function openAccountPage(){
   if(!state.user)return showLogin();
-  if(route!=='/account')history.pushState({returnTo:route},'','/account');
-  mountRoute('/account');
+  return navigate('/account',{returnTo:route});
 }
 bind('sessionLink','click',openAccountPage);
 bind('appAvatar','click',openAccountPage);
@@ -1305,17 +1323,24 @@ function selectTab(tab){
   }
   if(tab.id==='accessTab')aiWorkflow.refresh();
 }
+async function changeStrategyTab(tab){
+  if(tab.getAttribute('aria-selected')==='true')return;
+  const allowed=collectionUi.allowLeave();
+  if(!await allowed)return;
+  if(allowed!==true)refreshLibrary();
+  selectTab(tab);tab.focus();
+}
 for(const tab of strategyTabs){
-  tab.onclick=()=>selectTab(tab);
+  tab.onclick=()=>changeStrategyTab(tab);
   tab.onkeydown=e=>{
     if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
     e.preventDefault();
     const next=e.key==='Home'?strategyTabs[0]:e.key==='End'?strategyTabs[1]:strategyTabs.find(t=>t!==tab);
-    selectTab(next);next.focus();
+    void changeStrategyTab(next);
   };
 }
 const collectionUi=library({state,api,reload:()=>loadLoadout()});
-function refreshLibrary(){collectionUi.render(route).catch(e=>text(route==='/workbench'?'fileLibrary':'tankLibrary',e.message));}
+function refreshLibrary(){void collectionUi.render(route);}
 const setup=initSetup({state,api,loadLoadout,refreshAccess:()=>aiWorkflow.refresh(),simulate:choice=>{navigate('/simulation');return startBatch(choice);}});
 async function dismissSetup(){
   if(!state.onboarding)return;

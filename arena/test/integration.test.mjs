@@ -334,7 +334,9 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await second.locator('#appShell .collection-editor').getByRole('button',{name:'保存'}).click();
         await second.locator('#fileLibrary').getByRole('button',{name:/【均衡型】策略/}).first().waitFor();
         await second.close();
-        await navigateTo(page,'/history');
+        await page.locator('[data-nav="history"]').click();
+        await page.getByRole('button',{name:'放弃修改并离开'}).click();
+        await page.waitForURL('**/history');
         {
           await chooseRecord(page);
           await page.locator('.watch-record').click();
