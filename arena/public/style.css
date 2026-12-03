@@ -736,7 +736,27 @@ body[data-live-battle] #arenaPage>.dashboard{display:block}
 body[data-live-battle] #stage{display:block;aspect-ratio:auto;height:auto;padding:0;border:0;background:transparent}
 body[data-live-battle] #stage .canvas-wrap{width:100%;max-width:calc((100dvh - 210px)*1.57);margin:auto;padding:0;background:#142c33;border:1px solid #6d7a70;border-radius:5px;box-shadow:0 8px 30px #07181c44}
 body[data-live-battle] #battle{background:#192c31;border-radius:0}
-#battleLedger{padding:12px 16px;border:1px solid #526769;background:linear-gradient(150deg,#213e46,#112730);color:#e9e4d3;border-radius:4px}
+#battleLedger{min-width:0;width:100%;display:flex;flex-direction:column;gap:12px;color:#e9e4d3}
+#battleLedger>section{padding:12px 16px;border:1px solid #526769;background:linear-gradient(150deg,#213e46,#112730);border-radius:4px}
+#battleLedger .battle-log{display:flex;flex-direction:column;min-height:112px}
+#weaponGuide{flex:none}
+#weaponGuide ul{list-style:none;margin:0;padding:0}
+#weaponGuide li{display:grid;grid-template-columns:32px minmax(0,1fr);align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #80939338}
+#weaponGuide li:last-child{border:0;padding-bottom:0}
+#weaponGuide canvas{width:32px;height:32px}
+#weaponGuide strong{color:#f0e7d3;font-size:14px}
+#weaponGuide p{margin:2px 0 0;font-size:12px;line-height:1.5;color:#bdced0}
+@media(min-width:960px){
+ #battleLedger{max-height:calc(100dvh - 200px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#637875 transparent}
+}
+@media(min-width:960px) and (max-height:800px){
+ #battleLedger{gap:8px}
+ #battleLedger>section{padding:8px 10px}
+ #weaponGuide li{grid-template-columns:24px minmax(0,1fr);gap:8px;padding:5px 0;line-height:17px}
+ #weaponGuide canvas{width:24px;height:24px}
+ #weaponGuide strong{margin-right:6px;font-size:13px}
+ #weaponGuide p{display:inline;line-height:17px}
+}
 #battleLedger header{display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid #917e56}
 #battleLedger h2{color:#f0d79e;font-size:18px;margin:0}
 #battleCount{font:12px var(--mono);color:#d4cebc}

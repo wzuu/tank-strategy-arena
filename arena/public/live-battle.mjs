@@ -1,4 +1,5 @@
 import {roundScores,trioResult,displayScore} from './trio-score.mjs';
+import {paintWeaponIcon} from './replay-render.mjs';
 
 const $=id=>document.getElementById(id);
 export const battleSpeeds=[1,1.5,2,3];
@@ -11,6 +12,9 @@ function winners(scores){
   return scores.map((value,slot)=>value===Math.max(...scores)?slot:-1).filter(slot=>slot>=0);
 }
 export function liveBattle({audio,next,leave,finished}){
+  for(const icon of $('weaponGuide').querySelectorAll('canvas')){
+    paintWeaponIcon(icon.getContext('2d'),icon.width/2,icon.height/2,icon.dataset.weapon,icon.width);
+  }
   let clip,total,viewer,done,current,committed,detail,timer,deadline,eliminations,eliminationIndex,holdUntil;
   let defaults={speed:1,...audio.preferences},speed=1;
   try{

@@ -172,7 +172,19 @@
                     <button type="button" class="btn primary batch-next" id="repeatBatch" hidden>再练十局</button>
                   </div>
                 </div>
-                <aside id="battleLedger" hidden><header><h2>对局记录</h2><output id="battleCount"></output></header><ol id="battleRows"></ol></aside>
+                <aside id="battleLedger" hidden>
+                  <section class="battle-log"><header><h2>对局记录</h2><output id="battleCount"></output></header><ol id="battleRows"></ol></section>
+                  <section id="weaponGuide" aria-labelledby="weaponGuideTitle">
+                    <header><h2 id="weaponGuideTitle">武器图鉴</h2></header>
+                    <ul>
+                      <li><canvas width="64" height="64" data-weapon="normal" aria-hidden="true"></canvas><div><strong>普通炮</strong><p>默认武器。单发炮弹碰墙反弹，也可能击中自己。</p></div></li>
+                      <li><canvas width="64" height="64" data-weapon="shotgun" aria-hidden="true"></canvas><div><strong>散弹</strong><p>一次射出 5 枚炮弹，呈扇形散开。</p></div></li>
+                      <li><canvas width="64" height="64" data-weapon="laser" aria-hidden="true"></canvas><div><strong>激光</strong><p>光束瞬间命中沿途坦克，遇墙可反射一次。</p></div></li>
+                      <li><canvas width="64" height="64" data-weapon="missile" aria-hidden="true"></canvas><div><strong>导弹</strong><p>飞行中自动转向，沿通道追踪目标。</p></div></li>
+                      <li><canvas width="64" height="64" data-weapon="gatling" aria-hidden="true"></canvas><div><strong>加特林</strong><p>开火后快速连射 7 发，弹道略有散布。</p></div></li>
+                    </ul>
+                  </section>
+                </aside>
                 <div class="replay-controls" aria-label="战场工具栏" id="replayControlsBar">
                   <button type="button" class="btn active keep" id="play" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>播放</span></button>
                   <button type="button" class="btn keep" id="replayMore" aria-expanded="false" aria-controls="replayControls" aria-label="展开回放控件"><svg class="ic" aria-hidden="true"><use href="#i-more"></use></svg></button>

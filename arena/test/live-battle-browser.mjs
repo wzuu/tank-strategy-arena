@@ -26,6 +26,9 @@ export async function testLiveBattle(browser,origin){
     await page.locator('#runSimulation').click();
     const log=page.locator('#battleRows li');
     await page.locator('#battleLedger').waitFor();
+    assert.deepEqual(await page.locator('#weaponGuide strong').allTextContents(),['普通炮','散弹','激光','导弹','加特林']);
+    const icons=await page.locator('#weaponGuide canvas').evaluateAll(items=>items.map(icon=>icon.toDataURL()));
+    assert.equal(new Set(icons).size,5);
     assert.equal(await log.nth(1).innerText(),'第 2 局\n未开始');
     assert.equal(await page.locator('#play').isVisible(),false);
     const kill=page.locator('#battleCall').getByText('赤炉 被自己的反弹炮弹击毁',{exact:true});
