@@ -1,5 +1,5 @@
 import {EXAMPLE,LIMITS} from './generated/strategy-spec.mjs';
-import {strategyLabel,nextStrategyName} from './strategy-label.mjs';
+import {strategyLabel,strategyIdentity,nextStrategyName} from './strategy-label.mjs';
 import {skinPicker} from './skin-picker.mjs';
 import {MAX_TANKS,MAX_STRATEGIES} from './collection-limits.mjs';
 import validate from './generated/validate.mjs';
@@ -66,10 +66,8 @@ export function library({state,api,reload}){
       const b=button('',async()=>{if(selected?.id!==item.id && await allowChange())edit(item);});
       const title=fileMode?strategyLabel(item):item.name;
       b.setAttribute('aria-label',title);
-      if(fileMode){
-        const styleTag=node('span',item.style??'均衡型');styleTag.className='strategy-style';styleTag.dataset.style=item.style??'均衡型';
-        b.append(styleTag,node('strong',title.slice(title.indexOf('】')+1)));
-      }else b.append(node('strong',title));
+      if(fileMode)b.append(...strategyIdentity(item.name,item.style??'均衡型'));
+      else b.append(node('strong',title));
       if(!fileMode){
         const bound=files.find(f=>f.id===item.file_id);
         b.append(node('small',(item.ranked?'出战 · ':'')+(bound?strategyLabel(bound):'未绑定策略')));

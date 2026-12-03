@@ -21,7 +21,7 @@ export const markup=`
         </div>
         <div class="load-field"><span>出战坦克</span><strong>未选择</strong></div>
         <div class="load-rule"><i></i></div>
-        <div class="load-field"><span>当前策略</span><strong>未绑定</strong><small><svg><use href="#sigil-wing"/></svg></small></div>
+        <div class="load-field"><span>当前策略</span><div class="load-strategy">未绑定</div></div>
       </section>
       <a class="gear-link" href="/tanks"><svg><use href="#sigil-switch"/></svg>调整配置</a>
     </aside>

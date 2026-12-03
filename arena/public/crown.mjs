@@ -1,9 +1,9 @@
-import {loadoutLabel} from './strategy-label.mjs';
+import {strategyIdentity} from './strategy-label.mjs';
 import {openPromptTask} from './ai-workflow.mjs';
 import {markup,symbols} from './crown-view.mjs';
 export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup}){
   const host=document.getElementById('crown'),root=host.attachShadow({mode:'open'});
-  root.innerHTML='<link rel="stylesheet" href="/crown.css">'+symbols+markup;
+  root.innerHTML='<link rel="stylesheet" href="/crown.css"><link rel="stylesheet" href="/strategy-style.css">'+symbols+markup;
   const q=s=>root.querySelector(s),qa=s=>root.querySelectorAll(s);
   const hint=document.createElement('div');hint.id='compatibility';hint.hidden=true;
   const dismiss=document.createElement('button');dismiss.textContent='知道了';hint.append(document.createElement('span'),dismiss);q('.showcase').append(hint);
@@ -36,8 +36,9 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
     q('#profileName').textContent=nickname;
     q('.profile h2').textContent=state.user?.nickname??'游客';
     q('.ready').textContent=v?'就绪':'待整备';q('.load-field strong').textContent=t?.name??'未选择坦克';
-    q('.load-field:last-child strong').textContent=v?loadoutLabel(v):'未绑定';
-    q('.load-field small').textContent=v?.file_name?'':v?.style??'';
+    const strategy=q('.load-strategy');
+    if(v)strategy.replaceChildren(...strategyIdentity(v.file_name||v.version_name||'出战策略',v.style??(v.file_name?'均衡型':null)));
+    else strategy.textContent='未绑定';
     const skin=t?.skin;
     let image=q('.veh-case img');
     if(skin){if(!image){image=document.createElement('img');q('.veh-case').append(image);}image.src='/art-'+skin+'.webp';image.alt=slides.find(s=>s[0]===skin)?.[1]??'';}else image?.remove();

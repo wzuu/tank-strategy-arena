@@ -20,7 +20,7 @@ export async function testCrown(browser,origin){
     const fixtures={
       '/api/me':{user:{id:'crown-test',nickname}},'/api/collection/files':{files},
       '/api/collection/tanks':{tanks:[{id:'one',name:'主坦克',ranked:true},{id:'two',name:'备用坦克',ranked:false}]},'/api/historical-strategies':{items:[]},
-      '/api/loadout':{tank:null,version:null,versions:[]},'/api/challenges':{match:null},
+      '/api/loadout':{tank:{name:'主坦克'},version:{file_name:'【防守型】苟道流',style:'防守型'},versions:[]},'/api/challenges':{match:null},
       '/api/leaderboard':{rows,rankingMode:'trio',rankedRounds:3},'/api/history':{matches:[]},'/api/strategy-drafts':{drafts:[]}
     };
     if(Object.hasOwn(fixtures,path))return route.fulfill({json:fixtures[path]});
@@ -43,6 +43,11 @@ export async function testCrown(browser,origin){
   try{
     await page.goto(origin);
     await page.locator('body.signed-in').waitFor();
+    const current=page.locator('#crown .load-strategy');
+    await current.locator('strong').waitFor();
+    assert.equal(await current.locator('strong').innerText(),'苟道流');
+    assert.equal(await current.locator('.strategy-style').innerText(),'防守型');
+    assert.equal(await current.locator('strong').evaluate(el=>getComputedStyle(el).fontSize),'16px');
     const launch=page.locator('#launch');
     const avatar=page.locator('#profileButton'),tooltip=page.locator('#profileName');
     await page.setViewportSize({width:960,height:650});

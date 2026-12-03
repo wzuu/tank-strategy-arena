@@ -884,7 +884,6 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
 .editor-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .collection-items button:not(.btn){display:grid;justify-content:stretch;justify-items:start;text-align:left;min-height:56px}
 #fileLibrary .collection-items button{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px}
-.strategy-style{font-size:12px;line-height:1.7;white-space:nowrap;border:1px solid currentColor;border-radius:3px;padding:0 6px;color:var(--muted)}
 @media(min-width:960px){
  #fileLibrary .collection-editor{display:flex;flex-direction:column}
  .collection-editor .file-editor{display:flex;flex-direction:column;flex:1;min-height:min-content}
@@ -892,7 +891,6 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
  .file-editor label textarea{flex:1;min-height:60px;height:0;resize:none}
  .room-content .collection-editor h2{font-size:18px;margin:0 0 10px}
  #fileLibrary .collection-items button strong,#tankLibrary .collection-items button strong{font-size:16px}
- .strategy-style[data-style="防守型"]{color:#a5cfdf}.strategy-style[data-style="进攻型"]{color:#ddb297}.strategy-style[data-style="均衡型"]{color:#d3c18f}
  #aiWorkflow :is(button,a){font-size:15px;min-height:44px;padding:9px 18px}
  #aiWorkflow .action-group{gap:16px;align-self:end}
  #aiWorkflow .action-group a{display:inline-flex;align-items:center}
