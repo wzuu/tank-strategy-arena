@@ -803,6 +803,8 @@ body[data-live-battle] #battle{background:#192c31;border-radius:0}
 #battleRows li[aria-current]{box-shadow:inset 2px 0 #dab975;padding-left:9px;background:#d4b57415}
 #battleRows li[aria-current] span{color:#ffe5a9}
 .battle-tools{display:flex;justify-content:flex-end;gap:6px;margin:0 auto 6px;width:100%;max-width:calc((100dvh - 210px)*1.57)}
+.battle-times{display:flex;align-items:center;flex-wrap:wrap;gap:2px clamp(8px,2vw,28px);margin-right:auto;color:#becdce;font-size:12px}
+.battle-times strong{display:inline-block;margin-left:4px;color:#f1d59a;font-size:14px;font-variant-numeric:tabular-nums}
 .battle-tools button,.commander-dialog button.dialog-x{width:36px;height:36px;min-height:0;padding:0;border:1px solid #ab9970;border-radius:50%;display:grid;place-items:center;background:#122b34ed;color:#f0e0bc;font:700 13px system-ui;box-shadow:0 2px 6px #0005}
 .battle-tools button:hover,.commander-dialog button:hover{background:#334b4d;color:#fff2d1}
 .battle-tools button svg{width:18px;height:18px}
@@ -812,8 +814,10 @@ body[data-live-battle] #battle{background:#192c31;border-radius:0}
 #battleVerdict{font:700 clamp(32px,6vw,72px)/1.2 Georgia,serif;color:#f9d996;letter-spacing:.15em;padding-left:.15em}
 .battle-end[data-outcome="落败"] #battleVerdict{color:#e0ae9f}
 #battleTotals,#battleChange{margin:0;color:#f4e6c3}#battleChange:empty{display:none}
-#battleLeave,#saveBattleSettings{padding:9px 24px;border:1px solid #e0c18a;background:#dbc08a;color:#16282c;border-radius:3px;font-weight:700}
-#battleLeave{margin-top:8px}
+#battleAgain,#saveBattleSettings{padding:9px 24px;border:1px solid #e0c18a;background:#dbc08a;color:#16282c;border-radius:3px;font-weight:700}
+.battle-end-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:8px}
+#battleLeave{padding:9px 24px;border:1px solid #a89770;border-radius:3px;background:#16343c;color:#f4e6c3}
+#battleAgainStatus:empty{display:none}
 dialog.commander-dialog{width:min(380px,92vw);max-height:90dvh;padding:0;background:linear-gradient(145deg,#233e46,#11252f);color:#e4e9e2;border:1px solid #aa9366;border-radius:8px;box-shadow:0 18px 80px #0008}
 .commander-dialog::backdrop{background:#06151acd}
 .commander-dialog header{display:flex;align-items:center;justify-content:space-between;margin:0;padding:16px 22px;border-bottom:1px solid #6e7869}

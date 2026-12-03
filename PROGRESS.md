@@ -1,5 +1,9 @@
 # 开发进度
 
+## 2026-12-03 对战计时与结算再战
+
+战场上方显示本局游戏时间和距离资源点出现的秒数。两项都取自本局回放，开放时切换为「已开放」，没有资源点的旧局标明「本局无资源点」。结算时可返回大厅，也可点击「再来一局」发起新的排位、同坦克和策略的模拟批次，或同一策略的单局试玩。再战沿用各入口的请求去重和排位限额。含 Chromium 的 64 项回归通过，覆盖资源点启用前后、倍速、单局重试及连续点击排位和模拟批次。
+
 ## 2026-12-03 清理遗留分支并归档设计稿
 
 清理 origin 上五个遗留分支：`issue-57-strategy-rule-limit` 与 `raise-player-ranked-limit` 已分别以 #58、#59 squash 提交合入 main（patch-id 与 002c560、089bb48 一致），删除本地与远程分支；`issue-assets/63-powerup-icons`、`issue-assets/66-match-record-design` 为无共同祖先的孤儿分支，先把设计稿归档到 `docs/design/powerup-icons/` 与 `docs/design/match-record/`（含 SVG、PNG 与交互稿 HTML），再删除远程分支，README.md 补记归档说明。归档提交 rebase 到最新 main 后推送（76c0f5d..3f40431）。未涉及数据库迁移与部署变更。

@@ -43,8 +43,10 @@ export async function testNextPractice(page) {
     await enter();releaseSecond();await page.locator('#battleEnd').waitFor();
     assert.match(await page.locator('#battleTotals').innerText(),/榜首 2/);
     await enter();await page.locator('#battleEnd').waitFor();
-    await enter();await page.getByText('练习场正忙，请稍后重试。',{exact:true}).waitFor();
-    await playSample(page);await page.locator('#battleEnd').waitFor();
+    await page.locator('#battleAgain').click();
+    await page.locator('#battleAgainStatus').getByText('练习场正忙，请稍后重试。',{exact:true}).waitFor();
+    await page.locator('#battleAgain').click();
+    await page.waitForFunction(()=>document.querySelector('#battleTotals').textContent.includes('榜首 5'));
     assert.ok(requests.length===5 && requests.every(r=>r.source===JSON.stringify(EXAMPLE)));
     await navigateTo(page,'/history');
     await chooseRecord(page);

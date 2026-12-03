@@ -104,9 +104,18 @@ export function liveBattle({audio,next,leave,finished}){
   }
   return {reset,get active(){return Boolean(clip);},get speed(){return speed;},
     begin(value,count,slot,ready,change){
-      reset();clip=value;total=count;viewer=slot;done=0;current=0;committed=ready;detail=change;
+      reset();$('battleAgainStatus').textContent='';$('battleAgain').disabled=false;
+      clip=value;total=count;viewer=slot;done=0;current=0;committed=ready;detail=change;
       document.body.dataset.liveBattle='';$('battleLedger').hidden=false;$('battleTools').hidden=false;
       speed=defaults.speed;audio.configure(defaults);controls();
+    },
+    clock(tick,activationTick){
+      const seconds=Math.floor(tick/60);
+      const elapsed=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+      const remaining=Math.ceil((activationTick-tick)/60);
+      const resource=!Number.isFinite(activationTick)?'本局无资源点':remaining>0?remaining+' 秒后出现':'已开放';
+      if($('battleTime').textContent!==elapsed)$('battleTime').textContent=elapsed;
+      if($('battleResource').textContent!==resource)$('battleResource').textContent=resource;
     },
     round(i){
       $('battleEnd').hidden=true;current=i;done=i;eliminationIndex=0;holdUntil=0;deadline=0;clearTimeout(timer);

@@ -440,6 +440,10 @@ function showChallenge() {
   }
   const readError=identityReadError || loadoutReadError || challengeReadError;
   const feedback=wait?message:readError || challengeError || message;
+  if(isLivePlayer()){
+    $('battleAgain').disabled=$('rankAgain').disabled || !loadoutReady || !challengesKnown || pending;
+    text('battleAgainStatus',waitLabel || readError || challengeError || (!version?'请先绑定出战策略。':''));
+  }
   if ($('queueStatus').textContent!==feedback) text('queueStatus',feedback);
   // A failed launch must be visibly distinct from an idle arena, so mark the
   // status line whenever the last attempt was rejected or throttled.
@@ -891,6 +895,7 @@ function draw() {
   const frame=round?.frames[state.frame];
   const effect=currentReplayEffect();
   if(director.active){
+    if(frame) director.clock(frame.tick,round.objective?.activationTick);
     const width=Math.max(836,Math.round(canvas.clientWidth*Math.min(window.devicePixelRatio||1,2)));
     const height=Math.round(width*(phoneRank() && round?round.height/round.width:532/836));
     if(canvas.width!==width || canvas.height!==height){canvas.width=width;canvas.height=height;}
@@ -1132,6 +1137,23 @@ function samplePractice() {
 }
 bind('samplePractice','click',samplePractice,'battleStatus');
 bind('repeatSample','click',samplePractice,'battleStatus');
+bind('battleAgain','click',async()=>{
+  if(!director.active || $('battleEnd').hidden) return;
+  if(isLivePlayer()) return submitChallenge();
+  if(route!=='/simulation') return;
+  const previous=state.clip;
+  $('battleAgain').disabled=true;
+  text('battleAgainStatus','正在准备新对战…');
+  try{
+    if(activeBatch) await startBatch(activeBatch);
+    else await practice(practiceSource);
+  }finally{
+    if(state.clip===previous && !$('battleEnd').hidden){
+      $('battleAgain').disabled=false;
+      text('battleAgainStatus',$('battleStatus').textContent);
+    }
+  }
+},'battleAgainStatus');
 bind('nextPractice','click',()=>practice(practiceSource),'battleStatus');
 bind('nextBatchRound','click',()=>playBatchRound(state.round+1),'battleStatus');
 bind('repeatBatch','click',()=>{const choice=activeBatch;navigate('/simulation');return startBatch(choice);},'battleStatus');

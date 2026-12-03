@@ -169,6 +169,10 @@
                 </div>
                 <div class="stage" id="stage">
                     <div id="battleTools" class="battle-tools" hidden>
+                      <div class="battle-times">
+                        <div>游戏时间 <strong id="battleTime">0:00</strong></div>
+                        <div>资源点 <strong id="battleResource"></strong></div>
+                      </div>
                       <button id="battleSpeed" aria-label="切换对战倍速">1×</button>
                       <button id="battleMute" aria-label="静音"><svg aria-hidden="true" class="ic"><use href="#battle-sound"></use></svg></button>
                       <button id="openBattleSettings" aria-label="对战设置"><svg viewBox="0 0 24 24" aria-hidden="true" class="ic"><path d="M4 7h10m4 0h2M4 17h3m4 0h9" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="7" r="2.5" stroke="currentColor" fill="none"/><circle cx="9" cy="17" r="2.5" stroke="currentColor" fill="none"/></svg></button>
@@ -179,7 +183,13 @@
                       <div id="mobileRankControlHost" data-theme="light"><button id="mobileRankButtonFallback" type="button" class="mobile-rank-fallback">开始排位</button></div>
                     </div>
                     <strong id="battleCall" class="battle-call" role="status" hidden></strong>
-                    <div id="battleEnd" class="battle-end" role="status" hidden><span>全场结束</span><strong id="battleVerdict"></strong><p id="battleTotals"></p><small id="battleChange"></small><button type="button" id="mobileRankNext">开始新排位</button><button type="button" id="battleLeave">返回大厅</button></div>
+                    <div id="battleEnd" class="battle-end" role="status" hidden><span>全场结束</span><strong id="battleVerdict"></strong><p id="battleTotals"></p><small id="battleChange"></small><button type="button" id="mobileRankNext">开始新排位</button>
+                      <div class="battle-end-actions">
+                        <button type="button" id="battleLeave">返回大厅</button>
+                        <button type="button" id="battleAgain">再来一局</button>
+                      </div>
+                      <small id="battleAgainStatus"></small>
+                    </div>
                     <div id="rankWaiting" class="rank-wait" hidden>
                       <div id="waitTeams" class="wait-teams" hidden aria-label="本场对阵">
                         <strong id="waitOwn"></strong><span aria-hidden="true">VS</span><strong id="waitOpponent"></strong><strong id="waitThird" hidden></strong>

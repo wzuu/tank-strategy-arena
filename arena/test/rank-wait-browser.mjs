@@ -88,7 +88,7 @@ export async function testRankWaitBrowser(browser,origin) {
       await context.close();
     }
   }
-  await scenario('quick',{width:1280,height:800},'no-preference',async({page,releaseReplay,posts,replays})=>{
+  await scenario('quick',{width:1280,height:800},'no-preference',async({page,releaseReplay,posts,replays,keys})=>{
     await page.getByText('正在加载本场对战画面',{exact:true}).waitFor();
     assert.deepEqual(await page.locator('#waitTeams strong:visible').allTextContents(),names);
     assert.equal(await page.locator('#rankScore').textContent(),'');
@@ -102,6 +102,12 @@ export async function testRankWaitBrowser(browser,origin) {
     assert.match(await page.locator('#rankScore').textContent(),/4 : 1/);
     assert.match(await page.locator('#rankChange').textContent(),/100.*106/);
     assert.equal(posts(),1);assert.deepEqual(replays,['wait-match-1']);
+    assert.equal(await page.locator('#battleResource').innerText(),'本局无资源点');
+    await Promise.all([
+      page.waitForResponse(response=>response.url().endsWith('/wait-match-2/replay')),
+      page.locator('#battleAgain').evaluate(button=>{button.click();button.click();})
+    ]);
+    assert.equal(posts(),2);assert.notEqual(keys[0],keys[1]);
   });
   await scenario('progressive',{width:1280,height:800},'reduce',async({page,setStatus,releaseReplay})=>{
     await page.getByText('对阵已确定，等待模拟',{exact:true}).waitFor();
