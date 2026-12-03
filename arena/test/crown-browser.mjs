@@ -7,6 +7,7 @@ export async function testCrown(browser,origin){
   const files=Array.from({length:50},(_,i)=>({id:String(i+1),name:'战术 '+(i+1),style:'均衡型',compatible:true,modified_at:'2026-12-02T06:35:00Z',editor_kind:i?'ai':'player',editor_model:i?'模型 v2':null,targeting:'最近存活敌方',strategy:{}}));
   const deleted=[];
   let nickname=' scorpion Purple With A Long Nickname ';
+  let loadout={tank:{id:'one',name:'主坦克'},version:{id:'v1',file_name:'【防守型】苟道流',style:'防守型'},versions:[]};
   const rows=Array.from({length:12},(_,i)=>({rank:i+1,tank_name:'榜单坦克'+(i+1),points:120-i,games:1,wins:0,type:'player',nickname:'参赛者'}));
   await page.route('**/api/**',async route=>{
     const path=new URL(route.request().url()).pathname;
@@ -20,7 +21,7 @@ export async function testCrown(browser,origin){
     const fixtures={
       '/api/me':{user:{id:'crown-test',nickname}},'/api/collection/files':{files},
       '/api/collection/tanks':{tanks:[{id:'one',name:'主坦克',ranked:true},{id:'two',name:'备用坦克',ranked:false}]},'/api/historical-strategies':{items:[]},
-      '/api/loadout':{tank:{name:'主坦克'},version:{file_name:'【防守型】苟道流',style:'防守型'},versions:[]},'/api/challenges':{match:null},
+      '/api/loadout':loadout,'/api/challenges':{match:null},
       '/api/leaderboard':{rows,rankingMode:'trio',rankedRounds:3},'/api/history':{matches:[]},'/api/strategy-drafts':{drafts:[]}
     };
     if(Object.hasOwn(fixtures,path))return route.fulfill({json:fixtures[path]});
@@ -48,6 +49,7 @@ export async function testCrown(browser,origin){
     assert.equal(await current.locator('strong').innerText(),'苟道流');
     assert.equal(await current.locator('.strategy-style').innerText(),'防守型');
     assert.equal(await current.locator('strong').evaluate(el=>getComputedStyle(el).fontSize),'16px');
+    loadout={tank:null,version:null,versions:[]};
     const launch=page.locator('#launch');
     const avatar=page.locator('#profileButton'),tooltip=page.locator('#profileName');
     await page.setViewportSize({width:960,height:650});
