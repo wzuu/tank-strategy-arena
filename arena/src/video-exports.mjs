@@ -122,7 +122,15 @@ export async function deliverVideo(db,user,id,ticket,req,res) {
       const {rows:[chunk]}=await db.query(`SELECT substring(file FROM $3::int FOR $4::int) AS bytes FROM video_exports
         WHERE id=$1 AND user_id=$2 AND status='ready' AND file IS NOT NULL`,[id,user,written+1,Math.min(256*1024,to-written+1)]);
       if (!chunk?.bytes.length) throw new Error('Video delivery interrupted');
-      await new Promise((resolve,reject)=>res.write(chunk.bytes,error=>error?reject(error):resolve()));
+      if (res.destroyed) throw new Error('Video connection closed');
+      await new Promise((resolve,reject)=>{
+        const closed=()=>reject(new Error('Video connection closed'));
+        res.once('close',closed);
+        res.write(chunk.bytes,error=>{
+          res.off('close',closed);
+          if (error) reject(error);else resolve();
+        });
+      });
       written+=chunk.bytes.length;
     }
     res.end();

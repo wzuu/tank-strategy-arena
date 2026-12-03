@@ -65,8 +65,8 @@ export async function testVideos({postgres,workerPool,origin}) {
   await postgres.query(`INSERT INTO matches(id,season,engine_version,rule_version,seed,status,completed_at,rounds,replay,winner_slot)
     VALUES($1,'archive-video','archive',$2,1,'completed',now(),$3,$4,0)`,[match,RULE_VERSION,summaries,replay]);
   await postgres.query("INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name) VALUES($1,0,$2,$3,$4,'视频玩家')",[match,owner.id,tank,version]);
-  function web(path,{method='GET',body,who=owner,headers={},signal}={}) {
-    return fetch(origin+path,{method,signal,headers:{...(who?{Cookie:'arena_session='+who.secret}:{}),...headers,
+  function web(path,{method='GET',body,who=owner,headers={}}={}) {
+    return fetch(origin+path,{method,headers:{...(who?{Cookie:'arena_session='+who.secret}:{}),...headers,
       ...(body?{'Content-Type':'application/json'}:{}),...(!['GET','HEAD'].includes(method)?{Origin:origin}:{})},
     body:body?JSON.stringify(body):undefined});
   }
