@@ -1417,7 +1417,7 @@ function accountReadFailed(error) {
   if(!accountKnown) identityReadError=readFailure('登录状态读取',error);
   showChallenge();
 }
-initAccount().catch(accountReadFailed);
+initAccount().catch(accountReadFailed).finally(()=>{$('loginChoices').inert=false;});
 let cycles=0;
 let refreshing=false;
 setInterval(async()=>{
