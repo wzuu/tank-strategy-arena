@@ -25,7 +25,16 @@ export async function testSetupBrowser(browser,origin,postgres){
         const prompt=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
         assert.ok(prompt.includes(origin+'/strategy-prompt') && prompt.includes(origin+'/training-api'));
         assert.doesNotMatch(prompt,/tsa_(?:personal|connection)_/);
-        const code=prompt.match(/tsa_pair_[A-Za-z0-9_-]{43}/)?.[0];
+        assert.equal(await page.evaluate(()=>window.arenaTestClipboard.length),1);
+        await page.evaluate(()=>{
+          navigator.clipboard.write=async()=>{throw new DOMException('Denied','NotAllowedError');};
+          navigator.clipboard.writeText=navigator.clipboard.write;
+        });
+        await promptButton.click();
+        const manualPrompt=page.locator('#mobilePromptManualCopy');
+        await manualPrompt.waitFor();
+        assert.ok(await page.locator('#promptTask').isHidden());
+        const code=(await manualPrompt.inputValue()).match(/tsa_pair_[A-Za-z0-9_-]{43}/)?.[0];
         assert.ok(code);
         const claimSecret=randomBytes(32).toString('base64url');
         const request=await page.request.post(origin+'/api/v1/ai-connections',{data:{
@@ -41,6 +50,7 @@ export async function testSetupBrowser(browser,origin,postgres){
         const tankSetup=page.locator('#mobileArenaTankSetup');
         await tankSetup.waitFor();
         assert.ok(await promptButton.isHidden());
+        assert.equal(await manualPrompt.inputValue(),'');
         assert.ok((await page.request.delete(grant,{headers})).ok());
         await promptButton.waitFor();
         const issued=await page.request.post(origin+'/api/personal-keys',{headers,data:{name:'既有个人密钥'}});
