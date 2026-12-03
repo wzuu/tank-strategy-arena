@@ -1,6 +1,6 @@
 import {selectRoomTab} from './room-tabs.mjs';
 const $=id=>document.getElementById(id);
-export function accountPage({api,bind,initAccount,battle}){
+export function accountPage({api,bind,initAccount,battle,onNickname}){
   let registering=false;
   const choices={passwordLoginChoice:'账号登录',inviteChoice:'邀请码登录',registerChoice:'注册账号'};
   let selected=null;
@@ -37,9 +37,24 @@ export function accountPage({api,bind,initAccount,battle}){
     $('sessionFeedback').textContent='';
     if(button.id==='accountBattleTab')battle();
   }
+  let nicknameRevision=0;
+  bind('editNickname','submit',async e=>{
+    e.preventDefault();
+    const form=e.currentTarget,input=form.elements.nickname,button=form.querySelector('button');
+    if(button.disabled)return;
+    button.disabled=true;nicknameRevision++;
+    try{
+      const {nickname}=await api('/api/account/nickname','PATCH',{nickname:input.value});
+      input.value=nickname;onNickname(nickname);$('sessionFeedback').textContent='昵称已保存。';
+    }finally{nicknameRevision++;button.disabled=false;}
+  },'sessionFeedback');
   async function refresh(){
+    const revision=nicknameRevision;
     const settings=await api('/api/account/settings');
-    $('accountIdentity').textContent=settings.nickname;
+    if(revision===nicknameRevision){
+      $('editNickname').elements.nickname.value=settings.nickname;
+      $('accountIdentity').textContent=settings.nickname;
+    }
     const methods=[settings.username && '用户名和密码（'+settings.username+'）',settings.google && 'Google',settings.invite && '邀请码'].filter(Boolean);
     $('loginMethods').textContent='登录方式 · '+(methods.join('、') || '本地测试');
     $('bindGoogle').hidden=!settings.username||settings.google;

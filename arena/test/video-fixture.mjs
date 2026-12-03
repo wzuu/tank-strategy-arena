@@ -46,13 +46,13 @@ async function generateWithOneConnection(workerPool) {
 }
 
 export async function testVideos({postgres,workerPool,origin}) {
-  async function account() {
+  async function account(name) {
     const id=randomUUID(),secret=randomBytes(32).toString('base64url');
-    await postgres.query("INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,'视频玩家')",[id,'video-'+id]);
+    await postgres.query("INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)",[id,'video-'+id,name]);
     await postgres.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 hour')",[digest(secret),id]);
     return {id,secret};
   }
-  const owner=await account(),other=await account(),match=randomUUID(),tank=randomUUID(),version=randomUUID();
+  const owner=await account('视频玩家'),other=await account('视频对手'),match=randomUUID(),tank=randomUUID(),version=randomUUID();
   const frame={tick:0,tanks:[[0,15,20,0,true,0,null],[1,80,60,0,true,0,null]],bullets:[[50,30,4,'normal',0]],powerups:[],lasers:[]};
   const sample={width:100,height:80,winner:0,durationTicks:60,walls:[],frames:[frame,{...frame,tick:60}],
     sounds:[{type:'explosion',tick:60}],events:[{type:'kill',tick:60,killer:0,victim:1,x:80,y:60,weapon:'normal'}]};

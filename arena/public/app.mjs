@@ -569,6 +569,12 @@ function historyTab(statistics){
   text('historyAreaTitle',statistics?'战绩统计':({all:'全部战绩',practice:'练习战绩',ranked:'排位战绩'})[state.historyType]);
   if(statistics){closeHistoryReplay();void stats.refresh();}
 }
+function renderNickname(user){
+  text('accountIdentity',user?.nickname??'');
+  buttonLabel('sessionLink',user?user.nickname:'登录');
+  text('appAvatarText',[...(user?.nickname||'?').trim()][0]?.toUpperCase()??'?');
+  $('appAvatar').title=user?.nickname??'';
+}
 async function initAccount() {
   const {user,dev,onboarding}=await api('/api/me','GET',undefined,AbortSignal.timeout(12000));
   identityReadError='';
@@ -584,20 +590,15 @@ async function initAccount() {
   // Signed-out visitors get a dedicated login screen; the app itself stays hidden.
   document.body.classList.toggle('signed-in',Boolean(user));
   document.body.classList.toggle('signed-out',!user);
-  // Desktop keeps the account button in the action bar; phones show a round avatar.
-  text('accountIdentity',user?.nickname??'');
-  buttonLabel('sessionLink',user?user.nickname:'登录');
+  renderNickname(user);
   $('appAvatar').hidden=!user;
   $('logout').hidden=!user;
   if (user) {
-    const initial=(user.nickname || '?').trim().slice(0,1).toUpperCase();
-    text('appAvatarText',initial);
     const image=$('appAvatarImage');
     image.hidden=true;
     image.onload=()=>{image.hidden=false;};
     image.onerror=()=>{image.hidden=true;};
     if(user.avatar_url)image.src=user.avatar_url;else image.removeAttribute('src');
-    $('appAvatar').title=user.nickname;
   }
   if(user)text('accountFeedback','');
   if (user) {
@@ -1294,9 +1295,15 @@ bind('historyFilters','click',async event=>{
   void stats.refresh();
   closeHistoryReplay();
   historyRead++;historyBusy=false;historyPage=0;historyCursors=[null];historyHasMore=false;historyKey='';
-  records=[];selectRecord(null);$('history').replaceChildren();historyTab(!$('historyStats').hidden);pageControls();text('historyStatus','正在读取战绩…');
+  $('history').inert=true;$('historyDetail').inert=true;
+  historyTab(!$('historyStats').hidden);pageControls();text('historyStatus','正在读取战绩…');
   for (const button of $('historyFilters').children) button.setAttribute('aria-pressed',String(type===button.dataset.type));
-  await refreshHistory();
+  try{await refreshHistory();}
+  catch(e){
+    if(state.historyType===type){records=[];selectRecord(null);$('history').replaceChildren();throw e;}
+  }finally{
+    if(state.historyType===type){$('history').inert=false;$('historyDetail').inert=false;}
+  }
 },'historyStatus');
 bind('historyPrev','click',()=>refreshHistory(historyPage-1),'historyStatus');
 bind('historyNext','click',()=>refreshHistory(historyPage+1),'historyStatus');
@@ -1361,7 +1368,10 @@ async function runSimulation(){
   }
 }
 bind('runSimulation','click',runSimulation,'battleStatus');
-const accountSettings=accountPage({api,bind,initAccount,battle:()=>director.accountSettings()});
+const accountSettings=accountPage({api,bind,initAccount,battle:()=>director.accountSettings(),onNickname(nickname){
+  state.user.nickname=nickname;renderNickname(state.user);crown.render();
+  refreshBoard().catch(error=>text('boardStatus',error.message));
+}});
 const stats=initHistoryStats(api,state);
 const videoDownload=initVideoDownload(api);
 const aiWorkflow=initAiWorkflow(api,{getUser:()=>state.user,ready:()=>accountKnown && !replacingAccount,login:()=>showLogin()});

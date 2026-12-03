@@ -101,7 +101,18 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
       assert.equal(response.status,201);
       return (await response.json()).tank.id;
     }
-    const at=await createTank(a,'甲 <script>'),bt=await createTank(b,'doubao2.1');
+    const nick=(cookie,nickname)=>request('/api/account/nickname',{cookie,method:'PATCH',body:{nickname}});
+    for(const value of ['', '九'.repeat(9)])assert.equal((await nick(c,value)).status,422);
+    assert.equal((await nick(c,'𠮷'.repeat(8))).status,200);
+    assert.deepEqual((await Promise.all([nick(a,'飞'),nick(b,'飞')])).map(r=>r.status).sort(),[200,409]);
+    assert.equal((await nick(a,'测试玩家 A')).status,200);
+    assert.equal((await nick(b,'测试玩家 B')).status,200);
+    assert.equal((await nick(c,'测试玩家 C')).status,200);
+    for(const name of ['ＤＯＵＢＡＯ２．１','系统示例','muse1.3']){
+      assert.equal((await request('/api/tanks',{cookie:b,method:'POST',body:{name}})).status,409);
+    }
+    const at=await createTank(a,'甲 <script>'),bt=await createTank(b,'豆包挑战者');
+    assert.equal((await request('/api/collection/tanks/'+bt,{cookie:b,method:'PATCH',body:{name:'甲 <SCRIPT>'}})).status,409);
     const strategyPath='/api/tanks/'+at+'/strategies';
     assert.equal((await request(strategyPath,{cookie:b})).status,404);
     assert.equal((await request(strategyPath,{method:'POST',cookie:a,body:{source:'{"script":"console.log(1)"}'}})).status,422);
@@ -211,7 +222,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
     a=await login('a');
     const history=await (await request('/api/history',{cookie:a})).json();
     assert.deepEqual(history.matches.map(({id,kind,slot,opponent,system_opponent})=>[id,kind,slot,opponent,system_opponent]),
-      [[match.id,'challenge',1,'doubao2.1',null],[repeat,'system',0,'muse1.3','muse1.3-v1'],[systemMatch,'system',0,'doubao2.1','doubao2.1-v1']]);
+      [[match.id,'challenge',1,'豆包挑战者',null],[repeat,'system',0,'muse1.3','muse1.3-v1'],[systemMatch,'system',0,'doubao2.1','doubao2.1-v1']]);
     const replay='/api/matches/'+match.id+'/replay';
     assert.equal((await request(replay)).status,401);
     assert.equal((await request(replay,{cookie:c})).status,404);
@@ -229,7 +240,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
     assert.deepEqual(rankedReplay.rounds,defenseReplay.rounds);
     assert.doesNotMatch(JSON.stringify(rankedReplay),/enemyDistancePx|tank-ranked-v1|"(?:strategy|source|rules|fallback)"/);
     const scores=await board();
-    for (const [slot,name,games,priorWins] of [[0,'doubao2.1',1,0],[1,'甲 <script>',3,1]]) {
+    for (const [slot,name,games,priorWins] of [[0,'豆包挑战者',1,0],[1,'甲 <script>',3,1]]) {
       const row=scores.find(row=>row.tank_name===name);
       assert.equal(row.games,games);
       assert.equal(row.wins,priorWins+Number(match.winner_slot===slot));

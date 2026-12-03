@@ -12,6 +12,7 @@ import {personalKeys,identifyKey} from './history-key.mjs';
 import {listTrainingMatches,downloadTrainingReplay} from './training.mjs';
 import {dryRun,benchmarkCatalog,createSimulation,readSimulation,downloadSimulation,simulationVersions} from './simulation-jobs.mjs';
 import {videoQuota,videoInfo,reserveVideo,cancelVideo,deliverVideo} from './video-exports.mjs';
+import {nickname} from './profile-name.mjs';
 import {digest,HttpError,parseStrategy,strategyData,uuid} from './validation.mjs';
 import {ownedTank,createTank,saveVersion,trimHistory,listDrafts,saveDraft,bindDraft,getLoadout,submitStrategy} from './garage.mjs';
 import {createChallenge,leaderboard,practiceOpponent} from './ranking.mjs';
@@ -278,6 +279,11 @@ async function route(req,res) {
     return json(res,{user:user?profile:null,dev:config.dev,...(onboarding_pending?{onboarding:true}:{})});
   }
   if (!user) throw new HttpError(401,'请先登录。');
+  if(!toolUser && path==='/api/account/nickname' && method==='PATCH'){
+    const name=nickname((await requestJson(req)).nickname);
+    await pool.query('UPDATE profiles SET nickname=$2 WHERE id=$1',[user.id,name]);
+    return json(res,{nickname:name});
+  }
   if(!toolUser && path==='/api/account/settings' && method==='GET'){
     const {rows:[settings]}=await pool.query(`SELECT p.nickname,l.username,
       left(p.subject,1)='[' AS google,p.subject LIKE 'invite:%' AS invite
@@ -473,6 +479,10 @@ async function route(req,res) {
 export const server=createServer({requestTimeout:12000,headersTimeout:8000},(req,res)=>{
   route(req,res).catch(error=>{
     if (res.headersSent) return res.destroy();
+    if(error.code==='23505'){
+      const conflict={profiles_nickname_unique:'昵称已被使用。',tanks_live_name_unique:'坦克名称已被使用。',tanks_reserved_name:'该名称为系统坦克保留。'}[error.constraint];
+      if(conflict)return json(res,{error:conflict},409);
+    }
     if (error instanceof HttpError) return json(res,{error:error.message,...(error.status===401?{code:'unauthorized',settings:'/workbench'}:{}),...error.details},error.status);
     // Keep uploaded strategies, cookies, database strings and OIDC details out of logs.
     console.error('arena_request_error',/^[A-Z0-9]{5}$/.test(error.code)?error.code:'unknown');

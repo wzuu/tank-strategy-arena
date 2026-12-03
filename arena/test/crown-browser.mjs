@@ -5,23 +5,34 @@ export async function testCrown(browser,origin){
   const context=await browser.newContext();
   const page=await context.newPage(),posts=[];
   const files=Array.from({length:50},(_,i)=>({id:String(i+1),name:'战术 '+(i+1),style:'均衡型',compatible:true,modified_at:'2026-12-02T06:35:00Z',editor_kind:i?'ai':'player',editor_model:i?'模型 v2':null,targeting:'最近存活敌方',strategy:{}}));
+  let holdLibraryRead;
   const deleted=[];
+  const tanks=[{id:'one',name:'主坦克',ranked:true},{id:'two',name:'备用坦克',ranked:false}];
   let nickname=' scorpion Purple With A Long Nickname ';
   let loadout={tank:{id:'one',name:'主坦克'},version:{id:'v1',file_name:'【防守型】苟道流',style:'防守型'},versions:[]};
   const rows=Array.from({length:12},(_,i)=>({rank:i+1,tank_name:'榜单坦克'+(i+1),points:120-i,games:1,wins:0,type:'player',nickname:'参赛者'}));
   await page.route('**/api/**',async route=>{
     const path=new URL(route.request().url()).pathname;
     if(route.request().method()==='POST')posts.push(path);
+    if(path==='/api/collection/files' && holdLibraryRead)await holdLibraryRead;
     if(path.startsWith('/api/collection/files/') && route.request().method()==='DELETE'){
       const id=path.split('/').pop();deleted.push(id);
       if(id==='1')return route.fulfill({status:409,json:{error:'主坦克正在使用这份策略。'}});
       files.splice(files.findIndex(file=>file.id===id),1);
       return route.fulfill({json:{}});
     }
+    if(path==='/api/account/nickname' && route.request().method()==='PATCH'){
+      nickname=route.request().postDataJSON().nickname;return route.fulfill({json:{nickname}});
+    }
+    if(path.startsWith('/api/collection/tanks/') && route.request().method()==='PATCH'){
+      assert.deepEqual(route.request().postDataJSON(),{ranked:true});
+      for(const tank of tanks)tank.ranked=path.endsWith('/'+tank.id);
+      return route.fulfill({json:{id:path.split('/').pop()}});
+    }
     const fixtures={
       '/api/me':{user:{id:'crown-test',nickname}},'/api/collection/files':{files},
-      '/api/collection/tanks':{tanks:[{id:'one',name:'主坦克',ranked:true},{id:'two',name:'备用坦克',ranked:false}]},'/api/historical-strategies':{items:[]},
-      '/api/loadout':loadout,'/api/challenges':{match:null},
+      '/api/collection/tanks':{tanks},'/api/historical-strategies':{items:[]},
+      '/api/account/settings':{nickname,google:true},'/api/loadout':loadout,'/api/challenges':{match:null},
       '/api/leaderboard':{rows,rankingMode:'trio',rankedRounds:3},'/api/history':{matches:[]},'/api/strategy-drafts':{drafts:[]}
     };
     if(Object.hasOwn(fixtures,path))return route.fulfill({json:fixtures[path]});
@@ -65,7 +76,11 @@ export async function testCrown(browser,origin){
     await page.keyboard.press('Tab');await tooltip.waitFor();
     assert.equal(await avatar.getAttribute('aria-label'),'账号设置 · '+nickname.trim());
     await page.keyboard.press('Enter');await page.waitForURL('**/account');
-    nickname='小坦克';await page.goto(origin);
+    await page.getByLabel('玩家昵称').fill('小坦克');
+    await page.getByRole('button',{name:'保存昵称'}).click();
+    await page.getByText('昵称已保存。').waitFor();
+    assert.equal(await avatar.textContent(),'小');
+    await page.goto(origin);
     await page.waitForFunction(()=>document.getElementById('crown').shadowRoot?.querySelector('#profileButton')?.textContent==='小');
     assert.equal((await avatar.boundingBox()).width,avatarBox.width);
     for(const [width,height] of [[1024,650],[1280,720],[1440,900],[1920,945]]){
@@ -112,20 +127,17 @@ export async function testCrown(browser,origin){
 
         }
         if(target==='tanks'){
-          const ranked=page.getByRole('checkbox',{name:'设为出战坦克'});
-          await page.getByRole('button',{name:'主坦克',exact:true}).click();
-          assert.ok(await ranked.isChecked() && await ranked.isDisabled());
-          const muted=await ranked.evaluate(el=>getComputedStyle(el).backgroundColor);
-          await page.getByRole('button',{name:'备用坦克',exact:true}).click();
+          const active=tanks.find(t=>t.ranked),other=tanks.find(t=>!t.ranked);
+          await page.getByRole('button',{name:active.name,exact:true}).click();
+          assert.ok(await page.getByRole('button',{name:'当前出战坦克'}).isDisabled());
+          await page.getByRole('button',{name:other.name,exact:true}).click();
           const name=page.locator('.tank-editor').getByLabel('名称');
           await checkFocus(name);
-          await page.keyboard.press('Tab');
-          await checkFocus(page.locator('.tank-editor select'));
-          await ranked.locator('..').click();
-          assert.ok(await ranked.isChecked());
-          assert.notEqual(await ranked.evaluate(el=>getComputedStyle(el).backgroundColor),muted);
-          await ranked.press('Space');
-          assert.ok(!await ranked.isChecked());
+          await name.fill('尚未保存的名称');
+          await page.getByRole('button',{name:'设为出战坦克'}).click();
+          await page.getByRole('button',{name:'当前出战坦克'}).waitFor();
+          assert.equal(await name.inputValue(),'尚未保存的名称');
+          assert.equal(tanks.find(t=>t.ranked).id,other.id);
           await page.locator('#tankLibrary .collection-heading').getByText('刷新').click();
           await page.getByRole('button',{name:'放弃修改并离开'}).click();
         }
@@ -175,7 +187,14 @@ export async function testCrown(browser,origin){
       await remove.click();await confirm.getByText('删除策略').click();
       await form.getByRole('alert').getByText('主坦克正在使用这份策略。').waitFor();
       assert.equal(deleted.length,count+1);
-      await list.last().click();await remove.click();await confirm.getByText('删除策略').click();
+      await list.last().click();await remove.click();
+      let release;
+      holdLibraryRead=new Promise(resolve=>{release=resolve;});
+      try{
+        const refreshing=page.waitForRequest(req=>new URL(req.url()).pathname==='/api/collection/files' && req.method()==='GET');
+        await confirm.getByText('删除策略').click();await refreshing;
+        assert.ok(await form.isVisible());assert.ok(await list.first().isVisible());
+      }finally{holdLibraryRead=null;release();}
       await page.locator('#fileLibrary .collection-feedback').getByText('已删除。').waitFor();
       assert.equal(deleted.length,count+2);
       const picker=form.getByLabel('选择 JSON 文件'),content=form.getByLabel('策略内容');
@@ -194,7 +213,7 @@ export async function testCrown(browser,origin){
       if(width<=959)await page.keyboard.press('Escape');
       await navigateToSection('tanks');await confirm.getByText('放弃修改并离开').click();
       await page.locator('.tank-editor').waitFor();item.name='其他会话更新 '+width;
-      await navigateToSection('strategy');await list.first().waitFor();assert.equal(await name.inputValue(),item.name);
+      await navigateToSection('strategy');await page.waitForFunction(expected=>document.querySelector('.file-editor input')?.value===expected,item.name);
       await list.last().click();await page.locator('#accessTab').click();
       await navigateToSection('tanks');await navigateToSection('strategy');await list.first().waitFor();
       assert.equal(await name.inputValue(),item.name);assert.equal(await page.locator('#filesTab').getAttribute('aria-selected'),'true');

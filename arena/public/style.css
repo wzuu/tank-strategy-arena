@@ -651,8 +651,7 @@ body.signed-out .login-page{display:flex;min-height:100dvh;max-height:100dvh;ove
 .collection-dialog h2{margin-bottom:16px}
 .collection-dialog .library-editor{min-width:0}
 .library-editor :is(input,select,textarea){min-width:0;width:100%}
-.library-editor .checkbox-field{display:flex;align-items:center;gap:8px}
-.checkbox-field input[type=checkbox]{width:auto;order:-1}
+.tank-editor>button{justify-self:start}
 .editor-actions{justify-content:flex-end}
 .editor-actions button:first-child:nth-last-child(3){margin-right:auto}
 .editor-error{color:#a52b26;white-space:pre-line;overflow-wrap:anywhere}

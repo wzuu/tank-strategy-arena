@@ -1,9 +1,10 @@
+import {createProfile} from './profile-name.mjs';
 import {passwordLogins} from './password-login.mjs';
 import {giveStarterFiles} from './collection.mjs';
 import {randomBytes,randomUUID} from 'node:crypto';
 import * as oidc from 'openid-client';
 import {transaction} from './db.mjs';
-import {digest,HttpError,displayName} from './validation.mjs';
+import {digest,HttpError} from './validation.mjs';
 
 const token = () => randomBytes(32).toString('base64url');
 const validToken = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{43}$/.test(value);
@@ -88,7 +89,7 @@ export function createAuth(db, config) {
         return establish(tx,code.used_by);
       }
       const id=randomUUID();
-      await tx.query('INSERT INTO profiles(id,subject,nickname,onboarding_pending) VALUES($1,$2,$3,true)',[id,subject,'玩家 '+id.slice(0,8)]);
+      await createProfile(tx,id,subject);
       await giveStarterFiles(tx,id);
       await tx.query('UPDATE invites SET used_by=$1 WHERE digest=$2',[id,hash]);
       return establish(tx,id);
@@ -137,9 +138,7 @@ export function createAuth(db, config) {
       }
       if (!profile) {
         const id = randomUUID();
-        let nickname = '玩家 ' + id.slice(0,8);
-        try { nickname = displayName(claims.preferred_username || claims.name); } catch { /* use generated nickname */ }
-        await tx.query('INSERT INTO profiles(id,subject,nickname,onboarding_pending) VALUES($1,$2,$3,true)',[id,subject,nickname]);
+        await createProfile(tx,id,subject,claims.preferred_username || claims.name);
         await giveStarterFiles(tx,id);
         profile = {id};
       }
@@ -153,11 +152,14 @@ export function createAuth(db, config) {
   async function devLogin(choice) {
     if (!config.dev || !['a','b','c'].includes(choice)) throw new HttpError(404,'找不到该入口。');
     return transaction(db, async client => {
-      const inserted=await client.query('INSERT INTO profiles(id,subject,nickname,onboarding_pending) VALUES($1,$2,$3,true) ON CONFLICT(subject) DO NOTHING RETURNING id',
-        [randomUUID(),'local-test-'+choice,'测试玩家 '+choice.toUpperCase()]);
-      if(inserted.rowCount)await giveStarterFiles(client,inserted.rows[0].id);
-      const {rows:[user]} = await client.query('SELECT id FROM profiles WHERE subject=$1',['local-test-'+choice]);
-      return establish(client,user.id);
+      const subject='local-test-'+choice;
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1),1)',[subject]);
+      const {rows:[user]}=await client.query('SELECT id FROM profiles WHERE subject=$1',[subject]);
+      if(user)return establish(client,user.id);
+      const id=randomUUID();
+      await createProfile(client,id,subject,'测试玩家 '+choice.toUpperCase());
+      await giveStarterFiles(client,id);
+      return establish(client,id);
     });
   }
 

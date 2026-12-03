@@ -2,6 +2,7 @@ import {randomBytes,randomUUID,scrypt,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 import {transaction} from './db.mjs';
 import {HttpError} from './validation.mjs';
+import {createProfile} from './profile-name.mjs';
 import {giveStarterFiles} from './collection.mjs';
 
 const derive=promisify(scrypt);
@@ -33,7 +34,7 @@ export function passwordLogins(db,establish){
         const {rows:[profile]}=await tx.query('SELECT subject FROM profiles WHERE id=$1',[id]);
         if(!profile||profile.subject.startsWith('invite:'))throw new HttpError(403,'邀请码账号沿用邀请码登录。');
       }else{
-        await tx.query('INSERT INTO profiles(id,subject,nickname,onboarding_pending) VALUES($1,$2,$3,true)',[id,'password:'+id,name]);
+        await createProfile(tx,id,'password:'+id,name);
       }
       const inserted=await tx.query('INSERT INTO password_logins VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING user_id',[id,name,encoded]);
       if(!inserted.rowCount)throw new HttpError(409,'用户名已被使用，或此账号已设置密码。');

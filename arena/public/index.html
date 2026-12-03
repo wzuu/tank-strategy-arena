@@ -328,6 +328,8 @@
         </nav>
         <div class="account-panel">
         <section id="accountUser" role="tabpanel" aria-labelledby="accountUserTab"><h2 id="accountIdentity"></h2><p id="loginMethods"></p>
+          <form id="editNickname" class="login-form"><label>玩家昵称<input name="nickname" required autocomplete="nickname" aria-describedby="nicknameHint"></label>
+            <small id="nicknameHint">全站唯一，可用 1 至 8 个字符。</small><button type="submit">保存昵称</button></form>
           <button id="bindGoogle" hidden>绑定 Google 账号</button>
           <form id="setPassword" class="login-form" hidden><label>登录用户名<input name="username" required autocomplete="username" maxlength="32"></label><label>初始密码<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><button>设置用户名和密码</button></form>
         </section>

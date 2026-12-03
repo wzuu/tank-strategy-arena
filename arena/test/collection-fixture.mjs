@@ -28,6 +28,14 @@ export async function testCollection({postgres,origin,request}){
     assert.equal(rejected.field,'versionName');assert.equal(rejected.code,'invalid_field');
   }
   const activeKey=credentials[1].token;
+  const tankUrl='/api/v1/account/collection/tanks';
+  await ok(machine(tankUrl,activeKey,'POST',{name:'GROK4.7'}),409);
+  const tempTank=await ok(machine(tankUrl,activeKey,'POST',{name:'归还测试'}));
+  await ok(web('/api/collection/tanks','POST',{name:'归还测试'}),409);
+  await ok(machine(tankUrl+'/'+tempTank.id,activeKey,'DELETE'));
+  const reused=await ok(web('/api/collection/tanks','POST',{name:'归还测试'}));
+  assert.notEqual(reused.id,tempTank.id);
+  await ok(web('/api/collection/tanks/'+reused.id,'DELETE'));
   const fieldUrl='/api/v1/account/collection/files';
   for(const endpoint of [fieldUrl,'/api/v1/collection/files/validate','/api/v1/strategy-drafts','/api/v1/strategies']){
     const rejected=await ok(machine(endpoint,activeKey,'POST',{source:JSON.stringify(EXAMPLE)}),422);

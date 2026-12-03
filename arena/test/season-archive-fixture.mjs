@@ -23,7 +23,7 @@ export async function testSeasonArchives(db,migrate) {
     await db.query('UPDATE profiles SET ranked_tank_id=$2 WHERE id=$1',[user,tanks[2].tank]);
     return tanks;
   }
-  const [a,b,c]=await player('archive-owner'),[p,q,r]=await player('archive-rival');
+  const [a,b,c]=await player('归档玩家'),[p,q,r]=await player('归档对手');
   const elo='archive-elo',points='archive-points';
   async function match({id=randomUUID(),season=elo,kind='challenge',time,status='completed',winner=0},entries) {
     const mode=season===points?'points':'elo';
