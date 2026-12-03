@@ -1,22 +1,34 @@
 const $=id=>document.getElementById(id);
 export function accountPage({api,bind,initAccount,battle}){
   let registering=false;
-  function chooseLogin(register){
-    registering=register;
-    const form=$('passwordLoginForm');form.hidden=false;
-    form.elements.password.autocomplete=register?'new-password':'current-password';
-    $('passwordAction').textContent=register?'注册并登录':'登录';
-    form.elements.username.focus();
+  const choices={passwordLoginChoice:'账号登录',inviteChoice:'邀请码登录',registerChoice:'注册账号'};
+  let selected=null;
+  function showMethod(id){
+    const form=$('passwordLoginForm');
+    registering=id==='registerChoice';
+    $('loginChoices').hidden=Boolean(id);
+    $('loginBack').hidden=!id;
+    $('inviteLogin').hidden=id!=='inviteChoice';
+    form.hidden=!(registering || id==='passwordLoginChoice');
+    form.elements.password.autocomplete=registering?'new-password':'current-password';
+    form.elements.password.value='';
+    $('invite').value='';
+    $('passwordAction').textContent=registering?'注册并登录':'登录';
+    $('loginHeading').textContent=choices[id]??'登录竞技场';
+    $('accountFeedback').textContent='';
+    const focus=id?(id==='inviteChoice'?$('invite'):form.elements.username):$(selected??'googleLogin');
+    selected=id;
+    focus.focus({preventScroll:true});
   }
-  $('registerChoice').onclick=()=>chooseLogin(true);
-  $('passwordLoginChoice').onclick=()=>chooseLogin(false);
+  for(const id of Object.keys(choices))$(id).onclick=()=>showMethod(id);
+  $('loginBack').onclick=()=>showMethod(null);
   bind('passwordLoginForm','submit',async e=>{
     e.preventDefault();
     const form=e.currentTarget,button=$('passwordAction');
     button.disabled=true;
     try{
       await api(registering?'/api/auth/register':'/api/auth/password','POST',Object.fromEntries(new FormData(form)));
-      form.reset();form.hidden=true;await initAccount();
+      form.reset();await initAccount();
     }finally{button.disabled=false;}
   });
   function tab(name){

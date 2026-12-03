@@ -291,7 +291,6 @@ th{color:var(--muted);font-size:12px}
 .m-bd{padding:14px 16px}
 .account-head{justify-content:space-between;margin-bottom:10px}
 #loginOptions{margin:0;padding:0;border:0}
-#inviteLogin{margin:5px 0 0;padding-top:12px;border-top:1px solid var(--line)}
 .selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .selectors label{display:grid;gap:4px;min-width:0}
 .selectors select{width:100%;min-width:0}
@@ -569,25 +568,40 @@ th{color:var(--muted);font-size:12px}
 
 /* Login screen: replaces the app shell until a session exists. */
 .login-page{display:none}
-body.signed-out .login-page{display:flex;min-height:100dvh;align-items:center;justify-content:center;padding:24px}
 body.signed-out #appShell{display:none}
-.login-inner{width:100%;max-width:360px}
-.login-brand{text-align:center;margin-bottom:36px}
-.login-mark{display:inline-grid;place-items:center;width:64px;height:64px;border-radius:20px;background:#171717;color:#fff;margin-bottom:20px}
-.login-mark svg{width:38px;height:19px;color:#fff}
-.login-brand h1{font-size:24px;font-weight:700;letter-spacing:-.03em;margin:0 0 8px}
-.login-brand p{color:#8a8a86;font-size:14px;line-height:1.5;margin:0}
-.login-actions{display:grid;gap:12px}
-.login-page .login-primary{min-height:54px;border:0;border-radius:27px;background:#171717;color:#fff;font-size:16px;font-weight:650;cursor:pointer}
-.login-page .login-primary:active{background:#353535}
-.login-form{display:grid;gap:10px;margin-top:4px}
-.login-form label{font-size:12px;color:#8a8a86;font-weight:600}
-.login-page .login-form input{min-height:52px;padding:0 18px;border:1px solid #e4e5e6;border-radius:16px;background:#f3f4f5;font-size:15px}
-.login-page .login-secondary{min-height:52px;border:1px solid #e4e5e6;border-radius:26px;background:#fff;color:#171717;font-size:15px;font-weight:600;cursor:pointer}
-.login-dev{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.login-page .login-dev button{flex:1;min-height:44px;border:1px solid #e4e5e6;border-radius:14px;background:#fff;color:#171717;font-size:13px;font-weight:600;cursor:pointer}
-.login-feedback{color:#8a8a86;font-size:13px;text-align:center;min-height:18px}
-
+body.signed-out .login-page{display:flex;min-height:100dvh;max-height:100dvh;overflow:auto;align-items:safe center;justify-content:center;padding:clamp(16px,4vw,52px);background:radial-gradient(ellipse at 26% 30%,#20383c 0%,#101c21 55%,#0c161b 100%);color:#f5f0e4;color-scheme:dark}
+.login-inner{width:min(100%,968px);display:grid;grid-template-columns:1.1fr 1fr;border:1px solid #506061;border-radius:12px;overflow:hidden;background:#14272e;box-shadow:0 25px 80px #06121680;margin-block:auto}
+.login-brand{display:flex;align-items:flex-end;min-height:490px;padding:clamp(25px,4vw,48px);background:linear-gradient(0deg,#09161cf2,transparent 64%),url('/art-dawn.webp') 48% center/cover}
+.login-brand h1{color:#fff3d8;font:700 clamp(26px,3.4vw,44px)/1.2 Georgia,"Songti SC","SimSun",serif;letter-spacing:.06em;margin:0;text-shadow:0 2px 16px #09171a}
+.login-brand h1::before{content:"";display:block;width:44px;height:2px;background:#d3ae6e;margin-bottom:16px}
+.login-actions{align-self:center;display:grid;gap:20px;min-width:0;padding:clamp(24px,4vw,56px)}
+.login-actions h2{font:650 clamp(24px,2.5vw,32px)/1.25 system-ui,sans-serif;color:#f7edda;margin:0 0 4px}
+.login-choices,.login-form{display:grid;gap:16px}
+.login-methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.login-page button{font:600 14px/1.4 system-ui,sans-serif;min-height:44px;border-radius:5px;background:#1e373f;color:#eee8d8;border:1px solid #536970}
+.login-page button:hover:not(:disabled){background:#294750;color:#fff4db;border-color:#aa9978}
+.login-page button.login-primary{background:#e0c28c;border-color:#e0c28c;color:#1d2526}
+.login-page button.login-primary:hover:not(:disabled){background:#efd7a9;color:#172326;border-color:#efd7a9}
+.login-divider{display:flex;align-items:center;gap:12px;color:#acbcba;font-size:12px;margin:6px 0 0}
+.login-divider::before,.login-divider::after{content:"";height:1px;flex:1;background:#384b50}
+.login-register{margin:2px 0 0;color:#b5c3c3;text-align:center;font-size:13px}
+.login-page .login-register button,.login-page button.login-back{background:transparent;border:0;color:#e6c791;min-height:36px;padding:4px 6px}
+.login-page .login-register button:hover,.login-page button.login-back:hover{background:transparent;color:#fff0cd;text-decoration:underline}
+.login-back{justify-self:start;margin:-6px 0 -8px -6px}
+.login-form label{display:grid;gap:6px;color:#d7e1dc;font-size:14px}
+.login-page .login-form input{width:100%;margin:0;min-height:46px;padding:10px 12px;font-size:16px;border:1px solid #637577;border-radius:5px;background:#102229;color:#f2f0e7}
+.login-page .login-form input:focus-visible,.login-page button:focus-visible{outline:2px solid #e0c28c;outline-offset:2px}
+.login-form>label[for=invite]{margin-bottom:-10px}
+.login-feedback{color:#ffd2ac;font-size:14px;line-height:1.55;margin:0}
+.login-feedback:empty{display:none}
+.login-dev{display:flex;gap:8px;flex-wrap:wrap}.login-dev button{flex:1}
+@media(max-width:700px){
+  .login-inner{max-width:430px;grid-template-columns:1fr}
+  .login-brand{min-height:clamp(112px,22dvh,178px);padding:22px 24px;background-position:center,center 48%}
+  .login-brand h1{font-size:27px}.login-brand h1::before{width:32px;margin-bottom:10px}
+  .login-actions{padding:24px;gap:16px}
+}
+@media(max-height:540px){.login-brand{min-height:96px}.login-actions{padding:18px 24px}}
 @media(min-width:960px){#mobileRulesChange{display:none}}
 #crown{display:none}.library-editor{display:grid;gap:.8rem;max-width:60rem}.library-editor label{display:grid;gap:.3rem}.library-editor textarea{min-height:10rem;font:14px monospace}
 @media(min-width:960px){
@@ -912,7 +926,6 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
 .account-panel .commander-body{padding:0}.account-panel button{justify-self:start}
 #accountLogout{margin-top:12px}
 .account-panel input:not([type=checkbox]):not([type=range]){display:block;width:100%;margin-top:5px}
-body.signed-out .login-page{overflow-y:auto;max-height:100dvh;align-items:safe center}
 
 #standings .card-hd{flex-wrap:wrap;row-gap:6px;margin-bottom:16px}
 #standings .personal-standing{margin:0 0 14px}

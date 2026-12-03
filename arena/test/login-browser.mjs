@@ -49,6 +49,24 @@ export async function testLoginBrowser({base,origin,invite,authorize}) {
     await page.goto(origin);
     await openLogin();
     await google.waitFor();
+    assert.equal(await page.locator('#loginPage a[href="/strategy-prompt"], #guestPrompt').count(),0);
+    assert.equal(await input.isVisible(),false);
+    await page.getByRole('button',{name:'注册账号',exact:true}).click();
+    assert.equal(await page.locator('#passwordLoginForm').getByLabel('密码',{exact:true}).getAttribute('autocomplete'),'new-password');
+    await page.locator('#loginBack').click();
+    await page.locator('#passwordLoginChoice').click();
+    assert.equal(await page.locator('#passwordLoginForm').getByLabel('密码',{exact:true}).getAttribute('autocomplete'),'current-password');
+    await page.locator('#loginBack').click();
+    for(const choice of ['registerChoice','passwordLoginChoice']){
+      await page.locator('#'+choice).click();
+      const form=page.locator('#passwordLoginForm');
+      await form.getByLabel('用户名').fill('login-screen-pilot');
+      await form.getByLabel('密码',{exact:true}).fill('screen-test-password');
+      await form.locator('#passwordAction').click();
+      await page.locator('body.signed-in').waitFor();
+      await logout();
+    }
+    await page.locator('#inviteChoice').click();
     await input.fill('invalid');
     const failure=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/auth/invite');
     await inviteLogin.click();

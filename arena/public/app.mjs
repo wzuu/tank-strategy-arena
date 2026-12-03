@@ -601,7 +601,7 @@ async function initAccount() {
     if(user.avatar_url)image.src=user.avatar_url;else image.removeAttribute('src');
     $('appAvatar').title=user.nickname;
   }
-  text('accountFeedback',user?'':'登录后保存策略和参加排位。');
+  if(user)text('accountFeedback','');
   if (user) {
     if(route==='/setup')openSetup();
     if(route==='/account')await accountSettings.open();
@@ -1374,7 +1374,6 @@ async function runSimulation(){
   }
 }
 bind('runSimulation','click',runSimulation,'battleStatus');
-$('guestPrompt').onclick=copyTrainingPrompt;
 const accountSettings=accountPage({api,bind,initAccount,battle:()=>director.accountSettings()});
 const stats=initHistoryStats(api,state);
 const videoDownload=initVideoDownload(api);
