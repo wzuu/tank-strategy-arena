@@ -1,5 +1,7 @@
 import {createHash} from 'node:crypto';
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
 import Ajv2020 from 'ajv/dist/2020.js';
 import standaloneCode from 'ajv/dist/standalone/index.js';
 import {addDuelReplayEvents} from './duel-replay-v2.mjs';
@@ -77,6 +79,17 @@ const validator = standaloneCode(ajv, ajv.compile(SCHEMA));
 if (/\brequire\(/.test(validator)) throw new Error('Browser validator contains an external dependency');
 await mkdir(assets, {recursive: true});
 await Promise.all([
+  build({
+    entryPoints:[fileURLToPath(new URL('./mobile-login.mjs',import.meta.url))],
+    outfile:fileURLToPath(new URL('mobile-login.mjs',assets)),
+    bundle:true,format:'esm',minify:true,define:{'process.env.NODE_ENV':'"production"'}
+  }),
+  build({
+    entryPoints:[fileURLToPath(new URL('./mobile-controls.mjs',import.meta.url))],
+    outfile:fileURLToPath(new URL('mobile-controls.mjs',assets)),
+    bundle:true,format:'esm',minify:true,define:{'process.env.NODE_ENV':'"production"'}
+  }),
+  copyFile(fileURLToPath(import.meta.resolve('glisse/styles.css')),new URL('glisse.css',assets)),
   writeFile(new URL('engine.mjs', assets), addReplayEventCapture(engine,await readSource('./training-observer.js')+'\n'+await readSource('./replay-event-capture.js'))),
   writeFile(new URL('engine-duel-v2.mjs',assets),addDuelReplayEvents(duelEngine)),
   writeFile(new URL('engine-v1.mjs', assets), frozenCore+legacy+'\nexport {simulateRound};\n'),

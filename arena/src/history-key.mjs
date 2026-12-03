@@ -1,4 +1,5 @@
 import {createHmac,randomBytes} from 'node:crypto';
+import {connectionTokenFormat,identifyConnection} from './ai-connections.mjs';
 import {config} from './config.mjs';
 import {HttpError,digest,displayName} from './validation.mjs';
 
@@ -15,7 +16,7 @@ function personalToken(user,nonce){
 export async function personalKeys(db,user,method,id,body={}){
   const {rows:[status]}=await db.query(`SELECT i.expires_at, ${allowed} AS can_issue ${accountAccess} WHERE p.id=$1`,[user]);
   if(method==='GET'){
-    const {rows:keys}=await db.query('SELECT id,name,created_at FROM personal_ai_keys WHERE user_id=$1 ORDER BY created_at,id',[user]);
+    const {rows:keys}=await db.query('SELECT id,name,created_at,first_used_at FROM personal_ai_keys WHERE user_id=$1 ORDER BY created_at,id',[user]);
     return {keys,canIssue:status.can_issue,expiresAt:status.expires_at};
   }
   if(method==='DELETE'){
@@ -37,10 +38,14 @@ export async function personalKeys(db,user,method,id,body={}){
 }
 export async function identifyKey(db,header,scope='history') {
   if(scope==='ranked')return null;
+  const connection=connectionTokenFormat.exec(header ?? '');
+  if(connection)return identifyConnection(db,connection[1],scope);
   const bearer=/^Bearer (tsa_personal_[a-zA-Z0-9_-]{43})$/i.exec(header ?? '');
   if(!bearer)return null;
   const token=bearer[1];
-  const {rows:[key]}=await db.query(`SELECT k.user_id,k.nonce ${accountAccess}
+  const {rows:[key]}=await db.query(`SELECT k.id,k.user_id,k.nonce,k.first_used_at ${accountAccess}
     JOIN personal_ai_keys k ON k.user_id=p.id WHERE k.digest=$1 AND ${allowed}`,[digest(token)]);
-  return key&&personalToken(key.user_id,key.nonce)===token?key.user_id:null;
+  if(!key || personalToken(key.user_id,key.nonce)!==token)return null;
+  if(!key.first_used_at)await db.query('UPDATE personal_ai_keys SET first_used_at=clock_timestamp() WHERE id=$1 AND first_used_at IS NULL',[key.id]);
+  return key.user_id;
 }

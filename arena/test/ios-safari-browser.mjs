@@ -62,11 +62,11 @@ async function firstScreen() {
   const menu=$('#appMenu').getBoundingClientRect();
   check(menu.width>0 && menu.height>0,'menu button is missing');
   check(menu.top>=viewport.offsetTop-1,'menu button is above the visible area');
-  // The drawer holds navigation, so the page itself must not carry a tab bar.
+  check(visible('#mobileArenaNav'),'bottom navigation is missing');
   check(!document.body.classList.contains('drawer-open'),'drawer should start closed');
   const hero=$('.hero-panel').getBoundingClientRect();
   check(hero.top>=viewport.offsetTop-1 && hero.top<viewport.height,'hero panel is not on the first screen');
-  const action=$('#queue').hidden?$('#prepareStrategy'):$('#queue');
+  const action=$('#queue').hidden?$('#mobileArenaPrompt'):$('#queue');
   const rect=action.getBoundingClientRect();
   check(rect.top>=viewport.offsetTop-1 && rect.bottom<=viewport.height+viewport.offsetTop,
     'primary action is outside the usable first screen: '+JSON.stringify({top:rect.top,bottom:rect.bottom}));
@@ -209,11 +209,13 @@ async function run() {
     await until(()=>visible('#loginPage'),'guest login');
     check(!visible('#appShell'),'guest shell should be hidden');
     sessionStorage.setItem('ios-test-login','requested');
+    await until(()=>!$('#mobileLoginChoices').inert,'login controls ready');
+    await tap('#mobileLoginStart');
     await tap('#devLogin button[data-dev="a"]');
     return; // Development login reloads the real page.
   }
   await step('empty-loadout-and-workbench');
-  await until(()=>visible('#prepareStrategy'),'new player without a strategy');
+  await until(()=>visible('#mobileArenaPrompt'),'new player without a strategy');
   await nav('/tanks');
   await tap('#tankLibrary .action-group button');
   const form='#tankLibrary .collection-editor ';
@@ -222,6 +224,15 @@ async function run() {
   check(Boolean(file.value),'starter strategy missing');
   await tap(form+'button[type=submit]');
   await until(()=>$('#tankLibrary .collection-feedback').textContent==='已保存。','saved tank');
+  const postKey=(path,body)=>fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const issued=await postKey('/api/personal-keys',{name:'Safari 验收'});
+  check(issued.ok,'cannot create fixture key');
+  const {id}=await issued.json();
+  const copied=await postKey('/api/personal-keys/'+id+'/copy',{});
+  check(copied.ok,'cannot retrieve fixture key');
+  const {token}=await copied.json();
+  const verified=await fetch('/api/v1/training/matches',{headers:{Authorization:'Bearer '+token}});
+  check(verified.ok,'fixture authorization failed');
   await nav('/');
   await until(()=>visible('#queue') && !$('#queue').disabled,'prepared player rank button');
   window.scrollTo(0,0);
@@ -229,7 +240,7 @@ async function run() {
   await firstScreen();
   const avatar=$('#appAvatar').getBoundingClientRect();
   check(avatar.width===avatar.height && getComputedStyle($('#appAvatar')).borderRadius==='50%','avatar must be circular');
-  check(!visible('#arenaPlayer #stage'),'map shown before ranking');
+  check(visible('.mobile-replay-heading'),'replay card is missing');
   await step('rank-and-playback');
   await tap('#queue');
   await until(()=>$('#queue').disabled || visible('#replayControls'),'rank submitted');

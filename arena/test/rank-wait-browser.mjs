@@ -33,6 +33,7 @@ export async function testRankWaitBrowser(browser,origin) {
     await page.route('**/api/**',async route=>{
       const path=new URL(route.request().url()).pathname;
       const send=(json,status=200)=>route.fulfill({status,json});
+      if(path==='/api/personal-keys') return send({canIssue:true,keys:[{first_used_at:'2026-12-01T00:00:00Z'}]});
       if(path==='/api/me') return send({user:{id:'wait-user',nickname:'等待验收'},dev:true});
       if(path==='/api/loadout') return send({tank,version,versions:[version]});
       if(path==='/api/strategy-drafts') return send({drafts:[]});

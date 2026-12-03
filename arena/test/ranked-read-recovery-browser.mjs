@@ -6,6 +6,7 @@ export async function testRankedReadRecovery(browser,origin,cookie) {
     const [name,value]=cookie.split('=');
     await context.addCookies([{name,value,url:origin}]);
     const page=await context.newPage();
+    await page.route('**/api/personal-keys',route=>route.fulfill({json:{canIssue:true,keys:[{first_used_at:'2026-12-01T00:00:00Z'}]}}));
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     try {

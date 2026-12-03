@@ -38,6 +38,7 @@ export async function testPointsDisplay(browser,origin) {
       const req=route.request(),path=new URL(req.url()).pathname;
       if (req.method()!=='GET') writes.push(path);
       const send=json=>route.fulfill({json});
+      if(path==='/api/personal-keys') return send({canIssue:true,keys:[{first_used_at:'2026-12-01T00:00:00Z'}]});
       if (path==='/api/me') return send({user:{id:'points-user',nickname:'我的账号'}});
       if (path==='/api/rules') return send({...mode,text:''});
       if (path==='/api/leaderboard') return send({...mode,rows,standing:{rank:1,points:108}});
