@@ -70,7 +70,7 @@ export async function testSetupBrowser(browser,origin,postgres){
       const token=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
       const post=(path,body,key)=>fetch(origin+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify(body)});
       await page.locator('#setupReturn').click();await page.locator('#setupStatus').getByText(/还没收到/).waitFor();
-      const uploaded=await post('/api/v1/account/collection/files',{name:'月下守望',style:'防守型',source:JSON.stringify(EXAMPLE)},token);assert.equal(uploaded.status,200);
+      const uploaded=await post('/api/v1/account/collection/files',{modelVersion:'Test v1',name:'月下守望',style:'防守型',source:JSON.stringify(EXAMPLE)},token);assert.equal(uploaded.status,200);
       const file=await uploaded.json();
       await page.locator('#setupRefresh').click();await page.locator('#setupStatus').getByText(/已收到：【防守型】月下守望/).waitFor();
       assert.equal((await postgres.query('SELECT file_id FROM tanks WHERE id=$1',[snapshot.tank_id])).rows[0].file_id,null);

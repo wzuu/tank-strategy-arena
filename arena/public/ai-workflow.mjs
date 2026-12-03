@@ -33,7 +33,9 @@ export function openPromptTask(intent=''){
     const prompt=['请帮我管理坦克策略竞技场。','','我想做的事：'+request,
       '密钥：【首次使用时在这里填写给这个 AI 的密钥；已授权可留空】','',
       '请先读取最新策略提示词 '+origin+'/strategy-prompt 和公开接口说明 '+origin+'/training-api。',
-      tasks[selected][1],'涉及已有策略但无法确定文件时，请列出可读的策略名称让我选择。'].join('\n');
+      tasks[selected][1],
+      '每次创建或修改策略时，在请求 JSON 顶层填写 modelVersion，使用运行环境提供的本次实际模型名称和版本。无法确认版本时先向玩家核实。接口若返回 422 且 field 为 modelVersion，补全后重新提交。',
+      '涉及已有策略但无法确定文件时，请列出可读的策略名称让我选择。'].join('\n');
     try{await navigator.clipboard.writeText(prompt);feedback.textContent='已复制，可以发给 AI';cancel.textContent='完成';}
     catch{feedback.textContent='复制失败，请重试。';}
   };

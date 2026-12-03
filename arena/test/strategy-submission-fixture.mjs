@@ -11,7 +11,7 @@ export async function testSubmission({postgres,request,origin}) {
   const cookie='arena_session='+session;
   const web=(path,body)=>request(path,{cookie,method:body===undefined?'GET':'POST',body});
   const ai=(path,token,body)=>fetch(origin+path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-    body:JSON.stringify(body)});
+    body:JSON.stringify({modelVersion:'Test v1',...body})});
   async function read(call,status=200) {
     const res=await call;
     assert.equal(res.status,status,await res.clone().text());

@@ -89,9 +89,9 @@ export function validateFileFields(body,requireSource=false){
 }
 export function aiEditor(body){
   const model=body.modelVersion;
-  if(model!==undefined && (typeof model!=='string'||!model.trim()||model.trim().length>120||/[\p{Cc}\p{Cf}]/u.test(model)))
-    throw fieldError('modelVersion','模型名称与版本须为 1 至 120 个可见字符。');
-  return {kind:'ai',model:model?.trim()??null};
+  if(typeof model!=='string'||!model.trim()||model.trim().length>120||/[\p{Cc}\p{Cf}]/u.test(model))
+    throw fieldError('modelVersion','请在请求正文顶层补上 modelVersion，填写本次实际使用的模型名称和版本（1 至 120 个可见字符），然后重新提交。');
+  return {kind:'ai',model:model.trim()};
 }
 export async function editInTransaction(client,user,kind,id,method,body,editor={kind:'player'}){
   if (kind==='tanks') {

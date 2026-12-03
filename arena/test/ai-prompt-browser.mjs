@@ -38,6 +38,7 @@ export async function copyAiPrompt(page,origin) {
   assert.ok(prompt.includes(origin+'/training-api')&&prompt.includes(origin+'/strategy-prompt'));
   const guide=new URL('/strategy-prompt',origin).href;
   assert.ok(prompt.includes(guide));
+  assert.match(prompt,/每次创建或修改策略.*modelVersion.*实际模型名称和版本/);
   assert.match(await (await page.request.get(guide)).text(),/两次各占 0.9 秒总计 0 点/);
   assert.doesNotMatch(prompt,/tsa_(?:personal|ai|tool)_|Authorization: Bearer/);
 }

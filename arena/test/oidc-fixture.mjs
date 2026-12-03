@@ -259,7 +259,7 @@ export async function testOidc({dir,databaseUrl,postgres,port}) {
     assert.equal(Date.parse((await keyStatus(lastSession)).expiresAt),nearExpiry.getTime());
     assert.equal((await training(invitedTool)).status,200);
     const upload=()=>fetch(base+'/api/v1/strategy-drafts',{method:'POST',
-      headers:{Authorization:'Bearer '+invitedTool,'Content-Type':'application/json'},body:JSON.stringify({source:JSON.stringify(EXAMPLE)})});
+      headers:{Authorization:'Bearer '+invitedTool,'Content-Type':'application/json'},body:JSON.stringify({source:JSON.stringify(EXAMPLE),modelVersion:'Test v1'})});
     assert.equal((await upload()).status,201);
     await delay(Math.max(0,nearExpiry.getTime()-Date.now()+25));
     await denied(valid);

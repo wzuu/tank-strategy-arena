@@ -45,7 +45,7 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   const example=JSON.stringify(EXAMPLE);
   const quiet=JSON.stringify({...EXAMPLE,rules:[],fallback:{move:'hold',shoot:'never'}});
   const validate=source=>machine('/api/v1/strategies/validate',{body:{source}});
-  const upload=(key,source=example)=>machine(uploads,{key,body:{source}});
+  const upload=(key,source=example)=>machine(uploads,{key,body:{source,modelVersion:'Test v1'}});
   const bind=(p,draft,choice)=>web(p,drafts+'/'+draft.id+'/bind','POST',choice);
   async function localTank(p,source,name) {
     const {draft}=await json(web(p,drafts,'POST',{source}),201);
