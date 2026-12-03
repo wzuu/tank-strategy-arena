@@ -95,17 +95,20 @@ export async function testChallenges({admin,player,start,auto}) {
     // Daily and busy checks bridge the cutover, including old legacy's two active slots.
     // An incoming old challenge or an accepted new passive slot does not consume either limit.
     await standing(quota,250);
-    const nineteen=await record([reserve,quota],{old:true,kind:'legacy',count:19});
+    const withinWindow=await record([reserve,quota],{old:true,kind:'legacy',count:359});
+    await record([quota,reserve,other],{hours:25});
     const busy=await record([other,quota],{old:true,kind:'legacy',status:'running'});
     await record([other,quota],{old:true,status:'queued'});
     await record([other,quota,reserve],{count:20});
     await assert.rejects(start(quota),{status:409});
     await invalidate(busy);
-    const twentieth=await start(quota);
+    const quotaRequest=randomUUID();
+    const lastAllowed=await start(quota,quotaRequest);
     await assert.rejects(start(quota),{status:409});
-    await admin.query("UPDATE matches SET status='completed',completed_at=now() WHERE id=$1",[twentieth.id]);
-    await assert.rejects(start(quota),{status:429});
-    await invalidate([nineteen[0]]);
+    await admin.query("UPDATE matches SET status='completed',completed_at=now() WHERE id=$1",[lastAllowed.id]);
+    await assert.rejects(start(quota),{status:429,message:'已达到 24 小时内主动发起 360 场的排位上限。'});
+    assert.equal((await start(quota,quotaRequest)).id,lastAllowed.id);
+    await invalidate([withinWindow[0]]);
     await probe(quota);
     // Robot activations count their own current-season slots. Twenty passive appearances are free.
     const robot=bots[0],active=await record([robot,other,reserve],{count:19});
