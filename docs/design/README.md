@@ -53,3 +53,11 @@
 - 主区两栏：左侧战场卡（计分板 + 战场 + 回放控件 + 回放操作），右侧排行榜侧栏（本人名次 + 榜单 + 计分规则）
 - 战场下方可展开「对局详情」
 - 断点：1100px、820px，并支持 `prefers-reduced-motion`
+
+## powerup-icons/
+
+#63 四种拾取物（道具）图标的已确认稿。`powerup-icons.png` 为 880×308 位图，`powerup-icons.svg` 为矢量源。功能已随 #63 上线，图标绘制函数与战场共用（见 AGENTS.md）。原始稿从遗留的 `issue-assets/63-powerup-icons` 分支归档于此。
+
+## match-record/
+
+#66 战绩页（对战历史 / 战绩结算）的已确认设计稿：`history-desktop.png`（1450×840）、`history-mobile.png`（390×844）、`history-preview.html`（单文件交互稿，内联 base64 背景图）。功能已随 #66 上线。原始稿从遗留的 `issue-assets/66-match-record-design` 分支归档于此。
