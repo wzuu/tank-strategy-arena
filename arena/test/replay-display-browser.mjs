@@ -22,13 +22,21 @@ export async function testReplayDisplay(page) {
     opponent_rank_before:1,opponent_rank_after:1,rounds:[rounds[0],rounds[1],rounds[2],rounds[0],rounds[0]]};
   const oldRound={width:836,height:532,walls:[],winner:null,durationTicks:180,frames:[frame(0),frame(180)]};
   oldRound.frames.forEach(f=>{delete f.capture;f.tanks[1].pop();});
+  let paginated=false;
+  const records=Array.from({length:23},(_,i)=>({...recent,id:'match-'+i,cursor_time:recent.completed_at}));
   async function respondHistory(route) {
     const type=new URL(route.request().url()).searchParams.get('type');
+    if(paginated && type!=='practice'){
+      const before=new URL(route.request().url()).searchParams.get('before');
+      const offset=before?records.findIndex(m=>m.id===before)+1:0;
+      return route.fulfill({json:{matches:records.slice(offset,offset+10),hasMore:offset+10<records.length}});
+    }
     await route.fulfill({json:{matches:type==='practice'?[]:[recent,ladder,{...historic,rounds:[oldRound]}]}});
   }
   const getNew=route=>route.fulfill({json:replay});
   const getOld=route=>route.fulfill({json:{version:1,players,rounds:[oldRound]}});
   await page.route('**/api/history?*',respondHistory);
+  await page.route('**/api/matches/match-10/replay',getNew);
   await page.route('**/api/matches/new/replay',getNew);
   await page.route('**/api/matches/old/replay',getOld);
   const seek=number=>page.locator('#seek').evaluate((control,value)=>{
@@ -73,13 +81,39 @@ export async function testReplayDisplay(page) {
     assert.equal(await page.locator('#points1').textContent(),'1');
     assert.equal(await page.locator('#drawCount').textContent(),'1 平');
     assert.equal(await page.locator('#clipEvents li').count(),3);
+    await page.locator('#history .match-record').last().locator('summary').click();
     await page.locator('#history .match-record').last().getByRole('button',{name:'回放'}).click();
     await page.waitForFunction(()=>document.querySelectorAll('#round option').length===1);
     await seek(1);
     assert.equal(await page.locator('#captureStatus').isVisible(),false);
     assert.match(await page.locator('#clipEvents').textContent(),/平局/);
     assert.doesNotMatch(await page.locator('#clipEvents').textContent(),/超时|击毁|占领/);
+    paginated=true;
+    for(const width of [390,1280]){
+      await page.setViewportSize({width,height:800});
+      await page.locator('#historyFilters [data-type=practice]').click();
+      await page.locator('#historyFilters [data-type=ranked]').click();
+      const ids=()=>page.locator('#history article').evaluateAll(rows=>rows.map(el=>el.dataset.matchId));
+      await page.locator('#history [data-match-id="match-0"]').waitFor();
+      assert.ok(await page.locator('#historyPrev').isDisabled());
+      const seen=await ids();
+      await page.locator('#historyNext').click();
+      await page.locator('#historyPageNumber').getByText('第 2 页').waitFor();
+      const middle=await ids();seen.push(...middle);
+      const record=page.locator('#history article').first();
+      await record.locator('summary').click();await record.getByText('回放',{exact:true}).click();
+      await page.locator('#backToRecords').click();
+      assert.deepEqual(await ids(),middle);
+      await page.locator('#historyNext').click();
+      await page.locator('#historyPageNumber').getByText('第 3 页').waitFor();
+      seen.push(...await ids());assert.deepEqual(seen,records.map(m=>m.id));
+      assert.ok(await page.locator('#historyNext').isDisabled());
+      await page.locator('#historyPrev').click();
+      await page.locator('#historyPageNumber').getByText('第 2 页').waitFor();
+      assert.deepEqual(await ids(),middle);
+    }
   } finally {
+    await page.unroute('**/api/matches/match-10/replay',getNew);
     await page.unroute('**/api/history?*',respondHistory);
     await page.unroute('**/api/matches/new/replay',getNew);
     await page.unroute('**/api/matches/old/replay',getOld);

@@ -20,7 +20,8 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     await navigateTo(page,'/workbench');
     assert.equal(await page.locator('#versionList').count(),0);
     await navigateTo(page,'/history');
-    await page.locator('#historyStats').evaluate(el=>{el.open=true;});
+    await page.locator('#historyOverview').getByText('共 '+all.totals.games+' 场',{exact:false}).waitFor();
+    await page.locator('#historyStatsTab').click();
     const totals=async(label,data)=>{
       await page.locator('#statsTotals').getByText(label+' · 共 '+data.games+' 场　'+data.wins+' 胜 / '+data.draws+' 平 / '+data.losses+' 负').waitFor();
     };
@@ -35,17 +36,20 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     }
     await page.locator('#historyFilters [data-type=practice]').click();
     await totals('练习',practice);
+    await page.locator('#historyListTab').click();
+    await page.locator('#history article').first().locator('summary').click();
     await page.locator('#history article').first().getByRole('button',{name:'回放'}).click();
     await page.locator('#historyPlayer #replayControls').waitFor();
     assert.equal(await page.locator('#battleNames .tk').first().evaluate(icon=>icon.style.color),'rgb(11, 169, 135)');
     assert.equal(await page.locator('#team0').evaluate(name=>name.parentElement.style.borderColor),'rgb(11, 169, 135)');
+    await page.locator('#backToRecords').click();
+    await page.locator('#historyStatsTab').click();
     await page.route('**/api/history/stats?type=ranked',r=>r.fulfill({status:503,json:{error:'统计暂时不可用'}}),{times:1});
     await page.locator('#historyFilters [data-type=ranked]').click();
     await page.locator('#statsRetry').waitFor();
     assert.equal(await page.locator('#statsData').isVisible(),false);
     await page.locator('#statsRetry').click();
     await totals('排位',ranked.totals);
-    await page.locator('#statsDetails summary').click();
     assert.deepEqual(await page.locator('#statsMonths tr').first().locator('th,td').allTextContents(),['2020-10','30','10','10','10']);
     await page.route('**/api/history/stats?type=practice',r=>r.fulfill({json:{totals:{games:0,wins:0,draws:0,losses:0},months:[]}}),{times:1});
     await page.locator('#historyFilters [data-type=practice]').click();

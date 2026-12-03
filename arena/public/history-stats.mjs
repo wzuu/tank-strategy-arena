@@ -59,18 +59,17 @@ function draw(totals,months) {
 export function initHistoryStats(api,state) {
   let request=0,key='',shown=null;
   new ResizeObserver(()=>{if (shown) draw(shown.totals,shown.months);}).observe($('statsData'));
-  // Charts need a laid-out box, so redraw whenever the collapsible panel is opened.
-  document.getElementById('historyStats')?.addEventListener('toggle',event=>{
-    if (event.target.open && shown) draw(shown.totals,shown.months);
-  });
   async function refresh(force=false) {
     if (!state.user || location.pathname!=='/history') return;
     const next=state.user.id+'/'+state.historyType;
     if (!force && key===next) return;
+    const same=key===next;
     key=next;
     const token=++request;
-    shown=null;
-    $('statsData').hidden=true;
+    if(!same){
+      shown=null;$('statsData').hidden=true;
+      $('historyOverview').textContent='正在读取战绩统计…';
+    }
     $('statsRetry').hidden=true;
     $('statsStatus').textContent='正在读取战绩统计…';
     try {
@@ -78,8 +77,10 @@ export function initHistoryStats(api,state) {
       if (token!==request || next!==state.user?.id+'/'+state.historyType) return;
       const labels={all:'全部',ranked:'排位',practice:'练习'};
       $('statsStatus').textContent=totals.games?'':'当前筛选没有已完成的对战。';
-      if (!totals.games) return;
-      $('statsTotals').textContent=labels[state.historyType]+' · 共 '+totals.games+' 场　'+totals.wins+' 胜 / '+totals.draws+' 平 / '+totals.losses+' 负';
+      const summary='共 '+totals.games+' 场　'+totals.wins+' 胜 / '+totals.draws+' 平 / '+totals.losses+' 负';
+      $('historyOverview').textContent=summary;
+      if (!totals.games){shown=null;$('statsData').hidden=true;return;}
+      $('statsTotals').textContent=labels[state.historyType]+' · '+summary;
       shown={totals,months:calendarMonths(months)};
       $('statsMonths').replaceChildren(...shown.months.map(row=>{
         const tr=document.createElement('tr');
@@ -96,7 +97,8 @@ export function initHistoryStats(api,state) {
     } catch(error) {
       if (token!==request) return;
       $('statsStatus').textContent='战绩统计加载失败。'+error.message;
-      $('statsRetry').hidden=false;
+      $('historyOverview').textContent=$('statsStatus').textContent;
+      key='';$('statsData').hidden=true;$('statsRetry').hidden=false;
     }
   }
   $('statsRetry').addEventListener('click',()=>refresh(true));

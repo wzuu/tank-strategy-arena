@@ -4,7 +4,7 @@ export const markup=`
     <button class="play-tab" id="launch"><i class="play-insignia"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#sigil-play"/><path class="return-symbol" d="M20 12H4m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></i><b>开始游戏</b><i class="tab-notch"></i></button>
     <a class="titlemark" href="/"><svg class="crest"><use href="#sigil-falcon"/></svg><span>坦克策略竞技场</span></a>
     <div class="nav-engraving" aria-hidden="true"><i></i></div>
-    <nav aria-label="主导航"><a href="/workbench" data-nav="strategy"><svg aria-hidden="true"><use href="#sigil-crown-strategy"/></svg>策略</a><a href="/tanks" data-nav="tanks"><svg aria-hidden="true"><use href="#sigil-garage"/></svg>坦克</a><a href="/history" data-nav="history"><svg aria-hidden="true"><use href="#sigil-history"/></svg>历史</a></nav>
+    <nav aria-label="主导航"><a href="/workbench" data-nav="strategy"><svg aria-hidden="true"><use href="#sigil-crown-strategy"/></svg>策略</a><a href="/tanks" data-nav="tanks"><svg aria-hidden="true"><use href="#sigil-garage"/></svg>坦克</a><a href="/history" data-nav="history"><svg aria-hidden="true"><use href="#sigil-history"/></svg>战绩</a></nav>
   </header>
   <main class="workspace">
     <aside class="loadout frame">

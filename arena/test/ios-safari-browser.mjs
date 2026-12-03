@@ -248,7 +248,8 @@ async function run() {
   await tap('#historyFilters [data-type="practice"]');
   await until(()=>$('#historyFilters [data-type="practice"]').getAttribute('aria-pressed')==='true','practice filter');
   await tap('#historyFilters [data-type="ranked"]');
-  await until(()=>visible('#history article button'),'ranked history card');
+  await until(()=>visible('#history article summary'),'ranked history card');
+  if(!visible('#history article button'))await tap('#history article summary');
   await tap('#history article button');
   await until(()=>visible('#historyPlayer #replayControls'),'historical playback');
   await nav('/');
@@ -276,6 +277,7 @@ async function run() {
     await report('ranked-passed',{first,second,viewport:[innerWidth,innerHeight]});return;
   }
   await nav('/history');
+  if(!visible('#history article button'))await tap('#history article summary');
   await tap('#history article button');
   await until(()=>visible('#historyPlayer #replayControls'),'historical replay for MP4 export');
   // On iPhone the runner completes the check after Safari's native Downloads

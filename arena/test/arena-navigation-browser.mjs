@@ -123,6 +123,7 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await page.waitForFunction(()=>document.querySelector('#battleRows li:nth-child(2)').hasAttribute('aria-current'));
     await nav('/history');
     const row=page.locator('#history article').filter({hasText:tank.name}).first();
+    await row.locator('summary').click();
     await row.getByRole('button',{name:'回放'}).click();
     await page.locator('#historyPlayer #replayControls').waitFor();
     await page.locator('#round').selectOption('2');

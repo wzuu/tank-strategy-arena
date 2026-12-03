@@ -84,6 +84,17 @@ export async function testPersonalization({postgres,request,origin}) {
     assert.equal(all.totals[key],ranked.totals[key]+practice[key]);
   }
   assert.equal((await web('/api/history')).matches.length,25);
+  const ids=[];
+  let cursor;
+  do{
+    const query=new URLSearchParams({type:'all',limit:'10'});
+    if(cursor){query.set('before',cursor.id);query.set('beforeTime',cursor.cursor_time);}
+    const {matches,hasMore}=await web('/api/history?'+query);
+    assert.equal(matches.length,hasMore?10:all.totals.games-ids.length);
+    ids.push(...matches.map(match=>match.id));cursor=hasMore?matches.at(-1):null;
+  }while(cursor);
+  assert.equal(new Set(ids).size,all.totals.games);
+  assert.deepEqual(ids.filter(id=>snapshots.some(s=>s.id===id)),snapshots.map(s=>s.id).sort().reverse());
   if (process.env.ARENA_BROWSER_TEST==='1') {
     const {chromium}=await import('playwright');
     const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});

@@ -53,6 +53,11 @@ export const hasReplay = "h.status='completed' AND h.completed_at IS NOT NULL AN
 
 export async function listPersonalHistory(db,userId,params) {
   const type=params.get('type') ?? 'all';
+  const requested=params.get('limit');
+  const size=requested===null?25:Number(requested);
+  if(requested!==null && (String(size)!==requested || !Number.isInteger(size) || size<1 || size>25 || params.getAll('limit').length!==1)){
+    throw new HttpError(422,'每页可读取 1 至 25 场战绩。');
+  }
   const before=params.get('before');
   const time=params.get('beforeTime');
   if (params.getAll('type').length>1 || ((before!==null || time!==null) &&
@@ -64,8 +69,9 @@ export async function listPersonalHistory(db,userId,params) {
       h.rounds,h.winner_slot,COALESCE(octet_length(h.replay),0)>0 AS has_replay,h.slot,h.tank_id,h.strategy_id,h.tank_name,h.system_opponent,h.opponent,
       h.rank_before,h.rank_after,h.rating_before,h.rating_after
     FROM ${historySource(type)} WHERE ($2::timestamptz IS NULL OR (COALESCE(h.completed_at,h.queued_at),h.id)<($2,$3::uuid))
-    ORDER BY COALESCE(h.completed_at,h.queued_at) DESC,h.id DESC LIMIT 25`,[userId,time,before]);
-  return {matches:rows.map(historyView)};
+    ORDER BY COALESCE(h.completed_at,h.queued_at) DESC,h.id DESC LIMIT $4`,[userId,time,before,requested===null?size:size+1]);
+  const matches=rows.slice(0,size).map(historyView);
+  return requested===null?{matches}:{matches,hasMore:rows.length>size};
 }
 
 export async function sendPersonalReplay(db,userId,id,res) {

@@ -122,6 +122,7 @@ export async function testRankWaitBrowser(browser,origin) {
     setStatus('completed');releaseReplay();
     await page.locator('#waitHistory').click();
     const card=page.locator('#history .match-record').filter({hasText:names[1]});
+    await card.locator('summary').click();
     await card.getByRole('button',{name:'回放'}).click();
     await page.locator('#historyPlayer #replayControls').waitFor();
     assert.equal(await page.locator('#rankWaiting').isVisible(),false);
@@ -186,6 +187,7 @@ export async function testRankWaitBrowser(browser,origin) {
       await card.waitFor();
       assert.equal(await card.locator('.record-type').textContent(),label);
       assert.equal(await card.locator('h2').textContent(),tank.name+' 对 '+opponent);
+      await card.locator('summary').click();
       await card.getByRole('button',{name:'回放'}).click();
       await page.locator('#historyPlayer #replayControls').waitFor();
       assert.equal(await page.locator('#team1').textContent(),opponent);

@@ -72,7 +72,7 @@
       <a data-route href="/workbench"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg>策略管理</a>
       <a data-route href="/tanks">坦克管理</a>
       <a data-route href="/setup">新手配置</a>
-      <a data-route href="/history"><svg class="ic" aria-hidden="true"><use href="#i-history"></use></svg>对战历史</a>
+      <a data-route href="/history"><svg class="ic" aria-hidden="true"><use href="#i-history"></use></svg>战绩</a>
       <a data-route href="/leaderboard"><svg class="ic" aria-hidden="true"><use href="#i-trophy"></use></svg>排行榜</a>
     </nav>
     <button type="button" class="btn drawer-logout" id="logout" hidden><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg><span>退出登录</span></button>
@@ -154,7 +154,7 @@
                       <div class="wait-actions">
                         <button id="waitRetryReplay" type="button" hidden>重新加载本场对战画面</button>
                         <button id="waitRetryMatch" type="button" hidden>重新发起排位</button>
-                        <a id="waitHistory" data-route href="/history" hidden>前往对战历史</a>
+                        <a id="waitHistory" data-route href="/history" hidden>前往战绩</a>
                       </div>
                     </div>
                     <span id="replayLabel" class="pill" hidden></span>
@@ -205,7 +205,7 @@
                     <details id="modeRules" hidden><summary>本赛季排位规则</summary><p id="modeRulesText" class="hint"></p></details>
                     <div class="match-details-extra">
                       <button type="button" id="arenaPractice">练习十局</button>
-                      <a data-route href="/history">对战历史</a>
+                      <a data-route href="/history">战绩</a>
                     </div>
                   </div>
                 </details>
@@ -317,19 +317,27 @@
       </div></div>
     </section>
     <section id="historyPanel" class="route-page page-flow room-page" aria-labelledby="historyPanelTitle" hidden>
-      <header class="room-banner page-heading"><svg class="ic room-icon" aria-hidden="true"><use href="#i-history"></use></svg><div><span class="eyebrow">MATCH ARCHIVE</span><h1 id="historyPanelTitle">对战历史</h1></div><a class="btn" data-route href="/">开始下一场</a></header>
+      <header class="room-banner page-heading"><svg class="ic room-icon" aria-hidden="true"><use href="#i-history"></use></svg><div><span class="eyebrow">MATCH ARCHIVE</span><h1 id="historyPanelTitle">战绩</h1></div><a class="btn" data-route href="/">开始下一场</a></header>
       <div class="room-content">
         <div id="historyGuest" class="card page-block"><p>登录后可查看个人排位和练习。</p><button id="historyLogin" type="button">登录账号</button></div>
         <div id="historyMember" class="card page-block" hidden>
-          <p class="hint">回放仅参赛玩家可见。可前往<a data-route href="/workbench">策略工作台</a>授权 AI 复盘。</p>
+          <nav id="recordTabs" class="action-group" aria-label="战绩视图">
+            <button id="historyListTab" aria-pressed="true" aria-controls="historyListPanel">历史战绩</button>
+            <button id="historyStatsTab" aria-pressed="false" aria-controls="historyStats">战绩统计</button>
+          </nav>
           <div id="historyFilters" class="board-tabs" aria-label="记录类型">
             <button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="ranked" aria-pressed="false">排位</button><button type="button" data-type="practice" aria-pressed="false">练习</button>
           </div>
-          <div id="history" class="history-list"></div>
-          <p id="historyStatus" class="notice" role="status"></p>
-          <button id="more" type="button" hidden>加载更早的比赛</button>
-          <details id="historyStats" class="history-stats" aria-labelledby="statsHeading">
-            <summary id="statsHeading">展开战绩统计</summary>
+          <section id="historyListPanel">
+            <h2>战绩总览</h2><p id="historyOverview" class="record-overview" role="status">正在读取战绩统计…</p>
+            <h2>全部战绩</h2>
+            <div class="record-columns" aria-hidden="true"><span>对战时间</span><span>本人名次</span><span>对战类型</span></div>
+            <div id="history" class="history-list"></div>
+            <p id="historyStatus" class="notice" role="status"></p>
+            <nav class="record-pages" aria-label="战绩分页"><button id="historyPrev" disabled>上一页</button><span id="historyPageNumber" aria-live="polite">第 1 页</span><button id="historyNext" disabled>下一页</button></nav>
+          </section>
+          <section id="historyStats" class="history-stats" aria-label="战绩统计" hidden>
+            <h2>战绩统计</h2>
             <p class="hint">统计全部已完成的整场对战，按上海时间归入结算月份。排位包含主动和被动场次。十局练习合计一场。三人对战独得第一为胜，并列第一为平，其余为负。</p>
             <p id="statsStatus" class="notice" role="status"></p>
             <button id="statsRetry" type="button" hidden>重试统计</button>
@@ -339,14 +347,14 @@
               <h3>每月战绩</h3>
               <p class="stats-legend"><span>胜</span><span>平</span><span>负</span></p>
               <canvas id="trendChart" role="img" aria-label="按上海时间统计每月胜平负场数"></canvas>
-              <details id="statsDetails"><summary>查看每月场数</summary><table>
+              <section id="statsDetails"><h3>每月场数</h3><table>
                 <thead><tr><th>月份</th><th>场数</th><th>胜</th><th>平</th><th>负</th></tr></thead>
                 <tbody id="statsMonths"></tbody>
-              </table></details>
+              </table></section>
             </div>
-          </details>
+          </section>
         </div>
-        <div id="historyPlayer" class="player-host replay-host" hidden></div>
+        <div id="historyPlayer" class="player-host replay-host" hidden><button id="backToRecords" type="button">返回战绩列表</button></div>
       </div>
     </section>
   </main>

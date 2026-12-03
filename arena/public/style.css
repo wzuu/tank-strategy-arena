@@ -216,8 +216,27 @@ canvas{display:block;max-inline-size:100%}
 .battle-card .score-row{grid-template-columns:30px minmax(0,1fr) auto}
 
 /* History page */
-.history-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:12px;margin-block:12px}
-.match-record{display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--paper)}
+.history-list{display:grid;gap:0;margin-block:0 12px}
+#recordTabs{margin-bottom:14px}
+#historyListPanel h2{font-size:16px;margin:16px 0 8px}
+.record-overview{padding:12px 14px;background:var(--soft);border-inline-start:3px solid #b49658;font-variant-numeric:tabular-nums}
+.record-columns,.record-row{display:grid;grid-template-columns:minmax(8em,1.3fr) minmax(5.5em,1fr) minmax(4em,.5fr);gap:6px;align-items:center;padding:9px 10px}
+.record-columns{font-size:12px;color:var(--muted)}
+.record-row{position:relative;min-height:42px;cursor:pointer;font-size:14px;font-variant-numeric:tabular-nums}
+.record-row::-webkit-details-marker{display:none}
+.record-columns,.record-row{padding-inline-end:30px}
+.record-row::after{content:"";position:absolute;right:12px;top:calc(50% - 3px);width:6px;height:6px;border:solid var(--muted);border-width:0 1px 1px 0;transform:rotate(-45deg)}
+details[open]>.record-row::after{transform:rotate(45deg)}
+.record-row:focus-visible{outline:2px solid #ac8c50;outline-offset:-2px}
+#recordTabs button[aria-pressed=true]{box-shadow:inset 0 -2px #bd9b60}
+.record-row:hover,.match-record details[open]>.record-row{background:var(--soft)}
+.record-row>span:last-child,.record-columns>span:last-child{text-align:right}
+.record-detail{display:grid;justify-items:start;gap:8px;padding:12px}
+.record-detail ol{padding-inline-start:20px}
+.record-pages{display:flex;gap:12px;align-items:center;justify-content:center}
+#backToRecords{margin:8px 0}
+#historyStats{padding:14px}
+.match-record{min-width:0;border-bottom:1px solid var(--line);background:var(--paper)}
 .match-record header{width:100%;display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--muted);font-size:12px}
 .record-type{font-weight:750;color:var(--ink)}
 .match-record h2{font-size:15px;line-height:1.35}

@@ -16,7 +16,7 @@ import {createReplayAudio} from './replay-audio.mjs';
 
 const $ = id => document.getElementById(id);
 const replayAudio=createReplayAudio({muteButton:$('replayMute'),volumeInput:$('replayVolume'),volumeLabel:$('volumePercent')});
-const state={user:null,dev:false,rules:null,loadout:null,historyType:'all',board:null,rankingMode:null,historyCursor:null,historyKey:'',challenge:null,clip:null,frame:0,round:0};
+const state={user:null,dev:false,rules:null,loadout:null,historyType:'all',board:null,rankingMode:null,challenge:null,clip:null,frame:0,round:0};
 const text=(id,value)=>{
   $(id).textContent=value;
   if (id==='battleStatus') $(id).hidden=!value;
@@ -208,8 +208,11 @@ function matchResult(item) {
   if (item.status!=='completed') return {score:'待定',result:item.status==='invalid'?'场次无效':
     item.status==='running'?'模拟、结算中':'等待模拟'};
   if (item.ranking_mode==='trio') {
-    const mine=item.participants[item.slot],result=mine.place===1?(item.winner_slot===null?'平':'胜'):'负';
-    return {score:viewerOrder(3,item.slot).map(slot=>item.participants[slot].score).join(' : '),result:result+' · 第 '+mine.place+' 名'};
+    const participants=item.participants??[],mine=participants.find(p=>p.slot===item.slot);
+    const score=viewerOrder(3,item.slot).map(slot=>participants.find(p=>p.slot===slot)?.score??'—').join(' : ');
+    if(mine?.place==null)return {score,result:'暂无名次'};
+    const result=mine.place===1?(item.winner_slot===null?'平':'胜'):'负';
+    return {score,result:result+' · 第 '+mine.place+' 名'};
   }
   const score=[0,0];
   for (const round of item.rounds ?? []) if (round.winner!==null) score[round.winner]++;
@@ -336,7 +339,7 @@ function showRankWaiting(match) {
   if(mode==='invalid') detail=match.failure_reason || '服务端未能完成本场模拟。';
   if(mode==='replay-error') detail=replayFailure.message;
   if(pending && mode!=='prepare') detail=progressError ||
-    (long?(mode==='running'?'仍在模拟，可稍后从对战历史观看。':'仍在等待服务端模拟，可稍后从对战历史查看。'):'');
+    (long?(mode==='running'?'仍在模拟，可稍后从战绩观看。':'仍在等待服务端模拟，可稍后从战绩查看。'):'');
   $('waitDetail').hidden=!detail;
   if($('waitDetail').textContent!==detail) text('waitDetail',detail);
   $('waitHistory').hidden=!(long || mode==='replay-error' || mode==='invalid');
@@ -515,31 +518,62 @@ async function playMatch(item) {
   $('practice').scrollIntoView({block:'start'});
   $('play').focus();
 }
-let historyRead=0,renderedHistoryType=null;
-async function refreshHistory(append=false) {
-  const read=++historyRead,type=state.historyType,cursor=append?state.historyCursor:null;
-  const query=new URLSearchParams({type});
-  if (cursor) {
+let historyRead=0,historyPage=0,historyCursors=[null],historyKey='',historyBusy=false,historyHasMore=false;
+function pageControls(){
+  $('historyPrev').disabled=historyBusy||historyPage===0;
+  $('historyNext').disabled=historyBusy||!historyHasMore;
+  text('historyPageNumber','第 '+(historyPage+1)+' 页');
+}
+function closeHistoryReplay(){
+  if(route!=='/history')return;
+  clipRequest?.abort();clipRequest=null;
+  views.delete('/history');
+  if(clipMatch)clearPlayer();
+  $('historyPlayer').hidden=true;
+}
+async function refreshHistory(page=historyPage){
+  if(!state.user || (historyBusy && page===historyPage))return false;
+  const type=state.historyType,read=++historyRead,cursor=historyCursors[page];
+  const query=new URLSearchParams({type,limit:'10'});
+  if(cursor){
     query.set('before',cursor.id);
-    query.set('beforeTime',cursor.cursor_time ?? cursor.completed_at ?? cursor.queued_at);
+    query.set('beforeTime',cursor.cursor_time);
   }
-  const {matches}=await api('/api/history?'+query);
-  if (read!==historyRead || type!==state.historyType || replacingAccount) return false;
-  const key=JSON.stringify([type,matches.map(m=>[m.id,m.status,m.has_replay])]);
-  if (!append && key===state.historyKey) return false;
-  if (!append) {
-    if (renderedHistoryType===type) void stats.refresh(true);
-    renderedHistoryType=type;
-    state.historyKey=key;
-    $('history').replaceChildren();
+  historyBusy=true;
+  if(page!==historyPage)pageControls();
+  try{
+    const {matches,hasMore}=await api('/api/history?'+query);
+    if(read!==historyRead || replacingAccount)return false;
+    const key=JSON.stringify([type,page,matches,hasMore]);
+    if(key===historyKey)return false;
+    const samePage=page===historyPage;
+    const expanded=samePage?new Set([...$('history').querySelectorAll('details[open]')].map(el=>el.closest('article').dataset.matchId)):new Set();
+    if(!samePage)closeHistoryReplay();
+    const play=item=>playMatch(item).catch(error=>text('historyStatus',error.message));
+    $('history').replaceChildren(...matches.map(item=>{
+      const card=makeMatchCard(item,{when,result:matchResult(item),change:rankingChange(item),play});
+      card.firstElementChild.open=expanded.has(item.id);
+      return card;
+    }));
+    if(samePage && historyKey)void stats.refresh(true);
+    historyPage=page;historyKey=key;historyHasMore=Boolean(hasMore);
+    historyCursors.length=page+1;
+    if(historyHasMore)historyCursors.push(matches.at(-1));
+    text('historyStatus',matches.length?'':emptyHistory(type));
+    return true;
+  }finally{
+    if(read===historyRead){historyBusy=false;pageControls();}
   }
-  const play=item=>playMatch(item).catch(error=>text('historyStatus',error.message));
-  $('history').append(...matches.map(item=>makeMatchCard(item,{when,result:matchResult(item),change:rankingChange(item),play})));
-  state.historyCursor=matches.at(-1);
-  $('more').hidden=matches.length<25;
-  const empty=type==='all'?'还没有对战记录。':type==='ranked'?'还没有排位记录。':'还没有练习记录。';
-  text('historyStatus',$('history').childElementCount?'':empty);
-  return true;
+}
+function emptyHistory(type){
+  return type==='all'?'还没有对战记录。':type==='ranked'?'还没有排位记录。':'还没有练习记录。';
+}
+function historyTab(statistics){
+  $('historyListPanel').hidden=statistics;
+  $('historyStats').hidden=!statistics;
+  $('historyListTab').setAttribute('aria-pressed',String(!statistics));
+  $('historyStatsTab').setAttribute('aria-pressed',String(statistics));
+  if(statistics){closeHistoryReplay();void stats.refresh();}
 }
 async function initAccount() {
   const {user,dev,onboarding}=await api('/api/me','GET',undefined,AbortSignal.timeout(12000));
@@ -767,6 +801,7 @@ function mountRoute(path) {
     showChallenge();
     void openLiveMatch();
   }
+  if(path==='/history')historyTab(false);
   if (path==='/history' && state.user) {
     void stats.refresh(true);
     refreshHistory().catch(error=>text('historyStatus',error.message));
@@ -1245,18 +1280,22 @@ bind('historyFilters','click',async event=>{
   if (!type || type===state.historyType) return;
   state.historyType=type;
   void stats.refresh();
-  if (clipMatch && type!=='all' && (clipMatch.kind==='practice')!==(type==='practice')) {
-    views.delete('/history');
-    clearPlayer();
-    $('historyPlayer').hidden=true;
-  }
-  state.historyCursor=null;
-  $('history').replaceChildren();
-  $('more').hidden=true;
+  closeHistoryReplay();
+  historyRead++;historyBusy=false;historyPage=0;historyCursors=[null];historyHasMore=false;historyKey='';
+  $('history').replaceChildren();pageControls();text('historyStatus','正在读取战绩…');
   for (const button of $('historyFilters').children) button.setAttribute('aria-pressed',String(type===button.dataset.type));
   await refreshHistory();
 },'historyStatus');
-bind('more','click',()=>refreshHistory(true),'historyStatus');
+bind('historyPrev','click',()=>refreshHistory(historyPage-1),'historyStatus');
+bind('historyNext','click',()=>refreshHistory(historyPage+1),'historyStatus');
+bind('historyListTab','click',()=>historyTab(false));
+bind('historyStatsTab','click',()=>historyTab(true));
+bind('backToRecords','click',()=>{
+  const id=clipMatch?.id;
+  closeHistoryReplay();
+  const card=[...$('history').children].find(el=>el.dataset.matchId===id);
+  (card?.querySelector('summary')??$('historyListTab')).focus();
+});
 const strategyTabs=[...$('strategyTabs').querySelectorAll('[role=tab]')];
 function selectTab(tab){
   for(const button of strategyTabs){
@@ -1363,7 +1402,8 @@ setInterval(async()=>{
   try {
     if (!await verifyAccount()) return;
     const [,changed]=await Promise.all([pendingTimer || readingPending ? null : refreshChallenge(),refreshHistory(),loadLoadout(true)]);
-    if (changed || ++cycles%4===0) await refreshBoard();
+    if(++cycles%4===0 && route==='/history' && historyPage>0)void stats.refresh(true);
+    if (changed || cycles%4===0) await refreshBoard();
   } catch(error) {
     // Polling is best effort; a rejected refresh must never blank the arena or
     // overwrite the visible launch feedback.

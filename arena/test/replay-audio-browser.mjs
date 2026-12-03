@@ -9,6 +9,7 @@ export async function openFixtureReplay(page,origin,clip,onRequest=()=>{}){
   await page.route('**/api/history?*',r=>r.fulfill({json:{matches:[match]}}));
   await page.route('**/api/matches/sound-fixture/replay',r=>{onRequest();return r.fulfill({json:clip});});
   await page.goto(origin+'/history');await signIn(page,'a');
+  await page.locator('#history article').first().locator('summary').click();
   await page.locator('#history article').first().getByRole('button',{name:'回放'}).click();
   await page.locator('#replayControls').waitFor();
 }

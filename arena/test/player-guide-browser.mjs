@@ -51,6 +51,7 @@ export async function testPlayerGuide(browser,origin) {
     });
     await navigateTo(page,'/history');
     const historyReplay=responseAt('/api/matches/'+batchId+'/replay','GET');
+    await page.locator('#history article').filter({hasText:'练习完成'}).first().locator('summary').click();
     await page.locator('#history article').filter({hasText:'练习完成'}).first().getByRole('button',{name:'回放'}).click();
     await historyReplay;
     await page.locator('#batchResults').waitFor();
@@ -78,6 +79,7 @@ export async function testPlayerGuide(browser,origin) {
     await page.locator('#historyFilters [data-type=practice]').click();
     const row=page.locator('#history article').filter({hasText:name}).filter({hasText:'练习完成'}).first();
     assert.match(await row.textContent(),/不计排位/);
+    await row.locator('summary').click();
     await row.getByRole('button',{name:'回放'}).click();
     assert.equal(new URL(page.url()).pathname,'/history');
     await page.locator('#lockedStrategy').waitFor();
@@ -110,6 +112,7 @@ export async function testPlayerGuide(browser,origin) {
     assert.ok(Number.isInteger(own.pointsBefore) && Number.isInteger(own.pointsAfter));
     await navigateTo(page,'/history');
     await page.locator('#historyFilters [data-type=ranked]').click();
+    await page.locator('#history article').filter({hasText:name}).first().locator('summary').click();
     await page.locator('#history article').filter({hasText:name}).getByText('我方积分 '+own.pointsBefore+' → '+own.pointsAfter,{exact:false}).first().waitFor();
     await testReplayDisplay(page);
     assert.deepEqual(errors,[]);

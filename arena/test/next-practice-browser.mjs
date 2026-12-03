@@ -46,6 +46,8 @@ export async function testNextPractice(page) {
     await playSample(page);await page.locator('#battleEnd').waitFor();
     assert.ok(requests.length===5 && requests.every(r=>r.source===JSON.stringify(EXAMPLE)));
     await navigateTo(page,'/history');
+    const details=page.locator('#history article details').first();await details.waitFor();
+    if(!await details.evaluate(el=>el.open))await details.locator('summary').click();
     await page.locator('#history article button').first().click();
     await page.locator('#historyPlayer #replayControls').waitFor();
     assert.equal(await page.locator('#battleEnd').isVisible(),false);

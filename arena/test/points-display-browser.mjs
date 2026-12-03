@@ -79,6 +79,7 @@ export async function testPointsDisplay(browser,origin) {
         assert.ok(opponentChange.includes('对方积分 '+match.opponent_points_before+' → '+match.opponent_points_after));
         assert.ok(opponentChange.endsWith('排名 第 '+match.opponent_rank_before+' 名 → 第 '+match.opponent_rank_after+' 名'));
         if (match.kind==='qualification') assert.ok(opponentChange.includes('100 → 100（0）'));
+        await card.locator('summary').click();
         await card.getByRole('button',{name:'回放'}).click();
         await page.waitForFunction(name=>document.getElementById('team1').textContent===name,match.opponent);
         assert.deepEqual(await page.locator('#team0,#team1').allTextContents(),ownFirst);

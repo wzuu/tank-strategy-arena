@@ -315,7 +315,12 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await page.waitForFunction(expected=>document.querySelector('#appShell .collection-editor textarea').value===expected,source);
         await editor.getByRole('button',{name:'保存'}).click();await page.locator('#fileLibrary .collection-feedback').getByText('已保存。').waitFor();
         await navigateTo(page,'/history');
-        await page.getByRole('button',{name:'回放',exact:true}).first().click();
+        {
+          const row=page.locator('#history article:has(.record-detail button)').first();
+          await row.waitFor();
+          if(!await row.locator('details').evaluate(el=>el.open))await row.locator('summary').click();
+          await row.getByRole('button',{name:'回放',exact:true}).click();
+        }
         await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3);
         assert.equal(await page.locator('#board script').count(),0);
         await navigateTo(page,'/workbench');
@@ -331,7 +336,12 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await second.locator('#fileLibrary').getByRole('button',{name:/【均衡型】策略/}).first().waitFor();
         await second.close();
         await navigateTo(page,'/history');
-        await page.getByRole('button',{name:'回放',exact:true}).first().click();
+        {
+          const row=page.locator('#history article:has(.record-detail button)').first();
+          await row.waitFor();
+          if(!await row.locator('details').evaluate(el=>el.open))await row.locator('summary').click();
+          await row.getByRole('button',{name:'回放',exact:true}).click();
+        }
         await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3);
         await page.locator('#speed').click();
         assert.equal(await page.locator('#speed span').textContent(),'1.5x');

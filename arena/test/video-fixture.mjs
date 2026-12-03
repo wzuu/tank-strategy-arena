@@ -190,6 +190,7 @@ export async function testVideos({postgres,workerPool,origin}) {
       await context.addCookies([{name:'arena_session',value:owner.secret,url:origin}]);
       const page=await context.newPage();
       await page.goto(origin+'/history');
+      await page.locator('#history article summary').first().click();
       await page.locator('#history article button').first().click();
       await page.locator('#round').selectOption('1');
       await page.locator('#replayMute').click();

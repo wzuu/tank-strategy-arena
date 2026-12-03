@@ -41,9 +41,10 @@ export function rankingChange(match) {
   if (match.kind==='practice') return '不计排位';
   if (match.status!=='completed') return '—';
   if (match.ranking_mode==='trio') return viewerOrder(3,match.slot).map(slot=>{
-    const p=match.participants[slot];
+    const p=match.participants?.find(entry=>entry.slot===slot);
+    if(!p)return '';
     return pointsLine(slot===match.slot?'我方':p.name,p.pointsBefore,p.pointsAfter,p.rankBefore,p.rankAfter);
-  }).join('\n');
+  }).filter(Boolean).join('\n');
   if (match.ranking_mode==='points' || match.kind==='qualification') {
     const lines=[pointsLine('我方',match.points_before,match.points_after,match.rank_before,match.rank_after)];
     if (match.kind!=='qualification' || match.opponent_points_after!=null) lines.push(pointsLine('对方',match.opponent_points_before,match.opponent_points_after,
@@ -53,29 +54,49 @@ export function rankingChange(match) {
   if (match.rating_before==null) return '该场未记录变化';
   return 'Elo '+match.rating_before+' → '+match.rating_after+'，胜场榜 '+rankName(match.rank_before)+' → '+rankName(match.rank_after);
 }
+function recordTime(value){
+  const date=new Date(value);
+  const two=n=>String(n).padStart(2,'0');
+  return two(date.getMonth()+1)+'-'+two(date.getDate())+' '+two(date.getHours())+':'+two(date.getMinutes());
+}
 export function makeMatchCard(item,{when,result,change,play}) {
   const card=node('article',null,'match-record');
   const header=node('header'),matchType=item.kind==='practice'?'练习':rankedLabel(item);
   header.append(node('span',matchType,'record-type'),node('time',item.completed_at?when(item.completed_at):'尚未结算'));
-  card.append(header,node('h2',item.tank_name+' 对 '+item.opponent));
-  if(item.version_name)card.append(node('div','参赛策略 · '+item.version_name));
+  const layout=node('details'),line=node('summary',null,'record-row'),body=node('div',null,'record-detail');
+  card.dataset.matchId=item.id;
+  const time=item.completed_at ?? item.queued_at;
+  const stamp=node('time',time?recordTime(time):'时间未知');
+  if(time){stamp.dateTime=time;stamp.title=when(time);}
+  const place=item.participants?.find(p=>p.slot===item.slot)?.place;
+  let standing=result.result;
+  if(item.status==='completed'){
+    if(Number.isInteger(place)){
+      const tied=item.participants.filter(p=>p.place===place).length>1;
+      standing=(tied?'并列第 ':'第 ')+place+' 名';
+    }else if(item.winner_slot==null)standing=item.winner_slot===null && item.ranking_mode!=='trio'?'平局':'暂无名次';
+    else standing=item.winner_slot===item.slot?'胜':'负';
+  }
+  line.append(stamp,node('strong',standing),node('span',item.kind==='practice'?'练习':'排位'));
+  layout.append(line,body);card.append(layout);
+  body.append(header,node('h2',item.tank_name+' 对 '+item.opponent));
+  if(item.version_name)body.append(node('div','参赛策略 · '+item.version_name));
   const summary=node('div',null,'record-score');
   summary.append(node('strong',result.score),node('span',result.result));
-  card.append(summary,node('p',change,'hint rating-change'));
+  body.append(summary,node('p',change,'hint rating-change'));
   const rounds=item.rounds ?? [];
   if (rounds.length) {
     const players=item.participants?.map(p=>p.name) ?? (item.slot===1?[item.opponent,item.tank_name]:[item.tank_name,item.opponent]);
-    const detail=node('details'),list=node('ol');
+    const list=node('ol');
     list.append(...roundLines(rounds,players));
-    detail.append(node('summary','查看 '+rounds.length+' 局结果'),list);
-    card.append(detail);
+    body.append(list);
   }
   if (item.status==='completed' && item.has_replay) {
     const button=node('button','回放');
     button.type='button';
     button.addEventListener('click',()=>play(item));
-    card.append(button);
-  } else if (item.status==='completed') card.append(node('span','暂无回放','hint'));
+    body.append(button);
+  } else if (item.status==='completed') body.append(node('span','暂无回放','hint'));
   return card;
 }
 export function lockedVersion(item) {
