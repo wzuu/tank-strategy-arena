@@ -1,3 +1,4 @@
+import {enableTabKeys,selectRoomTab} from './room-tabs.mjs';
 import {battleSpeeds as speeds,liveBattle,receivePractice} from './live-battle.mjs';
 import {loadoutLabel} from './strategy-label.mjs';
 import {accountPage} from './account.mjs';
@@ -564,11 +565,8 @@ function emptyHistory(type){
   return type==='all'?'还没有对战记录。':type==='ranked'?'还没有排位记录。':'还没有练习记录。';
 }
 function historyTab(statistics){
-  $('historyListPanel').hidden=statistics;
+  selectRoomTab($(statistics?'historyStatsTab':'historyListTab'));
   text('historyAreaTitle',statistics?'战绩统计':({all:'全部战绩',practice:'练习战绩',ranked:'排位战绩'})[state.historyType]);
-  $('historyStats').hidden=!statistics;
-  $('historyListTab').setAttribute('aria-pressed',String(!statistics));
-  $('historyStatsTab').setAttribute('aria-pressed',String(statistics));
   if(statistics){closeHistoryReplay();void stats.refresh();}
 }
 async function initAccount() {
@@ -1316,11 +1314,7 @@ bind('backToRecords','click',()=>{
 });
 const strategyTabs=[...$('strategyTabs').querySelectorAll('[role=tab]')];
 function selectTab(tab){
-  for(const button of strategyTabs){
-    const selected=button===tab;
-    button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
-    $(button.getAttribute('aria-controls')).hidden=!selected;
-  }
+  selectRoomTab(tab);
   if(tab.id==='accessTab')aiWorkflow.refresh();
 }
 async function changeStrategyTab(tab){
@@ -1330,15 +1324,8 @@ async function changeStrategyTab(tab){
   if(allowed!==true)refreshLibrary();
   selectTab(tab);tab.focus();
 }
-for(const tab of strategyTabs){
-  tab.onclick=()=>changeStrategyTab(tab);
-  tab.onkeydown=e=>{
-    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
-    e.preventDefault();
-    const next=e.key==='Home'?strategyTabs[0]:e.key==='End'?strategyTabs[1]:strategyTabs.find(t=>t!==tab);
-    void changeStrategyTab(next);
-  };
-}
+for(const tab of strategyTabs)tab.onclick=()=>changeStrategyTab(tab);
+for(const list of document.querySelectorAll('.room-tabs'))enableTabKeys(list);
 const collectionUi=library({state,api,reload:()=>loadLoadout()});
 function refreshLibrary(){void collectionUi.render(route);}
 const setup=initSetup({state,api,loadLoadout,refreshAccess:()=>aiWorkflow.refresh(),simulate:choice=>{navigate('/simulation');return startBatch(choice);}});

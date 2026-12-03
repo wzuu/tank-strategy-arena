@@ -1,3 +1,4 @@
+import {selectRoomTab} from './room-tabs.mjs';
 const $=id=>document.getElementById(id);
 export function accountPage({api,bind,initAccount,battle}){
   let registering=false;
@@ -31,11 +32,10 @@ export function accountPage({api,bind,initAccount,battle}){
       form.reset();await initAccount();
     }finally{button.disabled=false;}
   });
-  function tab(name){
-    for(const el of $('accountTabs').querySelectorAll('button'))el.setAttribute('aria-pressed',String(el.dataset.tab===name));
-    $('accountUser').hidden=name!=='user';$('accountChange').hidden=name!=='change';$('accountBattle').hidden=name!=='battle';
+  function tab(button){
+    selectRoomTab(button);
     $('sessionFeedback').textContent='';
-    if(name==='battle')battle();
+    if(button.id==='accountBattleTab')battle();
   }
   async function refresh(){
     const settings=await api('/api/account/settings');
@@ -48,8 +48,8 @@ export function accountPage({api,bind,initAccount,battle}){
     $('needsPassword').hidden=Boolean(settings.username)||settings.invite;
     $('invitePasswordNote').hidden=!settings.invite;
   }
-  $('accountTabs').onclick=e=>{if(e.target.dataset.tab)tab(e.target.dataset.tab);};
-  $('needsPassword').onclick=()=>tab('user');
+  $('accountTabs').onclick=e=>{if(e.target.matches('[role=tab]'))tab(e.target);};
+  $('needsPassword').onclick=()=>{tab($('accountUserTab'));$('accountUserTab').focus();};
   bind('bindGoogle','click',async()=>{const {url}=await api('/api/account/google','POST',{});location.assign(url);},'sessionFeedback');
   for(const [id,path] of [['setPassword','password'],['changePassword','change-password']]){
     bind(id,'submit',async e=>{
@@ -60,7 +60,7 @@ export function accountPage({api,bind,initAccount,battle}){
     },'sessionFeedback');
   }
   return {async open(){
-    $('changePassword').reset();$('setPassword').reset();tab('user');await refresh();
+    $('changePassword').reset();$('setPassword').reset();tab($('accountUserTab'));await refresh();
     const result=new URLSearchParams(location.search).get('google');
     if(result){
       $('sessionFeedback').textContent=({linked:'Google 账号已绑定。',conflict:'这个 Google 账号已被绑定，请选择其他账号。',cancelled:'已取消 Google 授权，可重新绑定。',expired:'登录已过期，请重新登录后绑定。'})[result]??'Google 绑定未完成。';
