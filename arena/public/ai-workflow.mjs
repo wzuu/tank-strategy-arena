@@ -3,10 +3,11 @@ const tasks={
   create:['帮我生成一份进攻型策略，叫「突袭」，保存到我的策略列表。','按我的要求命名、标注风格并保存策略，告诉我保存的名称。'],
   optimize:['帮我优化「铁壁」。保留防守风格，敌人逼近时优先拉开距离，把修改保存回「铁壁」。','定位原策略文件并保留其风格，按委托保存回同一文件，说明改动。'],
   review:['读一下我的战绩，找出最近使用「铁壁」的对局。举一局说明它为什么丢分，再据此优化「铁壁」。','读取我自己的战绩和回放，按那场实际使用的策略版本分析。没有相关对局时请说明；仅在我要求时修改策略。'],
+  ranked:['用我当前的出战坦克参加一场正式排位，结束后告诉我名次和积分变化。','用当前出战配置按委托场数参加正式排位。每场生成一个 Idempotency-Key，重试时复用。跟踪比赛到结算后报告结果。'],
   simulate:['用「突袭」和两名系统对手做模拟。我希望胜率达到 80% 以上，所有批次加起来最多跑 500 局。告诉我实际跑了几局、赢了几局、有没有达标。','按我指定的目标和总局数上限执行，达到目标或上限时停止。每批 1–20 局，同一时间只运行一批。以独得第一局数除以实际完成局数计算胜率，并列第一单列。报告对手、实际局数、胜局、胜率和是否达标。']
 };
 
-const scopeNames={strategy_read:'读取策略',history:'读取本人战绩与回放',strategies:'读取和管理策略',tanks:'读取和管理坦克',simulate:'运行和读取模拟对战'};
+const scopeNames={strategy_read:'读取策略',history:'读取本人战绩与回放',strategies:'读取和管理策略',tanks:'读取和管理坦克',simulate:'运行和读取模拟对战',ranked:'发起正式排位并查看结果（计入赛季积分）'};
 const modelVersionInstruction='每次创建或修改策略时，在请求 JSON 顶层填写 modelVersion，使用运行环境提供的本次实际模型名称和版本。无法确认版本时先向玩家核实。接口若返回 422 且 field 为 modelVersion，补全后重新提交。';
 
 async function pairingText(task){
@@ -31,7 +32,7 @@ export async function copyConnectionPrompt(){
     '请先了解坦克策略竞技场。',
     '请阅读最新策略提示词 '+location.origin+'/strategy-prompt 和公开接口说明 '+location.origin+'/training-api。',
     pairing,
-    '此授权用于按我的要求管理策略和坦克。连接成功后，请告诉我可以做什么，并等我提出具体需求。',
+    '此授权用于按我的要求管理策略和坦克。连接成功后，请告诉我可以做什么，并等我提出具体需求。如果我要求参加排位，请提示我在策略页的 AI 接入中选择「正式排位」并授权。',
     modelVersionInstruction
   ].join('\n'));
   try{
@@ -110,7 +111,7 @@ export function initAiWorkflow(api,{getUser,onConnections}) {
     <section class="access-section key-creation">
       <div class="key-intro">
         <h2>个人 API 密钥</h2>
-        <p>已有工具可以继续使用个人密钥。新工具可用上方的连接指令发起申请。</p>
+        <p>已有工具可以继续使用个人密钥。具名密钥也可代表你参加正式排位，结果计入赛季积分。新工具可用上方的连接指令申请所需权限。</p>
       </div>
       <form id="newKeyForm">
         <label for="personalKeyName">密钥名称</label>

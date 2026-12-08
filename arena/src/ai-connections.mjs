@@ -7,7 +7,8 @@ const taskScopes={
   create:['strategies','tanks'],
   optimize:['history','strategies','simulate'],
   review:['history','strategies'],
-  simulate:['strategy_read','simulate']
+  simulate:['strategy_read','simulate'],
+  ranked:['ranked']
 };
 const claimFormat=/^[A-Za-z0-9_-]{43}$/;
 const pairingFormat=/^tsa_pair_[A-Za-z0-9_-]{43}$/;

@@ -6,8 +6,8 @@
 1. 从玩家复制的连接指令取得一次性配对码（有效 10 分钟）。为本次申请生成 32 字节加密随机值，编码为无填充的 43 字符 Base64URL，私下保存为 claimSecret。
 2. POST /api/v1/ai-connections，JSON 为 {"code":"<配对码>","name":"<玩家可识别的工具名称>","scopes":["strategies","tanks"],"claimSecret":"<领取凭证>"}。按任务选用指令允许的最少权限。响应 202 含 id 与 status。请求丢失可用原始参数重试，同一配对码不会新建第二条申请。
 3. 告知玩家在网页核对名称和权限并点批准。每隔 3 秒 POST /api/v1/ai-connections/{id}/claim，JSON 为 {"claimSecret":"<领取凭证>"}。收到 pending 继续等待，收到 active 和 token 后保存 token 并停止轮询。申请自提交起有效 15 分钟。领取响应丢失可在窗口内用同一凭证重试，返回同一个 token。收到 401 或 409 停止并请玩家重新发起。
-4. 业务调用使用 Authorization: Bearer <token>。配对码与领取凭证只用于接入，请勿写入业务请求、公开输出或日志。遇到 403，请检查批准范围。工具不能发起正式排位。
-权限：strategy_read 读取策略，strategies 读写策略，tanks 读写坦克，history 读取本人战绩与回放，simulate 创建和读取试跑。已接入工具继续使用原凭据；玩家可在 AI 接入页撤销工具。
+4. 业务调用使用 Authorization: Bearer <token>。配对码与领取凭证只用于接入，请勿写入业务请求、公开输出或日志。遇到 403，请检查批准范围。配对工具参加正式排位时，请玩家在「复制 AI 提示词」中选择「正式排位」，申请 ranked 权限。具名个人 API 密钥也可参赛。
+权限：strategy_read 读取策略，strategies 读写策略，tanks 读写坦克，history 读取本人战绩与回放，simulate 创建和读取试跑，ranked 发起正式排位及查询本人排位结果。已接入工具继续使用原凭据；玩家可在 AI 接入页撤销工具。
 
 
 先用 GET /api/v1/account/collection/files 找到玩家委托的文件。优化已有策略时，用 type=all 取本人排位和练习记录，以 strategyRef.fileId 和 revisionId 确认当场版本，必要时下载回放。没有相关记录就说明缺少依据。校验、试跑后，用 PATCH 保存到同一文件，报告文件名、风格和所依据的局次。创建新文件使用 POST。文件已绑定坦克时，新版本随绑定生效。玩家在 /tanks 可以选择文件，在 /history 可以查看本人对局。
@@ -48,11 +48,11 @@ enemyWeapon 用 eq 读取对手当前武器，取值为 normal、shotgun、laser
           return json.load(res)
   submit("/api/v1/strategies/validate", {"source": source})
 
-首次提交成功时，无出战坦克的玩家会获得以昵称命名的默认坦克。已有出战坦克继续沿用，成功响应包含 tank 和 version。下一场默认使用该版本，已锁定的对局继续使用原版本。无效输入保留现有配置。玩家可在「策略管理」中编辑同一份策略。排位仍由玩家主动开始。
+首次提交成功时，无出战坦克的玩家会获得以昵称命名的默认坦克。已有出战坦克继续沿用，成功响应包含 tank 和 version。下一场默认使用该版本，已锁定的对局继续使用原版本。无效输入保留现有配置。玩家可在「策略管理」中编辑同一份策略。参加正式排位需另行发起挑战。
 
 使用个人 API 密钥的客户端可向 /api/v1/strategy-drafts 上传。兼容响应保留 draft 字段；新上传会创建一个未绑定策略文件并计入每账号 10 份策略额度（坦克上限为 5 辆）。玩家可从坦克管理选择该文件。
 
-只有玩家能创建、复制和撤销密钥及发起正式排位；邀请账号的密钥最晚到原邀请码到期。
+玩家在网页创建、复制和撤销个人密钥。邀请码账号的密钥最晚在原邀请码到期时失效。
 
 候选策略后台试跑
 
@@ -183,8 +183,15 @@ rounds 含每局的 seed、spawnOrder（按出生位列出参赛槽位）、plac
 
 工具接入与策略文件
 网页「策略 → AI 接入」可审核新工具并撤销。具名个人 API 密钥保留给现有工具使用，权限范围为策略、坦克、练习、试跑、本人回放及榜单。
-GET /api/v1/account/collection/files、/tanks 查询本人资源（tanks 的完整路径为 /api/v1/account/collection/tanks）。在集合 POST 创建，指定 /{id} 后 PATCH 修改、DELETE 删除。每个账号最多创建 10 份策略和 5 辆坦克。达到上限时创建返回 409，已有资源仍可修改。AI 写入必填 modelVersion。其余文件字段有 name、style（进攻型、防守型、均衡型）、versionName、source（JSON 字符串）；name 不含风格前缀。新建时省略 name 会分配「策略1」这样的编号，页面自动在名称前显示【风格】。按委托给文件贴标签，更新原文件应 PATCH 同一 id。GET files/{id}/versions 查历史。坦克支持 name、skin（dawn/frost/forge）、fileId（null 解除）、ranked。坦克名称全站唯一，系统坦克名保留；创建或改名遇到 409 时请选择其他名称。练习用 POST /api/v1/account/practice/batches。排行榜用 GET /api/leaderboard。正式排位仅由玩家在网页发起。
-GET /api/v1/account/challenges/{id} 可读取本人的排位进度，GET /api/v1/account/history 及 /api/v1/account/history/stats 可查本人历史及统计。创建练习批次请传 tank、version 和可复用的 requestId。
+GET /api/v1/account/collection/files、/tanks 查询本人资源（tanks 的完整路径为 /api/v1/account/collection/tanks）。在集合 POST 创建，指定 /{id} 后 PATCH 修改、DELETE 删除。每个账号最多创建 10 份策略和 5 辆坦克。达到上限时创建返回 409，已有资源仍可修改。AI 写入必填 modelVersion。其余文件字段有 name、style（进攻型、防守型、均衡型）、versionName、source（JSON 字符串）；name 不含风格前缀。新建时省略 name 会分配「策略1」这样的编号，页面自动在名称前显示【风格】。按委托给文件贴标签，更新原文件应 PATCH 同一 id。GET files/{id}/versions 查历史。坦克支持 name、skin（dawn/frost/forge）、fileId（null 解除）、ranked。坦克名称全站唯一，系统坦克名保留；创建或改名遇到 409 时请选择其他名称。练习用 POST /api/v1/account/practice/batches。排行榜用 GET /api/leaderboard。
+正式排位使用当前出战坦克和策略，消耗本账号的主动排位名额，结算计入赛季积分。玩家委托参赛时：
+  POST /api/v1/account/challenges
+  Authorization: Bearer <token>
+  Content-Type: application/json
+  Idempotency-Key: <本场新 UUID>
+  正文：{}
+受理返回 202，从 match.id 取得比赛编号。请求超时请用原 UUID 重试；下一场用新 UUID。GET /api/v1/account/challenges 查询正在进行的主动排位，GET /api/v1/account/challenges/{id} 查询本人参与的场次。等待 queued 或 running 结算，completed 时报告该场名次和积分变化，invalid 时报告作废。网页和 AI 共享同一账号的同时一场和滚动 24 小时 360 场限制。409 请检查出战配置、是否有进行中的排位或可用对手，429 达到限额或限流，503 排位暂停。
+GET /api/v1/account/history 及 /api/v1/account/history/stats 可查本人历史及统计。创建练习批次请传 tank、version 和可复用的 requestId。
 按 type=all 分页查本人对局，筛选 match.strategyRef.fileId 与 revisionId，下载回放核对本人槽位和局次，引用实际证据，按风格优化并更新同一文件。旧场可能缺少关联或决策，应如实说明。当前三人赛兼容 v1/v2，默认瞄准最近存活敌人；校验能用与实战效果分开说明。
 
 文件预检：匿名 POST /api/v1/collection/files/validate，传与创建相同的正文，包含 modelVersion。source 是策略 JSON 字符串（不超过 32 KiB，符合当前规则）；name、versionName 可省略，如提供须为 1–32 个可见字符、无控制或格式字符；versionName 至少包含一个汉字。style 可省略或填进攻型、防守型、均衡型。预检不保存。字段失败返回 error、code、field 和 rule；密钥无效时在 settings 指定的工作台检查或复制当前密钥。

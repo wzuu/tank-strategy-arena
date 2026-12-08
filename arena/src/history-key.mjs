@@ -37,7 +37,6 @@ export async function personalKeys(db,user,method,id,body={}){
   return key;
 }
 export async function identifyKey(db,header,scope='history') {
-  if(scope==='ranked')return null;
   const connection=connectionTokenFormat.exec(header ?? '');
   if(connection)return identifyConnection(db,connection[1],scope);
   const bearer=/^Bearer (tsa_personal_[a-zA-Z0-9_-]{43})$/i.exec(header ?? '');

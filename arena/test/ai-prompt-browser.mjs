@@ -22,7 +22,7 @@ export async function copyAiPrompt(page,origin) {
   await panel.getByText('取消',{exact:true}).click();
   assert.equal(await page.evaluate(()=>window.arenaTestClipboard.length),before);
   await page.locator('#copyAiPrompt').click();
-  for(const [task,sample] of [['生成策略','突袭'],['复盘','举一局'],['模拟','500 局'],['优化策略','铁壁']]){
+  for(const [task,sample] of [['生成策略','突袭'],['复盘','举一局'],['模拟','500 局'],['正式排位','一场正式排位'],['优化策略','铁壁']]){
     await panel.getByRole('button',{name:task,exact:true}).click();
     assert.ok((await needs.inputValue()).includes(sample));
   }

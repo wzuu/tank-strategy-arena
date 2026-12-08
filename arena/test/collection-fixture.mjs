@@ -8,7 +8,7 @@ export async function testCollection({postgres,origin,request}){
   await postgres.query('INSERT INTO profiles(id,nickname,subject) VALUES($1,$2,$3)',[id,'验收玩家','collection:'+id]);
   await postgres.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 hour')",[digest(secret),id]);
   const web=(url,method='GET',body)=>request(url,{method,body,cookie});
-  const machine=(url,key,method='GET',body)=>fetch(origin+url,{method,headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  const machine=(url,key,method='GET',body,headers={})=>fetch(origin+url,{method,headers:{...headers,Authorization:'Bearer '+key,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
   async function ok(response,status=200){const r=await response;const data=await r.json();assert.equal(r.status,status,data.error);return data;}
   const basePath='/api/personal-keys';
   const credentials=[];
@@ -17,7 +17,7 @@ export async function testCollection({postgres,origin,request}){
     const {token}=await ok(web(basePath+'/'+key.id+'/copy','POST',{}));
     credentials.push({id:key.id,token});
     await ok(machine('/api/v1/account/collection/files',token));
-    for(const path of ['/api/v1/account/challenges','/api/challenges','/api/queue'])await ok(machine(path,token,'POST',{}),403);
+    for(const path of ['/api/challenges','/api/queue'])await ok(machine(path,token,'POST',{}),403);
   }
   await ok(web(basePath+'/'+credentials[0].id,'DELETE'));
   await ok(machine('/api/v1/account/collection/files',credentials[0].token),401);
@@ -68,8 +68,22 @@ export async function testCollection({postgres,origin,request}){
   await ok(machine(base+'files/'+f.id,a.token,'PATCH',{modelVersion:'Test v2',name:'守点',style:'均衡型',source:JSON.stringify({...EXAMPLE,rules:[]})}));
   const versions=(await ok(machine(base+'files/'+f.id+'/versions',a.token))).versions;
   assert.equal(versions.length,2);assert.equal(versions[1].id,f.revision);
-  await ok(machine('/api/v1/account/challenges',a.token,'POST',{}),403);
-  const match=await ok(web('/api/challenges','POST',{}),202);
+  const challenges='/api/v1/account/challenges',header={'Idempotency-Key':randomUUID()};
+  await ok(machine(challenges,credentials[0].token,'POST',{}),401);
+  const pair=await ok(web('/api/ai-connections/pair','POST',{task:'ranked'}),201);
+  assert.deepEqual(pair.scopes,['ranked']);
+  const claimSecret=randomBytes(32).toString('base64url');
+  const connection=await ok(machine('/api/v1/ai-connections','','POST',{code:pair.code,claimSecret,name:'排位助手',scopes:['ranked']}),202);
+  await ok(web('/api/ai-connections/'+connection.id,'POST',{}));
+  const grant=await ok(machine('/api/v1/ai-connections/'+connection.id+'/claim','','POST',{claimSecret}));
+  await ok(machine(base+'files',grant.token),403);
+  const match=await ok(machine(challenges,grant.token,'POST',{},header),202);
+  const retry=await ok(machine(challenges,a.token,'POST',{},header),202);
+  assert.equal(retry.match.id,match.match.id);
+  assert.equal((await ok(machine(challenges+'/'+match.match.id,grant.token))).match.id,match.match.id);
+  await ok(web('/api/challenges','POST',{}),409);
+  await ok(web('/api/ai-connections/'+connection.id,'DELETE'));
+  await ok(machine(challenges,grant.token,'POST',{}),401);
   const locked=(await postgres.query('SELECT file_revision,skin FROM entries WHERE match_id=$1 AND slot=0',[match.match.id])).rows[0];
   assert.deepEqual(locked,{file_revision:versions[0].id,skin:'forge'});
   const batch=await ok(machine('/api/v1/account/practice/batches',a.token,'POST',{requestId:randomUUID()}));

@@ -103,6 +103,8 @@ function secureHeaders(res) {
   res.setHeader('Cross-Origin-Resource-Policy','same-origin');
   if (!config.dev) res.setHeader('Strict-Transport-Security','max-age=31536000');
 }
+const publicAiPrompt=AI_PROMPT+'\n\n玩家要求参加正式排位时，按 /training-api 的排位说明使用当前出战坦克参赛，并报告比赛结果。';
+
 async function route(req,res) {
   secureHeaders(res);
   if (config.dev && req.headers.host !== config.publicOrigin.host) throw new HttpError(403,'开发服务只接受本机域名。');
@@ -125,13 +127,13 @@ async function route(req,res) {
     await pool.query('SELECT 1');
     return json(res,{ok:true,engine:ENGINE_VERSION});
   }
-  if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,engineVersion:ENGINE_VERSION,scoringVersion:PODIUM,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,text:RULE_TEXT,prompt:AI_PROMPT,example:EXAMPLE,schema:publishedSchema});
+  if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,engineVersion:ENGINE_VERSION,scoringVersion:PODIUM,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,text:RULE_TEXT,prompt:publicAiPrompt,example:EXAMPLE,schema:publishedSchema});
   if(method==='GET' && path==='/strategy-prompt'){
     res.setHeader('Content-Type','text/plain; charset=utf-8');res.setHeader('Cache-Control','no-cache');
-    return res.end('提示词修订 '+digest(AI_PROMPT).slice(0,12)+' · 当前三人排位 · 可接受 '+COMPATIBLE_RULE_VERSIONS.join('、')+'。以下 JSON 输出要求适用于策略文件的 source。使用工具后向玩家报告文件名、改动和依据。默认选择最近的存活敌方。生成或修改具名策略文件前，按打法选择进攻型、防守型或均衡型。用本人对局的 strategyRef.fileId 与 revisionId 定位文件，引用回放局次与时间说明修改依据。既有策略的实战效果需由对局确认。\n\n'+AI_PROMPT+'\n当前规则 '+config.publicOrigin.origin+'/api/rules。每次生成或优化前重新读取本页。仅在玩家委托下修改指定文件，参考风格、实际参赛版本和本人回放；缺少实战时如实说明。');
+    return res.end('提示词修订 '+digest(publicAiPrompt).slice(0,12)+' · 当前三人排位 · 可接受 '+COMPATIBLE_RULE_VERSIONS.join('、')+'。以下 JSON 输出要求适用于策略文件的 source。使用工具后向玩家报告文件名、改动和依据。默认选择最近的存活敌方。生成或修改具名策略文件前，按打法选择进攻型、防守型或均衡型。用本人对局的 strategyRef.fileId 与 revisionId 定位文件，引用回放局次与时间说明修改依据。既有策略的实战效果需由对局确认。\n\n'+publicAiPrompt+'\n当前规则 '+config.publicOrigin.origin+'/api/rules。每次生成或优化前重新读取本页。仅在玩家委托下修改指定文件，参考风格、实际参赛版本和本人回放；缺少实战时如实说明。');
   }
-  if(method==='POST' && (path==='/api/v1/account/challenges' || (['/api/challenges','/api/queue'].includes(path) && req.headers.authorization)))
-    throw new HttpError(403,'只有玩家可以在网页发起正式排位。',{code:'player_only'});
+  if(method==='POST' && ['/api/challenges','/api/queue'].includes(path) && req.headers.authorization)
+    throw new HttpError(403,'AI 请使用 POST /api/v1/account/challenges 发起正式排位。');
   if(method==='POST' && path==='/api/v1/collection/files/validate'){
     await throttle('validate:'+remoteKey(req),60);
     const body=await requestJson(req);aiEditor(body);validateFileFields(body,true);
@@ -463,6 +465,7 @@ async function route(req,res) {
   if (challenges && method==='POST') {
     const {tank,version}=await requestJson(req);
     const implicit=tank===undefined && version===undefined;
+    if(toolUser && !implicit)throw new HttpError(422,'AI 排位使用账号当前的出战配置，请发送空对象 {}。');
     let match=await createChallenge(pool,user.id,implicit ? null : requiredId(tank),implicit ? null : requiredId(version),req.headers['idempotency-key']);
     if(match.repeated) {
       const {rows:[original]}=await pool.query(participantMatch+' AND m.id=$2 AND e.slot=0',[user.id,match.id]);
