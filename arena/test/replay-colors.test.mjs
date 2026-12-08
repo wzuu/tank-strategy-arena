@@ -16,8 +16,12 @@ test('shared web and video painter maps hulls, shells and lasers by absolute slo
   paintBattle(ctx,canvas.width,canvas.height,round,frame,null,null,colors);
   assert.deepEqual([0,1,2].map(i=>pixel(30+i*60,30)),['#226688','#6b539b','#778833']);
   assert.deepEqual([0,1,2].map(i=>pixel(30+i*60,64)),['#ff2277','#c62828','#3388ff']);
-  assert.deepEqual([pixel(30,84),pixel(150,84)],['#3388ff','#ff2277']);
+  assert.deepEqual([pixel(30,85),pixel(150,85)],['#3388ff','#ff2277']);
+  const core=pixel(30,84),halo=pixel(30,88);
+  assert.notEqual(core,pixel(30,85));
+  paintBattle(ctx,canvas.width,canvas.height,round,{...frame,lasers:[]},null,null,colors);
+  assert.notEqual(halo,pixel(30,88));
   const legacy={...frame,tanks:frame.tanks.slice(0,2),bullets:[[30,64,4,'normal']],laserOwners:undefined};
   paintBattle(ctx,canvas.width,canvas.height,round,legacy,null);
-  assert.deepEqual([pixel(30,30),pixel(90,30),pixel(30,64),pixel(30,84)],['#b85d3b','#6b539b','#171717','#ef4444']);
+  assert.deepEqual([pixel(30,30),pixel(90,30),pixel(30,64),pixel(30,85)],['#b85d3b','#6b539b','#171717','#78e4f3']);
 });

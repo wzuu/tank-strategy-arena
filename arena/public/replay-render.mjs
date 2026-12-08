@@ -55,6 +55,51 @@ export function paintWeaponIcon(ctx,x,y,type,size=21){
   ctx.restore();
 }
 
+// The polyline comes from the replay. Interior vertices are wall reflections;
+// the far endpoint alone does not identify a tank hit.
+function paintLaser(ctx,points,color,tick) {
+  if(points.length<2)return;
+  ctx.save();
+  ctx.lineCap='round';
+  ctx.lineJoin='round';
+  ctx.beginPath();
+  ctx.moveTo(...points[0]);
+  for(const point of points.slice(1))ctx.lineTo(...point);
+  // A narrow saturated band keeps the skin color readable around the white core.
+  ctx.strokeStyle=color;
+  for(const [width,opacity] of [[15,.09],[10,.18],[7,.4],[4.5,1]]){
+    ctx.lineWidth=width;ctx.globalAlpha=opacity;ctx.stroke();
+  }
+  ctx.strokeStyle='#f5ffff';ctx.lineWidth=1.6;ctx.stroke();
+  ctx.globalAlpha=.66;ctx.lineWidth=3;
+  ctx.setLineDash([9,49]);ctx.lineDashOffset=-(tick*2.4%58);ctx.stroke();
+  ctx.setLineDash([]);ctx.globalAlpha=1;
+
+  for(let i=0;i<points.length;i++){
+    const [x,y]=points[i],near=points[i===0?1:i-1];
+    const reflection=i>0 && i<points.length-1;
+    const radius=reflection?14:i===0?9:5;
+    ctx.save();ctx.translate(x,y);
+    if(reflection){
+      // Send the two flecks back into the arena, on the open side of the wall.
+      const next=points[i+1],incoming=Math.atan2(near[1]-y,near[0]-x),outgoing=Math.atan2(next[1]-y,next[0]-x);
+      const normal=Math.atan2(Math.sin(incoming)+Math.sin(outgoing),Math.cos(incoming)+Math.cos(outgoing));
+      ctx.rotate(normal);
+      ctx.fillStyle=color;
+      fillShape(ctx,[4,-1,12,-6,8,-2]);
+      fillShape(ctx,[6,2,16,6,9,5]);
+    }else ctx.rotate(Math.atan2(y-near[1],x-near[0]));
+    const glow=ctx.createRadialGradient(0,0,0,0,0,radius);
+    glow.addColorStop(0,color);glow.addColorStop(1,'transparent');
+    ctx.fillStyle=glow;ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#f4ffff';
+    const tip=radius*.75;
+    fillShape(ctx,[-tip,0,-1,-1,0,-tip*.55,1,-1,tip,0,1,1,0,tip*.55,-1,1]);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 export function paintBattle(ctx,width,height,round,frame,players,effect=null,colors=null,labelScale=1,light=false) {
   // The wrapper supplies the rounded, padded frame; the canvas paints the arena inside it.
   ctx.clearRect(0,0,width,height);
@@ -132,19 +177,9 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
       ctx.stroke();
     }
   }
-  for(const [index,[first,...rest]] of frame.lasers.entries()) {
-    const custom=colors?.[frame.laserOwners?.[index]]?.bullet;
-    ctx.beginPath();
-    ctx.moveTo(...first);
-    for(const point of rest) ctx.lineTo(...point);
-    if (custom) {
-      ctx.strokeStyle='#27272a';
-      ctx.lineWidth=5;
-      ctx.stroke();
-    }
-    ctx.strokeStyle=custom ?? '#ef4444';
-    ctx.lineWidth=3;
-    ctx.stroke();
+  for(const [index,points] of frame.lasers.entries()) {
+    const color=colors?.[frame.laserOwners?.[index]]?.bullet ?? pickupArt.laser.color;
+    paintLaser(ctx,points,color,frame.tick??0);
   }
   paintReplayEffect(ctx,round,frame,effect,players);
   ctx.restore();
