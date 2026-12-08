@@ -5,9 +5,9 @@ export function addReplayEventCapture(engine,source) {
     if(engine.split(before).length!==2) throw new Error('Replay observer hook drifted: '+before);
     engine=engine.replace(before,()=>after);
   }
-  replace('function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,connectedStreetMap=false,legacyCapture=false,legacyScoring=false}={}) {',
+  replace('function simulateRound(entries,seed,swap,{stableEvade=true,previousV2=false,previousMap=false,connectedStreetMap=false,legacyCapture=false,legacyScoring=false}={}) {',
     `let replayObserver,trainingReports,fullTrace;
-function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,connectedStreetMap=false,legacyCapture=false,legacyScoring=false,reviewSlots=[],fullTrace:trace=false}={}) {
+function simulateRound(entries,seed,swap,{stableEvade=true,previousV2=false,previousMap=false,connectedStreetMap=false,legacyCapture=false,legacyScoring=false,reviewSlots=[],fullTrace:trace=false}={}) {
   fullTrace=trace;
   trainingReports=entries.map(({slot,strategy})=>reviewSlots.includes(slot)?{hits:strategy.rules.map(()=>0),blocked:strategy.rules.map(()=>0),fallbackTicks:0,runs:[],risks:[],...(trace?{inputs:[]}:{})}:null);
   replayObserver=createReplayEventCapture(moveTank,TANK_RADIUS);`);
@@ -15,7 +15,11 @@ function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,con
   const enemy=target(action.moveTarget)`);
   replace('if(result || tick%(60/arenaSpec.LIMITS.replayHz)===0)', 'if(fullTrace || result || tick%(60/arenaSpec.LIMITS.replayHz)===0)');
   replace('  moveTank(tank,command.move,command.turn,dt);',
-    '  replayObserver.movement(tank,command.move,command.turn,tick,gameState.bullets);\n  moveTank(tank,command.move,command.turn,dt);');
+     `  if(fullTrace && gameState.stableEvade && trainingReports[tank.id] && (memory.evade || steering)){
+    trainingReports[tank.id].inputs.at(-1).steering=steering ?? {drive:command.move,turn:command.turn};
+  }
+  replayObserver.movement(tank,command.move,command.turn,tick,gameState.bullets);
+  moveTank(tank,command.move,command.turn,dt);`);
   replace('  const dodgeObservers = prepareDodgeObservers(dt);',
     '  const dodgeObservers = prepareDodgeObservers(dt);\n  replayObserver.advance(gameState.tanks,gameState.physicsTickCount,dt);');
   replace('if (!destroyed) observeDodgePasses(dodgeObservers, b, reflected);',

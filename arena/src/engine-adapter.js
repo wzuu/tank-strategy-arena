@@ -59,7 +59,7 @@ function rankedAction(tank, dt) {
       .reduce((a,b)=>!a || distance[from][tile(b)]<distance[from][tile(a)]?b:a,null):nearest;
     if(item){command=navigateTo(tank,item);memory.goal=item;}
   }
-  if(move==='evade') {
+  if(move==='evade' && !gameState.stableEvade) {
     const incoming=action.evadeDirection && action.evadeDirection!=='safest' ? orderedBullets(tank,memory,tick)[action.bulletIndex??0]:null;
     if(incoming){
       const side=action.evadeDirection==='left'?-1:1;
@@ -90,6 +90,12 @@ function rankedAction(tank, dt) {
       movePoint={x:(objective.x+enemy.x)/2,y:(objective.y+enemy.y)/2};
   }
   if(movePoint){command=routeInMaze(tank,movePoint);memory.goal=movePoint;}
+  let steering;
+  if(gameState.stableEvade && (move==='evade' || memory.evade)){
+    const result=steerEvade(tank,memory,tick,move==='evade'?action:null,command);
+    command=result.command;
+    steering=result.event;
+  }
   moveTank(tank,command.move,command.turn,dt);
   const body=tank.angle;
   let facing=body;
@@ -119,7 +125,7 @@ function rankedAction(tank, dt) {
   if(tank.shotsFired>shots){memory.engaged=tick;fireReason='fired';}
   else if(startingBurst) fireReason='burst-start';
   saveDecision(memory,{tick,rule:rule<0?null:rule,move,aim,shoot:action.shoot,fireReason,shotType,
-    weapon:signals.weapon,shielded:signals.shielded,enemyShielded:aimEnemy.shieldTimer>0,moveTarget:enemy.id,aimTarget:aimEnemy.id,
+    ...(steering?{steering}:{}),weapon:signals.weapon,shielded:signals.shielded,enemyShielded:aimEnemy.shieldTimer>0,moveTarget:enemy.id,aimTarget:aimEnemy.id,
     noProgressMs:signals.noProgressMs,noEngagementMs:signals.noEngagementMs,
     switchReason:idleCapture && memory.previousMove!=='capture'?'idle-objective':reason});
   memory.previousMove=move;
@@ -128,8 +134,8 @@ let roundGrid,roundMemory,captureTicks;
 updateTankAI=rankedAction;
 queuePreviewHighlight=()=>{};
 
-function simulateRound(entries,seed,swap,{previousV2=false,previousMap=false,connectedStreetMap=false,legacyCapture=false,legacyScoring=false}={}) {
-  gameState={roundNumber:1,seasonStats:new Map(),playerTankId:null,previousMap,connectedStreetMap,gameplaySeed:(seed>>>0)||1};
+function simulateRound(entries,seed,swap,{stableEvade=true,previousV2=false,previousMap=false,connectedStreetMap=false,legacyCapture=false,legacyScoring=false}={}) {
+  gameState={stableEvade,roundNumber:1,seasonStats:new Map(),playerTankId:null,previousMap,connectedStreetMap,gameplaySeed:(seed>>>0)||1};
   arenaRandom=gameplayRandom;
   pendingRules={...arenaSpec.GAME_RULES};
   const ordered=Array.isArray(swap)?swap.map(slot=>entries[slot]):swap?[entries[1],entries[0]]:entries;

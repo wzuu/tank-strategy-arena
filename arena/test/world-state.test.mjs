@@ -40,7 +40,11 @@ before(async()=>{
         roundMemory[0]={...roundMemory[0],strategy:{...strategy,rules:[],fallback:doAction},world:true,looks:[],until:0,rule:-1};
         rankedAction(me,FIXED_DT);
       }
-      return {me,other,last,state:gameState,read,action,size,refresh:()=>{gameState.physicsTickCount++;buildBulletTrajectories();},
+      const steeringMemory={};
+      function steer(requested,resume={move:1,turn:0}){
+        return steerEvade(me,steeringMemory,gameState.physicsTickCount,requested,resume);
+      }
+      return {me,other,last,state:gameState,read,action,size,steer,refresh:()=>{gameState.physicsTickCount++;buildBulletTrajectories();},
         preview:angle=>previewGameShot(gameState,me,angle,other.id),
         actual:(angle,ticks)=>{me.angle=angle;updateTankAI=()=>{};fireTankWeapon(me);
           for(let i=0;i<ticks;i++)stepPhysics(FIXED_DT);return replayObserver.evidence().deaths.at(-1);}};
@@ -88,6 +92,7 @@ test('participant slots, two sorted projectiles, pickup lifetime and maze positi
   me.angle=startAngle;refresh();
   action({move:'evade',shoot:'never',evadeDirection:'right'});
   assert.ok(Math.sin(left)<0 && Math.sin(me.angle)>0);
+  state.bullets=[];refresh();
   me.angle=0;me.x=size*1.5;me.y=size*1.5;
   const before=me.x;action({move:'toCell',cell:13,shoot:'never'});
   assert.ok(me.x>before);
@@ -95,6 +100,34 @@ test('participant slots, two sorted projectiles, pickup lifetime and maze positi
   assert.equal(read('enemyAimingAtMe'),false);
   assert.equal(read('wallX1'),170);
   assert.ok(Number.isFinite(read('coverX')) && read('coverDistancePx')>0);
+});
+
+test('evade steers through a passing pellet, rechecks crossing and reflected pellets, then releases pursuit',()=>{
+  // The tank faces east. A pellet travels south across its current cell.
+  const evade={move:'evade',shoot:'never'};
+  const pellet=(x,y,vx,vy)=>({x,y,vx,vy,ownerId:1,type:'normal',radius:3,age:1,life:2});
+  for(const scenario of ['passing','crossing','reflection']){
+    const {state,me,other,last,refresh,steer}=fixture(simple);
+    other.x=500;last.x=600;
+    state.bullets=[pellet(98,55,0,175)];
+    refresh();
+    const start=steer(evade);
+    assert.equal(start.event.reason,'start');
+    assert.equal(start.command.move,1);
+    if(scenario==='crossing')state.bullets.push(pellet(128,55,0,175));
+    if(scenario==='reflection'){
+      state.walls=[{x1:145,y1:40,x2:145,y2:180}];
+      state.bullets=[pellet(126,100,175,0)];
+    }
+    refresh();
+    const next=steer(evade);
+    if(scenario==='passing')assert.equal(next.command.move,start.command.move);
+    else assert.notDeepEqual(next.command,start.command,scenario);
+    assert.equal(me.x,100);
+    state.bullets=[];refresh();
+    const end=steer(null,{move:1,turn:.4});
+    assert.deepEqual(end,{command:{move:1,turn:.4},event:{reason:'resume-safe',drive:1,turn:.4}});
+  }
 });
 
 test('a stationary 72-tick preview agrees with arcade collisions and distinguishes unfinished and unavailable',()=>{
@@ -138,12 +171,22 @@ test('long risk sees an incoming sprite beyond the old window',()=>{
   assert.equal(read('longHoldRisk'),0);
 });
 
+test('candidate dry-run explains actual evade controls while public frames contain no private decisions',()=>{
+  const entries=[EXAMPLE,bots[0].strategy,bots[1].strategy].map((strategy,slot)=>({slot,strategy}));
+  const run=simulateRound(entries,6,[0,1,2],{reviewSlots:[0],fullTrace:true});
+  const input=run.trainingReports[0].inputs.find(i=>i.steering?.reason==='start');
+  assert.ok(input);
+  assert.deepEqual(input.steering,run.decisions[0].find(e=>e.tick===input.tick).steering);
+  assert.deepEqual(run.trainingReports.slice(1),[null,null]);
+  assert.ok(run.frames.every(f=>!Object.hasOwn(f,'steering')));
+});
+
 test('prior v1 and v2 ranked recordings and private traces reproduce the pre-extension engine',()=>{
   const hashes=['cdf38c0f41808c890c2690aacdc0e13e609782131f942c854d3c52628666f880','5c3bcd38b72bc55ff76e60b8e7b70c0bdc300c7a19a0f2ff1a3451bd0e9a71fb',
     '6ba68c640e73fde79f732d5c44540aaf4964732d0e4995bc6f55939b96f24b83'];
   for(const [i,candidate] of [LEGACY_EXAMPLE,EXAMPLE,bots[2].strategy].entries()){
     const entries=[candidate,bots[0].strategy,bots[1].strategy].map((strategy,slot)=>({strategy,slot}));
-    const result=simulateRound(entries,7001+i,[2,0,1],{reviewSlots:[0],fullTrace:true});
+    const result=simulateRound(entries,7001+i,[2,0,1],{stableEvade:false,reviewSlots:[0],fullTrace:true});
     assert.equal(createHash('sha256').update(JSON.stringify(result)).digest('hex'),hashes[i]);
   }
 });

@@ -23,7 +23,7 @@ export function runMatch({entries,seed,engine_version=ENGINE_VERSION,round_count
   }
   const firstSeed = Number(seed);
   const derive=label=>createHash('sha256').update(label+':'+firstSeed).digest().readUInt32LE(0) || 1;
-  const simulate=legacy?simulateLegacyRound:duel?(entries,seed,swap)=>simulateDuel(entries,seed,swap,{previousV2}):(entries,seed,swap)=>simulateRound(entries,seed,swap,{reviewSlots:trio && podiumEngine(engine_version)?entries.filter(e=>e.user_id).map(e=>e.slot):[],previousMap,connectedStreetMap,legacyScoring:!podiumEngine(engine_version),legacyCapture:!podiumEngine(engine_version) && engine_version!==LAST_NET_ENGINE});
+  const simulate=legacy?simulateLegacyRound:duel?(entries,seed,swap)=>simulateDuel(entries,seed,swap,{previousV2}):(entries,seed,swap)=>simulateRound(entries,seed,swap,{stableEvade:engine_version===ENGINE_VERSION,reviewSlots:trio && podiumEngine(engine_version)?entries.filter(e=>e.user_id).map(e=>e.slot):[],previousMap,connectedStreetMap,legacyScoring:!podiumEngine(engine_version),legacyCapture:!podiumEngine(engine_version) && engine_version!==LAST_NET_ENGINE});
   let rounds;
   if(trio) {
     rounds=[[0,1,2],[1,2,0],[2,0,1]].map(spawnOrder=>{

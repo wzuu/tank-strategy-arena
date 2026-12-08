@@ -48,10 +48,10 @@ function selectAction(strategy,memory,signals,tick,targetSignals=()=>signals,ava
 function saveDecision(memory,event) {
   // Keep key changes and a periodic explanation, without writing a private trace every tick.
   const list=memory.events,last=list.at(-1);
-  const changed=!last || event.rule!==last.rule || event.move!==last.move || event.moveTarget!==last.moveTarget ||
+  const changed=event.steering || !last || event.rule!==last.rule || event.move!==last.move || event.moveTarget!==last.moveTarget ||
     event.aimTarget!==last.aimTarget || event.fireReason!==last.fireReason;
   if(last && !changed && event.tick-last.tick<300) return;
-  if(last && event.tick-last.tick<12 && event.fireReason!=='fired' &&
+  if(last && !event.steering && event.tick-last.tick<12 && event.fireReason!=='fired' &&
       (event.switchReason==='continue' || event.switchReason==='locked')) return;
   if(list.length===192) {
     // Make room while retaining a chronological sample of both halves of the game.

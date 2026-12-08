@@ -213,4 +213,9 @@ POST /api/v1/simulations/dry-run 使用同一凭据，传普通试跑正文，ro
 {"candidates":["src/doubao2.1.json","src/muse1.3.json"],"systemIds":["grok4.7-v1","deepseek4.1flash-v1"],"seed":216,"rounds":500,"workers":2}
 运行 npm run train:local -- plan.json results.json。每个候选从相同 seed 开始逐局递增，默认每局轮换出生位。上例本地运行 1000 局。可用 spawnOrder:[1,2,0] 固定出生位；单候选、单局可加 "trace":true 导出逐 tick 诊断。核对 engineVersion、两个基准版本及顺序、种子和出生位之后，再和线上结果比对。本地筛选不改变出战配置。
 
+新引擎沿用现有 v1/v2 文件和赛季。本人决策事件的 rule、move 表示所选规则与意图，steering 表示一次实际闪避操纵变化。drive 是 -1/0/1（倒车/停车/前进），turn 是 -1 到 1 的转向量。reason 可为 start、specified-side、strategy-direction、safer-path、incoming-impact、blocked、unsafe-to-resume、resume-safe。本人 dry-run 的 analysis.inputs 在执行闪避时逐 tick 附带 steering，持续同一操纵时只给 drive 和 turn。旧回放缺少此项时无法推断原因。默认 evade 会延续安全方向，弹已让开且可安全恢复时结束。对比升级前后请分别标明引擎；评估候选策略时应在同一新引擎建基线再用 compareTo。
+
+可直接校验的「攻守相济」入门文件（先闪避，其次有直射机会时驻守，否则追击）：
+{"version":"tank-ranked-v2","rules":[{"when":[{"field":"incomingImpactMs","op":"lte","value":360}],"do":{"move":"evade","aim":"enemy","shoot":"never"}},{"when":[{"field":"directShot","op":"eq","value":true}],"do":{"move":"hold","aim":"enemy","shoot":"safe"}}],"fallback":{"move":"pursue","aim":"enemy","shoot":"safe"}}
+
 v2 场景感知：GET /api/rules 返回 engineVersion、字段范围与选择器、动作及示例。生成策略前重新读取 /strategy-prompt。支持按槽位读坦克、按距离读多发子弹、访问墙格与道具、选定格子或闪避方向，并区分 0.42 秒与 1.2 秒风险。shotOutcome=windowEnd 表示预览到截止仍未确定，unavailable 表示本次无法预览。本人 dry-run 的 analysis.inputs[].conditionValues 按规则/条件位置给出观测值。使用新能力前先在当前引擎做基线，再用 compareTo 复用地图、出生位、对手和引擎。旧批次可复跑原策略，无法用于新字段的对照。

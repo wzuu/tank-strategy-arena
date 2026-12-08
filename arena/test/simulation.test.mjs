@@ -11,7 +11,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import EmbeddedPostgres from 'embedded-postgres';
 import {stopLocalDatabase} from '../src/stop-local-database.mjs';
 import pg from 'pg';
-import {ENGINE_VERSION,PRE_WORLD_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
+import {ENGINE_VERSION,PRE_EVADE_ENGINE,PRE_WORLD_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,SEASON} from '../public/generated/release.mjs';
 import {ACTIVE_SEASON} from '../src/ranking-mode.mjs';
 import {simulateRound as simulateDuel} from '../public/generated/engine-duel-v2.mjs';
 import {simulateRound} from '../public/generated/engine.mjs';
@@ -189,7 +189,7 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     for (const _ of again.plan) assert.equal(await processSimulationRound(worker),true);
     assert.deepEqual((await expect(call(a.token,'/'+again.id+'/replay'),200)).replay,full.replay);
     // Every archived trio runner accepted by the queue must also support compareTo.
-    for(const engine of [PRE_WORLD_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION]) {
+    for(const engine of [PRE_EVADE_ENGINE,PRE_WORLD_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION]) {
       await admin.query("DELETE FROM limits WHERE bucket LIKE 'simulation-submit:%'");
       const archived=await expect(call(a.token,'',{source,seeds:[33]}),202);
       await admin.query('UPDATE simulations SET engine_version=$2 WHERE id=$1',[archived.id,engine]);

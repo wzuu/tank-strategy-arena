@@ -33,7 +33,7 @@ editFunction('evaluateActionSafety', 'evaluateDodgeReaction', text => text
   .replace('wallMargin, tti,', 'wallMargin, tti, firstImpact,'));
 editFunction('spawnPowerup', 'updateTankAI', text => text.replace('rot: (Math.random()', 'rot: (arenaRandom()'));
 
-const adapter=(await Promise.all(['./arena-map.js','./arena-grid.js','./arena-decisions.js','./game-state-fields.js','./engine-adapter.js'].map(readSource))).join('\n');
+const adapter=(await Promise.all(['./arena-map.js','./arena-grid.js','./arena-decisions.js','./arena-evade.js','./game-state-fields.js','./engine-adapter.js'].map(readSource))).join('\n');
 const legacy=await readSource('./engine-v1.js');
 const spec=await readSource('./strategy-spec.mjs');
 const globals="const window = globalThis;\nlet arenaRandom = Math.random;\n";
@@ -112,5 +112,5 @@ export function validate(data) {
 }
 export default validate;
 `),
-  writeFile(new URL('release.mjs', assets), `export const ENGINE_VERSION = '${version}';\nexport const SEASON = '${RULE_VERSION}-${version}';\nexport const PRE_WORLD_ENGINE='f008c0802ba38441691acdfb';\nexport const podiumEngine=id=>id===ENGINE_VERSION || id===PRE_WORLD_ENGINE;\nexport const LAST_NET_ENGINE='d9d1cee042036c62bff59717';\nexport const PRE_HONOR_ENGINE_VERSION='68068ee5c24bbccdb4561c54';\nexport const CONNECTED_STREET_ENGINE_VERSION='f6d720e9e47f1d8488a1db6a';\nexport const PREVIOUS_TRIO_ENGINE_VERSION='37c573edd9fc850102d542e4';\nexport const PREVIOUS_DUEL_ENGINE_VERSION='82d26eee2b3a8aad874f550b';\nexport const PREVIOUS_V2_ENGINE_VERSION='63f038a4ce248490caaab827';\nexport const PREVIOUS_ENGINE_VERSIONS=['925de089f6823ef19240a78b','a62cbeabeaf8531119f99d4e'];\n`)
+  writeFile(new URL('release.mjs', assets), `export const ENGINE_VERSION = '${version}';\nexport const SEASON = '${RULE_VERSION}-${version}';\nexport const PRE_WORLD_ENGINE='f008c0802ba38441691acdfb';\nexport const PRE_EVADE_ENGINE='a1981793c5e740114019dca8';\nexport const podiumEngine=id=>id===ENGINE_VERSION || id===PRE_EVADE_ENGINE || id===PRE_WORLD_ENGINE;\nexport const LAST_NET_ENGINE='d9d1cee042036c62bff59717';\nexport const PRE_HONOR_ENGINE_VERSION='68068ee5c24bbccdb4561c54';\nexport const CONNECTED_STREET_ENGINE_VERSION='f6d720e9e47f1d8488a1db6a';\nexport const PREVIOUS_TRIO_ENGINE_VERSION='37c573edd9fc850102d542e4';\nexport const PREVIOUS_DUEL_ENGINE_VERSION='82d26eee2b3a8aad874f550b';\nexport const PREVIOUS_V2_ENGINE_VERSION='63f038a4ce248490caaab827';\nexport const PREVIOUS_ENGINE_VERSIONS=['925de089f6823ef19240a78b','a62cbeabeaf8531119f99d4e'];\n`)
 ]);
