@@ -1091,8 +1091,32 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
 #history{display:block;overflow:auto;scrollbar-color:#577271 var(--archive-panel);margin:0}
 #history .record-choice{width:100%;display:flex;gap:10px;text-align:start;align-items:center;padding:10px;border:0;border-bottom:1px solid var(--archive-edge);border-inline-start:3px solid transparent;border-radius:0}
 #history .record-choice[aria-pressed=true]{border-inline-start-color:#e4be78;background:linear-gradient(110deg,#454a3d,#243e43)}
-.place-badge{min-width:30px;min-height:33px;padding:4px 3px 6px;text-align:center;clip-path:polygon(0 0,100% 0,100% 72%,50% 100%,0 72%);color:#182d33;background:#a9bdbc;font:700 16px Georgia,serif}
-.place-badge[data-first=true]{background:#dfbd79}
+.place-badge{
+  position:relative;isolation:isolate;flex:none;min-width:30px;min-height:33px;padding:4px 3px 6px;
+  text-align:center;color:#182d33;font:700 16px Georgia,serif;--medal-fill:#a9bdbc
+}
+.place-badge::before{
+  content:"";position:absolute;z-index:-1;inset:0;clip-path:polygon(0 0,100% 0,100% 72%,50% 100%,0 72%);
+  background:var(--medal-fill);box-shadow:inset 0 1px #ffffff70
+}
+.place-badge[data-place="1"]{
+  --medal-fill:linear-gradient(125deg,#c18b31 0%,#ffdf82 40%,#fff3c1 51%,#eaba53 64%,#c59037);
+  color:#49300b
+}
+.place-badge[data-place="1"]::after{
+  content:"";position:absolute;pointer-events:none;left:-3px;top:-6px;width:17px;height:11px;transform:rotate(-16deg);
+  clip-path:polygon(0 12%,29% 45%,50% 0,71% 45%,100% 12%,87% 82%,13% 82%,13% 90%,87% 90%,87% 100%,13% 100%);
+  background:linear-gradient(160deg,#fff7cc 12%,#ffd575 52%,#bd8229 90%)
+}
+.place-badge[data-place="2"]{--medal-fill:linear-gradient(125deg,#97a8b6,#e7f0f4 47%,#b0bfcb 65%,#91a2ae)}
+.place-badge[data-place="3"]{--medal-fill:linear-gradient(125deg,#b17449,#edb187 45%,#cc8a61 67%,#ad704d);color:#452714}
+@media(prefers-reduced-motion:no-preference){
+  .place-badge[data-place="1"]::before{
+    background-image:linear-gradient(110deg,transparent 43%,#fff9decc 50%,transparent 57%),var(--medal-fill);
+    background-size:300% 100%,100% 100%;animation:medal-gleam 4.8s ease-in-out infinite
+  }
+  @keyframes medal-gleam{0%,65%{background-position:100% 0,0 0}90%,100%{background-position:0 0,0 0}}
+}
 .record-who{flex:1;min-width:0}.record-who>*{display:block;overflow-wrap:anywhere}.record-who time,.report-stamp,.report-rounds small{color:var(--archive-muted);font-size:12px}
 .type-tag{border:1px solid #617672;padding:2px 5px;border-radius:3px;white-space:nowrap}
 #historyMember .record-pages{margin:auto 0 0;padding:8px;display:flex;justify-content:space-between;gap:4px;border-top:1px solid var(--archive-edge);font-size:12px}

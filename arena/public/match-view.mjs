@@ -74,8 +74,9 @@ export function recordButton(item,select){
   const own=item.participants?.find(p=>p.slot===item.slot);
   button.type='button';button.dataset.matchId=item.id;
   const time=item.completed_at??item.queued_at;
-  const badge=node('b',own?.place??standing,'place-badge');
-  badge.dataset.first=String(own?.place===1);
+  const place=item.status==='completed'?own?.place:null;
+  const badge=node('b',place??standing,'place-badge');
+  if(place)badge.dataset.place=String(place);
   const info=node('span',null,'record-who');
   info.append(node('strong',item.tank_name+(standing.startsWith('并列')?' · 并列':'')),node('time',time?recordTime(time):'时间未知'));
   const type=item.kind==='practice'?'练习':'排位';
