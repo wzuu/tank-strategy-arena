@@ -458,7 +458,20 @@
 <svg class="sprite" width="0" height="0" aria-hidden="true"><defs>
 <symbol id="battle-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M15 8q5 4 0 8m3-11q8 7 0 14" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
 <symbol id="battle-silent" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="m16 9 6 6m0-6-6 6" stroke="currentColor" stroke-width="2"/></symbol></defs></svg>
-<dialog id="pauseMessage" class="commander-dialog" aria-labelledby="pauseHeading"><h2 id="pauseHeading">比赛已暂停</h2><p id="pauseMessageText"></p><form method="dialog"><button autofocus>知道了</button></form></dialog>
+<dialog id="pauseMessage" class="pause-dialog" aria-labelledby="pauseHeading" aria-describedby="pauseMessageText">
+  <div class="pause-body">
+    <div class="pause-title">
+      <span class="pause-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-pause"></use></svg></span>
+      <h2 id="pauseHeading">比赛已暂停</h2>
+    </div>
+    <p id="pauseMessageText"></p>
+    <div id="pauseScheduleInfo" class="pause-schedule" hidden>
+      <span>预计恢复时间</span>
+      <time id="pauseResumeTime"><strong></strong><span></span></time>
+    </div>
+  </div>
+  <form method="dialog" class="pause-actions"><button autofocus>知道了</button></form>
+</dialog>
 <dialog id="battleSettings" class="commander-dialog" aria-labelledby="settingsTitle">
 <header><h2 id="settingsTitle">对战设置</h2><form method="dialog"><button class="dialog-x" aria-label="关闭">×</button></form></header>
 <div class="commander-body"><label>默认倍速<select id="defaultSpeed"><option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option></select></label>

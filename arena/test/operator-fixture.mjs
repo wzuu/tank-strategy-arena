@@ -119,7 +119,9 @@ export async function testOperator({postgres,request,origin}){
         const live=await call('/api/announcement');assert.ok(Math.abs(Date.parse(live.resumeAt)-Date.now()-3600000)<8000);
         const visitor=await ctx.newPage();await visitor.goto(origin+'/');await visitor.getByText('公告　测试预告',{exact:true}).filter({visible:true}).first().waitFor();
         const start=visitor.getByRole('button',{name:'开始游戏'});assert.match(await start.evaluate(el=>getComputedStyle(el).filter),/grayscale/);
-        await start.click();await visitor.getByRole('dialog',{name:'比赛已暂停'}).waitFor();assert.match(await visitor.locator('#pauseMessageText').textContent(),/维护验收.*预计恢复时间/);
+        await start.click();await visitor.getByRole('dialog',{name:'比赛已暂停'}).waitFor();assert.equal(await visitor.locator('#pauseMessageText').textContent(),'维护验收');
+        assert.equal(await visitor.locator('#pauseResumeTime').getAttribute('datetime'),live.resumeAt);
+        assert.equal(await visitor.locator('#pauseScheduleInfo').isVisible(),true);
         assert.equal(visitor.url(),origin+'/');await visitor.locator('#pauseMessage').getByRole('button',{name:'知道了'}).click();
         await p.getByRole('button',{name:'取消停赛'}).click();await p.locator('#state').getByText('开放开赛').waitFor();await visitor.reload();
         await start.click();await visitor.waitForURL('**/modes');
@@ -130,6 +132,7 @@ export async function testOperator({postgres,request,origin}){
           await visitor.locator('[data-choice="'+choice+'"]').click();await visitor.locator('#confirm').click();
           await visitor.locator('#pauseMessage[open]').waitFor();
           assert.equal(visitor.url(),origin+'/modes');assert.match(await visitor.locator('#pauseMessageText').textContent(),/模式页停赛/);
+          assert.equal(await visitor.locator('#pauseScheduleInfo').isVisible(),false);
           await visitor.locator('#pauseMessage button').click();
         }
         assert.equal(starts,0);

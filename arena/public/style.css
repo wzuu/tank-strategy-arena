@@ -818,6 +818,60 @@ body[data-live-battle] #battle{background:#192c31;border-radius:0}
 .battle-end-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:8px}
 #battleLeave{padding:9px 24px;border:1px solid #a89770;border-radius:3px;background:#16343c;color:#f4e6c3}
 #battleAgainStatus:empty{display:none}
+dialog.pause-dialog {
+  width:min(412px,calc(100vw - 32px));
+  max-height:calc(100dvh - 32px);
+  margin:auto;
+  padding:0;
+  overflow:auto;
+  color:#f3f1e9;
+  color-scheme:dark;
+  font-family:var(--sans);
+  background:linear-gradient(125deg,#1e3841,#132a33 68%);
+  border:1px solid #877752;
+  border-radius:12px;
+  box-shadow:0 20px 64px #020d14a8,inset 0 1px #f4d69c22;
+}
+.pause-dialog::backdrop {background:#07141bc4;backdrop-filter:blur(3px)}
+.pause-body {padding:26px 26px 0}
+.pause-title {display:flex;align-items:center;gap:13px}
+.pause-mark {
+  display:grid;place-items:center;flex:none;width:38px;height:38px;
+  border:1px solid #9f8d61;border-radius:10px;
+  color:#f3d897;background:linear-gradient(145deg,#505245,#303d39);
+}
+.pause-mark svg {width:21px;height:21px}
+.pause-title h2 {
+  margin:0;color:#f6eedc;
+  font:700 23px/1.35 var(--sans);letter-spacing:.045em;
+}
+#pauseMessageText {
+  margin:20px 0 0;color:#d6e1df;
+  font:400 15px/1.75 var(--sans);white-space:pre-wrap;overflow-wrap:anywhere;
+}
+.pause-schedule:not([hidden]) {
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  margin-top:19px;padding:12px 15px;
+  border:1px solid #486068;border-radius:6px;background:#10252d;
+}
+.pause-schedule>span {font-size:13px;color:#bacacb}
+.pause-schedule time {display:grid;gap:3px;text-align:right}
+.pause-schedule strong {font:600 24px/1.05 var(--mono);color:#f1dbac;font-variant-numeric:tabular-nums}
+.pause-schedule time span {font:400 12px/1.45 var(--sans);color:#b5c6c7}
+.pause-actions {display:flex;justify-content:flex-end;margin:0;padding:22px 26px 24px}
+#pauseMessage .pause-actions button {
+  min-width:108px;min-height:40px;padding:8px 22px;border:1px solid #e7cf98;border-radius:5px;
+  background:linear-gradient(#ecd6a8,#dcc08b);color:#263137;
+  font:700 14px/1.45 var(--sans);box-shadow:inset 0 1px #fff5;
+}
+#pauseMessage .pause-actions button:hover {background:#f4dfb5}
+#pauseMessage .pause-actions button:focus-visible {outline:2px solid #f2dcac;outline-offset:3px}
+@media(max-width:480px){
+  .pause-body {padding:22px 20px 0}
+  .pause-actions {padding:20px}
+  #pauseMessage .pause-actions button {width:100%;min-height:44px}
+}
+
 dialog.commander-dialog{width:min(380px,92vw);max-height:90dvh;padding:0;background:linear-gradient(145deg,#233e46,#11252f);color:#e4e9e2;border:1px solid #aa9366;border-radius:8px;box-shadow:0 18px 80px #0008}
 .commander-dialog::backdrop{background:#06151acd}
 .commander-dialog header{display:flex;align-items:center;justify-content:space-between;margin:0;padding:16px 22px;border-bottom:1px solid #6e7869}
