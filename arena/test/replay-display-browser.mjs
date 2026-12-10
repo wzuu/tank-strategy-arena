@@ -110,6 +110,8 @@ export async function testReplayDisplay(page) {
     assert.equal(await page.locator('#captureStatus').isVisible(),false);
     assert.match(await page.locator('#clipEvents').textContent(),/平局/);
     assert.doesNotMatch(await page.locator('#clipEvents').textContent(),/超时|击毁|占领/);
+    // Leave the old recording before polling can replace it with the pagination fixture.
+    await recordsList(page);
     paginated=true;
     for(const width of [390,1280]){
       await page.setViewportSize({width,height:800});
