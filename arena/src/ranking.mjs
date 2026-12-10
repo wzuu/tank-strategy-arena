@@ -48,7 +48,7 @@ async function insertRankedMatch(client,id,kind,participants,initiator=null) {
 // Called inside the scheduler's transaction, after taking the same lock as player challenges.
 export async function createScheduledBotMatch(client,botKey) {
   const {rows:[bot]}=await client.query(`SELECT b.bot_key,b.version_id AS bot_version,b.name AS tank_name,b.points
-    FROM season_bots b JOIN settings ON settings.id AND settings.ranked_enabled AND settings.battle_open
+    FROM season_bots b JOIN arena_schedule ON arena_schedule.ranked_enabled AND NOT arena_schedule.paused
     WHERE b.season=$1 AND b.bot_key=$2`,[ACTIVE_SEASON,botKey]);
   if (!bot) return null;
   const usage=await activeUsage(client,null,botKey);

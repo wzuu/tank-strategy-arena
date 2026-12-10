@@ -35,7 +35,7 @@ export function mountMobileControls({tankHost,navHost,startHost,promptHost,tankL
     navRoot.render(h('div',{className:'mobile-glisse-tabs'},navigation.map(item=>navButton(item.value,item.label,item.icon,item.value===activePath))));
     promptRoot.render(promptVisible?h(Button,{id:'mobileArenaPrompt',className:'mobile-prompt-button',size:'lg',variant:'filled',onClick:onPrompt},'复制 AI 连接指令'):null);
     startRoot.render(startVisible?h(Button,{
-      id:'mobileRankButton',className:'mobile-rank-button',size:'lg',variant:'filled',icon:battleIcon(),
+      id:'mobileRankButton','data-battle-start':'',className:'mobile-rank-button',size:'lg',variant:'filled',icon:battleIcon(),
       disabled:startDisabled,onClick:onStartRank
     },startLabel||'开始排位'):null);
   }

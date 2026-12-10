@@ -1,11 +1,16 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>管理后台 · 坦克策略竞技场</title><link rel="stylesheet" href="/management.css"><script type="module" src="/management.mjs"></script></head>
 <body><header class="mast"><div><b>坦克策略竞技场</b><span>管理后台</span></div><a href="/account">返回账号设置</a><button id="logout" hidden>退出后台</button></header>
-<main><form id="login" class="card login" hidden><h1>管理员登录</h1><label>用户名<input name="username" autocomplete="username" value="superadmin" required></label><label>密码<input name="password" type="password" autocomplete="current-password" required maxlength="256"></label><button class="primary">登录后台</button></form>
+<main><form id="login" class="card login" hidden><h1>管理员登录</h1><label>用户名<input name="username" autocomplete="username" required></label><label>密码<input name="password" type="password" autocomplete="current-password" required maxlength="256"></label><button class="primary">登录后台</button></form>
 <div id="desk" hidden><nav aria-label="后台导航"><button data-tab="maintenance" aria-pressed="true">赛事与公告</button><button data-tab="accounts" aria-pressed="false">账号管理</button><button data-tab="cdk" aria-pressed="false">CDK 管理</button></nav>
 <section id="maintenance"><div class="title"><h1>赛事与公告</h1><span id="state" class="badge"></span></div>
-<div class="columns"><form class="card" id="settings"><h2>开赛设置</h2><label>比赛状态<select name="open"><option value="true">开放新比赛</option><option value="false">暂停新比赛</option></select></label>
-<label>玩家公告<textarea name="announcement" rows="4" placeholder="填写维护原因、预计恢复时间或其他公告"></textarea></label><small>暂停时必填。开放期间可以发布预告，清空并保存即可撤下。</small><button class="primary">保存并发布</button></form>
+<div class="columns"><form class="card" id="noticeSchedule"><h2>玩家公告</h2><p id="noticeStatus"></p>
+<label>公告内容<textarea name="text" rows="3" maxlength="500" required></textarea></label>
+<label>开始显示<input type="datetime-local" name="start"></label><label>结束显示<input type="datetime-local" name="end"></label><small>使用本地时间。开始留空即刻显示，结束留空则持续到撤下。</small>
+<div class="line"><button class="primary">发布公告</button><button type="button" id="withdrawNotice">撤下公告</button></div></form>
+<form class="card" id="pauseSchedule"><h2>暂停新比赛</h2><p id="pauseStatus"></p><label>停赛原因<textarea name="text" rows="3" maxlength="500" required></textarea></label>
+<label>停赛开始<input type="datetime-local" name="start"></label><label>停赛时长<select name="duration"><option value="hour">1 小时</option><option value="custom">自定义结束时间</option><option value="manual">直到手动恢复</option></select></label><label id="pauseEndField" hidden>恢复开赛<input type="datetime-local" name="end"></label><small>使用本地时间。开始留空即刻停赛，进行中的对局可继续完成。</small>
+<div class="line"><button class="primary">保存停赛安排</button><button type="button" id="cancelPause">取消停赛</button></div></form>
 <div class="card"><h2>待完成对局</h2><strong class="metric" id="total"></strong><div id="jobs"></div><p id="drain"></p></div></div></section>
 <section id="accounts" hidden><div class="title"><h1>账号管理</h1></div><div class="columns players"><div class="card"><form id="search"><label>查找账号<input name="q" type="search" placeholder="昵称、登录用户名或账号 ID"></label><button>查询</button></form><div id="list"></div><div class="pages"><button id="prev">上一页</button><button id="next">下一页</button></div></div>
 <div id="detail" class="card"><p>选择账号查看余额、状态和商城物品。</p></div></div></section>

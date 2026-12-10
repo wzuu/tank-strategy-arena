@@ -33,7 +33,7 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
     host.toggleAttribute('compact',!home&&!modes);
     document.body.classList.toggle('crown-home',home||modes);
     q('#home').hidden=!home;q('#standings').hidden=!home;q('#modes').hidden=!modes;
-    q('#launch').classList.toggle('returning',!home);q('#launch b').textContent=home?'开始游戏':'返回大厅';
+    q('#launch').toggleAttribute('data-battle-start',home);q('#launch').classList.toggle('returning',!home);q('#launch b').textContent=home?'开始游戏':'返回大厅';
     for(const link of qa('.command-nav nav a')){
       if(link.pathname===page)link.setAttribute('aria-current','page');
       else link.removeAttribute('aria-current');

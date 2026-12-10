@@ -1,3 +1,4 @@
+import {schedulePanel} from './manage-schedule.mjs';
 import {cdkPanel} from './manage-cdks.mjs';
 const $=id=>document.getElementById(id),feedback=s=>{$('feedback').textContent=s;};
 let current=null,offset=0,query='',session=false,loading=false,listVersion=0,detailVersion=0,pendingAction=null;
@@ -9,12 +10,13 @@ async function api(path,body){
 }
 function display(active){
   session=active;$('desk').hidden=!active;$('logout').hidden=!active;$('login').hidden=active;
-  if(!active){current=null;pendingAction=null;detailVersion++;listVersion++;$('detail').replaceChildren();$('list').replaceChildren();$('batch').hidden=true;$('codes').replaceChildren();$('batches').replaceChildren();$('claims').replaceChildren();$('login').elements.password.focus();}
+  if(!active){current=null;pendingAction=null;detailVersion++;listVersion++;$('detail').replaceChildren();$('list').replaceChildren();$('batch').hidden=true;$('codes').replaceChildren();$('batches').replaceChildren();$('claims').replaceChildren();$('login').reset();$('login').elements.username.focus();}
 }
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function button(text,fn,cls){const b=node('button',text,cls);b.type='button';b.onclick=()=>safe(fn);return b;}
 async function safe(fn){try{await fn();}catch(e){feedback(e.message);}}
 function activity(s){
+  schedules.status(s);
   $('state').textContent=!s.operational?'发布维护中':s.open?'开放开赛':'暂停开赛';
   let total=0;$('jobs').replaceChildren();
   for(const [k,label] of [['ranked','正式排位'],['polar','极地正式场与试跑'],['practice','即时练习'],['simulations','后台模拟'],['debug','策略调试']]){
@@ -24,18 +26,13 @@ function activity(s){
 }
 async function enter(){
   const s=await api('intake');display(true);activity(s);
-  $('settings').elements.open.value=String(s.open);$('settings').elements.announcement.value=s.announcement;
+  schedules.load(s);
 }
 $('login').onsubmit=e=>{e.preventDefault();safe(async()=>{
-  const form=e.currentTarget??$('login');await api('login',Object.fromEntries(new FormData(form)));form.elements.password.value='';feedback('');await enter();
+  const form=e.currentTarget??$('login');await api('login',Object.fromEntries(new FormData(form)));form.reset();feedback('');await enter();
 });};
 $('logout').onclick=()=>safe(async()=>{await api('logout',{});display(false);feedback('已退出后台。');});
-$('settings').onsubmit=e=>{e.preventDefault();const f=$('settings'),open=f.elements.open.value==='true',announcement=f.elements.announcement.value.trim();
-  safe(async()=>{if(!open&&!announcement)throw Error('请填写停赛公告。');if([...announcement].length>500)throw Error('公告最多 500 字。');
-    if(!open&&!confirm('发布维护公告并暂停新比赛？已有比赛会继续完成。'))return;
-    const state=await api('intake',{open,announcement});activity(state);feedback('开赛设置和公告已发布。');
-  });
-};
+const schedules=schedulePanel({api,safe,activity,feedback});
 setInterval(()=>{if(session&&!document.hidden&&!$('maintenance').hidden)safe(async()=>activity(await api('intake')));},5000);
 const status=u=>u.status==='banned'?'已封禁，直至解封':u.status==='frozen'?'冻结至 '+new Date(u.until).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+'（北京时间）':'正常';
 async function list(){

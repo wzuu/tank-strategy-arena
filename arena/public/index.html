@@ -183,13 +183,13 @@
                   <div class="canvas-wrap">
                     <canvas id="battle" width="836" height="532" aria-label="坦克对战画面"></canvas>
                     <div id="rankedStageActions" class="ranked-stage-actions">
-                      <div id="mobileRankControlHost" data-theme="light"><button id="mobileRankButtonFallback" type="button" class="mobile-rank-fallback">开始排位</button></div>
+                      <div id="mobileRankControlHost" data-theme="light"><button id="mobileRankButtonFallback" data-battle-start type="button" class="mobile-rank-fallback">开始排位</button></div>
                     </div>
                     <strong id="battleCall" class="battle-call" role="status" hidden></strong>
-                    <div id="battleEnd" class="battle-end" role="status" hidden><span>全场结束</span><strong id="battleVerdict"></strong><p id="battleTotals"></p><small id="battleChange"></small><button type="button" id="mobileRankNext">开始新排位</button>
+                    <div id="battleEnd" class="battle-end" role="status" hidden><span>全场结束</span><strong id="battleVerdict"></strong><p id="battleTotals"></p><small id="battleChange"></small><button type="button" id="mobileRankNext" data-battle-start>开始新排位</button>
                       <div class="battle-end-actions">
                         <button type="button" id="battleLeave">返回大厅</button>
-                        <button type="button" id="battleAgain">再来一局</button>
+                        <button type="button" id="battleAgain" data-battle-start>再来一局</button>
                       </div>
                       <small id="battleAgainStatus"></small>
                     </div>
@@ -208,9 +208,9 @@
                     </div>
                     <span id="replayLabel" class="pill" hidden></span>
                     <p id="battleStatus" class="pill battle-status" role="status" hidden></p>
-                    <button type="button" class="btn primary" id="nextPractice" hidden><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始下一局</span></button>
+                    <button type="button" class="btn primary" id="nextPractice" data-battle-start hidden><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始下一局</span></button>
                     <button type="button" class="btn primary batch-next" id="nextBatchRound" hidden>播放下一局回放</button>
-                    <button type="button" class="btn primary batch-next" id="repeatBatch" hidden>再练十局</button>
+                    <button type="button" class="btn primary batch-next" id="repeatBatch" data-battle-start hidden>再练十局</button>
                   </div>
                 </div>
                 <aside id="battleLedger" hidden>
@@ -241,7 +241,7 @@
                     <output id="volumePercent" for="replayVolume">45%</output>
                   </div>
                   <button type="button" class="btn " id="fullscreen" aria-label="全屏"><svg class="ic" aria-hidden="true"><use href="#i-expand"></use></svg><span>全屏</span></button>
-                  <button type="button" id="repeatSample">用示例开战</button>
+                  <button type="button" id="repeatSample" data-battle-start>用示例开战</button>
                 </div>
                 <section class="batch-results" id="batchResults" aria-label="十局练习结果" hidden>
                   <strong id="batchScore"></strong>
@@ -265,7 +265,7 @@
                     <div><span class="eyebrow">出战版本</span><p id="loadoutHeading">当前出战</p><details id="arenaStrategyDetail" hidden><summary>版本详情</summary><code id="arenaStrategyId"></code></details></div>
                     <details id="modeRules" hidden><summary>本赛季排位规则</summary><p id="modeRulesText" class="hint"></p></details>
                     <div class="match-details-extra">
-                      <button type="button" id="arenaPractice">练习十局</button>
+                      <button type="button" id="arenaPractice" data-battle-start>练习十局</button>
                       <a data-route href="/history">战绩</a>
                     </div>
                   </div>
@@ -293,7 +293,7 @@
             <p id="rankChange" class="hint rating-change"></p>
             <ol id="rankRounds" class="round-lines"></ol>
             <p id="nextLoadout" class="hint"></p>
-            <div class="row wrap"><button id="rankAgain" type="button" class="primary">再战一场</button><button id="rankReplay" type="button">重播本场</button></div>
+            <div class="row wrap"><button id="rankAgain" data-battle-start type="button" class="primary">再战一场</button><button id="rankReplay" type="button">重播本场</button></div>
           </section>
           <details class="battle-card card" id="currentBattle" hidden aria-labelledby="battleNamesTitle">
             <summary id="battleNamesTitle"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg> 本场坦克</summary>
@@ -318,14 +318,14 @@
           <section data-panel="ai" hidden><h2>请 AI 写一份策略</h2><label>想要什么打法？<textarea id="setupIntent" placeholder="例如，敌人逼近时拉开距离再反击"></textarea></label>
             <button id="setupCopy">复制 AI 提示词</button><p>在下方为 AI 创建一把具名密钥，单独复制给它即可上传策略。</p>
             <div id="setupAccess"></div><button id="setupReturn">返回并刷新策略</button></section>
-          <section data-panel="apply" hidden><h2>应用与模拟</h2><p id="setupSummary"></p><button id="setupApply">应用到这辆坦克</button><p id="setupSaved"></p><button id="setupPlay" hidden>用这套配置开始模拟</button></section>
+          <section data-panel="apply" hidden><h2>应用与模拟</h2><p id="setupSummary"></p><button id="setupApply">应用到这辆坦克</button><p id="setupSaved"></p><button id="setupPlay" data-battle-start hidden>用这套配置开始模拟</button></section>
           <div class="setup-navigation"><button id="setupBack" type="button">上一步</button><button id="setupNext" type="button" class="primary">下一步</button></div>
           <p id="setupStatus" role="status"></p>
         </div>
       </div>
     </section>
     <section id="simulationPage" class="route-page page-flow" hidden>
-      <header class="page-heading"><h1>模拟对战</h1><div class="action-group"><button type="button" id="runSimulation">开始模拟对战</button><button type="button" id="samplePractice" hidden>用示例试玩一局</button></div></header>
+      <header class="page-heading"><h1>模拟对战</h1><div class="action-group"><button type="button" id="runSimulation" data-battle-start>开始模拟对战</button><button type="button" id="samplePractice" data-battle-start hidden>用示例试玩一局</button></div></header>
       <div id="simulationPlayer" class="replay-host" hidden></div>
     </section>
     <section id="tankPage" class="route-page page-flow room-page" hidden>
@@ -458,6 +458,7 @@
 <svg class="sprite" width="0" height="0" aria-hidden="true"><defs>
 <symbol id="battle-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M15 8q5 4 0 8m3-11q8 7 0 14" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
 <symbol id="battle-silent" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="m16 9 6 6m0-6-6 6" stroke="currentColor" stroke-width="2"/></symbol></defs></svg>
+<dialog id="pauseMessage" class="commander-dialog" aria-labelledby="pauseHeading"><h2 id="pauseHeading">比赛已暂停</h2><p id="pauseMessageText"></p><form method="dialog"><button autofocus>知道了</button></form></dialog>
 <dialog id="battleSettings" class="commander-dialog" aria-labelledby="settingsTitle">
 <header><h2 id="settingsTitle">对战设置</h2><form method="dialog"><button class="dialog-x" aria-label="关闭">×</button></form></header>
 <div class="commander-body"><label>默认倍速<select id="defaultSpeed"><option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option></select></label>

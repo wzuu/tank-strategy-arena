@@ -212,3 +212,4 @@ td,th{padding:6px 8px;border-bottom:1px solid var(--line)}
 .view-talents .hero h2{font-size:28px}
 
 @media(max-width:959px){.view-shop{overflow:visible}.view-shop .hero .wrap{height:78px}.view-shop .unit{display:none}.view-shop .hero h2{font-size:25px}.view-shop .workspace{display:block;overflow:visible}.shop-grid{overflow:visible;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));padding:0}}
+:host([data-battle-paused]) [data-battle-start]{filter:grayscale(1) brightness(.7)!important;cursor:help}

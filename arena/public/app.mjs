@@ -47,7 +47,6 @@ function throttleError(response,message) {
   return Object.assign(new Error(message || '请求过于频繁，请稍后重试。'),{status:429,retryAfter:wait});
 }
 import {watchAnnouncement} from './notice.mjs';
-window.addEventListener('load',()=>watchAnnouncement(document.getElementById('crown')?.shadowRoot),{once:true});
 async function api(path, method='GET', value, signal, headers={}) {
   const response=await fetch(path,{method,signal,headers:value===undefined ? headers : {...headers,'Content-Type':'application/json'},
     body:value===undefined ? undefined : JSON.stringify(value)});
@@ -402,6 +401,8 @@ function showChallenge() {
   $('mobileArenaTankSetup').hidden=hasStrategy || !loadoutReady;
   text('mobileReplaySummary',inMatch ? (match.tank_name ?? '本场对战') : '暂无对战记录');
   const wait=throttled()?throttleWait():0;
+  $('queue').toggleAttribute('data-battle-start',!pendingRank);
+  $('mobileRankControlHost').toggleAttribute('data-rank-retry',Boolean(pendingRank));
   $('queue').hidden=!hasStrategy || (!submittingChallenge && !pendingRank && finished && !wait);
   const waitLabel=wait?'请等 '+wait+' 秒':'';
   const retryLabel=challengeError?'重试排位':'';
@@ -1576,6 +1577,7 @@ const crown=crownLobby({state,navigate,dismissSetup,login:showLogin,startRank:()
   if(!state.loadout?.version){navigate('/setup');return;}
   if(!unfinished(state.challenge))void submitChallenge();
 },startSim:runSimulation});
+watchAnnouncement($('crown').shadowRoot);
 async function runSimulation(){
   if(batchRequest)return startBatch(batchRequest);
   const visit=simulationVisit;

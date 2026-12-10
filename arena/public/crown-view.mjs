@@ -68,7 +68,7 @@ export const markup=`
             <div class="option-body"><span class="metal-divider"></span><h2>极地大乱斗</h2><p>六车冰原争点，单场结算金币和经验。</p></div>
           </button>
         </div>
-        <div class="confirm-row"><span class="confirm-line"></span><button id="confirm"><svg><use href="#sigil-play"/></svg><b>开始排位</b></button><span class="confirm-line"></span></div>
+        <div class="confirm-row"><span class="confirm-line"></span><button id="confirm" data-battle-start><svg><use href="#sigil-play"/></svg><b>开始排位</b></button><span class="confirm-line"></span></div>
       </div>
     </section>
     </main></div>`;

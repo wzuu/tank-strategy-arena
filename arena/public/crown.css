@@ -320,3 +320,4 @@ body{width:100%;height:auto;min-height:100vh;overflow-x:hidden;overflow-y:auto}
   .command-nav{gap:8px}.command-nav nav a{font-size:15px;letter-spacing:1px;padding-inline:7px}
   .command-nav nav svg{width:19px;height:19px}.command-nav .play-tab{width:154px}.command-nav .nav-profile{margin-inline-start:18px}
 }
+:host([data-battle-paused]) [data-battle-start]{filter:grayscale(1) brightness(.7)!important;cursor:help}

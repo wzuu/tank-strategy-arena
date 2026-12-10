@@ -69,7 +69,7 @@ async function modify(db,id,body){
   });
 }
 async function overview(db){
-  return (await db.query(`SELECT battle_open AS open,ranked_enabled AS operational,announcement,
+  return (await db.query(`SELECT NOT sc.paused AS open,s.ranked_enabled AS operational,s.announcement,s.notice_start,s.notice_end,sc.notice,s.pause_start,s.pause_end,s.pause_reason,NOT s.battle_open AS pause_set,
     (SELECT count(*)::int FROM matches WHERE status IN ('queued','running')) AS ranked,
     (SELECT count(*)::int FROM polar_matches WHERE status IN ('queued','running')) AS polar,
     (SELECT count(*)::int FROM simulations WHERE status IN ('queued','running')) AS simulations,
@@ -77,7 +77,7 @@ async function overview(db){
       AND locktype='advisory' AND classid=0 AND objid=812040 AND objsubid=1 AND granted) AS practice,
     (SELECT count(*)::int FROM pg_locks WHERE database=(SELECT oid FROM pg_database WHERE datname=current_database())
       AND locktype='advisory' AND classid=0 AND objid=812041 AND objsubid=1 AND granted) AS debug
-    FROM settings WHERE id=true`)).rows[0];
+    FROM settings s JOIN arena_schedule sc USING(id)`)).rows[0];
 }
 export async function operatorApi({db,req,res,path,params,readBody,dev,throttle,remote}){
   const method=req.method,name=dev?'arena_operator':'__Host-arena-operator';
@@ -85,12 +85,18 @@ export async function operatorApi({db,req,res,path,params,readBody,dev,throttle,
   if(path==='login' && method==='POST'){
     await throttle('operator-login:'+remote,10,300);
     const {username,password}=await readBody(req,2048);
-    const {rows:[record]}=await db.query("SELECT salt,verifier FROM operator_login WHERE username='superadmin'");
-    if(typeof password!=='string'||password.length>256||!record||username!=='superadmin'||
-        !timingSafeEqual(await derive(password,record.salt,64),Buffer.from(record.verifier,'hex')))throw new HttpError(401,'管理员用户名或密码错误。');
+    const invalid=()=>new HttpError(401,'管理员用户名或密码错误。');
+    if(typeof password!=='string'||password.length>256||typeof username!=='string')throw invalid();
     const token=randomBytes(32).toString('base64url');
-    await db.query('DELETE FROM operator_sessions WHERE expires_at<=now()');
-    await db.query("INSERT INTO operator_sessions VALUES($1,now()+interval '2 hours')",[digest(token)]);
+    await transaction(db,async client=>{
+      await client.query('SELECT pg_advisory_xact_lock_shared(812042)');
+      const {rows:[record]}=await client.query('SELECT username,salt,verifier FROM operator_login');
+      if(!record)throw invalid();
+      const matches=timingSafeEqual(await derive(password,record.salt,64),Buffer.from(record.verifier,'hex'));
+      if(!matches||username!==record.username)throw invalid();
+      await client.query('DELETE FROM operator_sessions WHERE expires_at<=now()');
+      await client.query("INSERT INTO operator_sessions VALUES($1,now()+interval '2 hours')",[digest(token)]);
+    });
     res.setHeader('Set-Cookie',cookie(token,7200));return {ok:true};
   }
   const token=(req.headers.cookie??'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1);
@@ -98,6 +104,26 @@ export async function operatorApi({db,req,res,path,params,readBody,dev,throttle,
     throw new HttpError(401,'请先登录管理后台。');
   if(path==='logout'&&method==='POST'){
     await db.query('DELETE FROM operator_sessions WHERE digest=$1',[digest(token)]);res.setHeader('Set-Cookie',cookie('',0));return {ok:true};
+  }
+  if(method==='POST' && ['intake/notice','intake/pause'].includes(path)){
+    const {clear=false,text,start=null,end=null}=await readBody(req);
+    if(typeof clear!=='boolean')throw new HttpError(422,'操作无效。');
+    if(!clear){
+      if(typeof text!=='string'||!text.trim()||[...text.trim()].length>500)throw new HttpError(422,'内容须为 1 至 500 字。');
+      for(const value of [start,end]){
+        if(value!==null && (typeof value!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d.*Z$/.test(value)||!Number.isFinite(Date.parse(value))))throw new HttpError(422,'请选择有效时间。');
+      }
+      if(end!==null && Date.parse(end)<=Math.max(start?Date.parse(start):0,Date.now()))throw new HttpError(422,'结束时间须晚于开始时间和当前时间。');
+    }
+    const pause=path==='intake/pause',values=clear?['',null,null]:[text.trim(),start,end];
+    return transaction(db,async client=>{
+      if(pause){
+        await client.query('SELECT pg_advisory_xact_lock(812036)');
+        await client.query('SELECT pg_advisory_xact_lock(812039)');
+        await client.query('UPDATE settings SET pause_reason=$1,pause_start=$2,pause_end=$3,battle_open=$4 WHERE id', [...values,clear]);
+      }else await client.query('UPDATE settings SET announcement=$1,notice_start=$2,notice_end=$3 WHERE id',values);
+      return overview(client);
+    });
   }
   if(path==='intake'){
     if(method==='GET')return overview(db);
@@ -108,7 +134,7 @@ export async function operatorApi({db,req,res,path,params,readBody,dev,throttle,
       return transaction(db,async client=>{
         await client.query('SELECT pg_advisory_xact_lock(812036)');
         await client.query('SELECT pg_advisory_xact_lock(812039)');
-        await client.query('UPDATE settings SET battle_open=$1,announcement=$2 WHERE id=true',[open,announcement.trim()]);
+        await client.query(`UPDATE settings SET battle_open=$1,announcement=CASE WHEN $1 THEN $2 ELSE '' END,pause_reason=CASE WHEN $1 THEN '' ELSE $2 END,pause_start=NULL,pause_end=NULL,notice_start=NULL,notice_end=NULL WHERE id=true`,[open,announcement.trim()]);
         return overview(client);
       });
     }
