@@ -13,10 +13,10 @@ const compress=promisify(gzip), decompress=promisify(gunzip);
 export const POLAR_RULE_VERSION=POLAR_VERSION;
 const botRoster=[...rankedSystemOpponents,{id:'builtin-example-v1',name:'系统示例',strategy:LEGACY_EXAMPLE}];
 const participantQuery=`SELECT a.user_id AS "userId",a.elo,a.xp_units,t.id AS "tankId",t.name,r.id AS "strategyVersion",
-  r.strategy,p.nodes AS talents,a.page_id AS "pageId",p.version AS "pageVersion",COALESCE(a.skin_id,t.skin) AS "skinId"
-  FROM polar_accounts a JOIN tanks t ON t.owner_id=a.user_id AND t.id=a.tank_id AND NOT t.archived
-  JOIN strategy_files f ON f.owner_id=a.user_id AND f.id=a.file_id AND NOT f.deleted
-  JOIN file_revisions r ON r.id=f.revision_id JOIN polar_pages p ON p.user_id=a.user_id AND p.id=a.page_id`;
+  r.strategy,p.nodes AS talents,a.page_id AS "pageId",p.version AS "pageVersion",t.skin AS "skinId"
+  FROM polar_accounts a JOIN polar_tanks t ON t.owner_id=a.user_id AND t.id=a.garage_tank_id AND NOT t.archived
+  JOIN polar_files f ON f.owner_id=a.user_id AND f.id=t.file_id AND NOT f.deleted
+  JOIN polar_file_revisions r ON r.id=f.revision_id JOIN polar_pages p ON p.user_id=a.user_id AND p.id=a.page_id`;
 function asParticipant({xp_units,...row},role){
   return {...row,role,level:levelForXp(Number(xp_units)/UNITS)};
 }
@@ -192,7 +192,7 @@ export async function getPolarHistory(db,user,query=new URLSearchParams()){
     throw new HttpError(422,'无效的战绩筛选或页码。');
   const where=`e.user_id=$1 AND m.mode='polar' AND m.status='completed' AND ($2='all' OR e.role=$2)
     AND (NOT $3::boolean OR EXISTS(SELECT FROM polar_accounts a JOIN polar_pages p ON p.user_id=a.user_id AND p.id=a.page_id
-      JOIN strategy_files f ON f.id=a.file_id AND NOT f.deleted WHERE a.user_id=$1
+      JOIN polar_tanks t ON t.id=a.garage_tank_id AND NOT t.archived JOIN polar_files f ON f.id=t.file_id AND NOT f.deleted WHERE a.user_id=$1
       AND e.snapshot->>'strategyVersion'=f.revision_id::text AND e.snapshot->'talents'=p.nodes))`;
   const {rows:[data]}=await db.query(`WITH recent AS (
     SELECT m.id,e.role,e.place,e.score,e.coin_units,e.xp_units,m.completed_at,m.seed,e.snapshot->>'strategyVersion' AS version

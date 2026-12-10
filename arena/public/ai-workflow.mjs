@@ -1,6 +1,10 @@
 import {confirmAction} from './confirm-action.mjs';
+const polarAssets='大乱斗使用专用目录。先读 /api/polar/rules。策略目录为 /api/v1/account/polar/collection/files，坦克目录为 /api/v1/account/polar/collection/tanks。玩家委托绑定时，将专用策略的 id 填入专用坦克的 fileId。';
+function polarLibraryOpen(){
+  return document.body.dataset.polarDesktop==='true' && location.pathname==='/workbench' && new URLSearchParams(location.search).get('mode')==='polar';
+}
 const tasks={
-  polar:['把我的第 2 页配成抢点生存流，保留第 1 页，再用相同对手和种子试跑。','读取 /api/polar/rules 和本人配置，报出改动的节点、等级和剩余点数。六人试跑使用 simulate 权限，仅查看本人决策。先取同策略版本、同配点最近 30 场，再挑 3～5 场复盘。样本不足时说明实际场数。正式大乱斗由玩家在电脑端手动开局。'],
+  polar:['把我的第 2 页配成抢点生存流，保留第 1 页，再用相同对手和种子试跑。',polarAssets+' 按委托读取本人配置，配点后报出改动的节点、等级和剩余点数。六人试跑使用 simulate 权限，仅查看本人决策。先取同策略版本、同配点最近 30 场，再挑 3～5 场复盘。样本不足时说明实际场数。正式大乱斗由玩家在电脑端手动开局。'],
   create:['帮我生成一份进攻型策略，叫「突袭」，保存到我的策略列表。','按我的要求命名、标注风格并保存策略，告诉我保存的名称。'],
   optimize:['帮我优化「铁壁」。保留防守风格，敌人逼近时优先拉开距离，把修改保存回「铁壁」。','定位原策略文件并保留其风格，按委托保存回同一文件，说明改动。优化闪避时先查本人的 rule 和 steering，再用新引擎的同一批次 compareTo 验证。'],
   review:['读一下我的战绩，找出最近使用「铁壁」的对局。举一局说明它为什么丢分，再据此优化「铁壁」。','读取我自己的战绩和回放，按那场实际使用的策略版本分析。没有相关对局时请说明；仅在我要求时修改策略。'],
@@ -8,6 +12,12 @@ const tasks={
   simulate:['用「突袭」和两名系统对手做模拟。我希望胜率达到 80% 以上，所有批次加起来最多跑 500 局。告诉我实际跑了几局、赢了几局、有没有达标。','按我指定的目标和总局数上限执行，达到目标或上限时停止。每批 1–20 局，同一时间只运行一批。以独得第一局数除以实际完成局数计算胜率，并列第一单列。报告对手、实际局数、胜局、胜率和是否达标。']
 };
 
+const polarLibraryTasks={
+  create:['帮我生成一份大乱斗进攻型策略，叫「冰原突袭」，保存到大乱斗策略目录。','按玩家要求命名、标注风格并保存专用策略。'],
+  optimize:['用最近的大乱斗复盘优化「冰原突袭」，保存回原文件，再用同一组对手试跑。','读取本人当场版本，按委托 PATCH 同一份大乱斗文件。调整后的六人试跑传 referenceId 复用原场对手和种子，报告改动及前后结果。'],
+  review:['复盘最近使用「冰原突袭」的大乱斗，找出一场丢分的原因。','先取同策略版本、同天赋配置的最近 30 场摘要，再挑 3～5 场本人回放，用实际场数、局内时间和本人决策解释结果。'],
+  simulate:['用我当前的大乱斗坦克做一次六人试跑，告诉我名次和占点情况。','POST /api/v1/account/polar/training 并通过响应中的 id 读取试跑结果，报告种子、名次和整数资源分。']
+};
 const scopeNames={polar:'读取大乱斗配置与修改天赋页',strategy_read:'读取策略',history:'读取本人战绩与回放',strategies:'读取和管理策略',tanks:'读取和管理坦克',simulate:'运行和读取模拟对战',ranked:'发起正式排位并查看结果（计入赛季积分）'};
 const modelVersionInstruction='每次创建或修改策略时，在请求 JSON 顶层填写 modelVersion，使用运行环境提供的本次实际模型名称和版本。无法确认版本时先向玩家核实。接口若返回 422 且 field 为 modelVersion，补全后重新提交。';
 
@@ -54,6 +64,8 @@ export function openPromptTask(intent='',defaultTask=''){
   let copying=false,closed=false;
   existing.checked=false;review.hidden=true;manual.hidden=true;manual.value='';
   dialog.addEventListener('close',()=>{closed=true;manual.value='';manual.hidden=true;},{once:true});
+  const inPolarLibrary=polarLibraryOpen();
+  const taskText=key=>(inPolarLibrary && polarLibraryTasks[key])||tasks[key];
   let selected=null;
   feedback.textContent='';cancel.textContent='取消';needs.value='';needs.disabled=true;submit.disabled=true;
   for(const choice of choices){
@@ -63,7 +75,7 @@ export function openPromptTask(intent='',defaultTask=''){
       selected=choice.dataset.task;
       for(const b of choices)b.setAttribute('aria-pressed',String(b===choice));
       needs.disabled=false;submit.disabled=false;
-      needs.value=edits.get(selected)??(intent.trim()||tasks[selected][0]);
+      needs.value=edits.get(selected)??(intent.trim()||taskText(selected)[0]);
       feedback.textContent='';cancel.textContent='取消';needs.focus();
     };
   }
@@ -79,7 +91,7 @@ export function openPromptTask(intent='',defaultTask=''){
       '请帮我管理坦克策略竞技场。','','我想做的事：'+request,
       hasAccess?'使用你已保存的工具凭据。':await pairingText(task),'',
       '请先读取最新策略提示词 '+origin+'/strategy-prompt 和公开接口说明 '+origin+'/training-api。',
-      tasks[task][1],
+      inPolarLibrary && polarLibraryTasks[task]?polarAssets+' '+taskText(task)[1]:taskText(task)[1],
       modelVersionInstruction,
       '涉及已有策略但无法确定文件时，请列出可读的策略名称让我选择。'
     ].join('\n'));
@@ -212,7 +224,8 @@ export function initAiWorkflow(api,{getUser,onConnections}) {
     catch(e){$('aiFeedback').textContent=e.message;}
     finally{await refresh();}
   };
-  $('copyAiPrompt').onclick=()=>openPromptTask(root.closest('#setupAccess')?document.getElementById('setupIntent').value:'');
+  $('copyAiPrompt').onclick=()=>openPromptTask(root.closest('#setupAccess')?document.getElementById('setupIntent').value:'',
+    polarLibraryOpen()?'polar':'');
   $('refreshTools').onclick=refresh;
   return {reset,refresh,refreshConnections};
 }

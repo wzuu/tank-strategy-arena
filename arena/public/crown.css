@@ -301,3 +301,20 @@ body{width:100%;height:auto;min-height:100vh;overflow-x:hidden;overflow-y:auto}
 .setup-link,.setup-prompt button{color:#efe3bf;background:#18353f;border:1px solid #9b8053;padding:.4em .8em;cursor:pointer}.setup-link{position:relative;z-index:1;margin:.35rem auto}.setup-prompt{display:flex;gap:.4em;flex-wrap:wrap}.setup-prompt button:first-child{background:#d9c391;color:#142d33;font-weight:700}
 
 .board,.record-wrap{scrollbar-width:thin;scrollbar-color:#718782 #102931}
+@media(min-width:960px) and (max-width:1450px){
+  .command-nav{gap:clamp(8px,1.1vw,18px);padding-inline:clamp(12px,1.65vw,22px)}
+  .command-nav nav{margin-left:auto}.command-nav nav a{width:auto;padding-inline:clamp(7px,.9vw,13px);white-space:nowrap}
+  .nav-engraving{min-width:0}
+}
+@media(min-width:960px) and (max-width:1250px){
+  .command-nav .brand-tagline{display:none}.titlemark{white-space:nowrap}
+}
+@media(min-width:960px) and (max-width:1450px){
+  .titlemark{display:grid;grid-template-columns:auto auto;align-items:center;column-gap:8px;row-gap:3px}
+  .titlemark .crest{grid-row:span 2}.titlemark #brandName{align-self:end}
+  .command-nav .brand-tagline{display:block;grid-column:2;align-self:start;margin:0;padding:0;border:0;letter-spacing:0;font-size:10px;line-height:1.2}
+}
+@media(min-width:960px) and (max-width:1120px){
+  .command-nav{gap:8px}.command-nav nav a{font-size:15px;letter-spacing:1px;padding-inline:7px}
+  .command-nav nav svg{width:19px;height:19px}.command-nav .play-tab{width:154px}.command-nav .nav-profile{margin-inline-start:18px}
+}

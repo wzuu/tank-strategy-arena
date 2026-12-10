@@ -9,6 +9,8 @@ import {join} from 'node:path';
 import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 import {migrate} from '../src/migrate.mjs';
+import {editPolarCollection} from '../src/polar-garage.mjs';
+import {seedAndUpgradePolarGarage} from './polar-upgrade-fixture.mjs';
 import {stopLocalDatabase} from '../src/stop-local-database.mjs';
 import {EXAMPLE} from '../src/strategy-spec.mjs';
 import {createPolarMatch,failPolarMatch,getPolarAccount,getPolarHistory,getPolarMatch,leasePolarMatch,polarAwards,purchasePolarItem,
@@ -42,18 +44,16 @@ test('polar wallets, offline matching, versioned snapshots, six-seat privacy and
     await postgres.initialise();
     await postgres.start();started=true;
     admin=connect('postgres');
-    await migrate(admin);await migrate(admin);
+    await seedAndUpgradePolarGarage(admin,migrate);await migrate(admin);
     await admin.query(`CREATE ROLE arena_api LOGIN PASSWORD '${password}'; CREATE ROLE arena_worker LOGIN PASSWORD '${password}'`);
     await admin.query(await readFile(new URL('../src/roles.sql',import.meta.url),'utf8'));
     api=connect('arena_api');worker=connect('arena_worker');
     async function newPlayer(label){
-      const user=randomUUID(),tankId=randomUUID(),fileId=randomUUID(),revision=randomUUID();
+      const user=randomUUID();
       await admin.query('INSERT INTO profiles(id,nickname,subject) VALUES($1,$2,$3)',[user,label,user]);
-      await admin.query('INSERT INTO tanks(id,owner_id,name) VALUES($1,$2,$3)',[tankId,user,label]);
-      await admin.query("INSERT INTO strategy_files(id,owner_id,name,style) VALUES($1,$2,$3,'均衡型')",[fileId,user,label]);
-      await admin.query('INSERT INTO file_revisions(id,file_id,name,digest,strategy) VALUES($1,$2,$3,$4,$5)',[revision,fileId,label,'seed',EXAMPLE]);
-      await admin.query('UPDATE strategy_files SET revision_id=$2 WHERE id=$1',[fileId,revision]);
-      return {user,tankId,fileId,pageId:1};
+      const file=await editPolarCollection(api,user,'files',null,'POST',{name:label,source:JSON.stringify(EXAMPLE)});
+      const tank=await editPolarCollection(api,user,'tanks',null,'POST',{name:label,fileId:file.id});
+      return {user,tankId:tank.id,strategyId:file.id,pageId:1};
     }
     const a=await newPlayer('甲'),b=await newPlayer('乙');
     const account=(await Promise.all([getPolarAccount(api,a.user),getPolarAccount(api,a.user)]))[0];
@@ -67,11 +67,15 @@ test('polar wallets, offline matching, versioned snapshots, six-seat privacy and
     const firstId=randomUUID(),secondId=randomUUID();
     const [first,other]=await Promise.all([createPolarMatch(api,a.user,{requestId:firstId}),createPolarMatch(api,b.user,{requestId:secondId})]);
     assert.equal(first.id,other.id);
+    await editPolarCollection(api,a.user,'tanks',a.tankId,'PATCH',{name:'甲升级'});
+    const newer=await editPolarCollection(api,a.user,'files',a.strategyId,'PATCH',{source:JSON.stringify(EXAMPLE),versionName:'改版一'});
     const job=await leasePolarMatch(worker);
     assert.equal(job.participants.length,6);
     assert.equal(new Set(job.participants.map(p=>p.name)).size,6);
     const aSlot=job.participants.findIndex(p=>p.userId===a.user), bSlot=job.participants.findIndex(p=>p.userId===b.user);
     assert.equal(job.participants[aSlot].talents.fire1,1);
+    assert.equal(job.participants[aSlot].name,'甲');
+    assert.notEqual(job.participants[aSlot].strategyVersion,newer.revision);
     await savePolarPage(api,a.user,2,{version:2,nodes:{body1:1}});
     const result={durationTicks:7200,standings:job.participants.map(({slot})=>({slot,score:0,place:slot<2?1:slot+1})),
       frames:[{tick:60}],events:[],decisions:job.participants.map(p=>[{privateFor:p.slot}])};
@@ -124,10 +128,9 @@ test('polar wallets, offline matching, versioned snapshots, six-seat privacy and
     const purchase={kind:'skin',skinId:'aurora',requestId:randomUUID()};
     const buys=await Promise.all([purchasePolarItem(api,a.user,purchase),purchasePolarItem(api,a.user,purchase)]);
     assert.equal(buys[1].coins,93700);
-    await savePolarConfig(api,a.user,{...a,skinId:'aurora'});
-    const tank2=randomUUID();
-    await admin.query("INSERT INTO tanks(id,owner_id,name) VALUES($1,$2,'丙')",[tank2,a.user]);
-    await savePolarConfig(api,a.user,{...a,tankId:tank2});
+    await editPolarCollection(api,a.user,'tanks',a.tankId,'PATCH',{skin:'aurora'});
+    const tank2=await editPolarCollection(api,a.user,'tanks',null,'POST',{name:'丙',fileId:a.strategyId});
+    await savePolarConfig(api,a.user,{tankId:tank2.id,pageId:1});
     assert.equal((await savePolarConfig(api,a.user,a)).skinId,'aurora');
     const duplicate=await Promise.all([1,2].map(()=>purchasePolarItem(api,a.user,{kind:'page',pageId:4,requestId:randomUUID()})));
     assert.ok(duplicate.every(p=>p.pages.length===4&&p.coins===93700-8888));
@@ -163,7 +166,7 @@ test('polar wallets, offline matching, versioned snapshots, six-seat privacy and
     assert.equal(wide.participants.filter(p=>p.userId).length,2);
     assert.equal(wide.participants[1].userId,b.user);
     await admin.query("UPDATE polar_matches SET status='invalid' WHERE id=$1",[wide.id]);
-    await admin.query('UPDATE strategy_files SET deleted=true WHERE id=$1',[a.fileId]);
+    await admin.query('UPDATE polar_files SET deleted=true WHERE id=$1',[a.strategyId]);
     assert.equal((await getPolarAccount(api,a.user)).config.valid,false);
     await assert.rejects(createPolarMatch(api,a.user,{requestId:randomUUID()}),{status:409});
     assert.deepEqual((await getPolarMatch(api,a.user,first.id)).decisions,[{privateFor:aSlot}]);

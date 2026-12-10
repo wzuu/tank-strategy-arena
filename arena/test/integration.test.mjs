@@ -473,6 +473,9 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         await browserTest.test('desktop polar talent tree, shop previews and mobile guard',async()=>{
           await (await import('./polar-browser.mjs')).testPolarDesktop(browser,origin,a);
         });
+        await browserTest.test('desktop polar vehicle and strategy libraries stay isolated from ranked',async()=>{
+          await (await import('./polar-collection-browser.mjs')).testPolarCollectionBrowser(browser,origin,postgres);
+        });
         await (await import('./replay-effects-browser.mjs')).testReplayEffectsBrowser(browser,origin);
         await (await import('./replay-audio-browser.mjs')).testReplayAudioBrowser(browser,origin);
         await (await import('./ranked-read-recovery-browser.mjs')).testRankedReadRecovery(browser,origin,a);

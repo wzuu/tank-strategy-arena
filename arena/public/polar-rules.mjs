@@ -88,6 +88,14 @@ export function levelForXp(xp){
   while(level<30 && xp>=xpForLevel(level+1))level++;
   return level;
 }
+export const polarExample={version:'polar-v1',rules:[
+  {when:[{field:'enemyResourceScore',target:'leader',op:'gte',value:28}],
+    do:{move:'contest',aim:'enemy',aimTarget:'leader',shoot:'safe'}},
+  {when:[{field:'reserveWeapon',op:'eq',value:'laser'},{field:'enemyVisible',op:'eq',value:true}],
+    do:{move:'hold',shoot:'safe',switchWeapon:true}},
+  {when:[{field:'objectiveActive',op:'eq',value:true}],do:{move:'capture',shoot:'safe'}}
+],fallback:{move:'collect',shoot:'safe'}};
+
 export const POLAR_SKINS=[
   ['white-patrol','白夜巡哨','雪白窄炮塔、橙色识别带，暖白弹芯','#eee9dc','#fff2cd'],
   ['aurora','极光织幕','墨绿弧甲、青紫灯槽，青色短弹尾','#245353','#6bf0ec'],

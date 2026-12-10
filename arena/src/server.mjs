@@ -33,7 +33,7 @@ import {ENGINE_VERSION} from '../public/generated/release.mjs';
 import {ACTIVE_SEASON as SEASON,RANKED_MODE,RANKED_ROUNDS,INITIAL_POINTS} from './ranking-mode.mjs';
 
 const assets = new Map([
-  ['/polar','index.html'], ...['polar-ui.mjs','polar-replay.mjs','polar.css','polar-rules.mjs','generated/validate-polar.mjs','generated/validate-polar-schema.mjs'].map(name=>['/'+name,name]),
+  ['/polar','index.html'],['/talents','index.html'],['/shop','index.html'], ...['polar-ui.mjs','polar-replay.mjs','polar.css','polar-rules.mjs','generated/validate-polar.mjs','generated/validate-polar-schema.mjs'].map(name=>['/'+name,name]),
   ...['/','/workbench','/tanks','/account','/modes','/setup','/simulation','/battle','/leaderboard','/history'].map(path=>[path,'index.html']),
   ...['room-tabs.mjs','account.mjs','crown.mjs','crown-view.mjs','setup.mjs','crown.css','library.mjs','skins.mjs','skin-picker.mjs','strategy-label.mjs','art-dawn.webp','art-frost.webp','art-forge.webp'].map(name=>['/'+name,name]),
   ['/style.css','style.css'],['/strategy-style.css','strategy-style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],['/trio-score.mjs','trio-score.mjs'],['/match-view.mjs','match-view.mjs'],
@@ -107,7 +107,7 @@ function secureHeaders(res) {
   res.setHeader('Cross-Origin-Resource-Policy','same-origin');
   if (!config.dev) res.setHeader('Strict-Transport-Security','max-age=31536000');
 }
-const publicAiPrompt=AI_PROMPT+'\n\n玩家要求参加正式排位时，按 /training-api 的排位说明使用当前出战坦克参赛，并报告比赛结果。极地大乱斗使用独立六人规则，先读 /api/polar/rules 的 schema、天赋表及示例。正式大乱斗由玩家在电脑端手动发起。AI 只能试跑、复盘和按授权修改指定天赋页，具体接口见 /training-api。';
+const publicAiPrompt=AI_PROMPT+'\n\n玩家要求参加正式排位时，按 /training-api 的排位说明使用当前出战坦克参赛，并报告比赛结果。极地大乱斗使用自己的坦克与策略目录。处理六人委托时先读 /api/polar/rules 的 schema、天赋表和 example。用 /api/v1/account/polar/collection/files 读取或保存大乱斗策略，用 /api/v1/account/polar/collection/tanks 管理专用坦克并以 fileId 绑定同目录的策略。选择资源前先在目标目录确认 ID。玩家在电脑端手动发起正式大乱斗；AI 按委托管理资产、修改指定天赋页、试跑和复盘。权限及请求示例见 /training-api。';
 
 async function route(req,res) {
   secureHeaders(res);
@@ -136,7 +136,7 @@ async function route(req,res) {
   if(method==='GET' && path==='/api/polar/rules')return json(res,{...polarRules,schema:polarSchema,example:polarExample});
   if(method==='GET' && path==='/strategy-prompt'){
     res.setHeader('Content-Type','text/plain; charset=utf-8');res.setHeader('Cache-Control','no-cache');
-    return res.end('提示词修订 '+digest(publicAiPrompt).slice(0,12)+' · 当前三人排位 · 可接受 '+COMPATIBLE_RULE_VERSIONS.join('、')+'。以下 JSON 输出要求适用于策略文件的 source。使用工具后向玩家报告文件名、改动和依据。默认选择最近的存活敌方。生成或修改具名策略文件前，按打法选择进攻型、防守型或均衡型。用本人对局的 strategyRef.fileId 与 revisionId 定位文件，引用回放局次与时间说明修改依据。既有策略的实战效果需由对局确认。\n\n'+publicAiPrompt+'\n当前规则 '+config.publicOrigin.origin+'/api/rules。每次生成或优化前重新读取本页。仅在玩家委托下修改指定文件，参考风格、实际参赛版本和本人回放；缺少实战时如实说明。');
+    return res.end('提示词修订 '+digest(publicAiPrompt).slice(0,12)+' · 三人排位支持 '+COMPATIBLE_RULE_VERSIONS.join('、')+'。以下 JSON 输出要求适用于策略文件的 source。使用工具后向玩家报告文件名、改动和依据。默认选择最近的存活敌方。生成或修改具名策略文件前，按打法选择进攻型、防守型或均衡型。用本人对局的 strategyRef.fileId 与 revisionId 定位文件，引用回放局次与时间说明修改依据。既有策略的实战效果需由对局确认。\n\n'+publicAiPrompt+'\n当前规则 '+config.publicOrigin.origin+'/api/rules。每次生成或优化前重新读取本页。仅在玩家委托下修改指定文件，参考风格、实际参赛版本和本人回放；缺少实战时如实说明。');
   }
   if(method==='POST' && ['/api/challenges','/api/queue'].includes(path) && req.headers.authorization)
     throw new HttpError(403,'AI 请使用 POST /api/v1/account/challenges 发起正式排位。');
@@ -518,7 +518,7 @@ export const server=createServer({requestTimeout:12000,headersTimeout:8000},(req
   route(req,res).catch(error=>{
     if (res.headersSent) return res.destroy();
     if(error.code==='23505'){
-      const conflict={profiles_nickname_unique:'昵称已被使用。',tanks_live_name_unique:'坦克名称已被使用。',tanks_reserved_name:'该名称为系统坦克保留。'}[error.constraint];
+      const conflict={profiles_nickname_unique:'昵称已被使用。',tanks_live_name_unique:'坦克名称已被使用。',polar_tank_names:'大乱斗坦克名称已被使用。',tanks_reserved_name:'该名称为系统坦克保留。'}[error.constraint];
       if(conflict)return json(res,{error:conflict},409);
     }
     if (error instanceof HttpError) return json(res,{error:error.message,...(error.status===401?{code:'unauthorized',settings:'/workbench'}:{}),...error.details},error.status);

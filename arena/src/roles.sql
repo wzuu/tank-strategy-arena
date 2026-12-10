@@ -96,3 +96,7 @@ GRANT SELECT,INSERT ON polar_matches TO arena_api;
 GRANT SELECT,INSERT,UPDATE(offline_seen) ON polar_entries TO arena_api;
 GRANT SELECT,UPDATE(status,attempts,lease_token,lease_until,completed_at,replay,standings) ON polar_matches TO arena_worker;
 GRANT SELECT,UPDATE(place,score,solo_win,coin_units,xp_units,decisions) ON polar_entries TO arena_worker;
+GRANT SELECT,INSERT,UPDATE(name,style,revision_id,deleted,modified_at,editor_kind,editor_model) ON polar_files TO arena_api;
+GRANT SELECT,INSERT ON polar_file_revisions TO arena_api;
+GRANT SELECT,INSERT,UPDATE(name,skin,file_id,archived) ON polar_tanks TO arena_api;
+GRANT UPDATE(garage_tank_id) ON polar_accounts TO arena_api;

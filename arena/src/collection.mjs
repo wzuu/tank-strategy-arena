@@ -24,37 +24,45 @@ function targetDescription(strategy){
   const explicit=options.filter(t=>targets.has(t)).map(t=>targetNames[t]??'另一方 '+t.slice(-1));
   return explicit.length?'指定目标：'+explicit.join('、')+'；其余默认最近存活敌方':'默认选择最近的存活敌方';
 }
-const filesQuery=`SELECT f.id,f.name,f.style,f.modified_at,f.editor_kind,f.editor_model,r.name AS version_name,r.digest,r.id AS revision,r.strategy,r.created_at
- FROM strategy_files f JOIN file_revisions r ON r.id=f.revision_id WHERE f.owner_id=$1 AND NOT f.deleted`;
+const rankedTables={files:'strategy_files',revisions:'file_revisions',tanks:'tanks'};
+const polarTables={files:'polar_files',revisions:'polar_file_revisions',tanks:'polar_tanks'};
+const filesQuery=tables=>`SELECT f.id,f.name,f.style,f.modified_at,f.editor_kind,f.editor_model,r.name AS version_name,r.digest,r.id AS revision,r.strategy,r.created_at
+ FROM ${tables.files} f JOIN ${tables.revisions} r ON r.id=f.revision_id WHERE f.owner_id=$1 AND NOT f.deleted`;
 export async function giveStarterFiles(client,user){
   for(const {name,style,source} of starterFiles){
     await editInTransaction(client,user,'files',null,'POST',{name,style,source},{kind:'system'});
   }
 }
+export async function listLibraryFiles(db,user,polar=false) {
+  const {rows:files}=await db.query(filesQuery(polar?polarTables:rankedTables)+' ORDER BY f.modified_at DESC,f.id',[user]);
+  return files.map(f=>{
+    let reason=null;
+    try{strategyData(JSON.stringify(f.strategy),{allowPolar:polar});}catch(error){reason=error.message;}
+    return {...f,description:starterFiles.find(s=>s.digest===f.digest)?.description??describe(f.strategy),compatible:!reason,reason,
+      targeting:targetDescription(f.strategy)};
+  });
+}
+
 export async function collection(db,user) {
-  const {rows:files}=await db.query(filesQuery+' ORDER BY f.modified_at DESC,f.id',[user]);
+  const files=await listLibraryFiles(db,user);
   const {rows:tanks}=await db.query(`SELECT t.id,t.name,t.skin,t.file_id,f.name AS file_name,
     t.id=p.ranked_tank_id AS ranked FROM tanks t JOIN profiles p ON p.id=t.owner_id
     LEFT JOIN strategy_files f ON f.id=t.file_id WHERE t.owner_id=$1 AND NOT t.archived ORDER BY t.created_at,t.id`,[user]);
-  return {files:files.map(f=>{
-    let reason=null;
-    try{strategyData(JSON.stringify(f.strategy),{allowPolar:true});}catch(error){reason=error.message;}
-    return {...f,description:starterFiles.find(s=>s.digest===f.digest)?.description??describe(f.strategy),compatible:!reason,reason,
-      targeting:targetDescription(f.strategy)};
-  }),tanks};
+  return {files,tanks};
 }
-async function fileRow(client,user,id) {
+async function fileRow(client,user,id,tables=rankedTables) {
   if(!uuid(id))throw new HttpError(404,'找不到策略文件。');
-  const {rows:[f]}=await client.query(filesQuery+' AND f.id=$2',[user,id]);
+  const {rows:[f]}=await client.query(filesQuery(tables)+' AND f.id=$2',[user,id]);
   if (!f) throw new HttpError(404,'找不到策略文件。');
   return f;
 }
-export async function revisions(db,user,id) {
-  await fileRow(db,user,id);
-  return (await db.query('SELECT id,name,strategy,digest,created_at FROM file_revisions WHERE file_id=$1 ORDER BY created_at DESC,id',[id])).rows;
+export async function revisions(db,user,id,polar=false) {
+  const tables=polar?polarTables:rankedTables;
+  await fileRow(db,user,id,tables);
+  return (await db.query(`SELECT id,name,strategy,digest,created_at FROM ${tables.revisions} WHERE file_id=$1 ORDER BY created_at DESC,id`,[id])).rows;
 }
 async function applyFile(client,tank,f) {
-  if(f.strategy.version==='polar-v1')throw new HttpError(422,'请在电脑版极地大乱斗的出战配置中选择六人策略。');
+  if(f.strategy.version==='polar-v1')throw new HttpError(422,'请在大乱斗坦克管理中绑定六人策略。');
   const version=await saveVersion(client,tank,strategyData(JSON.stringify(f.strategy)));
   await client.query('UPDATE tanks SET file_id=$2,active_strategy_id=$3,managed=true WHERE id=$1',[tank,f.id,version.id]);
   return version.id;
@@ -66,20 +74,20 @@ export async function editCollection(db,user,kind,id,method,body,editor) {
   });
 }
 // Writers hold the collection lock while choosing and assigning the next free name.
-async function requireFileSpace(client,user){
-  const {rows:[count]}=await client.query('SELECT count(*)::int AS n FROM strategy_files WHERE owner_id=$1 AND NOT deleted',[user]);
+async function requireFileSpace(client,user,tables=rankedTables){
+  const {rows:[count]}=await client.query(`SELECT count(*)::int AS n FROM ${tables.files} WHERE owner_id=$1 AND NOT deleted`,[user]);
   if(count.n>=MAX_STRATEGIES)throw new HttpError(409,'每个账号最多保存 '+MAX_STRATEGIES+' 个策略。');
 }
-async function nextStrategyName(client,user){
+async function nextStrategyName(client,user,tables=rankedTables){
   const {rows:[available]}=await client.query(`SELECT '策略'||n AS name FROM generate_series(1,$2::int) AS n
-    WHERE NOT EXISTS(SELECT FROM strategy_files WHERE owner_id=$1 AND NOT deleted AND name='策略'||n)
+    WHERE NOT EXISTS(SELECT FROM ${tables.files} WHERE owner_id=$1 AND NOT deleted AND name='策略'||n)
     ORDER BY n LIMIT 1`,[user,MAX_STRATEGIES]);
   return available.name;
 }
 function fieldError(field,message){
   return new HttpError(422,message,{code:'invalid_field',field,rule:message});
 }
-export function validateFileFields(body,requireSource=false){
+export function validateFileFields(body,requireSource=false,allowPolar=true){
   for(const key of ['name','versionName']){
     if(body[key]===undefined)continue;
     try{displayName(body[key]);}catch(error){throw fieldError(key,error.message);}
@@ -87,7 +95,7 @@ export function validateFileFields(body,requireSource=false){
   if(body.versionName!==undefined && !/[\p{Script=Han}]/u.test(body.versionName))throw fieldError('versionName','策略版本名须包含中文以体现打法。');
   if(body.style!==undefined && !styles.includes(body.style))throw fieldError('style','策略类型应为进攻型、防守型或均衡型。');
   if(requireSource||body.source!==undefined){
-    try{return strategyData(body.source,{allowPolar:true});}catch(error){if(error instanceof HttpError)error.details={field:'source',code:'invalid_field',rule:error.message};throw error;}
+    try{return strategyData(body.source,{allowPolar});}catch(error){if(error instanceof HttpError)error.details={field:'source',code:'invalid_field',rule:error.message};throw error;}
   }
 }
 export function aiEditor(body){
@@ -129,31 +137,35 @@ export async function editInTransaction(client,user,kind,id,method,body,editor={
     await client.query('UPDATE legacy_strategy_imports SET file_id=$2 WHERE id=$1',[a.id,f.id]);
     return f;
   }
-  const old=id?await fileRow(client,user,id):null;
+  return editLibraryFile(client,user,id,method,body,editor);
+}
+export async function editLibraryFile(client,user,id,method,body,editor={kind:'player'},polar=false){
+  const tables=polar?polarTables:rankedTables;
+  const old=id?await fileRow(client,user,id,tables):null;
   if(method==='DELETE'){
-    const {rows}=await client.query('SELECT name FROM tanks WHERE file_id=$1 AND NOT archived ORDER BY name,id',[id]);
+    const {rows}=await client.query(`SELECT name FROM ${tables.tanks} WHERE file_id=$1 AND NOT archived ORDER BY name,id`,[id]);
     if(rows.length) throw new HttpError(409,'无法删除 '+old.name+'，正在使用的坦克：'+rows.map(t=>t.name).join('、'));
-    await client.query('UPDATE strategy_files SET deleted=true WHERE id=$1',[id]);
-    await client.query('DELETE FROM strategy_drafts WHERE user_id=$1 AND id=$2',[user,id]);
+    await client.query(`UPDATE ${tables.files} SET deleted=true WHERE id=$1`,[id]);
+    if(!polar)await client.query('DELETE FROM strategy_drafts WHERE user_id=$1 AND id=$2',[user,id]);
     return {id};
   }
-  const data=validateFileFields(body,!old);
+  const data=validateFileFields(body,!old,polar);
   const parsed=data?JSON.parse(data.strategy):old.strategy;
-  if(!id)await requireFileSpace(client,user);
-  const name=displayName(body.name??old?.name??await nextStrategyName(client,user));
+  if(!id)await requireFileSpace(client,user,tables);
+  const name=displayName(body.name??old?.name??await nextStrategyName(client,user,tables));
   const style=body.style??old?.style??'均衡型';
   if(!styles.includes(style))throw new HttpError(422,'策略类型应为进攻型、防守型或均衡型。');
   if(!id){
-    id=(await client.query('INSERT INTO strategy_files(owner_id,name,style) VALUES($1,$2,$3) RETURNING id',[user,name,style])).rows[0].id;
+    id=(await client.query(`INSERT INTO ${tables.files}(owner_id,name,style) VALUES($1,$2,$3) RETURNING id`,[user,name,style])).rows[0].id;
   }
   let revision=old?.revision;
   if(!old || body.source!==undefined) {
     const versionName=displayName(body.versionName??(/[\p{Script=Han}]/u.test(name)?name:describe(parsed)));
     if(!/[\p{Script=Han}]/u.test(versionName))throw new HttpError(422,'请给策略版本起一个体现打法的中文名称。');
-    if(old?.digest!==data.hash||old.version_name!==versionName)revision=(await client.query('INSERT INTO file_revisions(file_id,name,strategy,digest) VALUES($1,$2,$3,$4) RETURNING id',[id,versionName,data.strategy,data.hash])).rows[0].id;
+    if(old?.digest!==data.hash||old.version_name!==versionName)revision=(await client.query(`INSERT INTO ${tables.revisions}(file_id,name,strategy,digest) VALUES($1,$2,$3,$4) RETURNING id`,[id,versionName,data.strategy,data.hash])).rows[0].id;
   }
-  await client.query('UPDATE strategy_files SET name=$2,style=$3,revision_id=$4,modified_at=CASE WHEN $5 THEN clock_timestamp() ELSE modified_at END,editor_kind=$6,editor_model=$7 WHERE id=$1',[id,name,style,revision,Boolean(old),editor.kind,editor.model??null]);
-  if(revision!==old?.revision){
+  await client.query(`UPDATE ${tables.files} SET name=$2,style=$3,revision_id=$4,modified_at=CASE WHEN $5 THEN clock_timestamp() ELSE modified_at END,editor_kind=$6,editor_model=$7 WHERE id=$1`,[id,name,style,revision,Boolean(old),editor.kind,editor.model??null]);
+  if(!polar && revision!==old?.revision){
     const {rows}=await client.query('SELECT id FROM tanks WHERE file_id=$1 AND NOT archived ORDER BY id',[id]);
     for(const tank of rows)await applyFile(client,tank.id,{id,strategy:parsed});
   }

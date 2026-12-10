@@ -24,10 +24,10 @@ export function paintPolarPreview(canvas,id){
   ctx.save();ctx.translate(153,30);ctx.rotate(-.25);
   const tail=ctx.createLinearGradient(-32,0,2,0);tail.addColorStop(0,'transparent');tail.addColorStop(1,paint.bullet);
   ctx.fillStyle=tail;ctx.fillRect(-32,-2,32,4);ctx.fillStyle=paint.bullet;ctx.beginPath();
-  if(paint.style.shot==='diamond'){ctx.moveTo(8,0);ctx.lineTo(0,4);ctx.lineTo(-8,0);ctx.lineTo(0,-4);ctx.closePath();}
+  if(paint.style?.shot==='diamond'){ctx.moveTo(8,0);ctx.lineTo(0,4);ctx.lineTo(-8,0);ctx.lineTo(0,-4);ctx.closePath();}
   else ctx.arc(0,0,4,0,2*Math.PI);
-  ctx.fill();if(paint.style.shot==='ring'){ctx.strokeStyle=paint.bullet;ctx.beginPath();ctx.arc(0,0,7,0,2*Math.PI);ctx.stroke();}
-  if(paint.style.shot==='star'){ctx.fillRect(-9,-1,18,2);ctx.fillRect(-1,-7,2,14);}ctx.restore();
+  ctx.fill();if(paint.style?.shot==='ring'){ctx.strokeStyle=paint.bullet;ctx.beginPath();ctx.arc(0,0,7,0,2*Math.PI);ctx.stroke();}
+  if(paint.style?.shot==='star'){ctx.fillRect(-9,-1,18,2);ctx.fillRect(-1,-7,2,14);}ctx.restore();
 }
 
 function el(tag,label){const n=document.createElement(tag);if(label!==undefined)n.textContent=label;return n;}

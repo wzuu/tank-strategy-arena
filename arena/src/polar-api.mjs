@@ -1,9 +1,12 @@
 import {HttpError,uuid} from './validation.mjs';
+import {polarCollectionApi,polarCollectionPath} from './polar-garage.mjs';
 import {getPolarAccount,savePolarPage,savePolarConfig,purchasePolarItem,createPolarMatch,
   getPolarMatch,getPolarHistory,hasPolarOffline,readPolarOffline} from './polar-store.mjs';
 
 export function polarToolScope(tail,method){
   if(method==='POST' && tail==='/polar/matches')throw new HttpError(403,'正式大乱斗仅可由玩家在电脑端手动发起。');
+  const collection=tail.startsWith('/polar/') && polarCollectionPath.exec(tail.slice('/polar/'.length));
+  if(collection)return collection[1]==='tanks'?'tanks':method==='GET'?'strategy_read':'strategies';
   if(method==='GET' && tail==='/polar/state')return 'polar';
   if(method==='PATCH' && /^\/polar\/pages\/[^/]+$/.test(tail))return 'polar';
   if(method==='POST' && tail==='/polar/training')return 'simulate';
@@ -19,6 +22,8 @@ export async function polarApi({db,user,tool,path,req,params,readBody,throttle})
   const method=req.method;
   if(!tool && req.headers.authorization)throw new HttpError(403,'AI 请使用获授权的账号接口。');
   if(!tool && mobileClient(req.headers))throw new HttpError(403,'极地大乱斗目前仅开放电脑版。');
+  const collection=polarCollectionPath.exec(path);
+  if(collection)return polarCollectionApi({db,user,tool,req,readBody,throttle},collection);
   if(method==='GET'){
     if(path==='offline' && !tool)return hasPolarOffline(db,user);
     if(path==='state')return getPolarAccount(db,user);

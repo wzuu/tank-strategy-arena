@@ -42,10 +42,4 @@ for(const {properties} of conditions){
   if(field==='ownCaptureMs'||field==='enemyCaptureMs')properties.value.maximum=30000;
   if(properties.value.maximum===90000)properties.value.maximum=240000;
 }
-export const polarExample={version:'polar-v1',rules:[
-  {when:[{field:'enemyResourceScore',target:'leader',op:'gte',value:28}],
-    do:{move:'contest',aim:'enemy',aimTarget:'leader',shoot:'safe'}},
-  {when:[{field:'reserveWeapon',op:'eq',value:'laser'},{field:'enemyVisible',op:'eq',value:true}],
-    do:{move:'hold',shoot:'safe',switchWeapon:true}},
-  {when:[{field:'objectiveActive',op:'eq',value:true}],do:{move:'capture',shoot:'safe'}}
-],fallback:{move:'collect',shoot:'safe'}};
+export {polarExample} from '../public/polar-rules.mjs';

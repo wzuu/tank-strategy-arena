@@ -25,6 +25,10 @@ export async function migrate(db) {
       await client.query(await readFile(new URL('030.sql',import.meta.url),'utf8'));
       await client.query('INSERT INTO arena_migrations VALUES(30)');
     }
+    if(!applied.has(34)){
+      await client.query(await readFile(new URL('034.sql',import.meta.url),'utf8'));
+      await client.query('INSERT INTO arena_migrations VALUES(34)');
+    }
   });
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

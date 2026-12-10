@@ -4,7 +4,7 @@ export const markup=`
     <button class="play-tab" id="launch"><i class="play-insignia"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#sigil-play"/><path class="return-symbol" d="M20 12H4m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></i><b>开始游戏</b><i class="tab-notch"></i></button>
     <a class="titlemark" href="/" aria-labelledby="brandName" aria-describedby="brandTagline"><svg class="crest" aria-hidden="true"><use href="#sigil-falcon"/></svg><span id="brandName">坦克策略竞技场</span><small id="brandTagline" class="brand-tagline">AI策略对战，哪个AI才是最强王者</small></a>
     <div class="nav-engraving" aria-hidden="true"><i></i></div>
-    <nav aria-label="主导航"><a href="/workbench" data-nav="strategy"><svg aria-hidden="true"><use href="#sigil-crown-strategy"/></svg>策略</a><a href="/tanks" data-nav="tanks"><svg aria-hidden="true"><use href="#sigil-garage"/></svg>坦克</a><a href="/history" data-nav="history"><svg aria-hidden="true"><use href="#sigil-history"/></svg>战绩</a><span class="nav-profile"><button id="profileButton" type="button" aria-label="账号设置"></button><span id="profileName" aria-hidden="true"></span></span></nav>
+    <nav aria-label="主导航"><a href="/workbench" data-nav="strategy"><svg aria-hidden="true"><use href="#sigil-crown-strategy"/></svg>策略</a><a href="/tanks" data-nav="tanks"><svg aria-hidden="true"><use href="#sigil-garage"/></svg>坦克</a><a href="/talents" data-nav="talents" data-polar-nav><svg aria-hidden="true"><use href="#sigil-talents"/></svg>天赋</a><a href="/shop" data-nav="shop" data-polar-nav><svg aria-hidden="true"><use href="#sigil-shop"/></svg>商城</a><a href="/history" data-nav="history"><svg aria-hidden="true"><use href="#sigil-history"/></svg>战绩</a><span class="nav-profile"><button id="profileButton" type="button" aria-label="账号设置"></button><span id="profileName" aria-hidden="true"></span></span></nav>
   </header>
   <main class="workspace">
     <aside class="loadout frame">
@@ -157,6 +157,8 @@ const bank=`<defs>
 </symbol>
 <symbol id="sigil-crown-strategy" viewBox="0 0 32 32"><path d="M4 25 10 7l11 5 7-5-6 18-10-5zM10 7l2 13m9-8 1 13"/></symbol>
 <symbol id="sigil-garage" viewBox="0 0 32 32"><path d="m4 20 5-5h12l7 5-3 5H7l-4-4zM10 15l2-6h7l3 5m-2-2 9-3M8 21h15"/></symbol>
+<symbol id="sigil-talents" viewBox="0 0 32 32"><path d="m16 3 4 5-4 4-4-4zm0 9v6M6 21v-5h20v5m-24 4 4-4 4 4-4 4zm20 0 4-4 4 4-4 4z"/></symbol>
+<symbol id="sigil-shop" viewBox="0 0 32 32"><path d="m4 13 3-8h18l3 8m-24 0c0 4 6 5 8 0 2 5 6 5 8 0 2 5 8 4 8 0M6 17v10h20V17M13 27v-7h6v7"/></symbol>
 <symbol id="sigil-history" viewBox="0 0 32 32"><path d="M6 12a11 11 0 1 1-1 9m0-15v7h7m4-6v9l6 3"/></symbol>
 <symbol id="sigil-play" viewBox="0 0 22 22"><path d="m6 3 13 8L6 19z" fill="currentColor" stroke="none"/></symbol>
 <symbol id="sigil-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>

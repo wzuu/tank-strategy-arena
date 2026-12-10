@@ -11,7 +11,7 @@ import {EXAMPLE} from './generated/strategy-spec.mjs';
 import {viewerOrder,trioResult,displayScore} from './trio-score.mjs';
 import {initScoreboard,clockTime,lockedVersion,recordButton,recordReport,rankedLabel,rankingChange,roundLines} from './match-view.mjs';
 import {copyConnectionPrompt,initAiWorkflow,openPromptTask} from './ai-workflow.mjs';
-import {polarDesktop} from './polar-ui.mjs';
+import {polarDesktop,isPolarRoute} from './polar-ui.mjs';
 import {initHistoryStats} from './history-stats.mjs';
 import {createReplayTimeline,replayEffectLabel} from './replay-effects.mjs';
 import {createReplayAudio} from './replay-audio.mjs';
@@ -645,7 +645,7 @@ async function initAccount() {
   }
   if(user)text('accountFeedback','');
   if (user) {
-    if(route==='/polar')void polar.open();
+    if(isPolarRoute(route))void polar.open();
     if(route==='/')void polar.offline();
     if(route==='/history')void polar.refreshOverview();
     if(route==='/setup')openSetup();
@@ -684,7 +684,7 @@ const director=liveBattle({audio:replayAudio,next:playBatchRound,finished:()=>{i
 function dismissed(match){return Boolean(match?.id && readStored('dismissed')===match.id);}
 const pages=new Map([
   ['/',{id:'arenaPage',host:'arenaPlayer'}],
-  ['/polar',{id:'polarPage'}],['/setup',{id:'setupPage'}],['/simulation',{id:'simulationPage',host:'simulationPlayer'}],['/modes',{id:'modesPage'}],['/tanks',{id:'tankPage'}],
+  ['/polar',{id:'polarPage',title:'极地大乱斗'}],['/talents',{id:'polarPage',title:'天赋页'}],['/shop',{id:'polarPage',title:'冰原商城'}],['/setup',{id:'setupPage'}],['/simulation',{id:'simulationPage',host:'simulationPlayer'}],['/modes',{id:'modesPage'}],['/tanks',{id:'tankPage'}],
   ['/account',{id:'accountPage'}],['/workbench',{id:'workbenchPage'}],
   ['/leaderboard',{id:'leaderboardPage'}],
   ['/history',{id:'historyPanel',host:'historyPlayer'}]
@@ -780,11 +780,12 @@ async function openLiveMatch() {
     if (loadingLive===match.id) loadingLive=null;
   }
 }
-function mountRoute(path) {
+function mountRoute(path,queryChanged=false) {
   const address=path;
   if(path==='/battle')path='/';
   if(path===route){
     crown.route(address);
+    if(queryChanged && ['/tanks','/workbench'].includes(path))refreshLibrary();
     if(path==='/'){
       if(desktopLobby()){savePosition();clearPlayer();}
       else {showChallenge();void openLiveMatch();}
@@ -794,7 +795,7 @@ function mountRoute(path) {
   const page=pages.get(path);
   if (!page || path===route) return;
   if (route) {
-    if(route==='/polar')polar.close();
+    if(isPolarRoute(route))polar.close();
     collectionUi.leave();
     if(route==='/simulation'){
       simulationVisit++;
@@ -824,7 +825,7 @@ function mountRoute(path) {
   if(isMobileTankPickerOpen())closeMobileTankPicker(false);
   placeReplayLabels();
   if(path!=='/') { $('rankWaiting').hidden=true;schedulePendingRead(); }
-  for (const [url,entry] of pages) $(entry.id).hidden=url!==path;
+  for (const entry of pages.values()) $(entry.id).hidden=entry.id!==page.id;
   if(path==='/'){
     void refreshMobileAccess();
     void aiWorkflow.refreshConnections();
@@ -833,6 +834,7 @@ function mountRoute(path) {
     if (link.pathname===path) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   }
+  if(page.title)$(page.id).querySelector('h1').textContent=page.title;
   document.title=$(page.id).querySelector('h1').textContent+' · 坦克策略竞技场';
   setDrawer(false);
   if (page.host) {
@@ -842,7 +844,7 @@ function mountRoute(path) {
     host.hidden=path!=='/' && !previous;
     if (previous && !(path==='/' && (desktopLobby() || dismissed(state.challenge) || previous.match?.id!==state.challenge?.id))) loadClip(previous.clip,previous.label,previous.status,previous.source,previous.batch,previous.position,previous.match);
   }
-  if(path==='/polar')void polar.open();
+  if(isPolarRoute(path))void polar.open();
   if(path==='/' && state.user)void polar.offline();
   if(path==='/setup')openSetup();
   if(path==='/account' && state.user)void accountSettings.open().catch(e=>text('sessionFeedback',e.message));
@@ -864,28 +866,30 @@ function mountRoute(path) {
 }
 let historyIndex=history.state?.arenaIndex??0;
 history.replaceState({...history.state,arenaIndex:historyIndex},'');
-function guardedNavigation(path,apply){
-  if(path===route)return apply();
-  const allowed=route==='/polar'?polar.allowLeave():collectionUi.allowLeave();
+function guardedNavigation(path,apply,queryChanged=false){
+  if(path===route && !queryChanged)return apply();
+  const allowed=isPolarRoute(route)?polar.allowLeave():collectionUi.allowLeave();
   if(allowed===true)return apply();
   if(allowed!==false)return allowed.then(ok=>ok && apply());
   return false;
 }
 function navigate(path,entry={}){
-  return guardedNavigation(path,()=>{
-    if(path!==location.pathname)history.pushState({...entry,arenaIndex:++historyIndex},'',path);
-    mountRoute(path);return true;
-  });
+  const target=new URL(path,location.origin),queryChanged=target.search!==location.search;
+  return guardedNavigation(target.pathname,()=>{
+    if(path!==location.pathname+location.search)history.pushState({...entry,arenaIndex:++historyIndex},'',path);
+    mountRoute(target.pathname,queryChanged);return true;
+  },queryChanged);
 }
 document.addEventListener('click',event=>{
   const link=event.target.closest('a[data-route]');
   if (!link || event.button!==0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  navigate(link.pathname);
+  navigate(link.pathname+link.search);
 });
 window.addEventListener('popstate',async()=>{
   const path=location.pathname,index=history.state?.arenaIndex;
-  const moved=await guardedNavigation(path,()=>{historyIndex=index??historyIndex;mountRoute(path);return true;});
+  const checkMode=path===route && ['/tanks','/workbench'].includes(path);
+  const moved=await guardedNavigation(path,()=>{historyIndex=index??historyIndex;mountRoute(path,checkMode);return true;},checkMode);
   if(!moved && location.pathname===path){
     if(Number.isInteger(index) && index!==historyIndex)history.go(historyIndex-index);
     else history.pushState({arenaIndex:historyIndex},'',route);

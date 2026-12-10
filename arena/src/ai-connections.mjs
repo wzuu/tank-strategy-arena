@@ -9,7 +9,7 @@ const taskScopes={
   review:['history','strategies'],
   simulate:['strategy_read','simulate'],
   ranked:['ranked'],
-  polar:['polar','simulate','history','strategies']
+  polar:['polar','simulate','history','strategies','tanks']
 };
 const claimFormat=/^[A-Za-z0-9_-]{43}$/;
 const pairingFormat=/^tsa_pair_[A-Za-z0-9_-]{43}$/;
@@ -42,7 +42,7 @@ export async function requestConnection(db,{code,claimSecret,name,scopes}){
     throw new HttpError(401,'配对码或领取凭证无效。');
   }
   name=displayName(name);
-  if(!Array.isArray(scopes) || scopes.length<1 || scopes.length>4 || scopes.some(scope=>typeof scope!=='string')){
+  if(!Array.isArray(scopes) || scopes.length<1 || scopes.length>Math.max(...Object.values(taskScopes).map(task=>task.length)) || scopes.some(scope=>typeof scope!=='string')){
     throw new HttpError(422,'请选择需要的权限。');
   }
   scopes=[...new Set(scopes)].sort();

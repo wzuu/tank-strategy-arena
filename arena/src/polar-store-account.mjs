@@ -10,20 +10,21 @@ export async function lockAccount(client,user) {
     SELECT $1,n,'天赋页 '||n FROM generate_series(1,3) n ON CONFLICT DO NOTHING`,[user]);
   return account;
 }
-function config(row) {
-  return {tankId:row.tank_id,fileId:row.file_id,pageId:row.page_id,skinId:row.skin_id,passive:row.passive};
+async function config(client,user,row) {
+  const {rows:[tank]}=await client.query(`SELECT t.file_id,t.skin,r.strategy FROM polar_tanks t
+    LEFT JOIN polar_files f ON f.id=t.file_id AND NOT f.deleted LEFT JOIN polar_file_revisions r ON r.id=f.revision_id
+    WHERE t.owner_id=$1 AND t.id=$2 AND NOT t.archived`,[user,row.garage_tank_id]);
+  return {tankId:row.garage_tank_id,pageId:row.page_id,passive:row.passive,
+    fileId:tank?.file_id??null,skinId:tank?.skin??null,valid:Boolean(tank?.strategy && eligibleStrategy(tank.strategy))};
 }
 async function accountView(client,user,row) {
   const {rows:pages}=await client.query('SELECT id,name,nodes,version FROM polar_pages WHERE user_id=$1 ORDER BY id',[user]);
   const {rows:skins}=await client.query('SELECT skin_id FROM polar_skins WHERE user_id=$1 ORDER BY skin_id',[user]);
-  const {rows:equipped}=await client.query('SELECT tank_id,skin_id FROM polar_tank_skins WHERE user_id=$1',[user]);
-  const tankSkins=Object.fromEntries(equipped.map(s=>[s.tank_id,s.skin_id]));
-  const {rows:[valid]}=await client.query(`SELECT r.strategy FROM tanks t JOIN strategy_files f ON f.owner_id=t.owner_id
-    JOIN file_revisions r ON r.id=f.revision_id WHERE t.owner_id=$1 AND t.id=$2 AND NOT t.archived AND f.id=$3 AND NOT f.deleted`,
-    [user,row.tank_id,row.file_id]);
+  const {rows:equipped}=await client.query('SELECT id,skin FROM polar_tanks WHERE owner_id=$1 AND NOT archived',[user]);
+  const tankSkins=Object.fromEntries(equipped.map(t=>[t.id,t.skin]));
   const xp=Number(row.xp_units)/UNITS;
   return {level:levelForXp(xp),xp,coins:Number(row.coin_units)/UNITS,xpUnits:Number(row.xp_units),coinUnits:Number(row.coin_units),
-    pages,tankSkins,ownedSkins:skins.map(s=>s.skin_id),config:{...config(row),valid:Boolean(valid&&eligibleStrategy(valid.strategy))}};
+    pages,tankSkins,ownedSkins:skins.map(s=>s.skin_id),config:await config(client,user,row)};
 }
 export function eligibleStrategy(strategy){
   try{strategyData(JSON.stringify(strategy),{allowPolar:true});return true;}
@@ -53,22 +54,21 @@ export function savePolarPage(db,user,pageId,{name,nodes,version}) {
 }
 export function savePolarConfig(db,user,body) {
   return transaction(db,async client=>{
-    const old=config(await lockAccount(client,user));
-    const next={...old,...body};
-    if(typeof next.passive!=='boolean' || !uuid(next.tankId)|| !uuid(next.fileId) || !Number.isInteger(next.pageId))
-      throw new HttpError(422,'请选择自己的坦克、策略文件和天赋页。');
-    const {rows:[valid]}=await client.query(`SELECT r.strategy FROM tanks t,strategy_files f,polar_pages p,file_revisions r
-      WHERE t.id=$2 AND t.owner_id=$1 AND NOT t.archived AND f.id=$3 AND f.owner_id=$1
-      AND NOT f.deleted AND f.revision_id=r.id AND p.user_id=$1 AND p.id=$4`,[user,next.tankId,next.fileId,next.pageId]);
-    if(!valid||!eligibleStrategy(valid.strategy))throw new HttpError(422,'出战配置包含不可用的坦克、策略或天赋页。');
-    if(body.skinId===undefined)next.skinId=(await client.query('SELECT skin_id FROM polar_tank_skins WHERE user_id=$1 AND tank_id=$2',[user,next.tankId])).rows[0]?.skin_id??null;
-    if(next.skinId!==null && !(await client.query('SELECT FROM polar_skins WHERE user_id=$1 AND skin_id=$2',[user,next.skinId])).rowCount)
-      throw new HttpError(422,'请先解锁该外观。');
-    await client.query(`INSERT INTO polar_tank_skins(user_id,tank_id,skin_id) VALUES($1,$2,$3)
-      ON CONFLICT(user_id,tank_id) DO UPDATE SET skin_id=excluded.skin_id`,[user,next.tankId,next.skinId]);
-    const {rows:[row]}=await client.query(`UPDATE polar_accounts SET tank_id=$2,file_id=$3,page_id=$4,skin_id=$5,passive=$6
-      WHERE user_id=$1 RETURNING *`,[user,next.tankId,next.fileId,next.pageId,next.skinId,body.passive??(old.tankId?old.passive:true)]);
-    return {...config(row),valid:true};
+    await client.query('SELECT pg_advisory_xact_lock_shared(812036)');
+    const old=await lockAccount(client,user);
+    const tankId=body.tankId===undefined?old.garage_tank_id:body.tankId;
+    const pageId=body.pageId===undefined?old.page_id:body.pageId;
+    const passive=body.passive===undefined?(!old.garage_tank_id||old.passive):body.passive;
+    if(body.fileId!==undefined || body.skinId!==undefined || body.skin!==undefined)
+      throw new HttpError(422,'请在大乱斗坦克管理中绑定策略和装备外观。');
+    if(typeof passive!=='boolean'||!uuid(tankId)||!Number.isInteger(pageId))
+      throw new HttpError(422,'请选择自己的大乱斗坦克和天赋页。');
+    const selected=await config(client,user,{garage_tank_id:tankId,page_id:pageId,passive});
+    if(!selected.valid)throw new HttpError(422,'请先给这辆大乱斗坦克绑定有效的大乱斗策略。');
+    if(!(await client.query('SELECT FROM polar_pages WHERE user_id=$1 AND id=$2',[user,pageId])).rowCount)
+      throw new HttpError(422,'请选择自己拥有的天赋页。');
+    await client.query('UPDATE polar_accounts SET garage_tank_id=$2,page_id=$3,passive=$4 WHERE user_id=$1',[user,tankId,pageId,passive]);
+    return selected;
   });
 }
 export function purchasePolarItem(db,user,{kind,requestId,skinId,pageId}) {

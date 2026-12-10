@@ -17,8 +17,16 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
   let i=0,mode='rank',page='',battle=false;
   function slide(n){i=(n+3)%3;q('#art').src='/art-'+slides[i][0]+'.webp';q('#art').alt=q('#artname').textContent=slides[i][1];qa('[data-slide]').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));}
   function select(value){mode=value;qa('[data-choice]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.choice===mode));q('#confirm b').textContent=mode==='rank'?'开始排位':mode==='polar'?'进入极地大乱斗':'开始模拟对战';}
+  function syncManagementLinks(){
+    const path=location.pathname;
+    const polar=['/polar','/shop','/talents'].includes(path) ||
+      (['/tanks','/workbench'].includes(path) && new URLSearchParams(location.search).get('mode')==='polar');
+    for(const link of qa('[data-nav=strategy],[data-nav=tanks]'))link.search=polar?'?mode=polar':'';
+  }
   function render(path=page){
+    syncManagementLinks();
     const polarOption=q('[data-choice=polar]');polarOption.hidden=document.body.dataset.polarDesktop==='false';
+    for(const link of qa('[data-polar-nav]'))link.hidden=polarOption.hidden;
     if(polarOption.hidden && mode==='polar')select('rank');
     page=path;invite.hidden=!state.onboarding;
     const home=page==='/'&&!battle,modes=page==='/modes';
@@ -66,7 +74,15 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
   }
   function go(path){return navigate(path);}
   q('#launch').onclick=()=>go(page==='/'&&!battle?'/modes':'/');
-  for(const [s,path] of [['.titlemark','/'],['[data-nav=leaderboard]','/leaderboard'],['.gear-link','/tanks'],['[data-nav=strategy]','/workbench'],['[data-nav=tanks]','/tanks'],['[data-nav=history]','/history']])q(s).onclick=e=>{e.preventDefault();go(path);};
+  for(const [s,path] of [['.titlemark','/'],['[data-nav=leaderboard]','/leaderboard'],['.gear-link','/tanks'],['[data-nav=history]','/history'],['[data-nav=talents]','/talents'],['[data-nav=shop]','/shop']])q(s).onclick=e=>{e.preventDefault();go(path);};
+  for(const link of qa('[data-nav=strategy],[data-nav=tanks]')){
+    link.onfocus=link.onpointerenter=syncManagementLinks;
+    link.onclick=e=>{
+      syncManagementLinks();
+      if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+      e.preventDefault();go(link.pathname+link.search);
+    };
+  }
   q('#prev').onclick=()=>slide(i-1);q('#next').onclick=()=>slide(i+1);
   qa('[data-slide]').forEach(b=>b.onclick=()=>slide(+b.dataset.slide));
   qa('[data-choice]').forEach(b=>b.onclick=()=>select(b.dataset.choice));
@@ -75,5 +91,6 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
   const copy=document.createElement('button');copy.textContent='复制 AI 提示词';copy.className='gear-link';
   copy.onclick=()=>openPromptTask();
   q('.gear-link').before(copy);
+  matchMedia('(min-width:960px)').addEventListener('change',()=>render());
   return {render,offline(summary){const el=q('.offline-reward');el.hidden=!summary?.games;el.textContent=summary?.games?'离线参赛 '+summary.games+' 场 · 获得 '+summary.coins+' 金币、'+summary.xp+' 经验':'';},route(path){battle=path==='/battle';render(battle?'/':path);},showBattle(){battle=true;render();}};
 }

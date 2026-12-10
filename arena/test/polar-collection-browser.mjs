@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {giveStarterFiles} from '../src/collection.mjs';
+import {digest} from '../src/validation.mjs';
+import {captureClipboard} from './ai-prompt-browser.mjs';
+
+export async function testPolarCollectionBrowser(browser,origin,db) {
+  const id=randomUUID(),session=randomBytes(32).toString('base64url');
+  await db.query('INSERT INTO profiles(id,subject,nickname,onboarding_pending) VALUES($1,$2,$3,false)',
+    [id,'polar-library:'+id,'藏品'+id.slice(0,5)]);
+  await db.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 hour')",[digest(session),id]);
+  await giveStarterFiles(db,id);
+  const context=await browser.newContext({viewport:{width:1440,height:900}});
+  try {
+    await context.addCookies([{name:'arena_session',value:session,url:origin}]);
+    await context.addInitScript(captureClipboard,true);
+    const page=await context.newPage(),errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    const rankedFiles=(await (await page.request.get(origin+'/api/collection/files')).json()).files;
+    const rankName='排位'+id.slice(0,5);
+    const rankedTank=await page.request.post(origin+'/api/collection/tanks',{headers:{origin},data:{
+      name:rankName,fileId:rankedFiles[0].id}});
+    assert.ok(rankedTank.ok(),await rankedTank.text());
+    const assets='/api/polar/collection/';
+    async function save(area,method,path) {
+      const received=page.waitForResponse(r=>new URL(r.url()).pathname===assets+path && r.request().method()===method);
+      await area.getByRole('button',{name:'保存',exact:true}).click();
+      const response=await received;
+      assert.ok(response.ok(),await response.text());
+      await area.getByRole('status').getByText('已保存。',{exact:true}).waitFor();
+      return response.json();
+    }
+    const fileName='冰原先遣',newTank='冰原甲'+id.slice(0,4),renamed='冰原乙'+id.slice(0,4);
+    const files=page.locator('#fileLibrary'),tanks=page.locator('#tankLibrary');
+    await page.goto(origin+'/workbench?mode=polar');
+    await files.getByRole('button',{name:'大乱斗',pressed:true}).waitFor();
+    await files.getByRole('button',{name:'新建策略'}).click();
+    const source=files.getByLabel('策略内容');
+    const rules=await (await page.request.get(origin+'/api/polar/rules')).json();
+    assert.deepEqual(JSON.parse(await source.inputValue()),rules.example);
+    await files.getByLabel('名称',{exact:true}).fill(fileName);
+    await files.getByLabel('策略风格').selectOption('防守型');
+    const file=await save(files,'POST','files');
+    await files.getByRole('button',{name:'排位',exact:true}).click();
+    await files.getByRole('button',{name:'排位',pressed:true}).waitFor();
+    assert.equal(await files.locator('.collection-items button').count(),rankedFiles.length);
+    assert.equal(await files.locator('.collection-items').getByText(fileName,{exact:true}).count(),0);
+    await files.getByRole('button',{name:'大乱斗',exact:true}).click();
+    await files.locator('.collection-items').getByText(fileName,{exact:true}).waitFor();
+    assert.equal(await files.getByLabel('策略风格').inputValue(),'防守型');
+    assert.deepEqual(JSON.parse(await source.inputValue()),rules.example);
+
+    await page.goto(origin+'/tanks?mode=polar');
+    await tanks.getByRole('button',{name:'大乱斗',pressed:true}).waitFor();
+    await tanks.getByRole('button',{name:'创建坦克'}).click();
+    await tanks.getByLabel('名称',{exact:true}).fill(newTank);
+    const binding=tanks.getByLabel('绑定策略');
+    assert.deepEqual(await binding.locator('option').evaluateAll(opts=>opts.map(o=>o.value)),['',file.id]);
+    await binding.selectOption(file.id);
+    assert.equal(await tanks.getByLabel('车体和配套弹效').inputValue(),'');
+    const tank=await save(tanks,'POST','tanks');
+    await tanks.getByLabel('名称',{exact:true}).fill(renamed);
+    await save(tanks,'PATCH','tanks/'+tank.id);
+    await page.reload();
+    await tanks.locator('.collection-items').getByText(renamed,{exact:true}).waitFor();
+    assert.equal(await binding.inputValue(),file.id);
+    await tanks.getByRole('button',{name:'排位',exact:true}).click();
+    await tanks.locator('.collection-items').getByText(rankName,{exact:true}).waitFor();
+    assert.equal(await tanks.locator('.collection-items').getByText(renamed,{exact:true}).count(),0);
+    assert.equal(await binding.locator('option[value="'+file.id+'"]').count(),0);
+    assert.equal(await binding.inputValue(),rankedFiles[0].id);
+
+    await page.goto(origin+'/workbench?mode=polar');
+    await files.getByRole('button',{name:'大乱斗',pressed:true}).waitFor();
+    await page.locator('#accessTab').click();
+    await page.locator('#copyAiPrompt').click();
+    const dialog=page.locator('#promptTask');
+    await dialog.getByRole('button',{name:'极地大乱斗',pressed:true}).waitFor();
+    await dialog.locator('#promptExistingAccess').check();
+    await dialog.getByRole('button',{name:'复制 AI 连接指令'}).click();
+    await dialog.getByText('已复制，可以发给 AI').waitFor();
+    const copied=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
+    const guide=await (await page.request.get(origin+'/training-api')).text();
+    const prompt=await (await page.request.get(origin+'/strategy-prompt')).text();
+    for(const url of ['/api/v1/account/polar/collection/files','/api/v1/account/polar/collection/tanks'])
+      for(const text of [copied,guide,prompt])assert.ok(text.includes(url),url);
+    await dialog.getByRole('button',{name:'完成'}).click();
+    await page.locator('#copyAiPrompt').click();
+    await dialog.getByRole('button',{name:'优化策略',exact:true}).click();
+    await dialog.locator('#promptExistingAccess').check();
+    await dialog.getByRole('button',{name:'复制 AI 连接指令'}).click();
+    await dialog.getByText('已复制，可以发给 AI').waitFor();
+    const optimization=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
+    assert.match(optimization,/referenceId/);
+    assert.doesNotMatch(optimization,/compareTo/);
+    assert.deepEqual(errors,[]);
+  } finally {await context.close();}
+}
