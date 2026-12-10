@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {polarApi,polarToolScope} from './polar-api.mjs';
 import {polarSchema,polarExample} from './polar-strategy.mjs';
 import {polarRules} from '../public/polar-rules.mjs';
-import {createReadStream} from 'node:fs';
+import {createReadStream,readFileSync} from 'node:fs';
 import {randomInt} from 'node:crypto';
 import {isIP} from 'node:net';
 import {pathToFileURL} from 'node:url';
@@ -44,7 +44,8 @@ const assets = new Map([
   ['/strategy-error.mjs','strategy-error.mjs'],['/replay-effects.mjs','replay-effects.mjs'],['/replay-render.mjs','replay-render.mjs'],
   ['/collection-limits.mjs','collection-limits.mjs'],['/live-battle.mjs','live-battle.mjs'],['/video-download.mjs','video-download.mjs'],['/replay-audio.mjs','replay-audio.mjs'],
   ['/history-stats.mjs','history-stats.mjs'],['/confirm-action.mjs','confirm-action.mjs'],
-  ['/training-api','training-api.txt'],['/ai-workflow.mjs','ai-workflow.mjs'],
+  ['/training-api/ranked','training-api.txt'],['/training-api/polar','polar-api.txt'],['/training-api/access','ai-access.txt'],
+  ['/strategy-prompt/polar','polar-prompt.txt'],['/ai-workflow.mjs','ai-workflow.mjs'],
   ['/generated/glisse.css','generated/glisse.css'],
   ...['mobile-login','mobile-controls','engine','strategy-spec','validate','validate-schema','release'].map(name=>[`/generated/${name}.mjs`,`generated/${name}.mjs`])
 ]);
@@ -111,6 +112,9 @@ function secureHeaders(res) {
   res.setHeader('Cross-Origin-Resource-Policy','same-origin');
   if (!config.dev) res.setHeader('Strict-Transport-Security','max-age=31536000');
 }
+const legacyTrainingGuide=['ai-access.txt','polar-api.txt','training-api.txt']
+  .map(name=>readFileSync(new URL('../public/'+name,import.meta.url),'utf8')).join('\n');
+const rankedAiPrompt=AI_PROMPT+'\n\n玩家要求参加正式排位时，按 /training-api/ranked 的说明使用当前出战坦克参赛，并报告比赛结果。';
 const publicAiPrompt=AI_PROMPT+'\n\n玩家要求参加正式排位时，按 /training-api 的排位说明使用当前出战坦克参赛，并报告比赛结果。极地大乱斗使用自己的坦克与策略目录。处理六人委托时先读 /api/polar/rules 的 schema、天赋表和 example。用 /api/v1/account/polar/collection/files 读取或保存大乱斗策略，用 /api/v1/account/polar/collection/tanks 管理专用坦克并以 fileId 绑定同目录的策略。选择资源前先在目标目录确认 ID。玩家在电脑端手动发起正式大乱斗；AI 按委托管理资产、修改指定天赋页、试跑和复盘。权限及请求示例见 /training-api。';
 
 async function route(req,res) {
@@ -121,6 +125,10 @@ async function route(req,res) {
   let path=url.pathname;
   let toolUser=null;
   const method=req.method;
+  if ((method==='GET' || method==='HEAD') && path==='/training-api'){
+    res.setHeader('Content-Type','text/plain; charset=utf-8');res.setHeader('Cache-Control','no-cache');
+    return res.end(method==='HEAD'?undefined:'按任务读取：三人排位 /training-api/ranked，极地大乱斗 /training-api/polar，共用授权 /training-api/access。以下为兼容旧指令的完整文档。\n\n'+legacyTrainingGuide);
+  }
   if ((method==='GET' || method==='HEAD') && assets.has(path)) {
     const file=assets.get(path);
     res.setHeader('Content-Type',mime[file.split('.').at(-1)]+'; charset=utf-8');
@@ -135,13 +143,14 @@ async function route(req,res) {
     await pool.query('SELECT 1');
     return json(res,{ok:true,engine:ENGINE_VERSION});
   }
-  if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,engineVersion:ENGINE_VERSION,scoringVersion:PODIUM,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,text:RULE_TEXT,prompt:publicAiPrompt,example:EXAMPLE,schema:publishedSchema,
+  if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,engineVersion:ENGINE_VERSION,scoringVersion:PODIUM,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,text:RULE_TEXT,prompt:rankedAiPrompt,guideUrl:'/training-api/ranked',example:EXAMPLE,schema:publishedSchema,
     polar:{version:polarRules.version,rules:'/api/polar/rules',players:6,rounds:1}});
   if(method==='GET' && path==='/api/announcement')return json(res,await battleNotice(pool));
-  if(method==='GET' && path==='/api/polar/rules')return json(res,{...polarRules,schema:polarSchema,example:polarExample});
-  if(method==='GET' && path==='/strategy-prompt'){
+  if(method==='GET' && path==='/api/polar/rules')return json(res,{...polarRules,schema:polarSchema,example:polarExample,guideUrl:'/training-api/polar',promptUrl:'/strategy-prompt/polar'});
+  if(method==='GET' && (path==='/strategy-prompt'||path==='/strategy-prompt/ranked')){
+    const prompt=path==='/strategy-prompt/ranked'?rankedAiPrompt:publicAiPrompt;
     res.setHeader('Content-Type','text/plain; charset=utf-8');res.setHeader('Cache-Control','no-cache');
-    return res.end('提示词修订 '+digest(publicAiPrompt).slice(0,12)+' · 三人排位支持 '+COMPATIBLE_RULE_VERSIONS.join('、')+'。以下 JSON 输出要求适用于策略文件的 source。使用工具后向玩家报告文件名、改动和依据。默认选择最近的存活敌方。生成或修改具名策略文件前，按打法选择进攻型、防守型或均衡型。用本人对局的 strategyRef.fileId 与 revisionId 定位文件，引用回放局次与时间说明修改依据。既有策略的实战效果需由对局确认。\n\n'+publicAiPrompt+'\n当前规则 '+config.publicOrigin.origin+'/api/rules。每次生成或优化前重新读取本页。仅在玩家委托下修改指定文件，参考风格、实际参赛版本和本人回放；缺少实战时如实说明。');
+    return res.end('提示词修订 '+digest(prompt).slice(0,12)+' · 三人排位支持 '+COMPATIBLE_RULE_VERSIONS.join('、')+'。以下 JSON 输出要求适用于策略文件的 source。使用工具后向玩家报告文件名、改动和依据。默认选择最近的存活敌方。生成或修改具名策略文件前，按打法选择进攻型、防守型或均衡型。用本人对局的 strategyRef.fileId 与 revisionId 定位文件，引用回放局次与时间说明修改依据。既有策略的实战效果需由对局确认。\n\n'+prompt+'\n当前规则 '+config.publicOrigin.origin+'/api/rules。每次生成或优化前重新读取本页。仅在玩家委托下修改指定文件，参考风格、实际参赛版本和本人回放；缺少实战时如实说明。');
   }
   if(method==='POST' && ['/api/challenges','/api/queue'].includes(path) && req.headers.authorization)
     throw new HttpError(403,'AI 请使用 POST /api/v1/account/challenges 发起正式排位。');

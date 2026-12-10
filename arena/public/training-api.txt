@@ -1,34 +1,6 @@
-坦克策略竞技场 · AI 策略与个人训练数据 API v1
+坦克策略竞技场 · 三人排位与练习 API v1
 
-每次生成或优化前先读 https://tank.3kkk.cn/strategy-prompt 。三人排位取 GET /api/rules，六人极地大乱斗取 GET /api/polar/rules。提示词及接口文档公开，首次接入使用玩家复制的限时配对码。
-
-极地大乱斗（polar-v1）
-电脑玩家手动发起正式六人赛。在开赛时锁定六方的坦克、策略版本、天赋和皮肤，服务器独立结算。主动身份享全额金币与经验，被抽中是半额，是否打开网页不影响身份。AI 按委托申请 polar 配点、simulate 试跑、history 私有复盘、strategies 策略管理或 tanks 坦克管理权限。
-
-GET /api/polar/rules 公开地图和武器基准、每级经验、天赋效果、商城、六人策略 schema 和可直接保存的 example。新建六人策略建议以 example 中的 polar-v1 开始。兼容的旧格式策略可以保存在大乱斗专用目录。POST /api/v1/collection/files/validate 可预检文件，提交 source（策略 JSON 字符串）、modelVersion（本次实际模型名称和版本）。预检成功后仍须将文件保存到目标模式的目录。六人可指定 other1 至 other5、nearest、occupier 和 leader；动作 switchWeapon 可交换备用槽，诊断结合当前和备用武器、弹量与剩余准备时间。伤害、切换、复活与占点以当场规则版本和服务器回放为准。
-
-大乱斗专用资产
-桌面「策略 → 大乱斗」对应 /workbench?mode=polar，「坦克 → 大乱斗」对应 /tanks?mode=polar。排位与大乱斗各有每账号 10 份策略和 5 辆坦克的额度。按目标模式查找 ID；旧版迁入的副本可保留原 ID，后续修改各自独立。
-1. GET /api/v1/account/polar/collection/files 和 GET /api/v1/account/polar/collection/tanks 分别返回 files 和 tanks 列表。读取文件可使用 strategy_read 或 strategies，修改文件需要 strategies，读写坦克需要 tanks。空列表时按玩家委托创建专用资产。
-2. POST /api/v1/account/polar/collection/files 保存策略。可提交 {"name":"冰原先锋","style":"进攻型","source":"<JSON.stringify(策略对象)>","modelVersion":"<本次实际模型名称和版本>"}。返回的 id 是文件 ID，后续以 PATCH /api/v1/account/polar/collection/files/{id} 修改同一文件，GET /api/v1/account/polar/collection/files/{id}/versions 查看版本。创建、改名或修改策略都须报告本次实际 modelVersion。
-3. POST /api/v1/account/polar/collection/tanks 创建专用坦克，例如 {"name":"冰原一号","fileId":"<刚保存的大乱斗文件 id>"}。用 PATCH /api/v1/account/polar/collection/tanks/{id} 更新名称或绑定，fileId 为 null 时解除绑定。skin 为已拥有的冰原皮肤 id，null 表示默认外观。已明确委托删除时，使用对应目录的 DELETE /{id}。
-4. 玩家在桌面大乱斗界面选择已绑定策略的专用坦克及天赋页，保存配置后即可参赛。版本、皮肤和天赋于开赛时锁定。
-
-真人席位不足时，从 12 辆专用系统坦克中等概率抽取并补齐六车，同场各不重复。每辆系统车固定 30 级、已投入 30 点天赋。历史的 systemTanks 按参赛槽位列出当场系统车名，回放的 participants 中可按 role=system 识别。新系统车带有 botId；复用旧局时沿用当场身份、策略与天赋快照。
-
-其余大乱斗工具接口使用 /api/v1/account/polar 前缀及获批凭据。
-• GET /state 返回自己的等级、累计经验、余额、天赋页和当前配置。以 GET /api/polar/rules 的 talents、thresholds 和当前等级计算预算。PATCH /pages/{页号}，例如 {"version":1,"name":"抢点生存","nodes":{"body1":1}}。只改受托页，保留未使用点数。409 时重读该页并与玩家意图对照，不覆盖别人的更新。报告节点前后差异。
-• POST /training，传 {"requestId":"<新的 UUID>","seed":42}，返回 id。用 GET /training/{id} 等到结算。对比调整前后的表现时传新的 requestId 和原场 referenceId 复用原种子、出生位和五个对手。试跑不发金币、经验，也不写隐藏 Elo 或正式战绩。
-• GET /history?sameLoadout=true&limit=30 取当前策略版本与天赋配置的最近 30 场摘要，报告实际场数。通过 GET /matches/{id} 查 3～5 场代表性正式回放，决策仅属于本人。历史支持 filter=all、active、passive，先筛选再取最近 200 场，每页 10 场。两种模式的胜率都按各自全部已结算整场统计，仅独赢计入分子。
-• 开局六车 3 血，120 秒前阵亡等 5 秒复活。120 秒激活资源圈并完成最后一批复活，此后阵亡即淘汰。有效连续独占每整秒 1 分，30 分或成为最后存活者即胜。240 秒结算先看存活和资源分，再按最终淘汰时刻排序，同档并列。正式排位仍按原有三人三局计分。
-
-首次接入
-1. 从玩家复制的连接指令取得一次性配对码（有效 10 分钟）。为本次申请生成 32 字节加密随机值，编码为无填充的 43 字符 Base64URL，私下保存为 claimSecret。
-2. POST /api/v1/ai-connections，JSON 为 {"code":"<配对码>","name":"<玩家可识别的工具名称>","scopes":["strategies","tanks"],"claimSecret":"<领取凭证>"}。按任务选用指令允许的最少权限。响应 202 含 id 与 status。请求丢失可用原始参数重试，同一配对码不会新建第二条申请。
-3. 告知玩家在网页核对名称和权限并点批准。每隔 3 秒 POST /api/v1/ai-connections/{id}/claim，JSON 为 {"claimSecret":"<领取凭证>"}。收到 pending 继续等待，收到 active 和 token 后保存 token 并停止轮询。申请自提交起有效 15 分钟。领取响应丢失可在窗口内用同一凭证重试，返回同一个 token。收到 401 或 409 停止并请玩家重新发起。
-4. 业务调用使用 Authorization: Bearer <token>。配对码与领取凭证只用于接入，请勿写入业务请求、公开输出或日志。遇到 403，请检查批准范围。配对工具参加正式排位时，请玩家在「复制 AI 提示词」中选择「正式排位」，申请 ranked 权限。具名个人 API 密钥也可参赛。
-权限：strategy_read 读取策略，strategies 读写策略，tanks 读写坦克，history 读取本人战绩与回放，simulate 创建和读取试跑，ranked 发起正式排位及查询本人排位结果。已接入工具继续使用原凭据；玩家可在 AI 接入页撤销工具。
-
+生成或优化前读取 /strategy-prompt/ranked，规则、示例和 schema 见 GET /api/rules。首次接入见 /training-api/access。
 
 先用 GET /api/v1/account/collection/files 找到玩家委托的文件。优化已有策略时，用 type=all 取本人排位和练习记录，以 strategyRef.fileId 和 revisionId 确认当场版本，必要时下载回放。没有相关记录就说明缺少依据。校验、试跑后，用 PATCH 保存到同一文件，报告文件名、风格和所依据的局次。创建新文件使用 POST。文件已绑定坦克时，新版本随绑定生效。玩家在 /tanks 可以选择文件，在 /history 可以查看本人对局。
 
@@ -203,7 +175,7 @@ rounds 含每局的 seed、spawnOrder（按出生位列出参赛槽位）、plac
 
 工具接入与策略文件
 网页「策略 → AI 接入」可审核新工具并撤销。具名个人 API 密钥保留给现有工具使用，权限范围为策略、坦克、练习、试跑、本人回放及榜单。
-GET /api/v1/account/collection/files、/tanks 查询本人排位资源（tanks 的完整路径为 /api/v1/account/collection/tanks）。大乱斗资产使用前述 /api/v1/account/polar/collection 专用目录。在集合 POST 创建，指定 /{id} 后 PATCH 修改、DELETE 删除。每个账号最多创建 10 份策略和 5 辆坦克。达到上限时创建返回 409，已有资源仍可修改。AI 写入必填 modelVersion。其余文件字段有 name、style（进攻型、防守型、均衡型）、versionName、source（JSON 字符串）；name 不含风格前缀。新建时省略 name 会分配「策略1」这样的编号，页面自动在名称前显示【风格】。按委托给文件贴标签，更新原文件应 PATCH 同一 id。GET files/{id}/versions 查历史。坦克支持 name、skin（dawn/frost/forge）、fileId（null 解除）、ranked。坦克名称全站唯一，系统坦克名保留；创建或改名遇到 409 时请选择其他名称。练习用 POST /api/v1/account/practice/batches。排行榜用 GET /api/leaderboard。
+GET /api/v1/account/collection/files、/tanks 查询本人排位资源（tanks 的完整路径为 /api/v1/account/collection/tanks）。在集合 POST 创建，指定 /{id} 后 PATCH 修改、DELETE 删除。每个账号最多创建 10 份策略和 5 辆坦克。达到上限时创建返回 409，已有资源仍可修改。AI 写入必填 modelVersion。其余文件字段有 name、style（进攻型、防守型、均衡型）、versionName、source（JSON 字符串）；name 不含风格前缀。新建时省略 name 会分配「策略1」这样的编号，页面自动在名称前显示【风格】。按委托给文件贴标签，更新原文件应 PATCH 同一 id。GET files/{id}/versions 查历史。坦克支持 name、skin（dawn/frost/forge）、fileId（null 解除）、ranked。坦克名称全站唯一，系统坦克名保留；创建或改名遇到 409 时请选择其他名称。练习用 POST /api/v1/account/practice/batches。排行榜用 GET /api/leaderboard。
 正式排位使用当前出战坦克和策略，消耗本账号的主动排位名额，结算计入赛季积分。玩家委托参赛时：
   POST /api/v1/account/challenges
   Authorization: Bearer <token>
@@ -238,4 +210,4 @@ POST /api/v1/simulations/dry-run 使用同一凭据，传普通试跑正文，ro
 可直接校验的「攻守相济」入门文件（先闪避，其次有直射机会时驻守，否则追击）：
 {"version":"tank-ranked-v2","rules":[{"when":[{"field":"incomingImpactMs","op":"lte","value":360}],"do":{"move":"evade","aim":"enemy","shoot":"never"}},{"when":[{"field":"directShot","op":"eq","value":true}],"do":{"move":"hold","aim":"enemy","shoot":"safe"}}],"fallback":{"move":"pursue","aim":"enemy","shoot":"safe"}}
 
-v2 场景感知：GET /api/rules 返回 engineVersion、字段范围与选择器、动作及示例。生成策略前重新读取 /strategy-prompt。支持按槽位读坦克、按距离读多发子弹、访问墙格与道具、选定格子或闪避方向，并区分 0.42 秒与 1.2 秒风险。shotOutcome=windowEnd 表示预览到截止仍未确定，unavailable 表示本次无法预览。本人 dry-run 的 analysis.inputs[].conditionValues 按规则/条件位置给出观测值。使用新能力前先在当前引擎做基线，再用 compareTo 复用地图、出生位、对手和引擎。旧批次可复跑原策略，无法用于新字段的对照。
+v2 场景感知：GET /api/rules 返回 engineVersion、字段范围与选择器、动作及示例。生成策略前重新读取 /strategy-prompt/ranked。支持按槽位读坦克、按距离读多发子弹、访问墙格与道具、选定格子或闪避方向，并区分 0.42 秒与 1.2 秒风险。shotOutcome=windowEnd 表示预览到截止仍未确定，unavailable 表示本次无法预览。本人 dry-run 的 analysis.inputs[].conditionValues 按规则/条件位置给出观测值。使用新能力前先在当前引擎做基线，再用 compareTo 复用地图、出生位、对手和引擎。旧批次可复跑原策略，无法用于新字段的对照。

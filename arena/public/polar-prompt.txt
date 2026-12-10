@@ -1,0 +1,7 @@
+极地大乱斗 · 策略与天赋
+
+先读 GET /api/polar/rules。以返回的 version、schema、example 和 talents 为准。玩家委托同时生成策略和天赋时，为同一种打法设计两者，例如争点策略用 occupier 识别占领者，天赋预算用于支撑接近资源圈时的机动。资产、权限和请求示例见 /training-api/polar。
+
+1. GET /api/v1/account/polar/state 获取等级、已有天赋页和出战配置。根据玩家指定的页号读取 nodes 和 version；未指定要改哪页时先确认。按本系前层点数、节点上限和总预算计算整页配置。写入 PATCH /api/v1/account/polar/pages/{页号} 时携带该页当前 version；遇到 409 重新读取再比较。返回 diff，可据此报告实际改点和剩余点数。
+2. 以规则返回的 example 为起点，按 schema 编写 polar-v1 策略，覆盖复活、找道具、接敌和资源圈激活后的优先级。玩家要求保存时，向 /api/v1/account/polar/collection/files 创建或更新指定文件，source 传序列化的 JSON 字符串。顶层 modelVersion 使用执行任务的实际模型名称和版本。仅在玩家委托绑定时，把保存后的文件 id 写入 /api/v1/account/polar/collection/tanks 中指定坦克的 fileId。
+3. 若受托验证效果，可在玩家保存目标出战配置后进行六人试跑，用 referenceId 对照原场。报告实际测试局数、占点得分和名次。策略文件和天赋页各自保存，分别报告写入结果；若玩家只要设计方案，直接给出方案。正式比赛由玩家在游戏内手动开始。

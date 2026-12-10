@@ -1,10 +1,11 @@
 import {confirmAction} from './confirm-action.mjs';
 const polarAssets='大乱斗使用专用目录。先读 /api/polar/rules。策略目录为 /api/v1/account/polar/collection/files，坦克目录为 /api/v1/account/polar/collection/tanks。玩家委托绑定时，将专用策略的 id 填入专用坦克的 fileId。';
 function polarLibraryOpen(){
-  return document.body.dataset.polarDesktop==='true' && location.pathname==='/workbench' && new URLSearchParams(location.search).get('mode')==='polar';
+  return document.body.dataset.polarDesktop==='true' && (['/polar','/talents'].includes(location.pathname) ||
+    (['/workbench','/tanks'].includes(location.pathname) && new URLSearchParams(location.search).get('mode')==='polar'));
 }
 const tasks={
-  polar:['把我的第 2 页配成抢点生存流，保留第 1 页，再用相同对手和种子试跑。',polarAssets+' 按委托读取本人配置，配点后报出改动的节点、等级和剩余点数。六人试跑使用 simulate 权限，仅查看本人决策。先取同策略版本、同配点最近 30 场，再挑 3～5 场复盘。样本不足时说明实际场数。正式大乱斗由玩家在电脑端手动开局。'],
+  polar:['为我生成一份大乱斗抢点策略，把第 2 页天赋配成适合这套策略的生存流，保留其他页。',polarAssets+' 根据委托生成 polar-v1 策略并为指定页分配天赋。配点后报告节点变化和剩余点数。仅在受托试跑或复盘时读取对应对局。正式大乱斗由玩家在电脑端手动开局。'],
   create:['帮我生成一份进攻型策略，叫「突袭」，保存到我的策略列表。','按我的要求命名、标注风格并保存策略，告诉我保存的名称。'],
   optimize:['帮我优化「铁壁」。保留防守风格，敌人逼近时优先拉开距离，把修改保存回「铁壁」。','定位原策略文件并保留其风格，按委托保存回同一文件，说明改动。优化闪避时先查本人的 rule 和 steering，再用新引擎的同一批次 compareTo 验证。'],
   review:['读一下我的战绩，找出最近使用「铁壁」的对局。举一局说明它为什么丢分，再据此优化「铁壁」。','读取我自己的战绩和回放，按那场实际使用的策略版本分析。没有相关对局时请说明；仅在我要求时修改策略。'],
@@ -41,9 +42,9 @@ async function copyPrompt(prompt){
 export async function copyConnectionPrompt(){
   const prompt=pairingText('create').then(pairing=>[
     '请先了解坦克策略竞技场。',
-    '请阅读最新策略提示词 '+location.origin+'/strategy-prompt 和公开接口说明 '+location.origin+'/training-api。',
+    '首次接入请读 '+location.origin+'/training-api/access。收到具体委托后只读取对应模式的资料：大乱斗用 '+location.origin+'/strategy-prompt/polar 和 '+location.origin+'/training-api/polar；排位用 '+location.origin+'/strategy-prompt/ranked 和 '+location.origin+'/training-api/ranked。',
     pairing,
-    '此授权用于按我的要求管理策略和坦克。连接成功后，请告诉我可以做什么，并等我提出具体需求。如果我要求参加排位，请提示我在策略页的 AI 接入中选择「正式排位」并授权。',
+    '此授权用于按我的要求管理策略和坦克。连接成功后，请等待我的具体需求。如需修改大乱斗天赋页，请我在 AI 接入中选择「极地大乱斗」授权；如需参加正式排位，选择「正式排位」授权。',
     modelVersionInstruction
   ].join('\n'));
   try{
@@ -87,10 +88,11 @@ export function openPromptTask(intent='',defaultTask=''){
     if(copying)return;
     copying=true;submit.disabled=true;
     const origin=location.origin,task=selected,hasAccess=existing.checked;
+    const mode=task==='polar'||(inPolarLibrary && polarLibraryTasks[task])?'polar':'ranked';
     const prompt=Promise.resolve().then(async()=>[
       '请帮我管理坦克策略竞技场。','','我想做的事：'+request,
-      hasAccess?'使用你已保存的工具凭据。':await pairingText(task),'',
-      '请先读取最新策略提示词 '+origin+'/strategy-prompt 和公开接口说明 '+origin+'/training-api。',
+      hasAccess?'使用你已保存的工具凭据。':(await pairingText(task))+' 首次接入说明 '+origin+'/training-api/access。','',
+      '请读取本次模式的策略提示词 '+origin+'/strategy-prompt/'+mode+' 和接口说明 '+origin+'/training-api/'+mode+'。',
       inPolarLibrary && polarLibraryTasks[task]?polarAssets+' '+taskText(task)[1]:taskText(task)[1],
       modelVersionInstruction,
       '涉及已有策略但无法确定文件时，请列出可读的策略名称让我选择。'
@@ -119,7 +121,7 @@ export function openPromptTask(intent='',defaultTask=''){
 
 export function initAiWorkflow(api,{getUser,onConnections}) {
   const root=document.getElementById('aiWorkflow');
-  root.innerHTML=`<section class="access-section prompt-actions"><h2>AI 提示词</h2><div class="action-group"><button id="copyAiPrompt">复制 AI 提示词</button><a href="/strategy-prompt" target="_blank" rel="noopener">阅读最新提示词</a></div></section>
+  root.innerHTML=`<section class="access-section prompt-actions"><h2>AI 提示词</h2><div class="action-group"><button id="copyAiPrompt">复制 AI 提示词</button><a id="modeGuide" href="/strategy-prompt/ranked" target="_blank" rel="noopener">阅读最新提示词</a></div></section>
     <section class="access-section tool-access"><h2>AI 接入申请</h2><ul id="aiConnections" aria-label="AI 接入申请"></ul></section>
     <section class="access-section key-creation">
       <div class="key-intro">
@@ -190,6 +192,7 @@ export function initAiWorkflow(api,{getUser,onConnections}) {
     $('aiFeedback').textContent='已复制我的 API 密钥。';
   }
   async function refresh(){
+    $('modeGuide').href='/strategy-prompt/'+(polarLibraryOpen()?'polar':'ranked');
     if(!getUser()||!root.getClientRects().length)return;
     void refreshConnections();
     const ticket=++serial;

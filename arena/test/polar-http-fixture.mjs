@@ -40,6 +40,16 @@ export async function testPolarHttp({postgres,request,origin}){
   await expect(web('/api/polar/config','POST',{desktopWidth:1440,tankId:tank.id,fileId:file.id,pageId:1}),422);
   const selected=await expect(web('/api/polar/config','POST',{desktopWidth:1440,tankId:tank.id,pageId:1,passive:true}));
   assert.deepEqual([selected.fileId,selected.skinId,selected.valid],[file.id,'aurora',true]);
+  // Follow the paired polar guide for a combined strategy and talent assignment.
+  const pair=await expect(web('/api/ai-connections/pair','POST',{task:'polar'}),201);
+  const claimSecret=randomBytes(32).toString('base64url');
+  const pending=await expect(request('/api/v1/ai-connections',{method:'POST',body:{code:pair.code,name:'六车配点',scopes:['strategies','polar'],claimSecret}}),202);
+  await expect(web('/api/ai-connections/'+pending.id,'POST',{}));
+  const grant=await expect(request('/api/v1/ai-connections/'+pending.id+'/claim',{method:'POST',body:{claimSecret}}));
+  const paired=(path,method='GET',body)=>request('/api/v1/account/polar/'+path,{method,body,headers:{authorization:'Bearer '+grant.token}});
+  const page3=(await expect(paired('state'))).pages.find(p=>p.id===3);
+  await expect(paired('collection/files','POST',{name:'抢点协同',source,modelVersion:'test-polar'}));
+  assert.equal((await expect(paired('pages/3','PATCH',{version:page3.version,nodes:{body1:1}}))).nodes.body1,1);
   const key=await expect(web('/api/personal-keys','POST',{name:'冰原教练'}),201);
   const {token}=await expect(web('/api/personal-keys/'+key.id+'/copy','POST',{}));
   const headers={authorization:'Bearer '+token};

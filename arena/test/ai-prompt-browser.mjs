@@ -35,8 +35,9 @@ export async function copyAiPrompt(page,origin) {
   await page.waitForFunction(n=>window.arenaTestClipboard.length>n,before);
   const prompt=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
   assert.match(prompt,/我想做的事：请优化「抢点先锋」/);assert.match(prompt,/一次性配对码：tsa_pair_[A-Za-z0-9_-]{43}/);assert.doesNotMatch(prompt,/铁壁/);
-  assert.ok(prompt.includes(origin+'/training-api')&&prompt.includes(origin+'/strategy-prompt'));
-  const guide=new URL('/strategy-prompt',origin).href;
+  assert.ok(prompt.includes(origin+'/training-api/ranked')&&prompt.includes(origin+'/strategy-prompt/ranked'));
+  assert.doesNotMatch(prompt,/\/training-api\/polar|\/strategy-prompt\/polar/);
+  const guide=new URL('/strategy-prompt/ranked',origin).href;
   assert.ok(prompt.includes(guide));
   assert.match(prompt,/每次创建或修改策略.*modelVersion.*实际模型名称和版本/);
   assert.match(await (await page.request.get(guide)).text(),/两次各占 0.9 秒总计 0 点/);

@@ -93,8 +93,15 @@ export async function testPolarCollectionBrowser(browser,origin,db) {
     await dialog.getByRole('button',{name:'复制 AI 连接指令'}).click();
     await dialog.getByText('已复制，可以发给 AI').waitFor();
     const copied=await page.evaluate(()=>window.arenaTestClipboard.at(-1));
-    const guide=await (await page.request.get(origin+'/training-api')).text();
-    const prompt=await (await page.request.get(origin+'/strategy-prompt')).text();
+    assert.ok(copied.includes(origin+'/strategy-prompt/polar') && copied.includes(origin+'/training-api/polar'));
+    assert.doesNotMatch(copied,/\/api\/rules\b|\/training-api\/ranked|\/strategy-prompt\/ranked/);
+    assert.equal(await page.locator('#modeGuide').getAttribute('href'),'/strategy-prompt/polar');
+    const guide=await (await page.request.get(origin+'/training-api/polar')).text();
+    const prompt=await (await page.request.get(origin+'/strategy-prompt/polar')).text();
+    for(const text of [guide,prompt]){
+      assert.ok(text.includes('/api/polar/rules'));assert.doesNotMatch(text,/\/api\/rules\b|tank-ranked-v2|compareTo/);
+    }
+    for(const term of ['/state','/pages/','modelVersion','version','nodes'])assert.ok(prompt.includes(term));
     for(const url of ['/api/v1/account/polar/collection/files','/api/v1/account/polar/collection/tanks'])
       for(const text of [copied,guide,prompt])assert.ok(text.includes(url),url);
     await dialog.getByRole('button',{name:'完成'}).click();
