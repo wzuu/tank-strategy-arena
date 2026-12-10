@@ -8,6 +8,7 @@ import {podiumEngine,ENGINE_VERSION,PRE_EVADE_ENGINE,PRE_WORLD_ENGINE,LAST_NET_E
 import {usesWorldState,COMPATIBLE_RULE_VERSIONS,RULE_VERSION} from './strategy-spec.mjs';
 import {simulate} from './simulation.mjs';
 import {doubaoOpponent,findSystemOpponent,rankedSystemOpponents} from './system-opponents.mjs';
+import {allowBattle,requireActiveAccount} from './battle-intake.mjs';
 import {transaction,inTransaction} from './db.mjs';
 import {getLoadout,visibleVersionsSql} from './garage.mjs';
 import {practiceColors} from './player-colors.mjs';
@@ -153,6 +154,8 @@ export async function createSimulation(db,user,body,sweep=false) {
       return existing.sweep_id?sweepStatus(client,user,existing.sweep_id):metadata(existing);
     }
     if((await client.query('SELECT 1 FROM simulation_debug_cache WHERE user_id=$1 AND request_id=$2',[user,requestId])).rowCount)throw new HttpError(409,'requestId 已用于调试。');
+    await allowBattle(client);
+    await requireActiveAccount(client,user);
     await capacity(client,user,candidates.length);
     let opponent,strategy,plan,colors,selfVersion=null,engineVersion=ENGINE_VERSION;
     if (config.compareTo) {
@@ -249,7 +252,7 @@ export async function dryRun(db,user,body){
   const {candidate,config,requestId}=parseInput({...body,rounds:1});
   const fingerprint=digest(JSON.stringify([candidate.hash,config]));
   const gate=await db.connect();
-  let reserved=false,locked=false,discard=false;
+  let reserved=false,locked=false,debugActive=false,discard=false;
   try{
     const input=await inTransaction(gate,async client=>{
       await client.query('SELECT pg_advisory_xact_lock(812037)');
@@ -261,9 +264,12 @@ export async function dryRun(db,user,body){
         throw new HttpError(409,'该次调试正在执行。');
       }
       if((await client.query('SELECT 1 FROM simulations WHERE user_id=$1 AND request_id=$2',[user,requestId])).rowCount)throw new HttpError(409,'requestId 已用于试跑。');
+      await allowBattle(client);
+      await requireActiveAccount(client,user);
       await capacity(client,user,1);
       ({rows:[{locked}]}=await gate.query('SELECT pg_try_advisory_lock(812038) AS locked'));
       if(!locked || (await client.query("SELECT 1 FROM matches WHERE status IN ('running','queued') LIMIT 1")).rowCount)throw new HttpError(503,'排位或训练执行中，请稍后重试调试。');
+      await gate.query('SELECT pg_advisory_lock_shared(812041)');debugActive=true;
       const resolved=await resolveTrioOpponents(client,user,config);
       await client.query("INSERT INTO simulation_debug_cache VALUES($1,$2,$3,clock_timestamp()+interval '1 minute',NULL)",[user,requestId,fingerprint]);
       return {candidate:JSON.parse(candidate.strategy),opponent:resolved.strategy,opponentInfo:resolved.opponent,
@@ -278,6 +284,7 @@ export async function dryRun(db,user,body){
   }finally{
     try{
       if(reserved)await gate.query('DELETE FROM simulation_debug_cache WHERE user_id=$1 AND request_id=$2',[user,requestId]);
+      if(debugActive)await gate.query('SELECT pg_advisory_unlock_shared(812041)');
       if(locked)await gate.query('SELECT pg_advisory_unlock(812038)');
     }catch{discard=true;}
     gate.release(discard);

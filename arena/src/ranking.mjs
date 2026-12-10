@@ -1,3 +1,4 @@
+import {allowBattle,requireActiveAccount} from './battle-intake.mjs';
 import {createHash,randomUUID,randomInt} from 'node:crypto';
 import {ENGINE_VERSION,PRE_EVADE_ENGINE,PRE_WORLD_ENGINE,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
 import {COMPATIBLE_RULE_VERSIONS,RULE_VERSION} from './strategy-spec.mjs';
@@ -47,7 +48,7 @@ async function insertRankedMatch(client,id,kind,participants,initiator=null) {
 // Called inside the scheduler's transaction, after taking the same lock as player challenges.
 export async function createScheduledBotMatch(client,botKey) {
   const {rows:[bot]}=await client.query(`SELECT b.bot_key,b.version_id AS bot_version,b.name AS tank_name,b.points
-    FROM season_bots b JOIN settings ON settings.id AND settings.ranked_enabled
+    FROM season_bots b JOIN settings ON settings.id AND settings.ranked_enabled AND settings.battle_open
     WHERE b.season=$1 AND b.bot_key=$2`,[ACTIVE_SEASON,botKey]);
   if (!bot) return null;
   const usage=await activeUsage(client,null,botKey);
@@ -72,6 +73,8 @@ export async function createChallenge(db, user, tank, version, key) {
         return {id,repeated:true};
       }
     }
+    await allowBattle(client);
+    await requireActiveAccount(client,user);
     if (!(await client.query('SELECT ranked_enabled FROM settings WHERE id=true')).rows[0].ranked_enabled) {
       throw new HttpError(503,'排位已暂停。');
     }

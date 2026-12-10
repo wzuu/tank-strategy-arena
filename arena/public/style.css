@@ -1018,6 +1018,14 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
  #historyPlayer .scoreboard:has(#replayLabel:not([hidden])){display:block}
 }
 
+.account-settings.account-panel{width:min(100%,1000px);max-width:none;padding:clamp(16px,2.4vw,30px);gap:16px}
+.identity-summary{padding:0 0 14px;border-bottom:1px solid #71899355}.identity-summary h2,.identity-summary p{margin:0}.identity-summary p{margin-top:4px;font-size:13px;color:var(--muted)}
+.account-cards{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch}
+.account-cards .settings-card{padding:16px 18px;border:1px solid #6a889555;border-radius:6px;background:#314c5312;margin:0;max-width:none;display:grid;align-content:start;align-items:start;gap:9px}
+.settings-card h3{margin:0}.settings-card small{line-height:1.4}.settings-card a{justify-self:start}.settings-card button{margin-top:3px}
+.account-settings #sessionFeedback:empty{display:none}.account-settings #accountLogout{margin:4px 0 0}
+.arena-announcement{padding:9px 14px;background:#293f43;color:#f4deb1;border-inline-start:3px solid #cead70;white-space:pre-wrap;overflow-wrap:anywhere;max-height:15vh;overflow:auto}
+@media(max-width:670px){.account-cards{grid-template-columns:1fr;gap:10px}.account-cards .settings-card{padding:14px}}
 .account-panel{display:grid;align-content:start;gap:20px;max-width:680px;padding:clamp(16px,3vw,40px)}
 .account-panel section{display:grid;gap:14px}.account-panel [hidden],#passwordLoginForm[hidden]{display:none}
 .account-panel .commander-body{padding:0}.account-panel button{justify-self:start}

@@ -101,7 +101,10 @@ test('PostgreSQL permissions and online match workflow', {timeout:process.env.AR
       assert.equal(response.status,201);
       return (await response.json()).tank.id;
     }
-    for(const cookie of [a,b,c])assert.equal((await request('/api/account/redeem',{cookie,method:'POST',body:{code:'ARENA-DEV-CARD'}})).status,200);
+    for(const cookie of [a,b,c]){
+      assert.equal((await request('/api/account/redeem',{cookie,method:'POST',body:{code:'ARENA-DEV-COINS-2'}})).status,200);
+      assert.equal((await request('/api/shop/rename-cards',{cookie,method:'POST',body:{requestId:randomUUID()}})).status,200);
+    }
     const nick=(cookie,nickname)=>request('/api/account/nickname',{cookie,method:'PATCH',body:{nickname}});
     for(const value of ['', '九'.repeat(9)])assert.equal((await nick(c,value)).status,422);
     assert.equal((await nick(c,'𠮷'.repeat(8))).status,200);
@@ -491,6 +494,9 @@ test('PostgreSQL permissions and online match workflow', {timeout:process.env.AR
       if(!worker || worker.exitCode!==null || worker.signalCode!==null) startWorker();
       const {testChallengeRequests}=await import('./challenge-request-fixture.mjs');
       await testChallengeRequests({postgres,origin,createTank,addVersion,completed,request});
+    });
+    await t.test('operator login, announcements, maintenance, restrictions and purchased inventory',async()=>{
+      const {testOperator}=await import('./operator-fixture.mjs');await testOperator({postgres,request,origin});
     });
     await t.test('CDK redemption, shared rename inventory and talent page names',async()=>{
       const {testAccountItems}=await import('./account-items-fixture.mjs');

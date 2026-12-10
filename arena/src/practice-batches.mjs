@@ -1,4 +1,5 @@
 import {practiceOpponents} from './training-opponents.mjs';
+import {allowBattle,requireActiveAccount} from './battle-intake.mjs';
 import {trioResult} from '../public/trio-score.mjs';
 import {randomInt,randomUUID} from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
@@ -73,6 +74,8 @@ async function runBatch(db,userId,requestId,tank,version,publish) {
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,28))',[userId+'/'+requestId]);
     const committed=await savedBatch(client,userId,requestId,tank,version);
     if(committed)return committed;
+    await allowBattle(client,{inline:true});
+    await requireActiveAccount(client,userId);
     if (!tank) {
       const loadout=await getLoadout(client,userId,true);
       if (!loadout.version) throw new HttpError(409,'请先在工作台提交出战策略。');

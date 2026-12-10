@@ -117,7 +117,8 @@ export async function testCollection({postgres,origin,request}){
   for(const name of ['丙','丁'])await ok(web('/api/collection/tanks','POST',{name}));
   const finalTank={name:'最后一辆'};
   assert.deepEqual((await Promise.all([web('/api/collection/tanks','POST',finalTank),machine(base+'tanks',a.token,'POST',finalTank)])).map(r=>r.status).sort(),[200,409]);
-  await ok(web('/api/account/redeem','POST',{code:'ARENA-DEV-CARD'}));
+  await ok(web('/api/account/redeem','POST',{code:'ARENA-DEV-COINS-2'}));
+  await ok(web('/api/shop/rename-cards','POST',{requestId:randomUUID()}));
   await ok(web('/api/collection/tanks/'+left.id,'PATCH',{name:'满额仍可编辑'}));
   await ok(web('/api/collection/tanks/'+left.id,'DELETE'));
   await ok(machine(base+'tanks',a.token,'POST',{name:'替补'}));

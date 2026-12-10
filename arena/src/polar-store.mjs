@@ -1,3 +1,4 @@
+import {allowBattle,requireActiveAccount} from './battle-intake.mjs';
 import {randomInt,randomUUID} from 'node:crypto';
 import {promisify} from 'node:util';
 import {gzip,gunzip} from 'node:zlib';
@@ -32,7 +33,7 @@ async function opponents(client,active,seed){
     SELECT m.id FROM polar_matches m JOIN polar_entries e ON e.match_id=m.id WHERE e.user_id=$1 AND m.mode='polar'
       AND m.status='completed' ORDER BY m.completed_at DESC,m.id DESC LIMIT 3)
     SELECT candidates.*,EXISTS(SELECT FROM recent JOIN polar_entries seen ON seen.match_id=recent.id
-      WHERE seen.user_id=candidates."userId") AS encountered FROM (`+participantQuery+` WHERE a.user_id<>$1 AND a.passive
+      WHERE seen.user_id=candidates."userId") AS encountered FROM (`+participantQuery+` WHERE a.user_id<>$1 AND a.passive AND EXISTS (SELECT FROM profiles p WHERE p.id=a.user_id AND p.restricted_until<=now())
     AND a.elo BETWEEN $2::float8-400 AND $2::float8+400 AND NOT EXISTS(SELECT FROM polar_entries busy JOIN polar_matches m ON m.id=busy.match_id
       WHERE busy.user_id=a.user_id AND m.mode='polar' AND m.status IN ('queued','running'))) candidates
     ORDER BY CASE WHEN abs(candidates.elo-$2)<=100 AND candidates.xp_units>=$4 AND candidates.xp_units<$5 THEN 0
@@ -77,6 +78,8 @@ export function createPolarMatch(db,user,body={},options={}) {
       JOIN polar_entries e ON e.match_id=m.id WHERE e.user_id=$1 AND m.mode=$2 AND m.status IN ('queued','running')
       AND (m.mode='polar' OR m.owner_id=$1) LIMIT 1`,[user,mode]);
     if(busy){await remember(busy.id);return jobInfo(busy);}
+    await allowBattle(client);
+    await requireActiveAccount(client,user);
     const active=await currentPlayer(client,user,'active');
     let actualSeed=seed??randomInt(1,0x100000000),participants;
     if(referenceId){

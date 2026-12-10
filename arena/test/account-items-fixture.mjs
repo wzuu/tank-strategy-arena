@@ -25,7 +25,8 @@ export async function testAccountItems(db,request){
   const tank=await call('/api/collection/tanks','POST',{name:'领'+tag});
   const edit=(name,id,status)=>call('/api/collection/tanks/'+tank.id,'PATCH',{name,renameRequestId:id},status);
   await edit('领'+tag,randomUUID());await edit('改'+tag,randomUUID(),409);
-  assert.equal((await redeem('ARENA-DEV-CARD')).renameCards,1);
+  await redeem('ARENA-DEV-COINS-2');
+  assert.equal((await call('/api/shop/rename-cards','POST',{requestId:randomUUID()})).renameCards,1);
   await call('/api/collection/tanks','POST',{name:'占'+tag});
   await edit('占'+tag,randomUUID(),409);
   assert.equal((await call('/api/account/inventory')).renameCards,1);

@@ -61,7 +61,7 @@ export async function trioOpponents(client,initiator,points,qualification=false)
   const {rows}=await client.query(`
     SELECT r.user_id,t.id AS tank_id,t.name AS tank_name,s.id AS strategy_id,
       NULL::text AS bot_key,NULL::text AS bot_version,r.points,'player:'||r.user_id AS id
-    FROM season_points r
+    FROM season_points r JOIN profiles p ON p.id=r.user_id AND p.restricted_until<=now()
     JOIN LATERAL (${selectedTankSql('r.user_id','$2')}) t ON true
     JOIN LATERAL (SELECT v.id FROM strategies v WHERE v.tank_id=t.id AND (NOT t.managed OR v.id=t.active_strategy_id) AND v.rule_version=ANY($2)
       ORDER BY (v.id IS NOT DISTINCT FROM t.active_strategy_id) DESC,v.created_at DESC,v.id LIMIT 1) s ON true

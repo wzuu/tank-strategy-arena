@@ -17,7 +17,7 @@ export const connectionTokenFormat=/^Bearer (tsa_connection_[A-Za-z0-9_-]{43})$/
 const connectionDigest=token=>createHmac('sha256',config.aiKeySecret).update('ai-connection-verifier/v1:').update(token).digest('hex');
 
 export async function accountCanIssue(db,user){
-  const {rows:[account]}=await db.query(`SELECT p.subject NOT LIKE 'invite:%' OR COALESCE(i.expires_at>clock_timestamp(),false) AS allowed
+  const {rows:[account]}=await db.query(`SELECT p.restricted_until<=now() AND (p.subject NOT LIKE 'invite:%' OR COALESCE(i.expires_at>clock_timestamp(),false)) AS allowed
     FROM profiles p LEFT JOIN invites i ON p.subject LIKE 'invite:%' AND i.digest=substring(p.subject FROM 8) AND i.used_by=p.id
     WHERE p.id=$1`,[user]);
   return Boolean(account?.allowed);

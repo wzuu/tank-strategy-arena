@@ -1,3 +1,4 @@
+import {requireActiveAccount} from './battle-intake.mjs';
 import {createProfile} from './profile-name.mjs';
 import {passwordLogins} from './password-login.mjs';
 import {giveStarterFiles} from './collection.mjs';
@@ -38,6 +39,7 @@ export function createAuth(db, config) {
        THEN jsonb_build_object('tank',p.tank_color,'bullet',p.bullet_color) END AS colors
        FROM sessions s JOIN profiles p ON p.id=s.user_id WHERE s.digest=$1 AND s.expires_at>now()`,
       [digest(value)]);
+    if(account)await requireActiveAccount(db,account.id);
     return account ?? null;
   }
 
@@ -63,6 +65,7 @@ export function createAuth(db, config) {
   }
 
   async function establish(client,userId) {
+    await requireActiveAccount(client,userId);
     const session = token();
     await client.query("INSERT INTO sessions VALUES($1,$2,now()+interval '12 hours')",[digest(session),userId]);
     return cookie(name,session,43200);
@@ -131,6 +134,7 @@ export function createAuth(db, config) {
         const {rows:[owner]}=await tx.query(`SELECT p.id,p.subject FROM sessions s JOIN profiles p ON p.id=s.user_id
           WHERE s.digest=$1 AND s.expires_at>now() FOR UPDATE OF p`,[binding]);
         if(!owner)return 'expired';
+        await requireActiveAccount(tx,owner.id);
         if(profile && profile.id!==owner.id)return 'conflict';
         if(owner.subject!==subject && !owner.subject.startsWith('password:'))return 'conflict';
         await tx.query('UPDATE profiles SET subject=$2 WHERE id=$1',[owner.id,subject]);

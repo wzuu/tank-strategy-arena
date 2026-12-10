@@ -8,7 +8,7 @@ import {HttpError,digest,displayName} from './validation.mjs';
 const accountAccess = `FROM profiles p
   LEFT JOIN invites i ON p.subject LIKE 'invite:%'
     AND i.digest=substring(p.subject FROM 8) AND i.used_by=p.id`;
-const allowed = "(p.subject NOT LIKE 'invite:%' OR COALESCE(i.expires_at>clock_timestamp(),false))";
+const allowed = "p.restricted_until<=now() AND (p.subject NOT LIKE 'invite:%' OR COALESCE(i.expires_at>clock_timestamp(),false))";
 const personalPrefix='tsa_personal_';
 function personalToken(user,nonce){
   return personalPrefix+createHmac('sha256',config.aiKeySecret).update('personal-key/v1:').update(user).update(nonce).digest('base64url');

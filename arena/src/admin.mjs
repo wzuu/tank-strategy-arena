@@ -5,6 +5,7 @@ try {
     await transaction(pool,async client=>{
       // Wait for in-flight challenge creation before reporting that intake is paused.
       await client.query('SELECT pg_advisory_xact_lock(812036)');
+      await client.query('SELECT pg_advisory_xact_lock(812039)');
       await client.query('UPDATE settings SET ranked_enabled=$1 WHERE id=true',[operation==='resume']);
     });
   } else if (operation!=='status') {

@@ -46,6 +46,8 @@ function throttleError(response,message) {
   const wait=Number.isFinite(header) && header>0 ? header : 60;
   return Object.assign(new Error(message || '请求过于频繁，请稍后重试。'),{status:429,retryAfter:wait});
 }
+import {watchAnnouncement} from './notice.mjs';
+window.addEventListener('load',()=>watchAnnouncement(document.getElementById('crown')?.shadowRoot),{once:true});
 async function api(path, method='GET', value, signal, headers={}) {
   const response=await fetch(path,{method,signal,headers:value===undefined ? headers : {...headers,'Content-Type':'application/json'},
     body:value===undefined ? undefined : JSON.stringify(value)});
@@ -59,6 +61,7 @@ async function api(path, method='GET', value, signal, headers={}) {
     throw failure;
   }
   if (response.status===429) throw throttleError(response,data?.error);
+  if(response.status===403 && data.code==='account_restricted'){showLogin();text('accountFeedback',data.error);}
   if (!response.ok) throw Object.assign(new Error(data.error || '请求失败。'),{status:response.status});
   return data;
 }
@@ -1672,10 +1675,12 @@ mobileLayout.addEventListener('change',()=>{
 mountRoute(location.pathname);
 positionRankAction();
 const pageUrl=new URL(location.href);
-if (pageUrl.searchParams.get('login')==='failed') {
+if (['failed','restricted'].includes(pageUrl.searchParams.get('login'))) {
   showLogin();
-  text('accountFeedback','Google 登录未完成，请重试。');
-  pageUrl.searchParams.delete('login');
+  const until=pageUrl.searchParams.get('until');
+  const restriction=until?'账号已冻结至 '+new Date(until).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+'（北京时间）。':'账号已封禁。';
+  text('accountFeedback',pageUrl.searchParams.get('login')==='restricted'?restriction:'Google 登录未完成，请重试。');
+  pageUrl.searchParams.delete('until');pageUrl.searchParams.delete('login');
   history.replaceState(null,'',pageUrl);
 }
 refreshBoard().catch(error=>text('boardStatus',error.message));

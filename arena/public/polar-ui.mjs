@@ -266,7 +266,7 @@ export function polarDesktop({api,state,navigate,showOffline,chooseRanked}){
       const oldTop=list.scrollTop,visit=seq;let purchased=false;
       await run(async token=>{
         if(!await ask('确认购买'+({page:'天赋页',skin:'外观','rename-card':'改名卡','download-credit':'回放下载次数'}[kind])+'？','本次将使用 '+amount(price)+' 金币。','确认购买'))return;
-        const targetPage=kind==='page'?account.pages.length+1:undefined;
+        const targetPage=kind==='page'?Array.from({length:polarRules.pageLimit},(_,i)=>i+1).find(id=>!account.pages.some(p=>p.id===id)):undefined;
         const key='arena-polar-purchase-'+owner+'-'+(common?kind:skinId??'page-'+targetPage);
         let id=sessionStorage.getItem(key);if(!id){id=crypto.randomUUID();sessionStorage.setItem(key,id);}
         let updated;

@@ -33,7 +33,10 @@ import {historyStats} from './history-stats.mjs';
 import {ENGINE_VERSION} from '../public/generated/release.mjs';
 import {ACTIVE_SEASON as SEASON,RANKED_MODE,RANKED_ROUNDS,INITIAL_POINTS} from './ranking-mode.mjs';
 
+import {operatorApi} from './operator.mjs';
+import {allowBattle,battleNotice} from './battle-intake.mjs';
 const assets = new Map([
+  ['/management','management.html'],['/manage-cdks.mjs','manage-cdks.mjs'],['/management.mjs','management.mjs'],['/management.css','management.css'],['/notice.mjs','notice.mjs'],
   ['/polar','index.html'],['/talents','index.html'],['/shop','index.html'], ...['polar-ui.mjs','polar-replay.mjs','polar.css','polar-rules.mjs','generated/validate-polar.mjs','generated/validate-polar-schema.mjs'].map(name=>['/'+name,name]),
   ...['/','/workbench','/tanks','/account','/modes','/setup','/simulation','/battle','/leaderboard','/history'].map(path=>[path,'index.html']),
   ...['room-tabs.mjs','account.mjs','crown.mjs','crown-view.mjs','setup.mjs','crown.css','library.mjs','skins.mjs','skin-picker.mjs','strategy-label.mjs','art-dawn.webp','art-frost.webp','art-forge.webp'].map(name=>['/'+name,name]),
@@ -134,6 +137,7 @@ async function route(req,res) {
   }
   if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,engineVersion:ENGINE_VERSION,scoringVersion:PODIUM,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,text:RULE_TEXT,prompt:publicAiPrompt,example:EXAMPLE,schema:publishedSchema,
     polar:{version:polarRules.version,rules:'/api/polar/rules',players:6,rounds:1}});
+  if(method==='GET' && path==='/api/announcement')return json(res,await battleNotice(pool));
   if(method==='GET' && path==='/api/polar/rules')return json(res,{...polarRules,schema:polarSchema,example:polarExample});
   if(method==='GET' && path==='/strategy-prompt'){
     res.setHeader('Content-Type','text/plain; charset=utf-8');res.setHeader('Cache-Control','no-cache');
@@ -242,7 +246,8 @@ async function route(req,res) {
       const result=await auth.complete(req,url);
       res.setHeader('Set-Cookie',result.cookies);
       return redirect(res,result.url);
-    } catch {
+    } catch(error) {
+      if(error.details?.code==='account_restricted')return redirect(res,'/?'+new URLSearchParams({login:'restricted',until:error.details.until?.toISOString()??''}));
       return redirect(res,'/?login=failed');
     }
   }
@@ -251,6 +256,7 @@ async function route(req,res) {
     // Login attempts are deliberately limited by client origin as well as by invitation.
     if ((path.startsWith('/api/auth/') && path!=='/api/auth/logout') || path==='/api/dev-session') await throttle('auth:'+remoteKey(req),15);
   }
+  if(!toolUser && path.startsWith('/api/operator/'))return json(res,await operatorApi({db:pool,req,res,path:path.slice('/api/operator/'.length),params:url.searchParams,readBody:requestJson,dev:config.dev,throttle,remote:remoteKey(req)}));
   if (method==='POST' && path==='/api/auth/start') {
     await requestJson(req);
     const start=await auth.start(req);
@@ -272,10 +278,11 @@ async function route(req,res) {
     await throttle('practice:'+remoteKey(req),30);
     const {source}=await requestJson(req);
     const strategy=parseStrategy(source);
-    return withPracticeSlot(async()=>{
-      const player=await auth.identify(req);
-      const {opponents,fallback}=await practiceOpponents(pool,player?.id);
-      const colors=await practiceColors(pool,player?.id,opponents[0].strategy_id,opponents[1].strategy_id ?? null);
+    const player=await auth.identify(req);
+    return withPracticeSlot(()=>transaction(pool,async client=>{
+      await allowBattle(client,{inline:true});
+      const {opponents,fallback}=await practiceOpponents(client,player?.id);
+      const colors=await practiceColors(client,player?.id,opponents[0].strategy_id,opponents[1].strategy_id ?? null);
       const round=await simulate(new URL('./practice-round.mjs',import.meta.url),{
         strategies:[strategy,...opponents.map(o=>o.strategy)],seed:randomInt(1,2**32)
       });
@@ -283,7 +290,7 @@ async function route(req,res) {
       return json(res,{fallback,replay:{
         version:2,players:['我的策略',...opponents.map(o=>o.tank_name)],colors,rounds:[round]
       }});
-    });
+    }));
   }
   if (method==='POST' && path==='/api/dev-session') {
     const {choice}=await requestJson(req);

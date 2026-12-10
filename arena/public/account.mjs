@@ -98,6 +98,7 @@ export function accountPage({api,bind,initAccount,battle,onNickname}){
   bind('redeemCode','submit',async e=>{
     e.preventDefault();const form=e.currentTarget,button=form.querySelector('button');button.disabled=true;
     try{
+      if(form.elements.code.value.trim()==='superadmin'){location.assign('/management');return;}
       const reward=await api('/api/account/redeem','POST',{code:form.elements.code.value});
       Object.assign(profile,reward);cardCount();form.reset();
       $('redeemReward').textContent='兑换成功，获得 '+reward.quantity+(reward.reward==='coins'?' 金币':' 张改名卡')+'。当前余额 '+reward.coins+' 金币，持有改名卡 '+reward.renameCards+' 张。';

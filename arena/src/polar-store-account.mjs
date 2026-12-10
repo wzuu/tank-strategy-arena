@@ -86,16 +86,17 @@ export function purchasePolarItem(db,user,{kind,requestId,skinId,pageId}) {
       return accountView(client,user,row);
     }
     const before=await accountView(client,user,row);
-    const pageOwned=kind==='page' && pageId!==undefined && pageId<=before.pages.length;
+    const nextPage=Array.from({length:polarRules.pageLimit},(_,i)=>i+1).find(id=>!before.pages.some(p=>p.id===id));
+    const pageOwned=kind==='page' && pageId!==undefined && before.pages.some(p=>p.id===pageId);
     if(kind==='page' && !pageOwned){
       if(before.pages.length>=polarRules.pageLimit)throw new HttpError(409,'天赋页已达 10 页上限。');
-      if(pageId!==undefined && pageId!==before.pages.length+1)throw new HttpError(409,'请依序加购下一张天赋页。');
+      if(pageId!==undefined && pageId!==nextPage)throw new HttpError(409,'请依序加购下一张天赋页。');
     }
     if(kind==='page'?!pageOwned:!before.ownedSkins.includes(skinId)){
       const cost=(kind==='page'?polarRules.pagePrice:POLAR_SKINS.find(s=>s.id===skinId).price)*UNITS;
       if(Number(row.coin_units)<cost)throw new HttpError(409,'大乱斗金币不足。');
       if(kind==='page'){
-        const id=before.pages.length+1;
+        const id=nextPage;
         await client.query('INSERT INTO polar_pages(user_id,id,name) VALUES($1,$2,$3)',[user,id,'天赋页 '+id]);
       }else await client.query('INSERT INTO polar_skins(user_id,skin_id) VALUES($1,$2)',[user,skinId]);
       row.coin_units=(await client.query('UPDATE polar_accounts SET coin_units=coin_units-$2 WHERE user_id=$1 RETURNING coin_units',[user,cost])).rows[0].coin_units;

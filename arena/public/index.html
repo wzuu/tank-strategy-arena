@@ -123,6 +123,7 @@
   <div class="app-drawer-backdrop" id="appDrawerBackdrop" hidden></div>
   <main data-glisse-backdrop>
     <section id="arenaPage" class="route-page" aria-labelledby="arenaTitle">
+      <aside class="arena-announcement" data-arena-announcement role="status" hidden></aside>
       <aside id="mobileRulesChange" hidden><span></span> <button type="button">知道了</button></aside>
       <div id="setupInvite" class="setup-invite" hidden><a data-route href="/setup">配置我的第一辆坦克</a><button type="button" id="skipSetup">跳过</button><span role="status" id="setupInviteStatus"></span></div>
       <section id="mobileArenaSetup" class="mobile-arena-setup" aria-labelledby="mobileArenaSetupTitle">
@@ -302,7 +303,7 @@
       </div>
       <h1 id="arenaTitle" class="visually-hidden">排位竞技场</h1>
     </section>
-    <section id="polarPage" class="route-page" hidden><h1 class="sr-only">极地大乱斗</h1><div id="polarApp"></div><p id="polarMobile" hidden>极地大乱斗目前仅在电脑端开放。<a href="/" data-route>返回大厅</a></p></section>
+    <section id="polarPage" class="route-page" hidden><h1 class="sr-only">极地大乱斗</h1><aside class="arena-announcement" data-arena-announcement role="status" hidden></aside><div id="polarApp"></div><p id="polarMobile" hidden>极地大乱斗目前仅在电脑端开放。<a href="/" data-route>返回大厅</a></p></section>
     <section id="modesPage" class="route-page card" hidden><h1>选择对战模式</h1><a href="/" data-route>返回大厅</a></section>
     <section id="setupPage" class="route-page page-flow room-page" hidden>
       <header class="room-banner page-heading"><svg class="ic room-icon" aria-hidden="true"><use href="#i-shield"></use></svg><h1>新手配置</h1><a class="btn" data-route href="/">返回大厅</a></header>
@@ -368,11 +369,11 @@
           <button id="accountChangeTab" role="tab" aria-selected="false" aria-controls="accountChange" tabindex="-1">修改密码</button>
           <button id="accountBattleTab" role="tab" aria-selected="false" aria-controls="accountBattle" tabindex="-1">对战设置</button>
         </nav>
-        <div class="account-panel">
-        <section id="accountUser" role="tabpanel" aria-labelledby="accountUserTab"><h2 id="accountIdentity"></h2><p id="loginMethods"></p>
-          <form id="editNickname" class="login-form"><label>玩家昵称<input name="nickname" required autocomplete="nickname" aria-describedby="nicknameHint"></label>
+        <div class="account-panel account-settings">
+        <section id="accountUser" role="tabpanel" aria-labelledby="accountUserTab"><header class="identity-summary"><h2 id="accountIdentity"></h2><p id="loginMethods"></p></header><div class="account-cards">
+          <form id="editNickname" class="login-form settings-card"><h3>玩家昵称</h3><label><span class="visually-hidden">玩家昵称</span><input name="nickname" required autocomplete="nickname" aria-describedby="nicknameHint"></label>
             <small id="nicknameHint">全站唯一，可用 1 至 8 个字符。</small><small id="nicknameCards"></small><a id="nicknameShop" href="/shop?item=rename-card&amp;returnTo=%2Faccount%3Fedit%3Dnickname" data-route hidden>前往商城购买改名卡</a><button type="submit">保存昵称</button></form>
-          <form id="redeemCode" class="login-form"><label>兑换码<input name="code" required maxlength="128" autocomplete="off"></label><button>兑换</button><small id="accountCoins"></small><output id="redeemReward" role="status"></output></form>
+          <form id="redeemCode" class="login-form settings-card"><h3>兑换中心</h3><label>兑换码<input name="code" required maxlength="128" autocomplete="off"></label><button>兑换</button><small id="accountCoins"></small><output id="redeemReward" role="status"></output></form></div>
           <button id="bindGoogle" hidden>绑定 Google 账号</button>
           <form id="setPassword" class="login-form" hidden><label>登录用户名<input name="username" required autocomplete="username" maxlength="32"></label><label>初始密码<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><button>设置用户名和密码</button></form>
         </section>

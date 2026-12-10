@@ -75,6 +75,8 @@ button:focus-visible,a:focus-visible{outline:2px solid #f2dca0;outline-offset:3p
 .heading-mark i{width:8px;height:8px;background:#c6ac72}
 .engraved{flex:1;height:5px;background:linear-gradient(0deg,#69857932 1px,transparent 1px 4px,#a79a6c61 4px);position:relative}
 .engraved:after{content:"";position:absolute;inset:-1px 0 auto auto;width:7px;height:7px;border:1px solid #a59667;transform:rotate(45deg);background:#16353e}
+.arena-announcement{box-sizing:border-box;padding:8px 14px;border-left:3px solid #d8ad68;background:#142a32f5;color:#f6e1b6;font:14px/1.5 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;max-height:110px;overflow:auto}
+.showcase>.arena-announcement{position:absolute;top:8px;left:8px;right:8px;z-index:3}.mode-screen>.arena-announcement{grid-column:1/-1}.mode-screen:has(>.arena-announcement:not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
 .showcase{position:relative;isolation:isolate;overflow:hidden;border:1px solid #ad9d74;background:#26414a;box-shadow:0 3px 0 #081b24,0 8px 16px #05151d80}
 .showcase img,.photo-vignette,.art-border{position:absolute;inset:0;width:100%;height:100%;display:block}
 .showcase img{z-index:-3;object-fit:cover;object-position:50% 17%}

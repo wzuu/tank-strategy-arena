@@ -4,15 +4,16 @@ import {HttpError,uuid} from './validation.mjs';
 
 export const RENAME_PRICE=2888;
 export const DOWNLOAD_PRICE=648;
-const localRewards=[{code:'ARENA-DEV-COINS',reward:'coins',quantity:2888},{code:'ARENA-DEV-CARD',reward:'rename-card',quantity:1}];
+const localRewards=[{code:'ARENA-DEV-COINS',reward:'coins',quantity:2888},{code:'ARENA-DEV-COINS-2',reward:'coins',quantity:2888}];
 function rewards(){
   if(!process.env.ARENA_CDK_REWARDS)return process.env.ARENA_DEV==='1'?localRewards:[];
   const list=JSON.parse(process.env.ARENA_CDK_REWARDS);
   if(!Array.isArray(list)||list.some(r=>typeof r?.code!=='string'||!r.code.trim()||r.code.length>128
     || !['coins','rename-card'].includes(r.reward)||!Number.isSafeInteger(r.quantity)||r.quantity<1||r.quantity>1_000_000_000))
     throw Error('Invalid ARENA_CDK_REWARDS configuration');
-  return list;
+  return list.filter(r=>r.reward==='coins');
 }
+export const configuredCoinReward=code=>rewards().find(r=>r.code===code);
 export async function inventory(db,user){
   const {rows:[r]}=await db.query('SELECT coin_units,rename_cards,download_credits FROM polar_accounts WHERE user_id=$1',[user]);
   return {coins:Number(r?.coin_units??0)/120,renameCards:r?.rename_cards??0,renamePrice:RENAME_PRICE,
@@ -23,16 +24,20 @@ async function wallet(client,user){
   await client.query('SELECT user_id FROM polar_accounts WHERE user_id=$1 FOR UPDATE',[user]);
 }
 export async function redeem(db,user,value){
-  const code=typeof value==='string'?value.trim():'',item=code&&code.length<=128&&rewards().find(r=>r.code===code);
-  if(!item)throw new HttpError(422,'兑换码无效。');
+  const code=typeof value==='string'?value.trim():'';
+  if(!code||code.length>128)throw new HttpError(422,'兑换码无效。');
   const digest=createHash('sha256').update(code).digest('hex');
   return transaction(db,async c=>{
+    const {rows:[issued]}=await c.query(`SELECT b.kind,b.coins,s.uses FROM issued_cdks s JOIN cdk_batches b ON b.id=s.batch_id WHERE s.code=$1 FOR UPDATE OF s`,[code]);
+    const item=issued?{reward:'coins',quantity:issued.coins}:configuredCoinReward(code);
+    if(!item)throw new HttpError(422,'兑换码无效。');
+    if(issued?.kind==='single_use'&&issued.uses>0)throw new HttpError(409,'该一次性兑换码已被领取。');
     await wallet(c,user);
     const claimed=await c.query('INSERT INTO cdk_redemptions(user_id,code_digest,reward,quantity) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',
       [user,digest,item.reward,item.quantity]);
     if(!claimed.rowCount)throw new HttpError(409,'本账号已领取过此兑换码。');
-    await c.query('UPDATE polar_accounts SET coin_units=coin_units+$2::bigint, rename_cards=rename_cards+$3 WHERE user_id=$1',
-      [user,item.reward==='coins'?item.quantity*120:0,item.reward==='rename-card'?item.quantity:0]);
+    if(issued)await c.query('UPDATE issued_cdks SET uses=uses+1 WHERE code=$1',[code]);
+    await c.query('UPDATE polar_accounts SET coin_units=coin_units+$2::bigint WHERE user_id=$1',[user,item.quantity*120]);
     return {...await inventory(c,user),reward:item.reward,quantity:item.quantity};
   });
 }
