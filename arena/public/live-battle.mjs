@@ -36,7 +36,10 @@ export function liveBattle({audio,next,leave,finished}){
     $('defaultPercent').textContent=defaults.volume+'%';$('defaultMute').checked=defaults.muted;
     if(!inAccount)$('battleSettings').showModal();
   }
-  $('openBattleSettings').onclick=()=>settings();
+  $('openBattleSettings').onclick=()=>{
+    if($('practice').dataset.historyLayout==='battle')$('replayMore').click();
+    else settings();
+  };
   $('defaultVolume').oninput=e=>{$('defaultPercent').textContent=e.target.value+'%';};
   $('saveBattleSettings').onclick=e=>{
     defaults={speed:Number($('defaultSpeed').value),volume:Number($('defaultVolume').value),muted:$('defaultMute').checked};
@@ -46,7 +49,11 @@ export function liveBattle({audio,next,leave,finished}){
     else $('sessionFeedback').textContent='对战设置已保存。';
   };
   $('battleSpeed').onclick=()=>{speed=battleSpeeds[(battleSpeeds.indexOf(speed)+1)%battleSpeeds.length];controls();};
-  $('battleMute').onclick=e=>{audio.configure({...audio.preferences,muted:!audio.preferences.muted},e);controls();};
+  $('battleMute').onclick=e=>{
+    if($('practice').dataset.historyLayout)audio.toggleMute(e);
+    else audio.configure({...audio.preferences,muted:!audio.preferences.muted},e);
+    controls();
+  };
   $('battleLeave').onclick=leave;
   function reset(){
     clearTimeout(timer);deadline=0;
@@ -140,6 +147,7 @@ export function liveBattle({audio,next,leave,finished}){
       eliminationIndex=eliminations.findIndex(e=>e.ms>=offset);
       if(eliminationIndex<0)eliminationIndex=eliminations.length;
     },
+    historyControls(){speed=defaults.speed;controls();},
     accountSettings(){settings(true);},
     get holding(){return Boolean(holdUntil);},
     endRound(){done=current+1;deadline=performance.now()+3000;ledger();advance();},

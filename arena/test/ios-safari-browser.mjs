@@ -91,7 +91,9 @@ function seek(frame) {
 }
 async function verifyMp4(score) {
   await step('save-and-decode-history-mp4');
+  if(!visible('#replayMute'))await tap('#replayMore');
   if ($('#replayMute').getAttribute('aria-pressed')==='false') await tap('#replayMute');
+  await tap('#videoEntry');
   await tap('#videoStart');
   await until(()=>{
     if (visible('#videoStart') && !$('#videoStart').disabled && $('#videoStart').textContent.includes('重试')) {
@@ -112,6 +114,7 @@ async function verifyMp4(score) {
   const round=exported.rounds[Number($('#round').value)];
   const firstSound=round.sounds?.find(cue=>cue.tick>0);
   check(firstSound,'ranked replay has no recorded sound cue');
+  await tap('#videoTools [aria-label="关闭"]');
   await tap('#replayMute');
   seek(Math.max(0,round.frames.findLastIndex(frame=>frame.tick<firstSound.tick)-2));
   // File storage and decoding run inside MobileSafari. No media is uploaded to the runner or a share target.
@@ -267,7 +270,7 @@ async function run() {
   await until(()=>visible('#history .record-choice'),'ranked history card');
   if(!visible('#recordReport .watch-record'))await tap('#history .record-choice');
   await tap('#recordReport .watch-record');
-  await until(()=>visible('#historyPlayer #replayControls'),'historical playback');
+  await until(()=>visible('#historyPlayer #videoEntry'),'historical playback');
   await nav('/');
   check($('#round').value===round,'arena round was lost');
   await step('settlement-and-history');
@@ -296,7 +299,7 @@ async function run() {
   await nav('/history');
   if(!visible('#recordReport .watch-record'))await tap('#history .record-choice');
   await tap('#recordReport .watch-record');
-  await until(()=>visible('#historyPlayer #replayControls'),'historical replay for MP4 export');
+  await until(()=>visible('#historyPlayer #videoEntry'),'historical replay for MP4 export');
   // On iPhone the runner completes the check after Safari's native Downloads
   // directory contains the matching bytes. Safari may suspend this page there.
   if (!await verifyMp4(score)) await report('passed',{score,rounds:3,viewport:[innerWidth,innerHeight]});

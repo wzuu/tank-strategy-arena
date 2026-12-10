@@ -194,14 +194,15 @@ export function createReplayAudio({muteButton,volumeInput,volumeLabel,environmen
     if (first===index) return;
     cues.slice(first,index).sort((a,b)=>priority[b.type]-priority[a.type]).forEach(play);
   }
-  muteButton.addEventListener('click',event=>{muted=!muted;save();unlock(event);});
+  function toggleMute(event){muted=!muted;save();unlock(event);}
+  muteButton.addEventListener('click',toggleMute);
   volumeInput.addEventListener('input',event=>{volume=Number(volumeInput.value);save();unlock(event);});
   for (const name of ['click','keydown','touchend']) environment.document.addEventListener(name,unlock,{capture:true,passive:true});
   environment.document.addEventListener('visibilitychange',()=>{discardNext=true;silence();});
   environment.addEventListener('pagehide',silence);
   render();
   let previous=null;
-  return {get preferences(){return {muted,volume};},
+  return {toggleMute,get preferences(){return {muted,volume};},
     configure(values,event){previous??={muted,volume};({muted,volume}=values);render();unlock(event);},
     restore(){if(previous){({muted,volume}=previous);previous=null;render();}},
     setRound(round){cues=replayCues(round);seek(0);},seek,advance,silence};

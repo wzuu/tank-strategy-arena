@@ -1,4 +1,4 @@
-import {chooseRecord} from './record-browser.mjs';
+import {openReplaySettings,chooseRecord} from './record-browser.mjs';
 import assert from 'node:assert/strict';
 import {navigateTo,signIn} from './arena-navigation-browser.mjs';
 
@@ -40,7 +40,8 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     await page.locator('#historyListTab').click();
     await chooseRecord(page);
     await page.locator('.watch-record').click();
-    await page.locator('#historyPlayer #replayControls').waitFor();
+    await openReplaySettings(page);
+    await page.locator('#historyPlayer #videoEntry').waitFor();
     assert.equal(await page.locator('#battleNames .tk').first().evaluate(icon=>icon.style.color),'rgb(11, 169, 135)');
     assert.equal(await page.locator('#team0').evaluate(name=>name.parentElement.style.borderColor),'rgb(11, 169, 135)');
     await page.locator('#backToRecords').click();

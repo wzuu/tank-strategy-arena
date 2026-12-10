@@ -1,4 +1,4 @@
-import {chooseRecord} from './record-browser.mjs';
+import {openReplaySettings,chooseRecord} from './record-browser.mjs';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
@@ -54,16 +54,17 @@ export async function testPlayerGuide(browser,origin) {
     const historyReplay=responseAt('/api/matches/'+batchId+'/replay','GET');
     await chooseRecord(page,page.locator('#history .record-choice').filter({hasText:'练习'}).first());
     await page.locator('.watch-record').click();
+    await openReplaySettings(page);
     await historyReplay;
     await page.locator('#batchResults').waitFor();
     assert.equal(batches.length,1);
     assert.deepEqual(Object.keys(batches[0]),['requestId']);
-    assert.equal(await page.locator('#batchRounds button').count(),10);
+    assert.equal(await page.locator('#round option').count(),10);
     const scoreText=await page.locator('#batchScore').textContent();
     assert.match(scoreText,/\d+ 独得第一 \/ \d+ 并列第一 \/ 比赛分 \d+/);
-    await page.locator('#batchRounds button').nth(4).click();
+    await page.locator('#round').selectOption('4');
     await seekEnd();
-    await page.locator('#nextBatchRound').click();
+    await page.locator('#round').selectOption('5');
     assert.equal(await page.locator('#round').inputValue(),'5');
     assert.equal(batches.length,1);
     await page.screenshot({path:join(tmpdir(),'tank-arena-guide-practice-mobile.png')});
@@ -82,6 +83,7 @@ export async function testPlayerGuide(browser,origin) {
     await chooseRecord(page,row);
     assert.match(await page.locator('#recordReport').textContent(),/不计排位/);
     await page.locator('.watch-record').click();
+    await openReplaySettings(page);
     assert.equal(new URL(page.url()).pathname,'/history');
     await page.locator('#lockedStrategy').waitFor();
     assert.equal(await page.locator('#lockedId').textContent(),version.id);
@@ -109,12 +111,15 @@ export async function testPlayerGuide(browser,origin) {
     const {match}=await result.json();
     const settled=await settledMatch(page,origin,match.id);
     assert.equal(settled.participants.length,3);
+    assert.equal(settled.ranked_role,'active');
+    assert.ok([20,30,40,50,60].includes(settled.ranked_coins));
     const own=settled.participants.find(p=>p.slot===settled.slot);
     assert.ok(Number.isInteger(own.pointsBefore) && Number.isInteger(own.pointsAfter));
     await navigateTo(page,'/history');
     await page.locator('#historyFilters [data-type=ranked]').click();
     await chooseRecord(page,page.locator('#history .record-choice').filter({hasText:name}).first());
     await page.locator('#recordReport tr').filter({hasText:name}).getByText(own.pointsBefore+' → '+own.pointsAfter,{exact:true}).first().waitFor();
+    await page.locator('#recordReport').getByText('本场获得 '+settled.ranked_coins+' 金币',{exact:true}).waitFor();
     await testReplayDisplay(page);
     assert.deepEqual(errors,[]);
   } finally {

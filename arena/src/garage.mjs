@@ -22,8 +22,8 @@ export async function createTank(client,user,name,{reuseWhenFull=false}={}) {
     for(let n=1;;n++){
       const suffix=n===1?'':'-'+n;
       const candidate=[...cleanName].slice(0,32-suffix.length).join('')+suffix;
-      const {rows:[tank]}=await client.query(`INSERT INTO tanks(id,owner_id,name)
-        SELECT $1,$2,$3 WHERE NOT reserved_tank_name($3)
+      const {rows:[tank]}=await client.query(`INSERT INTO tanks(id,owner_id,name,name_chosen)
+        SELECT $1,$2,$3,false WHERE NOT reserved_tank_name($3)
         ON CONFLICT (arena_name_key(name)) WHERE NOT archived DO NOTHING RETURNING id,name`,[randomUUID(),user,candidate]);
       if(tank)return tank;
     }

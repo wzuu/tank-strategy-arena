@@ -27,11 +27,11 @@ export async function testLegacyUpgrade(admin,connectionString,migrate) {
     const entries=await db.query('SELECT * FROM entries ORDER BY slot');
     await migrate(db);
     await migrate(db);
-    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows.map(row=>row.version),[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34]);
+    assert.deepEqual((await db.query('SELECT version FROM arena_migrations ORDER BY version')).rows.map(row=>row.version),[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36]);
     assert.deepEqual((await db.query("SELECT DISTINCT name FROM strategy_files")).rows,[{name:"策略1"}]);
     assert.equal((await db.query('SELECT 1 FROM queue')).rowCount,0);
     assert.deepEqual((await db.query('SELECT id,status,kind FROM matches')).rows,[{id:match,status:'queued',kind:'legacy'}]);
-    const unknown={tank_color:null,bullet_color:null,match_place:null,match_score:null,match_score_sixths:null,bot_key:null,bot_version:null,rank_before:null,rank_after:null,rating_before:null,rating_after:null,decision_review:null,points_before:null,points_after:null};
+    const unknown={ranked_coins:null,tank_color:null,bullet_color:null,match_place:null,match_score:null,match_score_sixths:null,bot_key:null,bot_version:null,rank_before:null,rank_after:null,rating_before:null,rating_after:null,decision_review:null,points_before:null,points_after:null};
     assert.deepEqual((await db.query('SELECT * FROM entries ORDER BY slot')).rows,entries.rows.map(entry=>({...entry,...unknown,skin:null,file_revision:entry.strategy_id})));
     assert.equal((await db.query('SELECT DISTINCT arena_name_key(nickname) FROM profiles WHERE length(nickname)<=8')).rowCount,3);
     assert.equal((await db.query('SELECT DISTINCT arena_name_key(name) FROM tanks WHERE NOT reserved_tank_name(name)')).rowCount,3);
@@ -90,7 +90,7 @@ export async function testLegacyUpgrade(admin,connectionString,migrate) {
       await v10.query("INSERT INTO strategy_drafts SELECT gen_random_uuid(),$1,'old',n::text,'{}'::jsonb,'2020-01-01'::date+n FROM generate_series(1,100) n",[owner]);
       const before=await v10.query('SELECT * FROM matches ORDER BY id');
       await migrate(v10);
-      assert.deepEqual((await v10.query('SELECT * FROM matches ORDER BY id')).rows,before.rows.map(row=>({...row,mixed_points:false,opening_round:null})));
+      assert.deepEqual((await v10.query('SELECT * FROM matches ORDER BY id')).rows,before.rows.map(row=>({...row,mixed_points:false,opening_round:null,initiator_id:null})));
       await verifyReceipts();
       await migrate(v10);
       const imported=await v10.query('SELECT digest FROM legacy_strategy_imports WHERE owner_id=$1 AND file_id IS NOT NULL ORDER BY digest::int',[owner]);

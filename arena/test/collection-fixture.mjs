@@ -78,6 +78,7 @@ export async function testCollection({postgres,origin,request}){
   const grant=await ok(machine('/api/v1/ai-connections/'+connection.id+'/claim','','POST',{claimSecret}));
   await ok(machine(base+'files',grant.token),403);
   const match=await ok(machine(challenges,grant.token,'POST',{},header),202);
+  assert.equal((await postgres.query('SELECT initiator_id FROM matches WHERE id=$1',[match.match.id])).rows[0].initiator_id,id);
   const retry=await ok(machine(challenges,a.token,'POST',{},header),202);
   assert.equal(retry.match.id,match.match.id);
   assert.equal((await ok(machine(challenges+'/'+match.match.id,grant.token))).match.id,match.match.id);
@@ -116,6 +117,7 @@ export async function testCollection({postgres,origin,request}){
   for(const name of ['丙','丁'])await ok(web('/api/collection/tanks','POST',{name}));
   const finalTank={name:'最后一辆'};
   assert.deepEqual((await Promise.all([web('/api/collection/tanks','POST',finalTank),machine(base+'tanks',a.token,'POST',finalTank)])).map(r=>r.status).sort(),[200,409]);
+  await ok(web('/api/account/redeem','POST',{code:'ARENA-DEV-CARD'}));
   await ok(web('/api/collection/tanks/'+left.id,'PATCH',{name:'满额仍可编辑'}));
   await ok(web('/api/collection/tanks/'+left.id,'DELETE'));
   await ok(machine(base+'tanks',a.token,'POST',{name:'替补'}));

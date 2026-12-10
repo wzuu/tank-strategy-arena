@@ -3,15 +3,13 @@ import {promisify} from 'node:util';
 import {gzip,gunzip} from 'node:zlib';
 import {transaction} from './db.mjs';
 import {HttpError,uuid} from './validation.mjs';
-import {rankedSystemOpponents} from './system-opponents.mjs';
-import {LEGACY_EXAMPLE} from './strategy-spec.mjs';
+import {drawPolarBots} from './polar-bots.mjs';
 import {levelForXp,polarRules,POLAR_VERSION,xpForLevel} from '../public/polar-rules.mjs';
 import {eligibleStrategy,lockAccount,UNITS} from './polar-store-account.mjs';
 export {getPolarAccount,savePolarPage,savePolarConfig,purchasePolarItem} from './polar-store-account.mjs';
 
 const compress=promisify(gzip), decompress=promisify(gunzip);
 export const POLAR_RULE_VERSION=POLAR_VERSION;
-const botRoster=[...rankedSystemOpponents,{id:'builtin-example-v1',name:'系统示例',strategy:LEGACY_EXAMPLE}];
 const participantQuery=`SELECT a.user_id AS "userId",a.elo,a.xp_units,t.id AS "tankId",t.name,r.id AS "strategyVersion",
   r.strategy,p.nodes AS talents,a.page_id AS "pageId",p.version AS "pageVersion",t.skin AS "skinId"
   FROM polar_accounts a JOIN polar_tanks t ON t.owner_id=a.user_id AND t.id=a.garage_tank_id AND NOT t.archived
@@ -51,11 +49,7 @@ async function opponents(client,active,seed){
     }
     if(rows.length<16)break;
   }
-  for(let i=0;selected.length<5;i++){
-    const bot=botRoster[(seed+i)%botRoster.length];
-    selected.push({role:'system',userId:null,name:bot.name,strategyVersion:bot.id,strategy:bot.strategy,level:active.level,
-      elo:active.elo,talents:{},pageId:null,skinId:null,tankId:null});
-  }
+  for(const bot of drawPolarBots(seed,5-selected.length))selected.push({...bot,elo:active.elo});
   return selected;
 }
 export function createPolarMatch(db,user,body={},options={}) {
@@ -179,7 +173,9 @@ export async function getPolarMatch(db,user,id,expectedMode=null){
     FROM polar_matches m JOIN polar_entries e ON e.match_id=m.id WHERE e.user_id=$1 AND m.id=$2
       AND ($3::text IS NULL OR m.mode=$3) AND (m.mode='polar' OR m.owner_id=$1)`,[user,id,expectedMode]);
   if(!row)throw new HttpError(404,'找不到本人的大乱斗对局。');
-  const {rows:participants}=await db.query(`SELECT slot,role,snapshot->>'name' AS name,snapshot->>'skinId' AS "skinId"
+  const {rows:participants}=await db.query(`SELECT slot,role,snapshot->>'name' AS name,snapshot->>'skinId' AS "skinId",
+    CASE WHEN role='system' THEN snapshot->>'botId' END AS "botId",
+    CASE WHEN role='system' THEN snapshot->'level' END AS level
     FROM polar_entries WHERE match_id=$1 ORDER BY slot`,[id]);
   return {...(row.replay?JSON.parse(await decompress(row.replay)):{}),...jobInfo(row),participants,slot:row.slot,standings:row.standings??[],
     completedAt:row.completed_at,loadout:row.loadout,coinUnits:row.coin_units,xpUnits:row.xp_units,
@@ -199,7 +195,9 @@ export async function getPolarHistory(db,user,query=new URLSearchParams()){
     FROM polar_entries e JOIN polar_matches m ON m.id=e.match_id WHERE `+where+`
     ORDER BY m.completed_at DESC,m.id DESC LIMIT 200)
     SELECT (SELECT count(*)::int FROM recent) AS total,COALESCE((SELECT json_agg(a ORDER BY a."completedAt" DESC,a.id DESC) FROM (
-    SELECT id,role,place,score,coin_units::float8/120 AS coins,xp_units::float8/120 AS xp,completed_at AS "completedAt",seed,version
+    SELECT id,role,place,score,coin_units::float8/120 AS coins,xp_units::float8/120 AS xp,completed_at AS "completedAt",seed,version,
+      ARRAY(SELECT bots.snapshot->>'name' FROM polar_entries bots
+        WHERE bots.match_id=recent.id AND bots.role='system' ORDER BY bots.slot) AS "systemTanks"
     FROM recent ORDER BY completed_at DESC,id DESC OFFSET $4 LIMIT $5) a),'[]') AS matches,
     (SELECT json_build_object('wins',count(*) FILTER(WHERE e.solo_win),'games',count(*)) FROM polar_entries e
       JOIN polar_matches m ON m.id=e.match_id WHERE e.user_id=$1 AND m.mode='polar' AND m.status='completed') AS polar,

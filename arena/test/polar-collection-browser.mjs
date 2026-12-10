@@ -22,9 +22,10 @@ export async function testPolarCollectionBrowser(browser,origin,db) {
       name:rankName,fileId:rankedFiles[0].id}});
     assert.ok(rankedTank.ok(),await rankedTank.text());
     const assets='/api/polar/collection/';
-    async function save(area,method,path) {
+    async function save(area,method,path,confirmName=false) {
       const received=page.waitForResponse(r=>new URL(r.url()).pathname===assets+path && r.request().method()===method);
       await area.getByRole('button',{name:'保存',exact:true}).click();
+      if(confirmName)await page.getByRole('button',{name:'使用改名卡',exact:true}).click();
       const response=await received;
       assert.ok(response.ok(),await response.text());
       await area.getByRole('status').getByText('已保存。',{exact:true}).waitFor();
@@ -32,6 +33,10 @@ export async function testPolarCollectionBrowser(browser,origin,db) {
     }
     const fileName='冰原先遣',newTank='冰原甲'+id.slice(0,4),renamed='冰原乙'+id.slice(0,4);
     const files=page.locator('#fileLibrary'),tanks=page.locator('#tankLibrary');
+    await page.goto(origin+'/account');
+    await page.locator('#redeemCode input').fill('ARENA-DEV-COINS');
+    await page.locator('#redeemCode button').click();
+    await page.locator('#redeemReward').filter({hasText:'兑换成功'}).waitFor();
     await page.goto(origin+'/workbench?mode=polar');
     await files.getByRole('button',{name:'大乱斗',pressed:true}).waitFor();
     await files.getByRole('button',{name:'新建策略'}).click();
@@ -60,7 +65,15 @@ export async function testPolarCollectionBrowser(browser,origin,db) {
     assert.equal(await tanks.getByLabel('车体和配套弹效').inputValue(),'');
     const tank=await save(tanks,'POST','tanks');
     await tanks.getByLabel('名称',{exact:true}).fill(renamed);
-    await save(tanks,'PATCH','tanks/'+tank.id);
+    await tanks.getByRole('link',{name:'前往商城购买改名卡'}).click();
+    const card=page.locator('[data-product="rename-card"]');
+    await card.getByRole('button',{name:/购买/}).click();
+    await page.getByRole('button',{name:'确认购买',exact:true}).click();
+    await card.getByText('持有改名卡 1 张',{exact:true}).waitFor();
+    await card.getByRole('button',{name:'返回改名'}).click();
+    await tanks.getByText(/持有改名卡 1 张/).waitFor();
+    assert.equal(await tanks.getByLabel('名称',{exact:true}).inputValue(),renamed);
+    await save(tanks,'PATCH','tanks/'+tank.id,true);
     await page.reload();
     await tanks.locator('.collection-items').getByText(renamed,{exact:true}).waitFor();
     assert.equal(await binding.inputValue(),file.id);

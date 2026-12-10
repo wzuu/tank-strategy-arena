@@ -246,17 +246,17 @@
                   <strong id="batchScore"></strong>
                   <div id="batchRounds" class="row wrap"></div>
                 </section>
-                <section id="videoTools" class="replay-detail" hidden aria-label="本局视频">
-                  <p id="videoQuota" class="hint"></p>
+                <button id="videoEntry" type="button" aria-haspopup="dialog" hidden>下载</button>
+                <dialog id="videoTools" class="commander-dialog" aria-labelledby="videoTitle">
+                  <form method="dialog"><header><h2 id="videoTitle">下载回放</h2><button class="dialog-x" aria-label="关闭">×</button></header></form>
+                  <p id="videoQuota"></p><p id="videoStatus" role="status"></p>
                   <div class="row wrap">
-                    <button id="videoStart" type="button">下载本局视频</button>
+                    <button id="videoStart" type="button">导出 MP4</button>
                     <a id="videoSave" class="btn primary" hidden>保存 MP4</a>
-                    <button id="videoShare" type="button" hidden>分享视频</button>
                     <button id="videoCancel" type="button" hidden>取消导出</button>
-                    <button id="videoNew" type="button" hidden>重新下载（另计一次）</button>
+                    <a id="videoShop" class="btn" data-route href="/shop?item=download-credit&amp;returnTo=%2Fhistory" hidden>去商城购买下载次数</a>
                   </div>
-                  <p id="videoStatus" class="hint" role="status"></p>
-                </section>
+                </dialog>
                 <details id="matchDetails" class="match-details">
                   <summary>对局详情</summary>
                   <div class="match-details-body">
@@ -371,7 +371,8 @@
         <div class="account-panel">
         <section id="accountUser" role="tabpanel" aria-labelledby="accountUserTab"><h2 id="accountIdentity"></h2><p id="loginMethods"></p>
           <form id="editNickname" class="login-form"><label>玩家昵称<input name="nickname" required autocomplete="nickname" aria-describedby="nicknameHint"></label>
-            <small id="nicknameHint">全站唯一，可用 1 至 8 个字符。</small><button type="submit">保存昵称</button></form>
+            <small id="nicknameHint">全站唯一，可用 1 至 8 个字符。</small><small id="nicknameCards"></small><a id="nicknameShop" href="/shop?item=rename-card&amp;returnTo=%2Faccount%3Fedit%3Dnickname" data-route hidden>前往商城购买改名卡</a><button type="submit">保存昵称</button></form>
+          <form id="redeemCode" class="login-form"><label>兑换码<input name="code" required maxlength="128" autocomplete="off"></label><button>兑换</button><small id="accountCoins"></small><output id="redeemReward" role="status"></output></form>
           <button id="bindGoogle" hidden>绑定 Google 账号</button>
           <form id="setPassword" class="login-form" hidden><label>登录用户名<input name="username" required autocomplete="username" maxlength="32"></label><label>初始密码<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><button>设置用户名和密码</button></form>
         </section>

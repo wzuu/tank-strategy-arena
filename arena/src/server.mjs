@@ -1,3 +1,4 @@
+import {inventory,purchaseDownload,purchaseRenameCard,redeem,rename} from './account-items.mjs';
 import {editInTransaction,collection,editCollection,revisions,validateFileFields,aiEditor} from './collection.mjs';
 import {practiceOpponents} from './training-opponents.mjs';
 import {createServer} from 'node:http';
@@ -24,7 +25,7 @@ import {simulate} from './simulation.mjs';
 import {sendReplay} from './replay-response.mjs';
 import {createPracticeBatch,sendPracticeBatch,streamPracticeBatch,withPracticeSlot} from './practice-batches.mjs';
 import {PODIUM} from '../public/trio-score.mjs';
-import {historyView,listPersonalHistory,sendPersonalReplay,participantTables} from './personal-history.mjs';
+import {historyView,listPersonalHistory,sendPersonalReplay,participantTables,rankedRewards} from './personal-history.mjs';
 import {COMPATIBLE_RULE_VERSIONS,LEGACY_EXAMPLE,RULE_VERSION,AI_PROMPT,RULE_TEXT,EXAMPLE} from './strategy-spec.mjs';
 import {publishedSchema} from './published-schema.mjs';
 import {saveColors,practiceColors} from './player-colors.mjs';
@@ -52,7 +53,7 @@ const participantMatch=`
       WHEN m.status='invalid' THEN '服务端未能完成本场模拟。' END AS failure_reason,
     m.completed_at,m.rounds,m.winner_slot,COALESCE(octet_length(m.replay),0)>0 AS has_replay,e.slot,e.tank_name,
     e.tank_id,e.strategy_id,fr.name AS version_name,s.digest AS strategy_digest,COALESCE(other.bot_version,m.system_opponent) AS system_opponent,other.tank_name AS opponent,
-    e.rank_before,e.rank_after,e.rating_before,e.rating_after,e.points_before,e.points_after,
+    e.rank_before,e.rank_after,e.rating_before,e.rating_after,e.points_before,e.points_after,${rankedRewards},
     other.points_before AS opponent_points_before,other.points_after AS opponent_points_after,
     other.rank_before AS opponent_rank_before,other.rank_after AS opponent_rank_after,lineup.participants
   ${participantTables}`;
@@ -304,16 +305,24 @@ async function route(req,res) {
     return json(res,await polarApi({db:pool,user:user.id,tool:toolUser,path:resource,req,params:url.searchParams,readBody:requestJson,throttle}),
       method==='POST' && ['matches','training'].includes(resource)?202:200);
   }
+  if(!toolUser && path==='/api/account/inventory' && method==='GET')return json(res,await inventory(pool,user.id));
+  if(!toolUser && path==='/api/account/redeem' && method==='POST'){
+    await throttle('redeem:'+user.id,30);
+    return json(res,await redeem(pool,user.id,(await requestJson(req)).code));
+  }
+  if(!toolUser && path==='/api/shop/rename-cards' && method==='POST'){
+    return json(res,await purchaseRenameCard(pool,user.id,(await requestJson(req)).requestId));
+  }
   if(!toolUser && path==='/api/account/nickname' && method==='PATCH'){
-    const name=nickname((await requestJson(req)).nickname);
-    await pool.query('UPDATE profiles SET nickname=$2 WHERE id=$1',[user.id,name]);
-    return json(res,{nickname:name});
+    const body=await requestJson(req),name=nickname(body.nickname);
+    const result=await transaction(pool,async c=>({nickname:await rename(c,user.id,'nickname',user.id,name,body.renameRequestId),...await inventory(c,user.id)}));
+    return json(res,result);
   }
   if(!toolUser && path==='/api/account/settings' && method==='GET'){
-    const {rows:[settings]}=await pool.query(`SELECT p.nickname,l.username,
+    const {rows:[settings]}=await pool.query(`SELECT p.nickname,p.name_chosen,l.username,
       left(p.subject,1)='[' AS google,p.subject LIKE 'invite:%' AS invite
       FROM profiles p LEFT JOIN password_logins l ON l.user_id=p.id WHERE p.id=$1`,[user.id]);
-    return json(res,settings);
+    return json(res,{...settings,...await inventory(pool,user.id)});
   }
   if(!toolUser && method==='POST' && ['/api/account/password','/api/account/change-password','/api/account/google'].includes(path)){
     await throttle('account-security:'+user.id,15);
@@ -371,6 +380,7 @@ async function route(req,res) {
     }
     throw new HttpError(404,'未找到操作。');
   }
+  if(!toolUser && path==='/api/shop/downloads' && method==='POST')return json(res,await purchaseDownload(pool,user.id,(await requestJson(req)).requestId));
   if (path==='/api/videos/quota' && method==='GET') return json(res,await videoQuota(pool,user.id));
   if (path==='/api/videos' && method==='POST') {
     await throttle('video-reserve:'+user.id,30);

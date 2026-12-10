@@ -1,3 +1,4 @@
+import {rename} from './account-items.mjs';
 import {MAX_TANKS} from '../public/collection-limits.mjs';
 import {aiEditor,editLibraryFile,listLibraryFiles,revisions} from './collection.mjs';
 import {transaction} from './db.mjs';
@@ -5,7 +6,7 @@ import {displayName,HttpError,uuid} from './validation.mjs';
 import {eligibleStrategy} from './polar-store-account.mjs';
 
 export async function polarTanks(db,user){
-  const {rows}=await db.query(`SELECT t.id,t.name,t.skin,t.file_id,f.name AS file_name,r.strategy
+  const {rows}=await db.query(`SELECT t.id,t.name,t.name_chosen,t.skin,t.file_id,f.name AS file_name,r.strategy
     FROM polar_tanks t LEFT JOIN polar_files f ON f.id=t.file_id AND NOT f.deleted
     LEFT JOIN polar_file_revisions r ON r.id=f.revision_id
     WHERE t.owner_id=$1 AND NOT t.archived ORDER BY t.created_at,t.id`,[user]);
@@ -27,7 +28,7 @@ async function editPolarTank(client,user,id,method,body){
     await client.query('UPDATE polar_tanks SET archived=true,file_id=NULL WHERE id=$1',[id]);
     return {id};
   }
-  if(method==='PATCH' && body.name!==undefined)await client.query('UPDATE polar_tanks SET name=$2 WHERE id=$1',[id,displayName(body.name)]);
+  if(method==='PATCH' && body.name!==undefined)await rename(client,user,'polar',id,displayName(body.name),body.renameRequestId);
   if(body.fileId!==undefined){
     if(body.fileId!==null){
       if(!uuid(body.fileId))throw new HttpError(422,'请选择自己的大乱斗策略。');

@@ -1,4 +1,4 @@
-import {chooseRecord,recordsList} from './record-browser.mjs';
+import {openReplaySettings,chooseRecord,recordsList} from './record-browser.mjs';
 import assert from 'node:assert/strict';
 import {navigateTo} from './arena-navigation-browser.mjs';
 
@@ -63,6 +63,26 @@ export async function testReplayDisplay(page) {
     assert.match(await card.textContent(),/占领获胜/);
     assert.match(await card.textContent(),/超时平局/);
     await card.locator('.watch-record').click();
+    await page.locator('#historyPlayer #videoEntry').waitFor();
+    const original=page.viewportSize();
+    const insideStage=async()=>{
+      const canvas=await page.locator('#battle').boundingBox(),stage=await page.locator('#stage').boundingBox();
+      assert.ok(canvas.y>=stage.y-1 && canvas.y+canvas.height<=stage.y+stage.height+1);
+      assert.ok(canvas.x>=stage.x-1 && canvas.x+canvas.width<=stage.x+stage.width+1);
+      assert.ok(Math.abs(canvas.width/canvas.height-836/532)<0.01);
+      const viewport=page.viewportSize();assert.ok(canvas.y>=0 && canvas.y+canvas.height<=viewport.height+1);
+    };
+    for(const [width,height] of [[1366,768],[1920,1080],[390,844]]){
+      await page.setViewportSize({width,height});await insideStage();
+      if(width>=960){
+        assert.equal(await page.locator('#battleTools button:visible').count(),4);
+        await openReplaySettings(page);await page.locator('#fullscreen').click();
+        await page.waitForFunction(()=>Boolean(document.fullscreenElement));await insideStage();
+        await page.locator('#fullscreen').click();await page.waitForFunction(()=>!document.fullscreenElement);
+        await page.locator('#openBattleSettings').click();await insideStage();
+      }
+    }
+    await page.setViewportSize(original);await openReplaySettings(page);
     await page.waitForFunction(()=>document.getElementById('lockedId').textContent==='locked-old');
     await page.locator('#round').selectOption('1');
     await seek(0);
@@ -84,6 +104,7 @@ export async function testReplayDisplay(page) {
     assert.equal(await page.locator('#clipEvents li').count(),3);
     await chooseRecord(page,page.locator('#history .record-choice').last());
     await page.locator('.watch-record').click();
+    await openReplaySettings(page);
     await page.waitForFunction(()=>document.querySelectorAll('#round option').length===1);
     await seek(1);
     assert.equal(await page.locator('#captureStatus').isVisible(),false);
@@ -104,6 +125,7 @@ export async function testReplayDisplay(page) {
       const middle=await ids();seen.push(...middle);
       const record=page.locator('#history .record-choice').first();
       await chooseRecord(page,record);await page.locator('.watch-record').click();
+      await openReplaySettings(page);
       await page.locator('#backToRecords').waitFor();await recordsList(page);
       assert.deepEqual(await ids(),middle);
       await page.locator('#historyNext').click();

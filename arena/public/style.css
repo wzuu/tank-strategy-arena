@@ -1142,6 +1142,50 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
 #recordReport .watch-record{display:block;width:fit-content;margin:14px 0 0 auto;background:#ddbd80;color:#192c30}
 #backToList{display:none}
 #historyPanel:has(#historyPlayer:not([hidden])) #historyMember{display:none}
+#historyPanel:has(#historyPlayer:not([hidden]))>.room-content{overflow:hidden}
+#historyPlayer:not([hidden]){height:100%;min-height:0;display:flex;flex-direction:column}
+#backToRecords{align-self:flex-start;flex:none}
+#practice[data-history-layout]{flex:1;min-height:0;min-width:0;gap:6px;display:flex;flex-direction:column;overflow:hidden}
+#practice[data-history-layout]:fullscreen{height:100dvh;width:100vw;box-sizing:border-box}
+#practice[data-history-layout]>.scoreboard{flex:none;margin:0;padding:6px 10px}
+#practice[data-history-layout] .scoreboard>.pill{position:static;display:inline-block;vertical-align:middle;margin:0;max-width:100%}
+#practice[data-history-layout] #stage{display:grid;place-items:center;container-type:size;flex:1 1 0;min-height:0;height:auto;width:100%;padding:0;aspect-ratio:auto;background:#142d34}
+#practice[data-history-layout] #stage .canvas-wrap{width:min(100cqw,calc(100cqh * var(--map-aspect,1.57)));height:auto;aspect-ratio:var(--map-aspect,1.57);margin:0;padding:0;border:0;border-radius:0}
+#practice[data-history-layout] #battle{width:100%;height:100%;border-radius:0}
+#practice[data-history-layout]>#matchDetails,
+#practice[data-history-layout] #stage .canvas-wrap>:not(canvas),
+#practice[data-history-layout] #batchRounds,
+#practice[data-history-layout]:not(:has(#replayControlsBar[data-expanded=true]))>:is(#lockedStrategy,#roundEvents,#batchResults){display:none}
+#practice[data-history-layout]>.replay-detail{flex:none;max-height:10dvh;overflow:auto;margin:0}
+#practice[data-history-layout] #batchResults{margin:0;padding:3px 10px}
+#batchResults .batch-next{position:static;transform:none;box-shadow:none;margin-inline-start:8px}
+#practice[data-history-layout] #battleTools{flex:none;max-width:none;margin:0;align-items:center}
+#practice[data-history-layout] #videoEntry{width:auto;min-width:3.4em;border-radius:4px;padding-inline:10px}
+#practice[data-history-layout=battle] #replayControlsBar:not([data-expanded=true]),
+#practice[data-history-layout=battle] #replayControlsBar :is(#speed,#replayMore,#replayMute),
+#practice[data-history-layout][data-single-round=true] :is(#round,label[for=round]){display:none}
+#practice[data-history-layout] #replayControlsBar{margin:0;padding:4px;min-width:0;flex:none}
+#practice[data-history-layout] #replayControlsBar[data-expanded=true] #fullscreen{display:inline-flex!important}
+#practice[data-history-layout] #replayControls{min-width:0}
+#videoTools{max-width:min(27rem,92vw);padding:18px}
+#videoTools header{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+#videoTools header h2{margin:0}
+@media(max-width:959px){
+  #historyPanel:has(#historyPlayer:not([hidden]))>.room-banner{display:none}
+  #historyPlayer:not([hidden]){height:calc(100dvh - 96px);min-height:260px}
+  #practice[data-history-layout] #stage{flex:0 1 auto;aspect-ratio:var(--map-aspect)}
+  #practice[data-history-layout=ranked-phone] #replayControlsBar{display:grid;align-items:center;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+  #practice[data-history-layout=ranked-phone] #replayControls{display:contents}
+  #practice[data-history-layout=ranked-phone] #replayControlsBar :is(#play,#speed,#round,#replayMore,#videoEntry){grid-row:1;width:100%;min-width:0;padding-inline:2px}
+  #practice[data-history-layout=ranked-phone] #play{grid-column:1}
+  #practice[data-history-layout=ranked-phone] #speed{grid-column:2}
+  #practice[data-history-layout=ranked-phone] #round{grid-column:3}
+  #practice[data-history-layout=ranked-phone] #replayMore{grid-column:4}
+  #practice[data-history-layout=ranked-phone] #videoEntry{grid-column:5}
+  #practice[data-history-layout=ranked-phone] #seek{grid-column:1/-1;width:100%}
+  #practice[data-history-layout=ranked-phone] #replaySound{grid-column:1/5}
+  #practice[data-history-layout=ranked-phone] #replayControlsBar:not([data-expanded=true]) :is(#replaySound,#seek){display:none}
+}
 @media(min-width:960px){
  #historyPanel>.room-content{padding:clamp(12px,1.2vw,22px)}
  #historyPanel>.room-content::before{display:none}
@@ -1300,7 +1344,7 @@ body .action-confirm button.danger-action:hover,body.signed-in .route-page .edit
 #modeWinRates strong{font-size:17px}
 #historyMember.reading-polar :is(.report-toolbar,#historyListPanel,#historyStats){display:none}
 #polarHistory{min-height:0;overflow:auto}
-@media(max-width:959px){[data-task=polar],#modeWinRates,#polarHistory,#polarApp{display:none!important}}
+@media(max-width:959px){[data-task=polar],#modeWinRates,#polarHistory,body:not([data-route="/shop"]) #polarApp{display:none!important}}
 
 body[data-polar-desktop=false] [data-task=polar]{display:none}
 @media(min-width:960px){

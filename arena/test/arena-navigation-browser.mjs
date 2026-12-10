@@ -1,4 +1,4 @@
-import {chooseRecord} from './record-browser.mjs';
+import {openReplaySettings,chooseRecord} from './record-browser.mjs';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {EXAMPLE} from '../src/strategy-spec.mjs';
@@ -132,7 +132,8 @@ export async function testArenaNavigation(browser,origin,device={}) {
     const row=page.locator('#history .record-choice').filter({hasText:tank.name}).first();
     await chooseRecord(page,row);
     await page.locator('.watch-record').click();
-    await page.locator('#historyPlayer #replayControls').waitFor();
+    await openReplaySettings(page);
+    await page.locator('#historyPlayer #videoEntry').waitFor();
     await page.locator('#round').selectOption('2');
     await nav('/');
     await page.locator('#arenaPlayer #battleLedger').waitFor({timeout:30000});

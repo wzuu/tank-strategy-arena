@@ -1,3 +1,4 @@
+import {confirmAction} from './confirm-action.mjs';
 import {selectRoomTab} from './room-tabs.mjs';
 const $=id=>document.getElementById(id);
 let glisseStylesRequest;
@@ -85,14 +86,40 @@ export function accountPage({api,bind,initAccount,battle,onNickname}){
     $('sessionFeedback').textContent='';
     if(button.id==='accountBattleTab')battle();
   }
-  let nicknameRevision=0;
+  let nicknameRevision=0,profile={},resume=null,pendingName=null;
+  const nicknameInput=$('editNickname').elements.nickname;
+  function cardCount(){
+    const count=profile.renameCards??0;
+    $('nicknameCards').textContent='持有改名卡 '+count+' 张 · '+(profile.name_chosen?'修改昵称消耗 1 张':'首次命名免费');
+    $('nicknameShop').hidden=count>0;
+    $('accountCoins').textContent='当前余额 '+(profile.coins??0).toLocaleString('zh-CN',{maximumFractionDigits:3})+' 金币';
+  }
+  $('nicknameShop').addEventListener('click',()=>{resume={owner:profile.nickname,name:nicknameInput.value};});
+  bind('redeemCode','submit',async e=>{
+    e.preventDefault();const form=e.currentTarget,button=form.querySelector('button');button.disabled=true;
+    try{
+      const reward=await api('/api/account/redeem','POST',{code:form.elements.code.value});
+      Object.assign(profile,reward);cardCount();form.reset();
+      $('redeemReward').textContent='兑换成功，获得 '+reward.quantity+(reward.reward==='coins'?' 金币':' 张改名卡')+'。当前余额 '+reward.coins+' 金币，持有改名卡 '+reward.renameCards+' 张。';
+    }catch(e){$('redeemReward').textContent=e.message;}finally{button.disabled=false;}
+  });
+
   bind('editNickname','submit',async e=>{
     e.preventDefault();
     const form=e.currentTarget,input=form.elements.nickname,button=form.querySelector('button');
     if(button.disabled)return;
     button.disabled=true;nicknameRevision++;
     try{
-      const {nickname}=await api('/api/account/nickname','PATCH',{nickname:input.value});
+      const value=input.value.normalize('NFKC').trim();
+      const changed=profile.nickname!==value;
+      if(changed && profile.name_chosen){
+        if(!profile.renameCards)throw Error('改名卡不足，请先去商城购买。');
+        if(!await confirmAction({title:'修改玩家昵称？',description:'将使用 1 张改名卡，把昵称改为「'+value+'」。',accept:'使用改名卡'}))return;
+      }
+      if(pendingName?.name!==value)pendingName={name:value,id:crypto.randomUUID()};
+      const result=await api('/api/account/nickname','PATCH',{nickname:value,renameRequestId:pendingName.id});
+      pendingName=null;const {nickname}=result;
+      Object.assign(profile,result,{name_chosen:profile.name_chosen||changed});cardCount();
       input.value=nickname;onNickname(nickname);$('sessionFeedback').textContent='昵称已保存。';
     }finally{nicknameRevision++;button.disabled=false;}
   },'sessionFeedback');
@@ -100,7 +127,8 @@ export function accountPage({api,bind,initAccount,battle,onNickname}){
     const revision=nicknameRevision;
     const settings=await api('/api/account/settings');
     if(revision===nicknameRevision){
-      $('editNickname').elements.nickname.value=settings.nickname;
+      profile=settings;cardCount();nicknameInput.value=resume?.owner===settings.nickname?resume.name:settings.nickname;resume=null;
+      if(new URLSearchParams(location.search).get('edit')==='nickname')nicknameInput.focus();
       $('accountIdentity').textContent=settings.nickname;
     }
     const methods=[settings.username && '用户名和密码（'+settings.username+'）',settings.google && 'Google',settings.invite && '邀请码'].filter(Boolean);
@@ -123,7 +151,7 @@ export function accountPage({api,bind,initAccount,battle,onNickname}){
     },'sessionFeedback');
   }
   return {enhanceMobileLogin,async open(){
-    $('changePassword').reset();$('setPassword').reset();tab($('accountUserTab'));await refresh();
+    $('redeemReward').textContent='';$('redeemCode').reset();$('changePassword').reset();$('setPassword').reset();tab($('accountUserTab'));await refresh();
     const result=new URLSearchParams(location.search).get('google');
     if(result){
       $('sessionFeedback').textContent=({linked:'Google 账号已绑定。',conflict:'这个 Google 账号已被绑定，请选择其他账号。',cancelled:'已取消 Google 授权，可重新绑定。',expired:'登录已过期，请重新登录后绑定。'})[result]??'Google 绑定未完成。';

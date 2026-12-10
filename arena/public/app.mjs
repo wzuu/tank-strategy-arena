@@ -541,8 +541,8 @@ async function playMatch(item) {
   if (!replay || selectedRecord!==item.id || route!=='/history' || (state.historyType!=='all' && state.historyType!==type)) return;
   if (item.kind==='practice') loadClip(replay,'练习回放','不计排位。',null,{tank:item.tank_id,version:item.strategy_id},{},item);
   else loadClip(replay,'排位回放',systemMatchLabel(item),null,null,{},item);
-  $('practice').scrollIntoView({block:'start'});
-  $('play').focus();
+  $('historyPlayer').closest('.room-content').scrollTop=0;
+  $('backToRecords').focus({preventScroll:true});
 }
 let historyRead=0,historyPage=0,historyCursors=[null],historyKey='',historyBusy=false,historyHasMore=false;
 let records=[],selectedRecord=null;
@@ -718,6 +718,14 @@ function finishLiveMatch() {
   refreshBoard().catch(error=>text('boardStatus',error.message));
 }
 function clearPlayer() {
+  if($('practice').dataset.historyLayout){
+    $('stage').prepend($('battleTools'));
+    $('nextPractice').after($('nextBatchRound'),$('repeatBatch'));
+    delete $('practice').dataset.historyLayout;
+    $('openBattleSettings').removeAttribute('aria-expanded');
+    $('openBattleSettings').removeAttribute('aria-controls');
+    setReplayExpanded(false);
+  }
   director.reset();
   document.body.removeAttribute('data-playing-round');
   stop();
@@ -802,10 +810,12 @@ function mountRoute(path,queryChanged=false) {
       practiceStream?.abort();practiceStream=null;state.batchPending=false;practicePending=false;batchRequest=null;
       for(const id of ['runSimulation','samplePractice','repeatSample','nextPractice'])$(id).disabled=false;
     }
+    const visitingDownloadShop=path==='/shop' && new URLSearchParams(location.search).get('item')==='download-credit';
     if(route==='/history'){
       views.delete('/history');$('historyMember').classList.remove('reading-record');
     }
-    if (state.clip && route!=='/simulation' && route!=='/history') views.set(route,{clip:state.clip,label:clipLabel,status:clipStatus,source:practiceSource,batch:activeBatch,position:position(),match:clipMatch});
+    if(route==='/shop' && path!=='/history')views.delete('/history');
+    if (state.clip && route!=='/simulation' && (route!=='/history' || visitingDownloadShop)) views.set(route,{owner:state.user?.id,clip:state.clip,label:clipLabel,status:clipStatus,source:practiceSource,batch:activeBatch,position:position(),match:clipMatch});
     savePosition();
     for (const modal of document.querySelectorAll('.collection-dialog[open]')) modal.close();
     if (route==='/workbench' || route==='/setup') aiWorkflow.reset();
@@ -840,7 +850,8 @@ function mountRoute(path,queryChanged=false) {
   if (page.host) {
     const host=$(page.host);
     host.append($('practice'));
-    const previous=views.get(path);
+    const saved=views.get(path),previous=saved?.owner===state.user?.id?saved:null;
+    if(path==='/history')views.delete(path);
     host.hidden=path!=='/' && !previous;
     if (previous && !(path==='/' && (desktopLobby() || dismissed(state.challenge) || previous.match?.id!==state.challenge?.id))) loadClip(previous.clip,previous.label,previous.status,previous.source,previous.batch,previous.position,previous.match);
   }
@@ -898,11 +909,25 @@ window.addEventListener('popstate',async()=>{
 window.addEventListener('pagehide',savePosition);
 const phoneScreen=matchMedia('(max-width:959px)');
 function placeReplayLabels(){
-  const outside=phoneScreen.matches && (route==='/' || route==='/history');
+  const outside=route==='/history' || (phoneScreen.matches && route==='/');
   const host=document.querySelector(outside?'#practice .scoreboard':'#practice .canvas-wrap');
   host.append($('replayLabel'),$('battleStatus'));
 }
-phoneScreen.addEventListener('change',placeReplayLabels);
+function arrangeHistoryPlayer(){
+  if(route!=='/history' || !clipMatch)return;
+  const mobile=phoneScreen.matches && clipMatch.kind!=='practice';
+  const layout=mobile?'ranked-phone':'battle';
+  const player=$('practice'),tools=$('battleTools'),bar=$('replayControlsBar');
+  if(player.dataset.historyLayout!==layout)setReplayExpanded(false);
+  player.dataset.historyLayout=layout;player.dataset.singleRound=String(state.clip.rounds.length===1);
+  // The live toolbar is above the live arena. History reserves a row below the map.
+  bar.before(tools);tools.hidden=mobile;
+  (mobile?bar:tools).append($('videoEntry'));
+  if(clipMatch.kind==='practice')$('batchResults').append($('nextBatchRound'),$('repeatBatch'));
+  $('openBattleSettings').setAttribute('aria-controls','replayControlsBar');
+  $('openBattleSettings').setAttribute('aria-expanded',bar.dataset.expanded??'false');
+}
+phoneScreen.addEventListener('change',()=>{placeReplayLabels();arrangeHistoryPlayer();});
 function phoneRank(){return route==='/' && phoneScreen.matches;}
 function draw() {
   const clip=state.clip ?? sampleClip;
@@ -914,7 +939,10 @@ function draw() {
     const width=Math.max(836,Math.round(canvas.clientWidth*Math.min(window.devicePixelRatio||1,2)));
     const height=Math.round(width*(phoneRank() && round?round.height/round.width:532/836));
     if(canvas.width!==width || canvas.height!==height){canvas.width=width;canvas.height=height;}
-  }else if(canvas.width!==836){canvas.width=836;canvas.height=532;}
+  }else if(round && route==='/history'){
+    if(canvas.width!==round.width || canvas.height!==round.height){canvas.width=round.width;canvas.height=round.height;}
+    if(frame)director.clock(frame.tick,round.objective?.activationTick);
+  }else if(canvas.width!==836 || canvas.height!==532){canvas.width=836;canvas.height=532;}
   paintBattle(ctx,canvas.width,canvas.height,round,frame,state.clip?.players,effect,state.clip?.colors,
     director.active?Math.max(1,Math.min(1.85,640/(canvas.clientWidth || 836))):1,phoneRank());
   if (!frame || (director.active && !phoneRank())) return;
@@ -968,7 +996,8 @@ function start() {
   let last=performance.now();
   const render=now=>{
     const elapsed=Math.max(0,now-last);last=now;
-    const next=Math.min(replayTime.durationMs,replayMs+(director.active?(phoneRank()?speed:director.speed)*Math.min(200,elapsed):speed*elapsed));
+    const replaySpeed=$('practice').dataset.historyLayout==='battle'?director.speed:speed;
+    const next=Math.min(replayTime.durationMs,replayMs+(director.active?(phoneRank()?speed:director.speed)*Math.min(200,elapsed):replaySpeed*elapsed));
     replayMs=director.active?director.frame(now,replayMs,next):next;
     const tick=replayTime.tickAt(replayMs);
     while(state.frame+1<round.frames.length && round.frames[state.frame+1].tick<=tick+.00001) state.frame++;
@@ -992,6 +1021,7 @@ function pickRound(index) {
   battleState='';
   text('roundLabel','第 '+(index+1)+' / '+(state.clip.total??state.clip.rounds.length)+' 局');
   const round=state.clip.rounds[index];
+  $('stage').style.setProperty('--map-aspect',String(round.width/round.height));
   replayTime=createReplayTimeline(round);
   if(director.active){director.round(index);director.timing(replayTime,0);}
   replayAudio.setRound(round);
@@ -1017,6 +1047,9 @@ function loadClip(clip,label,status='',source=null,batch=null,position={},match=
   practiceSource=source;
   activeBatch=batch;
   state.clip=clip;
+  if(route==='/history'){
+    arrangeHistoryPlayer();director.historyControls();
+  }
   if(route==='/simulation' || isLivePlayer()){
     director.begin(clip,clip.total??clip.rounds.length,match?.slot??0,!clip.provisional,isLivePlayer() && !clip.provisional?rankingChange(match):'');
     $('rankWaiting').hidden=true;
@@ -1033,7 +1066,7 @@ function loadClip(clip,label,status='',source=null,batch=null,position={},match=
   $('batchRounds').replaceChildren();
   if (batch && !director.active) {
     text('batchScore','十局练习 · '+practiceScore(clip.rounds));
-    for (const [index,round] of clip.rounds.entries()) {
+    for (const [index,round] of (route==='/history'?[]:clip.rounds).entries()) {
       const button=document.createElement('button');
       button.type='button';
       button.textContent='第 '+(index+1)+' 局 · '+(round.places?'第 '+round.places[0]+' 名':round.winner===null?'平':round.winner===0?'胜':'负');
@@ -1173,13 +1206,13 @@ bind('nextPractice','click',()=>practice(practiceSource),'battleStatus');
 bind('nextBatchRound','click',()=>playBatchRound(state.round+1),'battleStatus');
 bind('repeatBatch','click',()=>{const choice=activeBatch;navigate('/simulation');return startBatch(choice);},'battleStatus');
 // Mobile: replay controls stay collapsed until the player asks for the full set.
-bind('replayMore','click',()=>{
-  const bar=$('replayControlsBar');
-  const expanded=bar.dataset.expanded!=='true';
-  bar.dataset.expanded=String(expanded);
+function setReplayExpanded(expanded){
+  $('replayControlsBar').dataset.expanded=String(expanded);
+  if($('practice').dataset.historyLayout==='battle')$('openBattleSettings').setAttribute('aria-expanded',String(expanded));
   $('replayMore').setAttribute('aria-expanded',String(expanded));
   $('replayMore').setAttribute('aria-label',expanded?'收起回放控件':'展开回放控件');
-},'battleStatus');
+}
+bind('replayMore','click',()=>setReplayExpanded($('replayControlsBar').dataset.expanded!=='true'),'battleStatus');
 // Home-screen practice entry: reuse the same ten-round batch flow as the workbench.
 bind('arenaPractice','click',()=>{
   if (!state.user) return showLogin();

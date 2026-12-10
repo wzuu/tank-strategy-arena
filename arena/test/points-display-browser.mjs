@@ -1,4 +1,4 @@
-import {chooseRecord} from './record-browser.mjs';
+import {chooseRecord,openReplaySettings} from './record-browser.mjs';
 import assert from 'node:assert/strict';
 import {rankedSystemOpponents} from '../src/system-opponents.mjs';
 import {navigateTo} from './arena-navigation-browser.mjs';
@@ -46,7 +46,7 @@ export async function testPointsDisplay(browser,origin) {
       if (path==='/api/loadout') return send({tank,version,versions:[version]});
       if (path==='/api/strategy-drafts') return send({drafts:[]});
       if (path==='/api/challenges') return send({match:null});
-      if (path==='/api/videos/quota') return send({remaining:3,pending:0});
+      if (path==='/api/videos/quota') return send({freeRemaining:1,purchasedRemaining:0,remaining:1,pending:0});
       const match=matches.find(m=>path==='/api/matches/'+m.id+'/replay');
       if (match) return send({version:1,rounds,players:match.slot===1?[match.opponent,tank.name]:[tank.name,match.opponent]});
       return route.continue();
@@ -90,6 +90,7 @@ export async function testPointsDisplay(browser,origin) {
         assert.deepEqual(await page.locator('#team0,#team1').allTextContents(),ownFirst);
         assert.equal(await page.locator('.scoreboard').getAttribute('data-first'),String(match.slot));
         assert.ok((await page.locator('#replayLabel').textContent()).includes(ownFirst.join(' 对 ')));
+        await openReplaySettings(page);
         await page.locator('#round').selectOption('4');
         await page.locator('#seek').evaluate(input=>{input.value=input.max;input.dispatchEvent(new Event('input',{bubbles:true}));});
         assert.deepEqual(await page.locator('#points0,#points1').allTextContents(),score);

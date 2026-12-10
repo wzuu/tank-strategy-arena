@@ -18,6 +18,7 @@ import {listTrainingMatches} from '../src/training.mjs';
 import {testBotLeaderTraining} from './bot-leader-training.mjs';
 import {testChallenges} from './challenge-fixture.mjs';
 import {testBotSchedule} from './bot-schedule-fixture.mjs';
+import {testRankedWallet} from './ranked-wallet-fixture.mjs';
 
 const admin=new pg.Pool({connectionString:process.env.TEST_ADMIN_URL});
 const worker=new pg.Pool({connectionString:process.env.TEST_WORKER_URL});
@@ -63,6 +64,8 @@ try {
     assert.deepEqual(replay.rounds.map(r=>r.spawnOrder),[[0,1,2],[1,2,0],[2,0,1]]);
     const history=(await listPersonalHistory(api,p.id,new URLSearchParams('type=ranked'))).matches[0];
     assert.equal(history.points_after,100+seasonAwards(result.places)[0]);
+    assert.equal(history.ranked_role,'active');assert.ok(history.ranked_coins>=20 && history.ranked_coins<=60);
+    assert.equal((await admin.query('SELECT FROM entries WHERE match_id=$1 AND user_id IS NULL AND ranked_coins IS NOT NULL',[job.id])).rowCount,0);
     assert.deepEqual(history.participants.map(v=>v.place),result.places);
     for (const v of history.participants.slice(1)) assert.ok(v.pointsAfter>=100);
   }
@@ -88,6 +91,7 @@ try {
   const botJob=(await finish({id:robot})).job;
   assert.equal(botJob.entries.length,3);
   assert.deepEqual(botJob.entries.map(p=>p.bot_key),['grok4.7',null,null]);
+  assert.deepEqual((await admin.query('SELECT ranked_coins FROM entries WHERE match_id=$1 ORDER BY slot',[robot])).rows.map(r=>r.ranked_coins),[null,10,10]);
   await admin.query('UPDATE settings SET ranked_enabled=false');
   assert.equal(await auto('deepseek4.1flash'),null);
   await assert.rejects(start(players[2]),{status:503});
@@ -108,6 +112,7 @@ try {
   assert.notEqual(ACTIVE_SEASON,season);
   await testChallenges({admin,player,start,auto});
   await testBotSchedule({admin,worker,api});
+  await testRankedWallet({admin,worker,api,template:selected.id});
 } finally {
   await Promise.all([admin.end(),api.end(),worker.end()]);
 }

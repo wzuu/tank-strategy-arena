@@ -1,4 +1,4 @@
-import {chooseRecord} from './record-browser.mjs';
+import {openReplaySettings,chooseRecord} from './record-browser.mjs';
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
@@ -91,6 +91,21 @@ export async function testVideos({postgres,workerPool,origin}) {
   assert.equal((await web('/api/videos/quota',{who:null})).status,401);
   assert.equal((await reserve(randomUUID(),1,other)).status,404);
   assert.equal((await reserve(randomUUID(),4)).status,404);
+  const buy=requestId=>web('/api/shop/downloads',{method:'POST',body:{requestId}});
+  const balances=async()=>{const q=await quota();return [q.freeRemaining,q.purchasedRemaining,q.remaining];};
+  assert.deepEqual(await balances(),[1,0,1]);
+  await expect(buy(randomUUID()),409);
+  const onlyFree=await Promise.all([reserve(randomUUID()),reserve(randomUUID())]);
+  assert.deepEqual(onlyFree.map(r=>r.status).sort(),[202,429]);
+  await cancel((await onlyFree.find(r=>r.status===202).json()).video);
+  await postgres.query(`INSERT INTO polar_accounts(user_id,coin_units) VALUES($1,$2)
+    ON CONFLICT(user_id) DO UPDATE SET coin_units=excluded.coin_units`,[owner.id,3*648*120]);
+  const purchaseKey=randomUUID();
+  const double=await Promise.all([buy(purchaseKey),buy(purchaseKey)]);
+  assert.deepEqual(double.map(r=>r.status),[200,200]);
+  assert.equal((await double[1].json()).coins,2*648);
+  await expect(buy(randomUUID()),200);
+  assert.deepEqual(await balances(),[1,2,3]);
   const ids=Array.from({length:4},()=>randomUUID());
   const reservations=await Promise.all(ids.map(id=>reserve(id)));
   assert.deepEqual(reservations.map(r=>r.status).sort(),[202,202,202,429]);
@@ -138,6 +153,7 @@ export async function testVideos({postgres,workerPool,origin}) {
   assert.ok(!mp4.includes(Buffer.from(owner.secret)));
   assert.ok(!mp4.includes(Buffer.from('fallback')));
   assert.equal((await quota()).completed,1);
+  assert.deepEqual(await balances(),[0,2,2]);
   const response=await expect(web(jobOne.file),200);assert.equal(response.headers.get('content-type'),'video/mp4');
   assert.deepEqual(Buffer.from(await response.arrayBuffer()),mp4);
   const fill=async key=>{
@@ -148,6 +164,7 @@ export async function testVideos({postgres,workerPool,origin}) {
     return video;
   };
   const oldJob=await fill(second.id);
+  assert.deepEqual(await balances(),[0,1,1]);
   const oldMp4=Buffer.from(await (await expect(web(oldJob.file),200)).arrayBuffer());
   assert.ok(!oldMp4.includes(Buffer.from('mp4a')));
   await postgres.query('UPDATE video_exports SET file=NULL WHERE id=$1',[oldJob.id]);
@@ -159,8 +176,12 @@ export async function testVideos({postgres,workerPool,origin}) {
   await (await expect(web('/api/matches/'+match+'/replay'),200)).arrayBuffer();
   const day=(await quota()).day;
   assert.equal(day,(await postgres.query("SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date::text AS day")).rows[0].day);
-  await postgres.query('UPDATE video_exports SET charged_day=charged_day-1 WHERE user_id=$1',[owner.id]);
-  assert.equal((await quota()).remaining,3);
+  await expect(buy(randomUUID()),200);
+  assert.deepEqual(await balances(),[0,1,1]);
+  // No date/season archive resets an unused purchased credit.
+  await postgres.query("UPDATE matches SET season='next-test-season' WHERE id=$1",[match]);
+  await postgres.query('UPDATE video_exports SET charged_day=charged_day-365 WHERE user_id=$1',[owner.id]);
+  assert.deepEqual(await balances(),[1,1,2]);
   await (await expect(web(jobOne.file),200)).arrayBuffer();
   assert.equal((await quota()).completed,0);
   await postgres.query("UPDATE video_exports SET file=NULL,digest='former-encoder',covered='{[0,100)}' WHERE id=$1",[jobOne.id]);
@@ -177,7 +198,7 @@ export async function testVideos({postgres,workerPool,origin}) {
   await postgres.query('UPDATE matches SET replay=$2 WHERE id=$1',[match,replay]);
   await fill(failId);
   // A disconnect before response completion has no charge and releases the hold.
-  const cut=(await (await reserve(randomUUID())).json()).video;
+  const cutKey=randomUUID(),cut=(await (await reserve(cutKey)).json()).video;
   await postgres.query("UPDATE video_exports SET status='ready',file=$2,digest=$3 WHERE id=$1",[cut.id,Buffer.alloc(20*1024*1024),digest('large')]);
   const before=(await quota()).completed;
   const url=origin+(await state(cut)).file;
@@ -198,6 +219,11 @@ export async function testVideos({postgres,workerPool,origin}) {
   const deadline=Date.now()+5000;
   while(Date.now()<deadline && (await quota()).pending)await delay(50);
   assert.deepEqual([(await quota()).completed,(await quota()).pending],[before,0]);
+  assert.deepEqual(await balances(),[0,1,1]);
+  await fill(cutKey);
+  assert.deepEqual(await balances(),[0,0,0]);
+  await postgres.query('UPDATE video_exports SET charged_day=charged_day-2 WHERE id=(SELECT id FROM video_exports WHERE user_id=$1 AND request_id=$2)',[owner.id,failId]);
+  assert.deepEqual(await balances(),[1,0,1]);
   if(process.env.ARENA_BROWSER_TEST==='1') {
     const {chromium}=await import('playwright');
     const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
@@ -208,8 +234,11 @@ export async function testVideos({postgres,workerPool,origin}) {
       await page.goto(origin+'/history');
       await chooseRecord(page);
       await page.locator('.watch-record').click();
+      await openReplaySettings(page);
       await page.locator('#round').selectOption('1');
-      await page.locator('#replayMute').click();
+      await page.locator('#battleMute').click();
+      await page.locator('#videoEntry').click();
+      await page.getByRole('heading',{name:'下载第 2 小局回放'}).waitFor();
       const created=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/videos' && r.request().method()==='POST');
       await page.locator('#videoStart').click();
       await generate((await (await created).json()).video);
@@ -230,12 +259,26 @@ export async function testVideos({postgres,workerPool,origin}) {
         } finally {await audio.close();}
       },(await readFile(await file.path())).toString('base64'));
       assert.deepEqual(decoded.slice(0,2),[640,464]);assert.ok(decoded[2]>1);assert.equal(decoded[3],true);
-      await postgres.query("UPDATE video_exports SET charged_day=(now() AT TIME ZONE 'Asia/Shanghai')::date WHERE id=$1",[jobOne.id]);
+
       const href=await page.locator('#videoSave').getAttribute('href');
-      await page.locator('#videoNew').click();
-      await page.waitForFunction(()=>document.getElementById('videoStatus').textContent.includes('三个视频下载名额'));
+      await page.locator('#videoTools [aria-label="关闭"]').click();
+      await page.locator('#videoEntry').click();
       assert.ok(await page.locator('#videoSave').isVisible());
       assert.equal(await page.locator('#videoSave').getAttribute('href'),href);
+      await page.locator('#videoTools [aria-label="关闭"]').click();
+      await page.locator('#round').selectOption('0');
+      await page.locator('#videoEntry').click();
+      await page.locator('#videoShop').waitFor();
+      await postgres.query('UPDATE polar_accounts SET coin_units=648*120 WHERE user_id=$1',[owner.id]);
+      await page.locator('#videoShop').click();
+      const product=page.locator('[data-product="download-credit"]');
+      await product.getByRole('button',{name:/购买/}).click();
+      await page.getByRole('button',{name:'确认购买',exact:true}).click();
+      await product.getByText('持有 1 次永久额度',{exact:true}).waitFor();
+      await product.getByRole('button',{name:'返回回放'}).click();
+      await page.locator('#videoEntry').click();
+      await page.getByRole('heading',{name:'下载第 1 小局回放'}).waitFor();
+      await page.locator('#videoQuota').getByText('今日免费 0 / 1 次 · 已购可用 1 次').waitFor();
     } finally {await browser.close();}
   }
 }

@@ -356,7 +356,7 @@ function paintIceObjective(ctx,round,frame){
   ctx.fillText(label,goal.x,Math.max(12,goal.y-goal.radius-4));ctx.restore();
 }
 
-function paintIcePickup(ctx,x,y,type){
+export function paintIcePickup(ctx,x,y,type){
   const glow=pickupArt[type]?.color??'#cbf2fc';
   ctx.save();ctx.translate(x,y);
   // A dark socket keeps the shared weapon glyph readable against snow.

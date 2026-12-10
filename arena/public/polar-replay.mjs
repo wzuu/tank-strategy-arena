@@ -1,4 +1,4 @@
-import {paintBattle,paintVehicle,slotAccents} from './replay-render.mjs';
+import {paintBattle,paintIcePickup,paintVehicle,slotAccents} from './replay-render.mjs';
 import {skinColors,skinNames} from './skins.mjs';
 import {POLAR_SKINS,TALENTS} from './polar-rules.mjs';
 
@@ -43,18 +43,36 @@ export function formatPolarAmount(value){
 }
 const time=t=>Math.floor(t/3600)+':'+String(Math.floor(t/60)%60).padStart(2,'0');
 
+function itemGuide(){
+  const guide=el('aside');guide.className='ice-guide';guide.hidden=true;
+  guide.setAttribute('aria-label','冰原道具图鉴');
+  const items=el('ul');
+  for(const [type,name,description] of [
+    ['shotgun','散弹','扇形射出 5 枚弹丸，同一发对每辆车最多造成 1 格伤害。'],
+    ['laser','激光','光束瞬间命中沿线坦克，遇墙可反射一次，每辆命中的坦克扣 1 格血。'],
+    ['missile','导弹','发射一枚导弹，命中扣 2 格血，满血坦克中弹后剩 1 格。'],
+    ['gatling','加特林','快速连射 7 发，弹道略有散布，适合压制路口。']
+  ]){
+    const row=el('li'),art=el('canvas'),descriptionBox=el('div');
+    art.width=art.height=64;art.setAttribute('aria-hidden','true');
+    const ctx=art.getContext('2d');ctx.scale(2,2);paintIcePickup(ctx,16,16,type);
+    descriptionBox.append(el('strong',name),el('p',description));row.append(art,descriptionBox);items.append(row);
+  }
+  guide.append(items,el('p','普通炮是坦克的默认武器。'));return guide;
+}
+
 export function showPolarReplay(host,match){
   const {frames,map,participants,standings}=match;
   if(!frames?.length || !map){host.textContent='等待服务器生成回放。';return ()=>{};}
   const round={...map,frames,mode:'polar'};
-  const names=participants.map(p=>p.name),colors=participants.map((p,i)=>skinPaint(p.skinId,i));
+  const names=participants.map(p=>p.role==='system'?p.name+'（系统）':p.name),colors=participants.map((p,i)=>skinPaint(p.skinId,i));
   const canvas=el('canvas');canvas.width=map.width;canvas.height=map.height;canvas.setAttribute('aria-label','六车冰原战场');
   const control=el('div'),play=el('button','播放'),speed=el('select'),seek=el('input'),clock=el('output');
   control.className='replay-controls';seek.type='range';seek.min='0';seek.max=frames.length-1;seek.value='0';
   seek.setAttribute('aria-label','回放进度');speed.setAttribute('aria-label','播放速度');
   for(const n of [1,2,4,8])speed.add(new Option(n+'×',n));control.append(play,seek,clock,speed);
   const score=el('div');score.className='replay-score';const chips=participants.map((p,i)=>{
-    const chip=el('div'),label=el('b',(i+1)+' · '+p.name),value=el('small');
+    const chip=el('div'),label=el('b',(i+1)+' · '+names[i]),value=el('small');
     chip.style.borderColor=slotAccents[i];chip.append(label,value);score.append(chip);return value;
   });
   const table=el('table'),head=el('tr');for(const h of ['名次','坦克','资源分','身份'])head.append(el('th',h));table.append(head);
@@ -67,7 +85,12 @@ export function showPolarReplay(host,match){
   const resultNames={capture:'资源点胜利',elimination:'最后存活',mutual:'同时淘汰',timeout:'时间截止'};
   heading.append(el('h3',match.mode==='polar-training'?'训练试跑':'正式大乱斗'),el('small',(resultNames[match.outcome]??'已结算')+' · 种子 '+match.seed+' · '+match.ruleVersion));
   const ledger=el('p',match.mode==='polar-training'?'本次试跑无金币和经验收益。':'本场获得 '+formatPolarAmount(match.coins)+' 金币、'+formatPolarAmount(match.xp)+' 经验。');
-  host.replaceChildren(heading,canvas,control,score,el('h3','最终名次'),table,ledger);
+  const guide=itemGuide(),toggle=el('button','道具图鉴'),viewer=el('div');
+  viewer.className='ice-viewer';canvas.className='ice-map';toggle.type='button';
+  guide.id='ice-guide-'+match.id;toggle.setAttribute('aria-controls',guide.id);toggle.setAttribute('aria-expanded','false');
+  toggle.onclick=()=>{guide.hidden=!guide.hidden;toggle.setAttribute('aria-expanded',String(!guide.hidden));};
+  heading.append(toggle);viewer.append(canvas,control,guide);
+  host.replaceChildren(heading,viewer,score,el('h3','最终名次'),table,ledger);
   if(match.loadout){
     const l=match.loadout,details=el('details'),fields=el('dl');
     const skin=POLAR_SKINS.find(s=>s.id===l.skinId)?.name??skinNames[l.skinId]??'经典外观';

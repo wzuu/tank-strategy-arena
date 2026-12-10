@@ -145,7 +145,7 @@ function polarController(tank,dt) {
   const rotation=polarTurretSpeed(tank)*dt;
   tank.turretAngle=normalizeAngle(turret+Math.sign(error)*Math.min(rotation,Math.abs(error)));
   tank.angle=tank.turretAngle;
-  let fireReason='disabled';
+  let fireReason='disabled',shotType=null;
   if(action.shoot!=='never' && tank.shieldTimer<=0) {
     if(tank.fireTimer>0 || !tank.weapon && !tank.normalAmmo)fireReason='cooldown';
     else if(enemy.shieldTimer>0)fireReason='enemy-shield';
@@ -153,13 +153,14 @@ function polarController(tank,dt) {
     else {
       const shot=inspectGameShot(tank,enemy,tank.angle);
       fireReason=shot==='direct'||shot==='bounce' ? (polarFire(tank)?'fired':'cooldown') : shot;
+      if(fireReason==='fired')shotType=shot;
     }
   }
   tank.angle=body;
   if(fireReason==='fired')memory.engaged=tick;
   if(swapped || fireReason==='fired' || (tick-1)%4===0){
     const event={tick,observations:memory.control.observations,rule:rule<0?null:rule,move:action.move,aim:action.aim??'movement',shoot:action.shoot,
-      fireReason,moveTarget,aimTarget:aim,hp:tank.hp,weapon:tank.weapon??'normal',
+      fireReason,...(shotType?{shotType}:{}),moveTarget,aimTarget:aim,hp:tank.hp,weapon:tank.weapon??'normal',
       ammo:tank.weapon?tank.weaponAmmo:tank.normalAmmo,reserveWeapon:tank.reserve?.type??'none',
       reserveAmmo:tank.reserve?.ammo??0,resourceScore:Math.floor(captureTicks[tank.id]/60),
       switchReason:swapped?'reserve-weapon':reason,...(memory.steering?{steering:memory.steering}:{})};

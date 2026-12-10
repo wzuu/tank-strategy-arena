@@ -12,7 +12,7 @@ import {migrate} from '../src/migrate.mjs';
 import {editPolarCollection} from '../src/polar-garage.mjs';
 import {seedAndUpgradePolarGarage} from './polar-upgrade-fixture.mjs';
 import {stopLocalDatabase} from '../src/stop-local-database.mjs';
-import {EXAMPLE} from '../src/strategy-spec.mjs';
+import {EXAMPLE,LEGACY_EXAMPLE} from '../src/strategy-spec.mjs';
 import {createPolarMatch,failPolarMatch,getPolarAccount,getPolarHistory,getPolarMatch,leasePolarMatch,polarAwards,purchasePolarItem,
   readPolarOffline,savePolarConfig,savePolarPage,settlePolarMatch} from '../src/polar-store.mjs';
 
@@ -67,10 +67,16 @@ test('polar wallets, offline matching, versioned snapshots, six-seat privacy and
     const firstId=randomUUID(),secondId=randomUUID();
     const [first,other]=await Promise.all([createPolarMatch(api,a.user,{requestId:firstId}),createPolarMatch(api,b.user,{requestId:secondId})]);
     assert.equal(first.id,other.id);
+    await admin.query('UPDATE polar_accounts SET rename_cards=1 WHERE user_id=$1',[a.user]);
     await editPolarCollection(api,a.user,'tanks',a.tankId,'PATCH',{name:'甲升级'});
     const newer=await editPolarCollection(api,a.user,'files',a.strategyId,'PATCH',{source:JSON.stringify(EXAMPLE),versionName:'改版一'});
     const job=await leasePolarMatch(worker);
     assert.equal(job.participants.length,6);
+    const originals=job.participants.filter(p=>p.role==='system');
+    assert.equal(originals.length,4);
+    assert.ok(originals.every(p=>p.level===30 && p.botId && p.strategy.version==='polar-v1' &&
+      Object.values(p.talents).reduce((a,b)=>a+b,0)===30));
+    assert.ok(job.participants.filter(p=>p.userId).every(p=>p.level===1));
     assert.equal(new Set(job.participants.map(p=>p.name)).size,6);
     const aSlot=job.participants.findIndex(p=>p.userId===a.user), bSlot=job.participants.findIndex(p=>p.userId===b.user);
     assert.equal(job.participants[aSlot].talents.fire1,1);
@@ -94,11 +100,26 @@ test('polar wallets, offline matching, versioned snapshots, six-seat privacy and
     assert.ok(record.participants.every(p=>!('strategy' in p)&&!('elo' in p)));
     await assert.rejects(getPolarMatch(api,randomUUID(),first.id),{status:404});
     await assert.rejects(getPolarMatch(api,a.user,first.id,'polar-training'),{status:404});
+    const history=(await getPolarHistory(api,a.user)).matches[0];
+    assert.deepEqual(history.systemTanks,originals.map(p=>p.name));
+    const recordedBots=record.participants.filter(p=>p.role==='system');
+    assert.deepEqual(recordedBots.map(p=>[p.botId,p.name,p.level]),originals.map(p=>[p.botId,p.name,30]));
+    const {rows:[ledger]}=await admin.query("SELECT count(*)::int AS total, coalesce(sum(coin_units),0)::int AS coins,coalesce(sum(xp_units),0)::int AS xp FROM polar_entries WHERE match_id=$1 AND role='system'",[first.id]);
+    assert.deepEqual(ledger,{total:4,coins:0,xp:0});
+    // A historical match may predate this roster. Trials must reuse precisely
+    // the stored system version, level, talents and strategy from that match.
+    const legacy={...originals[0],name:'系统示例',level:1,talents:{},strategy:LEGACY_EXAMPLE,strategyVersion:'builtin-example-v1'};
+    delete legacy.botId;
+    await admin.query('UPDATE polar_entries SET snapshot=$3 WHERE match_id=$1 AND slot=$2',[first.id,legacy.slot,legacy]);
+    const old=(await getPolarMatch(api,a.user,first.id)).participants[legacy.slot];
+    assert.equal(old.name,'系统示例');assert.equal(old.role,'system');assert.equal(old.botId,null);
     const training=await createPolarMatch(api,a.user,{requestId:randomUUID(),referenceId:first.id},{training:true});
     let trial=await leasePolarMatch(worker);
     assert.equal(training.seed,first.seed);
     assert.equal(trial.participants[aSlot].talents.body1,1);
     assert.deepEqual(trial.participants[bSlot].strategy,job.participants[bSlot].strategy);
+    assert.deepEqual(trial.participants[legacy.slot],legacy);
+    for(const p of originals.slice(1))assert.deepEqual(trial.participants[p.slot],p);
     await failPolarMatch(worker,trial);
     const retry=await leasePolarMatch(worker);
     assert.notEqual(retry.leaseToken,trial.leaseToken);
@@ -118,7 +139,8 @@ test('polar wallets, offline matching, versioned snapshots, six-seat privacy and
     assert.equal(single.id,solo.id);
     assert.equal(single.participants.filter(p=>p.role==='system').length,5);
     assert.equal(new Set(single.participants.map(p=>p.name)).size,6);
-    assert.ok(single.participants.every(p=>p.elo===single.participants[0].elo && p.level===single.participants[0].level));
+    assert.ok(single.participants.every(p=>p.elo===single.participants[0].elo));
+    assert.ok(single.participants.slice(1).every(p=>p.level===30));
     // Simulate a process dying during its third attempt. Release the formal slot.
     await admin.query("UPDATE polar_matches SET attempts=3,lease_until=now()-interval '1 minute' WHERE id=$1",[single.id]);
     assert.equal(await leasePolarMatch(worker),null);
@@ -153,11 +175,31 @@ test('polar wallets, offline matching, versioned snapshots, six-seat privacy and
       const human=await newPlayer(label);
       await savePolarConfig(api,human.user,human);fresh.push(human.user);
     }
+    // Exercise the four-human boundary with exactly the same eligible people
+    // before and after changing only the initiator's Elo and account level.
+    await admin.query('UPDATE polar_accounts SET passive=false WHERE user_id=ANY($1)',[fresh.slice(2)]);
+    async function drawFour(){
+      const trial=await createPolarMatch(api,a.user,{requestId:randomUUID(),seed:4163},{training:true});
+      const {rows}=await admin.query('SELECT snapshot FROM polar_entries WHERE match_id=$1 ORDER BY slot',[trial.id]);
+      await admin.query("UPDATE polar_matches SET status='invalid' WHERE id=$1",[trial.id]);
+      return rows.map(r=>r.snapshot);
+    }
+    const four=await drawFour();
+    assert.equal(four.filter(p=>p.userId).length,4);
+    assert.equal(four.filter(p=>p.botId).length,2);
+    await admin.query('UPDATE polar_accounts SET elo=1150,xp_units=3880*120 WHERE user_id=$1',[a.user]);
+    const changed=await drawFour();
+    assert.notEqual(changed[0].level,four[0].level);
+    assert.notEqual(changed[0].elo,four[0].elo);
+    assert.deepEqual(changed.filter(p=>p.botId).map(p=>p.botId),four.filter(p=>p.botId).map(p=>p.botId));
+    await admin.query('UPDATE polar_accounts SET elo=1000,xp_units=0 WHERE user_id=$1',[a.user]);
+    await admin.query('UPDATE polar_accounts SET passive=true WHERE user_id=ANY($1)',[fresh.slice(2)]);
     // Record the repeated opponent among the last three real games.
     await admin.query("UPDATE polar_matches SET completed_at=now()+interval '1 hour' WHERE id=$1",[first.id]);
     await createPolarMatch(api,a.user,{requestId:randomUUID()});
     const draw=await leasePolarMatch(worker);
     assert.deepEqual(draw.participants.slice(1).map(p=>p.userId).sort(),fresh.sort());
+    assert.equal(draw.participants.filter(p=>p.role==='system').length,0);
     await admin.query("UPDATE polar_matches SET status='invalid' WHERE id=$1",[draw.id]);
     // Beyond 400 Elo no candidate is eligible, even when there are open seats.
     await admin.query("UPDATE polar_accounts SET elo=1401 WHERE user_id=ANY($1)",[fresh]);

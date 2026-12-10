@@ -1,4 +1,4 @@
-import {chooseRecord} from './record-browser.mjs';
+import {openReplaySettings,chooseRecord} from './record-browser.mjs';
 import assert from 'node:assert/strict';
 import {navigateTo} from './arena-navigation-browser.mjs';
 
@@ -132,7 +132,8 @@ export async function testRankWaitBrowser(browser,origin) {
     await page.locator('#waitHistory').click();
     const card=await chooseRecord(page);
     await card.locator('.watch-record').click();
-    await page.locator('#historyPlayer #replayControls').waitFor();
+    await openReplaySettings(page);
+    await page.locator('#historyPlayer #videoEntry').waitFor();
     assert.equal(await page.locator('#rankWaiting').isVisible(),false);
     assert.equal(posts(),1);
   });
@@ -196,7 +197,8 @@ export async function testRankWaitBrowser(browser,origin) {
       assert.equal(await card.locator('.record-type').textContent(),label);
       assert.equal(await card.locator('h2').textContent(),tank.name+' 对 '+opponent);
       await card.locator('.watch-record').click();
-      await page.locator('#historyPlayer #replayControls').waitFor();
+      await openReplaySettings(page);
+      await page.locator('#historyPlayer #videoEntry').waitFor();
       assert.equal(await page.locator('#team1').textContent(),opponent);
     },{rankingMode,kind,opponent,systemOpponent});
   }

@@ -1,4 +1,4 @@
-import {chooseRecord} from './record-browser.mjs';
+import {openReplaySettings,chooseRecord} from './record-browser.mjs';
 import assert from 'node:assert/strict';
 import {EXAMPLE} from '../src/strategy-spec.mjs';
 import {navigateTo} from './arena-navigation-browser.mjs';
@@ -51,7 +51,8 @@ export async function testNextPractice(page) {
     await navigateTo(page,'/history');
     await chooseRecord(page);
     await page.locator('.watch-record').click();
-    await page.locator('#historyPlayer #replayControls').waitFor();
+    await openReplaySettings(page);
+    await page.locator('#historyPlayer #videoEntry').waitFor();
     assert.equal(await page.locator('#battleEnd').isVisible(),false);
   }finally{releaseSecond();await page.unroute(path,simulate);}
 }

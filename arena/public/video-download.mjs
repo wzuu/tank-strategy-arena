@@ -2,7 +2,9 @@ export function initVideoDownload(api) {
   const el=id=>document.getElementById(id);
   let view=null;
   function displayQuota(q) {
-    el('videoQuota').textContent='北京时间今日剩余 '+q.remaining+' / 3 次，进行中 '+q.pending+' 次。';
+    view.quota=q;
+    el('videoQuota').textContent='今日免费 '+q.freeRemaining+' / 1 次 · 已购可用 '+q.purchasedRemaining+' 次';
+    buttons(view);
   }
   async function quota(v) {
     try {const q=await api('/api/videos/quota');if (view===v) displayQuota(q);} catch {}
@@ -10,13 +12,13 @@ export function initVideoDownload(api) {
   function buttons(v) {
     if (view!==v) return;
     el('videoStart').hidden=Boolean(v.file);
-    el('videoStart').disabled=Boolean(v.controller);
-    el('videoStart').textContent=v.retry?'重试本次下载':'下载本局视频';
+    const exhausted=v.quota?.remaining===0 && !v.requestId;
+    el('videoStart').disabled=Boolean(v.controller) || exhausted;
+    el('videoShop').hidden=v.quota?.remaining!==0 || Boolean(v.file || v.controller);
+    el('videoStart').textContent=v.controller?'正在导出…':v.retry?'重试本次下载':'导出 MP4';
     el('videoCancel').hidden=!v.controller;
     el('videoSave').hidden=!v.file;
-    el('videoShare').hidden=!v.file || !navigator.canShare?.({files:[v.file]});
-    el('videoNew').hidden=!v.file;
-    el('videoNew').disabled=Boolean(v.controller);
+
   }
   function forgetFile(v) {
     if (v?.url) URL.revokeObjectURL(v.url);
@@ -40,7 +42,8 @@ export function initVideoDownload(api) {
     view=null;
     if (old?.controller) void cancel(old);
     forgetFile(old);
-    el('videoTools').hidden=!choice;
+    el('videoTools').close();
+    el('videoEntry').hidden=!choice;
     if (!choice) return;
     let requestId;
     try {requestId=sessionStorage.getItem(key);} catch {}
@@ -50,10 +53,10 @@ export function initVideoDownload(api) {
     buttons(view);
     void quota(view);
   }
-  async function download(v,fresh=false) {
+  async function download(v) {
     if (!v || v.controller) return;
-    const requestId=fresh?(v.nextRequestId??=crypto.randomUUID()):(v.requestId??=crypto.randomUUID());
-    if (!fresh) try {sessionStorage.setItem(v.key,requestId);} catch {}
+    const requestId=v.requestId??=crypto.randomUUID();
+    try {sessionStorage.setItem(v.key,requestId);} catch {}
     const controller=new AbortController(),{signal}=controller;
     v.controller=controller;
     buttons(v);
@@ -61,10 +64,7 @@ export function initVideoDownload(api) {
     try {
       const created=await api('/api/videos','POST',{matchId:v.matchId,round:v.round,requestId});
       if (signal.aborted || view!==v) {await api('/api/videos/'+created.video.id,'DELETE');return;}
-      if (fresh) {
-        forgetFile(v);v.requestId=requestId;v.nextRequestId=null;v.chunks=[];v.offset=0;
-        try {sessionStorage.setItem(v.key,requestId);} catch {}
-      }
+
       v.id=created.video.id;
       if (view===v) displayQuota(created.quota);
       let video=created.video;
@@ -100,7 +100,7 @@ export function initVideoDownload(api) {
       v.file=new File(v.chunks,name,{type:'video/mp4'});v.chunks=[];
       v.url=URL.createObjectURL(v.file);
       el('videoSave').href=v.url;el('videoSave').download=name;
-      status('视频已交付下载，可保存到设备或反复分享。');
+      status('视频已就绪，可保存到设备。');
     } catch(error) {
       if (!signal.aborted) {
         status(error.message || '视频下载未完成，可重试。');
@@ -112,13 +112,12 @@ export function initVideoDownload(api) {
     }
   }
   el('videoStart').addEventListener('click',()=>void download(view));
-  el('videoNew').addEventListener('click',()=>void download(view,true));
-  el('videoCancel').addEventListener('click',()=>{if(view)void cancel(view);});
-  el('videoShare').addEventListener('click',async()=>{
-    const v=view;
-    if (!v?.file) return;
-    try {await navigator.share({files:[v.file]});}
-    catch(error){if(error.name!=='AbortError' && view===v) el('videoStatus').textContent='系统分享未完成，可保存 MP4 后分享。';}
+  el('videoEntry').addEventListener('click',()=>{
+    if(!view)return;
+    el('videoTitle').textContent='下载第 '+view.round+' 小局回放';
+    el('videoTools').showModal();void quota(view);
   });
+  el('videoCancel').addEventListener('click',()=>{if(view)void cancel(view);});
+
   return {select};
 }

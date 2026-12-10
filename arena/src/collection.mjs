@@ -1,3 +1,4 @@
+import {rename} from './account-items.mjs';
 import {MAX_STRATEGIES} from '../public/collection-limits.mjs';
 import {starterFiles} from './starter-strategies.mjs';
 import {transaction} from './db.mjs';
@@ -45,7 +46,7 @@ export async function listLibraryFiles(db,user,polar=false) {
 
 export async function collection(db,user) {
   const files=await listLibraryFiles(db,user);
-  const {rows:tanks}=await db.query(`SELECT t.id,t.name,t.skin,t.file_id,f.name AS file_name,
+  const {rows:tanks}=await db.query(`SELECT t.id,t.name,t.name_chosen,t.skin,t.file_id,f.name AS file_name,
     t.id=p.ranked_tank_id AS ranked FROM tanks t JOIN profiles p ON p.id=t.owner_id
     LEFT JOIN strategy_files f ON f.id=t.file_id WHERE t.owner_id=$1 AND NOT t.archived ORDER BY t.created_at,t.id`,[user]);
   return {files,tanks};
@@ -114,7 +115,7 @@ export async function editInTransaction(client,user,kind,id,method,body,editor={
       await client.query('UPDATE profiles SET ranked_tank_id=NULL WHERE id=$1 AND ranked_tank_id=$2',[user,id]);
       await client.query('UPDATE tanks SET archived=true,file_id=NULL WHERE id=$1',[id]);
     } else {
-      if (body.name!==undefined) await client.query('UPDATE tanks SET name=$2 WHERE id=$1',[tank.id,displayName(body.name)]);
+      if (id && body.name!==undefined) await rename(client,user,'ranked',id,displayName(body.name),body.renameRequestId);
       if (body.skin!==undefined) {
         if (!['dawn','frost','forge'].includes(body.skin)) throw new HttpError(422,'未知皮肤。');
         await client.query('UPDATE tanks SET skin=$2 WHERE id=$1',[tank.id,body.skin]);

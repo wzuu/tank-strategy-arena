@@ -26,7 +26,7 @@ async function availablePort() {
   return port;
 }
 
-test('PostgreSQL permissions and online match workflow', {timeout:360_000}, async t=>{
+test('PostgreSQL permissions and online match workflow', {timeout:process.env.ARENA_BROWSER_TEST==='1'?600_000:360_000}, async t=>{
   const dir=await mkdtemp(join(tmpdir(),'tank-arena-'));
   const httpSocket=createServer().listen(0,'127.0.0.1');
   await once(httpSocket,'listening');
@@ -101,6 +101,7 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
       assert.equal(response.status,201);
       return (await response.json()).tank.id;
     }
+    for(const cookie of [a,b,c])assert.equal((await request('/api/account/redeem',{cookie,method:'POST',body:{code:'ARENA-DEV-CARD'}})).status,200);
     const nick=(cookie,nickname)=>request('/api/account/nickname',{cookie,method:'PATCH',body:{nickname}});
     for(const value of ['', '九'.repeat(9)])assert.equal((await nick(c,value)).status,422);
     assert.equal((await nick(c,'𠮷'.repeat(8))).status,200);
@@ -353,8 +354,8 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
           await page.locator('.watch-record').click();
         }
         await page.waitForFunction(()=>document.querySelectorAll('#round option').length===3);
-        await page.locator('#speed').click();
-        assert.equal(await page.locator('#speed span').textContent(),'1.5x');
+        await page.locator('#battleSpeed').click();
+        assert.equal(await page.locator('#battleSpeed').textContent(),'1.5×');
         await page.screenshot({path:join(tmpdir(),'tank-arena-desktop.png'),fullPage:true});
         await testNextPractice(page);
         assert.deepEqual(pageErrors,[]);
@@ -491,9 +492,13 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
       const {testChallengeRequests}=await import('./challenge-request-fixture.mjs');
       await testChallengeRequests({postgres,origin,createTank,addVersion,completed,request});
     });
+    await t.test('CDK redemption, shared rename inventory and talent page names',async()=>{
+      const {testAccountItems}=await import('./account-items-fixture.mjs');
+      await testAccountItems(postgres,request);
+    });
     await t.test('desktop polar matches, AI training isolation and server settlement',async()=>{
       const {testPolarHttp}=await import('./polar-http-fixture.mjs');
-      await testPolarHttp({postgres,request});
+      await testPolarHttp({postgres,request,origin});
     });
     await t.test('personal colors, replay snapshots, five versions and full history statistics',async()=>{
       const {testPersonalization}=await import('./personalization-fixture.mjs');

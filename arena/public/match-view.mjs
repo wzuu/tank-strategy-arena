@@ -44,7 +44,7 @@ export function rankingChange(match) {
     const p=match.participants?.find(entry=>entry.slot===slot);
     if(!p)return '';
     return pointsLine(slot===match.slot?'我方':p.name,p.pointsBefore,p.pointsAfter,p.rankBefore,p.rankAfter);
-  }).filter(Boolean).join('\n');
+  }).filter(Boolean).concat(match.ranked_coins!=null?['本场获得 '+match.ranked_coins+' 金币']:[]).join('\n');
   if (match.ranking_mode==='points' || match.kind==='qualification') {
     const lines=[pointsLine('我方',match.points_before,match.points_after,match.rank_before,match.rank_after)];
     if (match.kind!=='qualification' || match.opponent_points_after!=null) lines.push(pointsLine('对方',match.opponent_points_before,match.opponent_points_after,
@@ -116,6 +116,7 @@ export function recordReport(item,{when,result,change,play}){
       body.append(node('p','比赛分相同时先比独胜，再比直接交手。本场独胜：'+wins.join('、')+'。','hint'));
     }
     if(practice)body.append(node('p','不计排位','hint'));
+    else if(item.ranked_coins!=null)body.append(node('p','本场获得 '+item.ranked_coins+' 金币'));
   }else{
     const summary=node('div',null,'record-score');
     summary.append(node('strong',result.score),node('span',result.result));

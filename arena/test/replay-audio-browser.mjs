@@ -1,4 +1,4 @@
-import {chooseRecord} from './record-browser.mjs';
+import {openReplaySettings,chooseRecord} from './record-browser.mjs';
 
 import assert from 'node:assert/strict';
 import {installReplayAudioProbe} from './replay-audio-probe.mjs';
@@ -12,6 +12,7 @@ export async function openFixtureReplay(page,origin,clip,onRequest=()=>{}){
   await page.goto(origin+'/history');await signIn(page,'a');
   await chooseRecord(page);
   await page.locator('.watch-record').click();
+  await openReplaySettings(page);
   await page.locator('#replayControls').waitFor();
 }
 
@@ -44,13 +45,13 @@ export async function testReplayAudioBrowser(browser,origin) {
       await page.locator('#play').click();
       await page.waitForFunction(()=>window.arenaAudioProbe.peak>.001);
       await slider('#replayVolume','31');
-      await page.locator('#replayMute').click();
+      await page.locator('#replayMute:visible,#battleMute:visible').click();
       await quiet();
       await open();
       assert.equal(await page.locator('#volumePercent').textContent(),'31%');
-      assert.equal(await page.locator('#replayMute').getAttribute('aria-pressed'),'true');
+      assert.equal(await page.locator('#replayMute:visible,#battleMute:visible').getAttribute('aria-pressed'),'true');
       assert.equal(await page.evaluate(()=>window.arenaAudioProbe.context),null);
-      await page.locator('#replayMute').click();
+      await page.locator('#replayMute:visible,#battleMute:visible').click();
       await page.waitForFunction(()=>window.arenaAudioProbe.peak>.001);
       await navigateTo(page,'/tanks');
       await quiet();

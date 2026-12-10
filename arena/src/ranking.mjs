@@ -33,10 +33,10 @@ async function activeUsage(client,user,botKey=null) {
   return usage;
 }
 
-async function insertRankedMatch(client,id,kind,participants) {
+async function insertRankedMatch(client,id,kind,participants,initiator=null) {
   await client.query(`
-    INSERT INTO matches(id,kind,season,engine_version,rule_version,seed,ranking_mode)
-    VALUES($1,$2,$3,$4,$5,$6,$7)`,[id,kind,ACTIVE_SEASON,ENGINE_VERSION,RULE_VERSION,randomInt(1,2**32),RANKED_MODE]);
+    INSERT INTO matches(id,kind,season,engine_version,rule_version,seed,ranking_mode,initiator_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[id,kind,ACTIVE_SEASON,ENGINE_VERSION,RULE_VERSION,randomInt(1,2**32),RANKED_MODE,initiator]);
   for (const [slot,e] of participants.entries()) {
     await client.query(`INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name,bot_key,bot_version,tank_color,bullet_color,skin,file_revision)
       SELECT $1,$2,owner.id,$4,$5,$6,$7,$8,p.tank_color,p.bullet_color,t.skin,CASE WHEN t.active_strategy_id=$5 THEN f.revision_id END FROM (VALUES ($3::uuid)) owner(id)
@@ -95,7 +95,7 @@ export async function createChallenge(db, user, tank, version, key) {
     const opponents=await trioOpponents(client,'player:'+user,points,kind==='qualification');
     if (!opponents) throw new HttpError(409,'暂无可组成三人排位的合格对手。');
     const participants=[challenger,...opponents];
-    await insertRankedMatch(client,id,kind,participants);
+    await insertRankedMatch(client,id,kind,participants,user);
     await client.query('UPDATE profiles SET ranked_tank_id=$1 WHERE id=$2',[tank,user]);
     return {
       id,status:'queued',kind,ranking_mode:RANKED_MODE,round_count:RANKED_ROUNDS,tank_id:tank,tank_name:challenger.tank_name,strategy_id:version,
@@ -148,13 +148,24 @@ async function rankState(client,season,users) {
   return new Map(rows.map(row=>[row.id,row]));
 }
 
+// The 60/40/20 schedule is linear: averaging occupied places subtracts 10 per additional tie.
+async function awardRankedCoins(client,match,initiator) {
+  await client.query(`WITH places AS (
+      SELECT slot,match_place,count(*) OVER(PARTITION BY match_place) AS tied FROM entries WHERE match_id=$1
+    ), awards AS (
+      UPDATE entries e SET ranked_coins=CASE WHEN e.user_id=$2 THEN 60-20*(p.match_place-1)-10*(p.tied-1) ELSE 10 END
+      FROM places p WHERE e.match_id=$1 AND e.slot=p.slot AND e.user_id IS NOT NULL AND e.ranked_coins IS NULL
+      RETURNING e.user_id,e.ranked_coins)
+    INSERT INTO polar_accounts(user_id,coin_units) SELECT user_id,ranked_coins*120 FROM awards ORDER BY user_id
+    ON CONFLICT(user_id) DO UPDATE SET coin_units=polar_accounts.coin_units+excluded.coin_units`,[match,initiator]);
+}
 export async function settle(db, job, result) {
   return transaction(db, async client => {
     // Challenge creation can change the designated tank. Serialize both operations so
     // the two leaderboard snapshots describe only this settlement.
     await client.query('SELECT pg_advisory_xact_lock(812036)');
     const {rows:[match]}=await client.query(`
-      SELECT season,kind,ranking_mode,mixed_points FROM matches WHERE id=$1 AND lease_token=$2 AND status='running'
+      SELECT season,kind,ranking_mode,mixed_points,initiator_id FROM matches WHERE id=$1 AND lease_token=$2 AND status='running'
         AND lease_until>=clock_timestamp() FOR UPDATE`,[job.id,job.lease_token]);
     if (!match) return false;
     const users=job.entries.map(entry=>entry.user_id).filter(Boolean);
@@ -176,6 +187,7 @@ export async function settle(db, job, result) {
         ON CONFLICT(season,user_id) DO UPDATE SET value=excluded.value`,
       [match.season,users[0],a+delta,users[1],b-delta]);
     }
+    if(match.ranking_mode==='trio')await awardRankedCoins(client,job.id,match.initiator_id);
     const after=points ? null : await rankState(client,match.season,users);
     for (const user of users) {
       if (!points) {

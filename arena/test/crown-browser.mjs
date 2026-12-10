@@ -31,6 +31,7 @@ export async function testCrown(browser,origin){
     }
     const fixtures={
       '/api/me':{user:{id:'crown-test',nickname}},'/api/collection/files':{files},
+      '/api/account/inventory':{coins:0,renameCards:0,downloadCredits:0},
       '/api/collection/tanks':{tanks},'/api/historical-strategies':{items:[]},
       '/api/account/settings':{nickname,google:true},'/api/loadout':loadout,'/api/challenges':{match:null},
       '/api/leaderboard':{rows,rankingMode:'trio',rankedRounds:3},'/api/history':{matches:[]},'/api/strategy-drafts':{drafts:[]}

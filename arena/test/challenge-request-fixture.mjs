@@ -39,6 +39,9 @@ export async function testChallengeRequests({postgres,origin,createTank,addVersi
 
   const [result]=await Promise.all([completed(a1.id,a.cookie),completed(b1.id,b.cookie)]);
   assert.equal((await (await request('/api/challenges',{cookie:a.cookie})).json()).match,null);
+  assert.equal(result.ranked_role,'active');assert.ok(result.ranked_coins>=20 && result.ranked_coins<=60);
+  const history=(await (await request('/api/history?type=ranked',{cookie:a.cookie})).json()).matches.find(r=>r.id===a1.id);
+  assert.equal(history.ranked_coins,result.ranked_coins);assert.equal(history.ranked_role,'active');
   const receipts=await Promise.all([accepted(a,key),accepted(a,key.toUpperCase())]);
   for(const match of receipts) assert.deepEqual(match,result);
   assert.equal((await submit(a,key,{tank:b.tank,version:b.version})).status,409);

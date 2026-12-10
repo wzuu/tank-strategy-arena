@@ -45,6 +45,7 @@ export function savePolarPage(db,user,pageId,{name,nodes,version}) {
     const error=validateTalents(next,levelForXp(Number(row.xp_units)/UNITS));
     if(error)throw new HttpError(422,error);
     const clean=Object.fromEntries(Object.entries(next).filter(([,rank])=>rank>0));
+    if(name!==undefined && name!==page.name && [...displayName(name)].length>15)throw new HttpError(422,'天赋页名称最多 15 个字。');
     const {rows:[saved]}=await client.query(`UPDATE polar_pages SET name=$3,nodes=$4,version=version+1
       WHERE user_id=$1 AND id=$2 RETURNING id,name,nodes,version`,[user,pageId,displayName(name??page.name),clean]);
     const diff=Object.fromEntries([...new Set([...Object.keys(page.nodes),...Object.keys(clean)])]
