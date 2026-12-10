@@ -1,6 +1,9 @@
 import {editInTransaction,collection,editCollection,revisions,validateFileFields,aiEditor} from './collection.mjs';
 import {practiceOpponents} from './training-opponents.mjs';
 import {createServer} from 'node:http';
+import {polarApi,polarToolScope} from './polar-api.mjs';
+import {polarSchema,polarExample} from './polar-strategy.mjs';
+import {polarRules} from '../public/polar-rules.mjs';
 import {createReadStream} from 'node:fs';
 import {randomInt} from 'node:crypto';
 import {isIP} from 'node:net';
@@ -30,6 +33,7 @@ import {ENGINE_VERSION} from '../public/generated/release.mjs';
 import {ACTIVE_SEASON as SEASON,RANKED_MODE,RANKED_ROUNDS,INITIAL_POINTS} from './ranking-mode.mjs';
 
 const assets = new Map([
+  ['/polar','index.html'], ...['polar-ui.mjs','polar-replay.mjs','polar.css','polar-rules.mjs','generated/validate-polar.mjs','generated/validate-polar-schema.mjs'].map(name=>['/'+name,name]),
   ...['/','/workbench','/tanks','/account','/modes','/setup','/simulation','/battle','/leaderboard','/history'].map(path=>[path,'index.html']),
   ...['room-tabs.mjs','account.mjs','crown.mjs','crown-view.mjs','setup.mjs','crown.css','library.mjs','skins.mjs','skin-picker.mjs','strategy-label.mjs','art-dawn.webp','art-frost.webp','art-forge.webp'].map(name=>['/'+name,name]),
   ['/style.css','style.css'],['/strategy-style.css','strategy-style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],['/trio-score.mjs','trio-score.mjs'],['/match-view.mjs','match-view.mjs'],
@@ -103,7 +107,7 @@ function secureHeaders(res) {
   res.setHeader('Cross-Origin-Resource-Policy','same-origin');
   if (!config.dev) res.setHeader('Strict-Transport-Security','max-age=31536000');
 }
-const publicAiPrompt=AI_PROMPT+'\n\n玩家要求参加正式排位时，按 /training-api 的排位说明使用当前出战坦克参赛，并报告比赛结果。';
+const publicAiPrompt=AI_PROMPT+'\n\n玩家要求参加正式排位时，按 /training-api 的排位说明使用当前出战坦克参赛，并报告比赛结果。极地大乱斗使用独立六人规则，先读 /api/polar/rules 的 schema、天赋表及示例。正式大乱斗由玩家在电脑端手动发起。AI 只能试跑、复盘和按授权修改指定天赋页，具体接口见 /training-api。';
 
 async function route(req,res) {
   secureHeaders(res);
@@ -127,7 +131,9 @@ async function route(req,res) {
     await pool.query('SELECT 1');
     return json(res,{ok:true,engine:ENGINE_VERSION});
   }
-  if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,engineVersion:ENGINE_VERSION,scoringVersion:PODIUM,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,text:RULE_TEXT,prompt:publicAiPrompt,example:EXAMPLE,schema:publishedSchema});
+  if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,engineVersion:ENGINE_VERSION,scoringVersion:PODIUM,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,text:RULE_TEXT,prompt:publicAiPrompt,example:EXAMPLE,schema:publishedSchema,
+    polar:{version:polarRules.version,rules:'/api/polar/rules',players:6,rounds:1}});
+  if(method==='GET' && path==='/api/polar/rules')return json(res,{...polarRules,schema:polarSchema,example:polarExample});
   if(method==='GET' && path==='/strategy-prompt'){
     res.setHeader('Content-Type','text/plain; charset=utf-8');res.setHeader('Cache-Control','no-cache');
     return res.end('提示词修订 '+digest(publicAiPrompt).slice(0,12)+' · 当前三人排位 · 可接受 '+COMPATIBLE_RULE_VERSIONS.join('、')+'。以下 JSON 输出要求适用于策略文件的 source。使用工具后向玩家报告文件名、改动和依据。默认选择最近的存活敌方。生成或修改具名策略文件前，按打法选择进攻型、防守型或均衡型。用本人对局的 strategyRef.fileId 与 revisionId 定位文件，引用回放局次与时间说明修改依据。既有策略的实战效果需由对局确认。\n\n'+publicAiPrompt+'\n当前规则 '+config.publicOrigin.origin+'/api/rules。每次生成或优化前重新读取本页。仅在玩家委托下修改指定文件，参考风格、实际参赛版本和本人回放；缺少实战时如实说明。');
@@ -151,9 +157,10 @@ async function route(req,res) {
     const tail=path.slice('/api/v1/account'.length);
     const scope=/^\/collection\/(files|tanks)(?:\/[^/]+(?:\/versions)?)?$/.exec(tail);
     const needed=scope?(scope[1]==='files'?(method==='GET'?'strategy_read':'strategies'):'tanks'):(/^\/challenges\/[^/]+$/.test(tail)?'ranked':({'/leaderboard':'history','/practice/batches':'practice','/challenges':'ranked','/loadout':'tanks','/me':'tanks','/history':'history','/history/stats':'history','/historical-strategies':'strategies'})[tail]);
-    if(!needed)throw new HttpError(404,'找不到账号接口。');
-    toolUser=await identifyKey(pool,req.headers.authorization,needed);
-    if(!toolUser)throw new HttpError(401,'需要有效的 AI 接入凭据。',{code:'invalid_key',settings:'/workbench',missingScopes:[needed]});
+    const permission=needed??polarToolScope(tail,method);
+    if(!permission)throw new HttpError(404,'找不到账号接口。');
+    toolUser=await identifyKey(pool,req.headers.authorization,permission);
+    if(!toolUser)throw new HttpError(401,'需要有效的 AI 接入凭据。',{code:'invalid_key',settings:'/workbench',missingScopes:[permission]});
     path='/api'+tail;
   }
   if(method==='GET' && path==='/api/v1/benchmarks')return json(res,{engineVersion:ENGINE_VERSION,opponents:benchmarkCatalog()});
@@ -292,6 +299,11 @@ async function route(req,res) {
     return json(res,{user:user?profile:null,dev:config.dev,...(onboarding_pending?{onboarding:true}:{})});
   }
   if (!user) throw new HttpError(401,'请先登录。');
+  if(path.startsWith('/api/polar/')){
+    const resource=path.slice('/api/polar/'.length);
+    return json(res,await polarApi({db:pool,user:user.id,tool:toolUser,path:resource,req,params:url.searchParams,readBody:requestJson,throttle}),
+      method==='POST' && ['matches','training'].includes(resource)?202:200);
+  }
   if(!toolUser && path==='/api/account/nickname' && method==='PATCH'){
     const name=nickname((await requestJson(req)).nickname);
     await pool.query('UPDATE profiles SET nickname=$2 WHERE id=$1',[user.id,name]);

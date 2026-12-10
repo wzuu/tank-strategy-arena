@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import validate from '../public/generated/validate.mjs';
+import validatePolar from '../public/generated/validate-polar.mjs';
 import {strategyError} from '../public/strategy-error.mjs';
 import {LIMITS} from './strategy-spec.mjs';
 
@@ -11,19 +12,20 @@ export class HttpError extends Error {
   }
 }
 export const digest = value => createHash('sha256').update(value).digest('hex');
-export function parseStrategy(source) {
+export function parseStrategy(source,{allowPolar=false}={}) {
   if (typeof source !== 'string' || Buffer.byteLength(source) > LIMITS.bytes) {
     throw new HttpError(413, '策略文件最大为 32 KiB。');
   }
   let parsed;
   try { parsed = JSON.parse(source); } catch { throw new HttpError(422, '策略必须是有效的 JSON。'); }
-  if (!validate(parsed)) {
-    throw new HttpError(422,strategyError(validate.errors));
+  const validator=allowPolar && parsed?.version==='polar-v1' ? validatePolar : validate;
+  if (!validator(parsed)) {
+    throw new HttpError(422,strategyError(validator.errors));
   }
   return parsed;
 }
-export function strategyData(source) {
-  const parsed=parseStrategy(source);
+export function strategyData(source,options) {
+  const parsed=parseStrategy(source,options);
   const normalized = JSON.stringify(parsed, (key, value) =>
     value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.keys(value).sort().map(name => [name, value[name]])) : value);

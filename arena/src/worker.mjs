@@ -5,6 +5,7 @@ import {leaseMatch,settle,failMatch,createScheduledBotMatch} from './ranking.mjs
 import {runBotSchedule} from './bot-schedule.mjs';
 import {simulate} from './simulation.mjs';
 import {runSimulationQueue} from './simulation-queue.mjs';
+import {runPolarQueue} from './polar-queue.mjs';
 
 export function simulateJob(job,onOpening) {
   return simulate(new URL('./run-match.mjs',import.meta.url),{entries:job.entries,seed:job.seed,engine_version:job.engine_version,round_count:job.round_count,preview:Boolean(onOpening)},onOpening);
@@ -14,6 +15,7 @@ async function run() {
   process.once('SIGTERM',()=>stop.abort());
   process.once('SIGINT',()=>stop.abort());
   let cleaned = 0;
+  const polar=runPolarQueue(pool,stop.signal);
   const simulations=runSimulationQueue(pool,()=>stop.signal.aborted);
   const botSchedule=runBotSchedule(pool,stop.signal,createScheduledBotMatch);
   while (!stop.signal.aborted) {
@@ -45,7 +47,7 @@ async function run() {
       await delay(2000);
     }
   }
-  await Promise.all([simulations,botSchedule]);
+  await Promise.all([simulations,botSchedule,polar]);
   await pool.end();
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await run();

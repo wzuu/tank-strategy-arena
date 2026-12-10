@@ -19,7 +19,9 @@ function targetDescription(strategy){
     targets.add(rule?.do?.aimTarget);targets.add(rule?.do?.moveTarget);
   }
   targets.add(strategy?.fallback?.aimTarget);targets.add(strategy?.fallback?.moveTarget);
-  const explicit=['other1','other2'].filter(t=>targets.has(t)).map(t=>'另一方 '+t.slice(-1));
+  const options=strategy?.version==='polar-v1'?['other1','other2','other3','other4','other5','occupier','leader']:['other1','other2'];
+  const targetNames={occupier:'当前独占者',leader:'资源分最高的存活敌方'};
+  const explicit=options.filter(t=>targets.has(t)).map(t=>targetNames[t]??'另一方 '+t.slice(-1));
   return explicit.length?'指定目标：'+explicit.join('、')+'；其余默认最近存活敌方':'默认选择最近的存活敌方';
 }
 const filesQuery=`SELECT f.id,f.name,f.style,f.modified_at,f.editor_kind,f.editor_model,r.name AS version_name,r.digest,r.id AS revision,r.strategy,r.created_at
@@ -36,7 +38,7 @@ export async function collection(db,user) {
     LEFT JOIN strategy_files f ON f.id=t.file_id WHERE t.owner_id=$1 AND NOT t.archived ORDER BY t.created_at,t.id`,[user]);
   return {files:files.map(f=>{
     let reason=null;
-    try{strategyData(JSON.stringify(f.strategy));}catch(error){reason=error.message;}
+    try{strategyData(JSON.stringify(f.strategy),{allowPolar:true});}catch(error){reason=error.message;}
     return {...f,description:starterFiles.find(s=>s.digest===f.digest)?.description??describe(f.strategy),compatible:!reason,reason,
       targeting:targetDescription(f.strategy)};
   }),tanks};
@@ -52,6 +54,7 @@ export async function revisions(db,user,id) {
   return (await db.query('SELECT id,name,strategy,digest,created_at FROM file_revisions WHERE file_id=$1 ORDER BY created_at DESC,id',[id])).rows;
 }
 async function applyFile(client,tank,f) {
+  if(f.strategy.version==='polar-v1')throw new HttpError(422,'请在电脑版极地大乱斗的出战配置中选择六人策略。');
   const version=await saveVersion(client,tank,strategyData(JSON.stringify(f.strategy)));
   await client.query('UPDATE tanks SET file_id=$2,active_strategy_id=$3,managed=true WHERE id=$1',[tank,f.id,version.id]);
   return version.id;
@@ -84,7 +87,7 @@ export function validateFileFields(body,requireSource=false){
   if(body.versionName!==undefined && !/[\p{Script=Han}]/u.test(body.versionName))throw fieldError('versionName','策略版本名须包含中文以体现打法。');
   if(body.style!==undefined && !styles.includes(body.style))throw fieldError('style','策略类型应为进攻型、防守型或均衡型。');
   if(requireSource||body.source!==undefined){
-    try{return strategyData(body.source);}catch(error){if(error instanceof HttpError)error.details={field:'source',code:'invalid_field',rule:error.message};throw error;}
+    try{return strategyData(body.source,{allowPolar:true});}catch(error){if(error instanceof HttpError)error.details={field:'source',code:'invalid_field',rule:error.message};throw error;}
   }
 }
 export function aiEditor(body){

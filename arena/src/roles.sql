@@ -86,3 +86,13 @@ GRANT SELECT(sweep_id) ON simulations TO arena_worker;
 GRANT SELECT,INSERT,UPDATE,DELETE ON simulation_debug_cache TO arena_api;
 GRANT DELETE,SELECT(expires_at,trace),UPDATE(trace) ON simulation_debug_cache TO arena_worker;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ai_connections TO arena_api;
+
+GRANT SELECT,INSERT,UPDATE(tank_id,file_id,page_id,skin_id,passive,coin_units) ON polar_accounts TO arena_api;
+GRANT SELECT,UPDATE(xp_units,coin_units,elo) ON polar_accounts TO arena_worker;
+GRANT SELECT,INSERT,UPDATE(name,nodes,version) ON polar_pages TO arena_api;
+GRANT SELECT,INSERT ON polar_skins,polar_purchases,polar_requests TO arena_api;
+GRANT SELECT,INSERT,UPDATE(skin_id) ON polar_tank_skins TO arena_api;
+GRANT SELECT,INSERT ON polar_matches TO arena_api;
+GRANT SELECT,INSERT,UPDATE(offline_seen) ON polar_entries TO arena_api;
+GRANT SELECT,UPDATE(status,attempts,lease_token,lease_until,completed_at,replay,standings) ON polar_matches TO arena_worker;
+GRANT SELECT,UPDATE(place,score,solo_win,coin_units,xp_units,decisions) ON polar_entries TO arena_worker;

@@ -302,6 +302,7 @@
       </div>
       <h1 id="arenaTitle" class="visually-hidden">排位竞技场</h1>
     </section>
+    <section id="polarPage" class="route-page" hidden><h1 class="sr-only">极地大乱斗</h1><div id="polarApp"></div><p id="polarMobile" hidden>极地大乱斗目前仅在电脑端开放。<a href="/" data-route>返回大厅</a></p></section>
     <section id="modesPage" class="route-page card" hidden><h1>选择对战模式</h1><a href="/" data-route>返回大厅</a></section>
     <section id="setupPage" class="route-page page-flow room-page" hidden>
       <header class="room-banner page-heading"><svg class="ic room-icon" aria-hidden="true"><use href="#i-shield"></use></svg><h1>新手配置</h1><a class="btn" data-route href="/">返回大厅</a></header>
@@ -393,6 +394,8 @@
             <button id="historyStatsTab" tabindex="-1" role="tab" aria-selected="false" aria-controls="historyStats">战绩统计</button>
           </nav>
           <div class="report-overview"><h2>战绩总览</h2><p id="historyOverview" role="status">正在读取战绩统计…</p></div>
+          <div id="modeWinRates" aria-label="分模式胜率"></div>
+          <section id="polarHistory" hidden aria-label="极地大乱斗战绩"></section>
           <div class="report-toolbar"><h2 id="historyAreaTitle">全部战绩</h2><div id="historyFilters" class="board-tabs" aria-label="记录类型">
             <button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="ranked" aria-pressed="false">排位</button><button type="button" data-type="practice" aria-pressed="false">练习</button>
           </div></div>
@@ -434,7 +437,7 @@
   <h2 id="promptTitle">选择 AI 任务</h2>
   <div class="action-group" aria-label="任务" role="group">
     <button type="button" data-task="create">生成策略</button><button type="button" data-task="optimize">优化策略</button>
-    <button type="button" data-task="review">复盘</button><button type="button" data-task="simulate">模拟</button><button type="button" data-task="ranked">正式排位</button>
+    <button type="button" data-task="review">复盘</button><button type="button" data-task="simulate">模拟</button><button type="button" data-task="ranked">正式排位</button><button type="button" data-task="polar">极地大乱斗</button>
   </div>
   <label for="promptNeeds">我的需求</label><textarea id="promptNeeds" rows="4" disabled></textarea>
   <p class="hint">首次接入会附带一次性配对码。AI 提交申请后，请在网页核对名称和权限。</p>

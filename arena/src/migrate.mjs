@@ -11,7 +11,7 @@ export async function migrate(db) {
     await client.query('CREATE TABLE IF NOT EXISTS arena_migrations(version integer PRIMARY KEY)');
     const {rows}=await client.query('SELECT version FROM arena_migrations');
     const applied=new Set(rows.map(row=>row.version));
-    for (const [version,...files] of [[1,'001.sql'],[2,'002.sql'],[3,'003.sql'],[4,'004.sql'],[5,'005.sql','005-practice.sql'],[6,'006.sql'],[7,'007.sql'],[8,'008.sql'],[9,'009.sql'],[10,'010.sql'],[11,'011.sql'],[12,'012.sql'],[13,'013.sql','013-bot-schedule.sql'],[14,'014.sql'],[15,'015.sql'],[16,'016.sql'],[17,'017.sql'],[18,'018.sql'],[19,'019.sql'],[20,'020.sql'],[21,'021.sql'],[22,'022.sql'],[23,'023.sql'],[24,'024.sql'],[25,'025.sql'],[26,'026.sql'],[27,'027.sql'],[28,'028.sql'],[29,'029.sql'],[31,'031.sql'],[32,'032.sql']]) {
+    for (const [version,...files] of [[1,'001.sql'],[2,'002.sql'],[3,'003.sql'],[4,'004.sql'],[5,'005.sql','005-practice.sql'],[6,'006.sql'],[7,'007.sql'],[8,'008.sql'],[9,'009.sql'],[10,'010.sql'],[11,'011.sql'],[12,'012.sql'],[13,'013.sql','013-bot-schedule.sql'],[14,'014.sql'],[15,'015.sql'],[16,'016.sql'],[17,'017.sql'],[18,'018.sql'],[19,'019.sql'],[20,'020.sql'],[21,'021.sql'],[22,'022.sql'],[23,'023.sql'],[24,'024.sql'],[25,'025.sql'],[26,'026.sql'],[27,'027.sql'],[28,'028.sql'],[29,'029.sql'],[31,'031.sql'],[32,'032.sql'],[33,'033.sql']]) {
       if (applied.has(version)) continue;
       for (const file of files) await client.query(await readFile(new URL(file,import.meta.url),'utf8'));
       await client.query('INSERT INTO arena_migrations VALUES($1)',[version]);

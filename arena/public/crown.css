@@ -125,7 +125,9 @@ button:focus-visible,a:focus-visible{outline:2px solid #f2dca0;outline-offset:3p
 .back svg{width:15px;height:15px;transform:rotate(180deg)}
 .choices{display:grid;grid-template-rows:1fr 90px;padding:33px 39px 15px;isolation:isolate;background:radial-gradient(ellipse at 50% 42%,#31515b,#15333d 60%,#112934)}
 .choices:before,.choices:after{width:36px;height:22px}
-.mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:25px}
+.offline-reward{padding:9px 16px;background:#21434b;border:1px solid #698b90;color:#e2f6f5}.mainstack:has(.offline-reward:not([hidden])){display:grid;grid-template-rows:auto minmax(0,1fr)}
+.mode-option.polar{background:linear-gradient(155deg,#54737d,#183b4e 68%,#102632)}.polar .sigil-altar svg{width:60%;max-height:75%}
+.mode-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:25px}
 .mode-option{position:relative;isolation:isolate;overflow:hidden;text-align:center;padding:30px;display:flex;flex-direction:column;align-items:center;justify-content:center;
  border:1px solid #829795;box-shadow:inset 0 0 0 4px #091f2a,inset 0 0 0 5px #839b8f53;background:radial-gradient(ellipse at 50% 39%,#43646a 0%,#234450 50%,#132e3a 88%);}
 .mode-option.ranked{background:radial-gradient(ellipse at 50% 37%,#716748 0,#434f46 42%,#243d3e 72%,#152b32 100%)}

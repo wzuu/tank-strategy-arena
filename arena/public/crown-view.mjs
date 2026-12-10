@@ -26,6 +26,7 @@ export const markup=`
       <a class="gear-link" href="/tanks"><svg><use href="#sigil-switch"/></svg>调整配置</a>
     </aside>
     <section class="mainstack" id="home" aria-label="战车展廊">
+      <div class="offline-reward" role="status" hidden></div>
       <div class="showcase">
         <img id="art" src="/art-dawn.webp" alt="熔金曙光战车原画"><div class="photo-vignette"></div><div class="art-border"></div>
         <i class="corner lt"></i><i class="corner rt"></i><i class="corner lb"></i><i class="corner rb"></i>
@@ -60,6 +61,11 @@ export const markup=`
             <i class="corner lt"></i><i class="corner rt"></i><i class="corner lb"></i><i class="corner rb"></i>
             <div class="selection-state"><i></i><span>已选择</span></div><div class="sigil-altar"><svg><use href="#sigil-sim-sigil"/></svg></div>
             <div class="option-body"><span class="metal-divider"></span><h2>模拟对战</h2><p>演练出战策略或用示例试玩，结果不计排位。</p></div>
+          </button>
+          <button class="mode-option polar" data-choice="polar" aria-pressed="false">
+            <div class="selection-state"><i></i><span>已选择</span></div>
+            <div class="sigil-altar"><svg viewBox="0 0 100 100" aria-hidden="true"><g stroke="#d6f5ff" stroke-width="2.5" fill="none"><path d="m50 5 39 23v44L50 95 11 72V28z"/><path d="M50 18v64M22 34l56 32M22 66l56-32M40 24l10 8 10-8m-20 52 10-8 10 8M22 46l12-5-1-12m34 42-1-12 12-5m-56 0 12 5-1 12m34-42-1 12 12 5"/></g></svg></div>
+            <div class="option-body"><span class="metal-divider"></span><h2>极地大乱斗</h2><p>六车冰原争点，单场结算金币和经验。</p></div>
           </button>
         </div>
         <div class="confirm-row"><span class="confirm-line"></span><button id="confirm"><svg><use href="#sigil-play"/></svg><b>开始排位</b></button><span class="confirm-line"></span></div>

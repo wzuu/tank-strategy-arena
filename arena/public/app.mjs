@@ -11,6 +11,7 @@ import {EXAMPLE} from './generated/strategy-spec.mjs';
 import {viewerOrder,trioResult,displayScore} from './trio-score.mjs';
 import {initScoreboard,clockTime,lockedVersion,recordButton,recordReport,rankedLabel,rankingChange,roundLines} from './match-view.mjs';
 import {copyConnectionPrompt,initAiWorkflow,openPromptTask} from './ai-workflow.mjs';
+import {polarDesktop} from './polar-ui.mjs';
 import {initHistoryStats} from './history-stats.mjs';
 import {createReplayTimeline,replayEffectLabel} from './replay-effects.mjs';
 import {createReplayAudio} from './replay-audio.mjs';
@@ -618,6 +619,7 @@ async function initAccount() {
   const {user,dev,onboarding}=await api('/api/me','GET',undefined,AbortSignal.timeout(12000));
   identityReadError='';
   state.user=user;
+  polar.renderOffline(user?.id);
   state.dev=dev;
   state.onboarding=Boolean(onboarding);
   $('setupInvite').hidden=!state.onboarding;
@@ -643,6 +645,9 @@ async function initAccount() {
   }
   if(user)text('accountFeedback','');
   if (user) {
+    if(route==='/polar')void polar.open();
+    if(route==='/')void polar.offline();
+    if(route==='/history')void polar.refreshOverview();
     if(route==='/setup')openSetup();
     if(route==='/account')await accountSettings.open();
     if(['/workbench','/tanks'].includes(route))refreshLibrary();
@@ -679,7 +684,7 @@ const director=liveBattle({audio:replayAudio,next:playBatchRound,finished:()=>{i
 function dismissed(match){return Boolean(match?.id && readStored('dismissed')===match.id);}
 const pages=new Map([
   ['/',{id:'arenaPage',host:'arenaPlayer'}],
-  ['/setup',{id:'setupPage'}],['/simulation',{id:'simulationPage',host:'simulationPlayer'}],['/modes',{id:'modesPage'}],['/tanks',{id:'tankPage'}],
+  ['/polar',{id:'polarPage'}],['/setup',{id:'setupPage'}],['/simulation',{id:'simulationPage',host:'simulationPlayer'}],['/modes',{id:'modesPage'}],['/tanks',{id:'tankPage'}],
   ['/account',{id:'accountPage'}],['/workbench',{id:'workbenchPage'}],
   ['/leaderboard',{id:'leaderboardPage'}],
   ['/history',{id:'historyPanel',host:'historyPlayer'}]
@@ -789,6 +794,7 @@ function mountRoute(path) {
   const page=pages.get(path);
   if (!page || path===route) return;
   if (route) {
+    if(route==='/polar')polar.close();
     collectionUi.leave();
     if(route==='/simulation'){
       simulationVisit++;
@@ -836,6 +842,8 @@ function mountRoute(path) {
     host.hidden=path!=='/' && !previous;
     if (previous && !(path==='/' && (desktopLobby() || dismissed(state.challenge) || previous.match?.id!==state.challenge?.id))) loadClip(previous.clip,previous.label,previous.status,previous.source,previous.batch,previous.position,previous.match);
   }
+  if(path==='/polar')void polar.open();
+  if(path==='/' && state.user)void polar.offline();
   if(path==='/setup')openSetup();
   if(path==='/account' && state.user)void accountSettings.open().catch(e=>text('sessionFeedback',e.message));
   if(['/workbench','/tanks'].includes(path))refreshLibrary();
@@ -847,7 +855,7 @@ function mountRoute(path) {
     showChallenge();
     void openLiveMatch();
   }
-  if(path==='/history')historyTab(false);
+  if(path==='/history'){historyTab(false);void polar.refreshOverview();}
   if (path==='/history' && state.user) {
     void stats.refresh(true);
     refreshHistory().catch(error=>text('historyStatus',error.message));
@@ -858,7 +866,7 @@ let historyIndex=history.state?.arenaIndex??0;
 history.replaceState({...history.state,arenaIndex:historyIndex},'');
 function guardedNavigation(path,apply){
   if(path===route)return apply();
-  const allowed=collectionUi.allowLeave();
+  const allowed=route==='/polar'?polar.allowLeave():collectionUi.allowLeave();
   if(allowed===true)return apply();
   if(allowed!==false)return allowed.then(ok=>ok && apply());
   return false;
@@ -1519,6 +1527,10 @@ function openSetup(){
   dismissSetup().catch(error=>text('setupStatus',error.message));
 }
 $('skipSetup').onclick=()=>dismissSetup().catch(error=>text('setupInviteStatus',error.message));
+const polar=polarDesktop({api,state,navigate,showOffline:summary=>crown.offline(summary),chooseRanked:()=>{
+  historyTab(false);
+  $('historyFilters').querySelector('[data-type=ranked]').click();
+}});
 const crown=crownLobby({state,navigate,dismissSetup,login:showLogin,startRank:()=>{
   if(!loadoutReady||!challengesKnown){retryArenaRead();return;}
   if(!state.loadout?.version){navigate('/setup');return;}

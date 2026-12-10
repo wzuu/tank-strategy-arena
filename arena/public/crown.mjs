@@ -16,8 +16,10 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
   const slides=[['dawn','熔金曙光'],['frost','霜境前哨'],['forge','赤炉之心']];
   let i=0,mode='rank',page='',battle=false;
   function slide(n){i=(n+3)%3;q('#art').src='/art-'+slides[i][0]+'.webp';q('#art').alt=q('#artname').textContent=slides[i][1];qa('[data-slide]').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));}
-  function select(value){mode=value;qa('[data-choice]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.choice===mode));q('#confirm b').textContent=mode==='rank'?'开始排位':'开始模拟对战';}
+  function select(value){mode=value;qa('[data-choice]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.choice===mode));q('#confirm b').textContent=mode==='rank'?'开始排位':mode==='polar'?'进入极地大乱斗':'开始模拟对战';}
   function render(path=page){
+    const polarOption=q('[data-choice=polar]');polarOption.hidden=document.body.dataset.polarDesktop==='false';
+    if(polarOption.hidden && mode==='polar')select('rank');
     page=path;invite.hidden=!state.onboarding;
     const home=page==='/'&&!battle,modes=page==='/modes';
     host.toggleAttribute('compact',!home&&!modes);
@@ -68,10 +70,10 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
   q('#prev').onclick=()=>slide(i-1);q('#next').onclick=()=>slide(i+1);
   qa('[data-slide]').forEach(b=>b.onclick=()=>slide(+b.dataset.slide));
   qa('[data-choice]').forEach(b=>b.onclick=()=>select(b.dataset.choice));
-  q('#confirm').onclick=()=>{if(mode==='sim'){go('/simulation');startSim();return;}navigate('/battle');battle=true;render('/');if(!state.user){login();return;}startRank();};
+  q('#confirm').onclick=()=>{if(mode==='polar'){go('/polar');return;}if(mode==='sim'){go('/simulation');startSim();return;}navigate('/battle');battle=true;render('/');if(!state.user){login();return;}startRank();};
   const btn=q('#profileButton');btn.onclick=()=>document.getElementById('sessionLink').click();
   const copy=document.createElement('button');copy.textContent='复制 AI 提示词';copy.className='gear-link';
   copy.onclick=()=>openPromptTask();
   q('.gear-link').before(copy);
-  return {render,route(path){battle=path==='/battle';render(battle?'/':path);},showBattle(){battle=true;render();}};
+  return {render,offline(summary){const el=q('.offline-reward');el.hidden=!summary?.games;el.textContent=summary?.games?'离线参赛 '+summary.games+' 场 · 获得 '+summary.coins+' 金币、'+summary.xp+' 经验':'';},route(path){battle=path==='/battle';render(battle?'/':path);},showBattle(){battle=true;render();}};
 }

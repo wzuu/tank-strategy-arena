@@ -1,7 +1,8 @@
 import {paintObjective} from './match-view.mjs';
 import {paintReplayEffect} from './replay-effects.mjs';
 
-const tankColors=[['#b85d3b','#7a3a22'],['#6b539b','#423163'],['#287a64','#174d40']];
+const tankColors=[['#b85d3b','#7a3a22'],['#6b539b','#423163'],['#287a64','#174d40'],['#4185b6','#244969'],['#b3843c','#6a471e'],['#be6188','#763857']];
+export const slotAccents=['#76e5ec','#f5aaf1','#d4ef8d','#a7c6ff','#ffd891','#ffa7b9'];
 const weaponLabels={shotgun:'散弹',laser:'激光',missile:'导弹',gatling:'加特林'};
 // The client and video encoder share the same arena paint and collision geometry.
 const MAP_BACKGROUND='#18343b';
@@ -109,8 +110,10 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
   ctx.translate(inset,inset);
   ctx.scale((width-inset*2)/round.width,(height-inset*2)/round.height);
   paintTerrain(ctx,round,light);
-  paintObjective(ctx,round,frame);
-  for(const [x,y,type] of frame.powerups)paintWeaponIcon(ctx,x,y,type);
+  if(round.mode==='polar')paintIceObjective(ctx,round,frame);else paintObjective(ctx,round,frame);
+  for(const [x,y,type] of frame.powerups){
+    if(round.mode==='polar')paintIcePickup(ctx,x,y,type);else paintWeaponIcon(ctx,x,y,type);
+  }
   for(const [id,x,y,angle,alive,shield,weapon,turretAngle=angle] of frame.tanks) {
     if (!alive) continue;
     const [fallback,dark]=tankColors[id];
@@ -129,8 +132,13 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
       ctx.setLineDash([]);
     }
     ctx.rotate(angle);
-    paintVehicle(ctx,color,dark,colors?.[id]?.skin,turretAngle-angle,weapon,id);
+    paintVehicle(ctx,color,dark,colors?.[id]?.skin,turretAngle-angle,weapon,id,colors?.[id]?.style);
     ctx.restore();
+    if(round.mode==='polar'){
+      ctx.fillStyle=slotAccents[id];ctx.strokeStyle='#14354a';ctx.lineWidth=1.3;
+      ctx.beginPath();ctx.arc(x+12,y+11,6,0,2*Math.PI);ctx.fill();ctx.stroke();
+      ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.fillStyle='#102630';ctx.fillText(String(id+1),x+12,y+14);
+    }
     if (!players) continue;
     ctx.font='700 '+Math.round(11*labelScale)+'px system-ui';
     ctx.textAlign='center';
@@ -165,14 +173,17 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
         ctx.restore();
       }
       ctx.fillStyle=paint.trail;ctx.beginPath();ctx.arc(x,y,r+2,0,Math.PI*2);ctx.fill();
-      ctx.strokeStyle=['#76e5ec','#f5aaf1','#d4ef8d'][owner];ctx.lineWidth=1;ctx.stroke();
+      ctx.strokeStyle=slotAccents[owner];ctx.lineWidth=1;ctx.stroke();
     }
     ctx.fillStyle=colors?.[owner]?.bullet ?? (type==='missile'?'#c62828':'#171717');
     ctx.beginPath();
-    ctx.arc(x,y,r,0,Math.PI*2);
+    if(paint?.style?.shot==='diamond'){ctx.moveTo(x+r*1.5,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r*1.5,y);ctx.lineTo(x,y-r);ctx.closePath();}
+    else ctx.arc(x,y,r,0,Math.PI*2);
     ctx.fill();
+    if(paint?.style?.shot==='ring'){ctx.strokeStyle=paint.bullet;ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,r+3,0,Math.PI*2);ctx.stroke();}
+    if(paint?.style?.shot==='star'){ctx.fillRect(x-5,y-.7,10,1.4);ctx.fillRect(x-.7,y-4,1.4,8);}
     {
-      ctx.strokeStyle=paint?.skin?['#76e5ec','#f5aaf1','#d4ef8d'][owner]:'#ddd8c8';
+      ctx.strokeStyle=paint?.skin?slotAccents[owner]:'#ddd8c8';
       ctx.lineWidth=1;
       ctx.stroke();
     }
@@ -207,9 +218,9 @@ function polygon(ctx,points,fill,line){
   ctx.closePath();ctx.fillStyle=fill;ctx.fill();
   if(line){ctx.strokeStyle=line;ctx.lineWidth=.9;ctx.stroke();}
 }
-function paintVehicle(ctx,color,dark,skin,rotation,weapon,slot){
+export function paintVehicle(ctx,color,dark,skin,rotation,weapon,slot,style){
   const frost=skin==='frost',forge=skin==='forge',dawn=skin==='dawn';
-  const trim=frost?'#c5f4ff':forge?'#f49a62':dawn?'#efd69a':'#c3c5b2';
+  const trim=style?.trim??(frost?'#c5f4ff':forge?'#f49a62':dawn?'#efd69a':'#c3c5b2');
   const edge='#142329',mid=frost?'#516f88':forge?'#804331':dawn?'#826542':dark;
   ctx.fillStyle='#06131a80';ctx.beginPath();ctx.ellipse(-1,2,15,12,0,0,Math.PI*2);ctx.fill();
   for(const side of [-1,1]){
@@ -220,7 +231,7 @@ function paintVehicle(ctx,color,dark,skin,rotation,weapon,slot){
     ctx.fillStyle=trim;ctx.fillRect(-8,6,14,.9);
     ctx.restore();
   }
-  const nose=frost?15:forge?10:13;
+  const nose=style?.nose??(frost?15:forge?10:13);
   polygon(ctx,[[-12,-6],[-9,-8],[6,-8],[nose,-3],[nose,3],[6,8],[-9,8],[-12,5]],color,edge);
   polygon(ctx,[[4,-7],[nose,-3],[nose,3],[4,7],[7,0]],mid);
   for(const side of [-1,1]){
@@ -228,14 +239,30 @@ function paintVehicle(ctx,color,dark,skin,rotation,weapon,slot){
     if(frost)polygon(ctx,[[-13,side*9],[-8,side*4],[6,side*4]],'#8baac1');
     if(forge){ctx.fillStyle='#ff9c54';for(let i=0;i<3;i++)ctx.fillRect(-10+i*2,side*4,1,2);}
   }
-  ctx.fillStyle=['#76e5ec','#f5aaf1','#d4ef8d'][slot];ctx.fillRect(-12,-3,2,6);
+  if(style) {
+    ctx.fillStyle=trim;ctx.strokeStyle=trim;ctx.lineWidth=1.3;
+    switch(style.detail){
+      case 'stripe':ctx.fillRect(-7,-7,2,14);break;
+      case 'arc':for(const side of [-1,1]){ctx.beginPath();ctx.arc(0,side*2,7,0,Math.PI);ctx.stroke();}break;
+      case 'prow':polygon(ctx,[[4,-6],[17,0],[4,6],[8,0]],trim);break;
+      case 'drill':for(let i=0;i<3;i++)polygon(ctx,[[7+i*3,-4+i],[13+i*2,0],[7+i*3,4-i]],trim);break;
+      case 'facet':polygon(ctx,[[0,-7],[10,-4],[4,1],[-1,3]],trim);break;
+      case 'lamp':ctx.beginPath();ctx.arc(10,-4,2.5,0,2*Math.PI);ctx.fill();break;
+      case 'float':for(const y of [-9,7])ctx.fillRect(-8,y,16,3);break;
+      case 'wing':for(const side of [-1,1])polygon(ctx,[[5,side*4],[-15,side*12],[-8,side*4]],trim);break;
+      case 'rivets':for(const y of [-6,6])for(const x of [-7,0,7])ctx.fillRect(x,y,2,2);break;
+      case 'orbit':ctx.beginPath();ctx.ellipse(0,0,10,5,-.4,0,2*Math.PI);ctx.stroke();break;
+    }
+  }
+  ctx.fillStyle=slotAccents[slot];ctx.fillRect(-12,-3,2,6);
   ctx.rotate(rotation);
   polygon(ctx,[[1,-2.5],[17,-2],[19,-3],[20,-2],[20,2],[17,3],[16,1.6],[1,2.5]],weapon?'#d39742':mid,edge);
   ctx.fillStyle=trim;ctx.fillRect(5,-1.7,12,.9);
   const turret=frost?[[-7,-4],[-2,-6],[8,-2],[9,0],[5,3],[-6,5]]:
     forge?[[-7,-4],[-4,-6],[4,-6],[7,-3],[7,3],[4,6],[-6,5]]:
     [[-8,-3],[-4,-6],[3,-6],[7,-3],[7,3],[2,6],[-5,5]];
-  polygon(ctx,turret,color,edge);
+  if(style?.dome){ctx.beginPath();ctx.ellipse(0,0,7,6,0,0,2*Math.PI);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle=edge;ctx.stroke();}
+  else polygon(ctx,turret,color,edge);
   polygon(ctx,[turret[0],turret[1],turret[2],[3,-3],[-4,-3]],trim);
   ctx.fillStyle=mid;ctx.fillRect(-5,2,7,1.3);
   ctx.fillStyle=frost?'#d3fcff':forge?'#ffba75':'#9be1e1';ctx.fillRect(3,-2,2,1.5);
@@ -256,6 +283,17 @@ function paintTerrain(ctx,round,light){
       typeof document!=='undefined'?document.createElement('canvas'):new ctx.canvas.constructor(round.width,round.height);
     layer.width=round.width;layer.height=round.height;
     const g=layer.getContext('2d');
+    if(round.mode==='polar'){
+      const sky=g.createLinearGradient(0,0,round.width,round.height);
+      sky.addColorStop(0,'#e0f0f0');sky.addColorStop(.48,'#adcbda');sky.addColorStop(1,'#cbdde3');
+      g.fillStyle=sky;g.fillRect(0,0,round.width,round.height);
+      g.strokeStyle='#83aebe77';g.lineWidth=1;g.beginPath();
+      for(let x=0;x<round.width;x+=23){for(let y=(x%5)*19;y<round.height;y+=96){g.moveTo(x,y);g.lineTo(x+7,y-4);g.lineTo(x+11,y-3);}}g.stroke();
+      g.lineJoin='bevel';g.lineCap='square';g.beginPath();
+      for(const [x,y,xx,yy] of round.walls){g.moveTo(x,y);g.lineTo(xx,yy);}
+      for(const [width,color] of [[10,'#578498'],[7,'#9ccee1'],[2,'#e9faff']]){g.strokeStyle=color;g.lineWidth=width;g.stroke();}
+      terrainCache.set(round,layer);ctx.drawImage(layer,0,0);return;
+    }
     const sky=g.createLinearGradient(0,0,round.width,round.height);
     sky.addColorStop(0,'#334b4e');sky.addColorStop(.55,MAP_BACKGROUND);sky.addColorStop(1,'#2d4140');
     g.fillStyle=sky;g.fillRect(0,0,round.width,round.height);
@@ -304,4 +342,27 @@ function paintWalls(ctx,round){
       ctx.fillStyle='#a89977';ctx.fillRect(start,-2,1.6,4);
     }ctx.restore();
   }
+}
+
+function paintIceObjective(ctx,round,frame){
+  const goal=round.objective;if(!goal)return;
+  const remaining=Math.ceil((goal.activationTick-frame.tick)/60);
+  const eligible=frame.tanks.filter(([,x,y,,alive,shield])=>alive && !shield && Math.hypot(x-goal.x,y-goal.y)<=goal.radius);
+  const label=remaining>10?'资源点预告':remaining>0?remaining+' 秒后激活':eligible.length>1?'争夺中':eligible.length?'独占中':'资源点';
+  ctx.save();ctx.beginPath();ctx.arc(goal.x,goal.y,goal.radius,0,Math.PI*2);
+  ctx.fillStyle=remaining>0?'#b4e7f055':'#69dcf07f';ctx.fill();ctx.setLineDash([6,3]);
+  ctx.strokeStyle='#166480';ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);
+  ctx.textAlign='center';ctx.font='bold 12px system-ui';ctx.fillStyle='#10374e';
+  ctx.fillText(label,goal.x,Math.max(12,goal.y-goal.radius-4));ctx.restore();
+}
+
+function paintIcePickup(ctx,x,y,type){
+  const glow=pickupArt[type]?.color??'#cbf2fc';
+  ctx.save();ctx.translate(x,y);
+  // A dark socket keeps the shared weapon glyph readable against snow.
+  polygon(ctx,[[-13,-4],[-7,-12],[2,-14],[11,-8],[14,1],[7,12],[-3,14],[-12,7]],'#48728a','#194058');
+  polygon(ctx,[[-13,-4],[-7,-12],[2,-14],[-3,-6]],'#e5faff');
+  polygon(ctx,[[2,-14],[11,-8],[14,1],[5,-4]],'#95e1f6');
+  polygon(ctx,[[7,12],[-3,14],[-12,7],[-4,7]],glow);
+  paintWeaponIcon(ctx,0,0,type,17);ctx.restore();
 }

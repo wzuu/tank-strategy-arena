@@ -3,6 +3,7 @@ import {strategyLabel,strategyIdentity,nextStrategyName} from './strategy-label.
 import {skinPicker} from './skin-picker.mjs';
 import {MAX_TANKS,MAX_STRATEGIES} from './collection-limits.mjs';
 import validate from './generated/validate.mjs';
+import validatePolar from './generated/validate-polar.mjs';
 import {strategyError} from './strategy-error.mjs';
 import {confirmAction} from './confirm-action.mjs';
 import {skinNames} from './skins.mjs';
@@ -16,7 +17,8 @@ function checkSource(source){
   if(new TextEncoder().encode(source).length>LIMITS.bytes)throw Error('策略文件最大为 32 KiB。');
   let data;
   try{data=JSON.parse(source);}catch{throw Error('策略必须是有效的 JSON。');}
-  if(!validate(data))throw Error(strategyError(validate.errors));
+  const validator=data?.version==='polar-v1'?validatePolar:validate;
+  if(!validator(data))throw Error(strategyError(validator.errors));
 }
 function field(label,input){
   const el=node('label',label);el.append(input);return el;
@@ -140,7 +142,7 @@ export function library({state,api,reload}){
         form.append(field('策略内容',source),fileRow);
         payload=()=>({...(!item&&name.value===suggested?{}:{name:name.value}),style:style.value,...(!item||source.value!==initial?{source:source.value}:{})});
       }else{
-        const file=select([['','未绑定'],...files.map(f=>[f.id,strategyLabel(f)])],item?.file_id);
+        const file=select([['','未绑定'],...files.filter(f=>f.compatible && f.strategy?.version!=='polar-v1').map(f=>[f.id,strategyLabel(f)])],item?.file_id);
         let skin=item?item.skin??'legacy':'dawn';
         const cards=node('div');skinPicker(cards,skin,key=>{skin=key;dirty=true;},state.user?.colors);
         fields.append(field('绑定策略',file));form.append(cards);

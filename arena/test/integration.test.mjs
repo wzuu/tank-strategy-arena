@@ -470,6 +470,9 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
         });
         await (await import('./live-battle-browser.mjs')).testLiveBattle(browser,origin);
         await (await import('./crown-browser.mjs')).testCrown(browser,origin);
+        await browserTest.test('desktop polar talent tree, shop previews and mobile guard',async()=>{
+          await (await import('./polar-browser.mjs')).testPolarDesktop(browser,origin,a);
+        });
         await (await import('./replay-effects-browser.mjs')).testReplayEffectsBrowser(browser,origin);
         await (await import('./replay-audio-browser.mjs')).testReplayAudioBrowser(browser,origin);
         await (await import('./ranked-read-recovery-browser.mjs')).testRankedReadRecovery(browser,origin,a);
@@ -484,6 +487,10 @@ test('PostgreSQL permissions and online match workflow', {timeout:360_000}, asyn
       if(!worker || worker.exitCode!==null || worker.signalCode!==null) startWorker();
       const {testChallengeRequests}=await import('./challenge-request-fixture.mjs');
       await testChallengeRequests({postgres,origin,createTank,addVersion,completed,request});
+    });
+    await t.test('desktop polar matches, AI training isolation and server settlement',async()=>{
+      const {testPolarHttp}=await import('./polar-http-fixture.mjs');
+      await testPolarHttp({postgres,request});
     });
     await t.test('personal colors, replay snapshots, five versions and full history statistics',async()=>{
       const {testPersonalization}=await import('./personalization-fixture.mjs');

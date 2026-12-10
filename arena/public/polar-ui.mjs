@@ -1,0 +1,315 @@
+import {TALENTS,POLAR_SKINS,validateTalents} from './polar-rules.mjs';
+import {confirmAction} from './confirm-action.mjs';
+import {openPromptTask} from './ai-workflow.mjs';
+import {strategyLabel} from './strategy-label.mjs';
+import {showPolarReplay,paintPolarPreview,formatPolarAmount as amount} from './polar-replay.mjs';
+
+// Path artwork from the approved desktop talent tree.
+const paths=[
+['M3 17 15 5l4-1-1 4L6 20z M3 10l5-5 M9 21l5-5','M5 8a8 8 0 1 1-1 7 M4 3v6h6 M9 14h6','M4 17h13v3H4z M7 16v-4l4-3 3 2 7-5 1 2-7 6v2','M3 19l7-7m0 0 4-6 5-1-1 5-6 4z M4 8l2-3m11 12 3-1','M4 5v6m4-6v6 M13 7a7 7 0 1 1-5 11 M12 12v4h4','M2 12h19m-4-4 4 4-4 4 M4 7v10','M3 7h8l5 5 5-5m-4 0h4v4 M3 17h7l2-2','M4 8h10v13H4z M6 4h6v4 M16 15l3-3 3 3m-3-3v8','M2 15h8l5-5m-1-4 6-2-2 6 M3 19h5','M4 16l8-8 3 3-8 8z M15 3v4m4-2-2 3m4 2-4 1','M2 14l7-7m-3 10 8-8m-3 11L21 9','M3 16l5 4 6-6 M13 6h7v7m0-7-8 8','M2 17l5-2 5-9 3-2-1 5-5 9-5 2z M12 18l4-2 4-8 2-2v5l-4 8-5 2z'],
+['M5 17l7-7 7 7 M5 10l7-7 7 7','M5 6l7 7 7-7 M5 13l7 7 7-7','M4 13a8 8 0 1 1 8 7m-6-11-2 5-3-4','M4 20l12-12m-5 0h5v5 M3 10l5-6','M20 5H9a5 5 0 0 0 0 10h7m-4-4 4 4-4 4','M3 19l7-7 3 2 8-10m-5 0h5v5','M3 13h4l2-5 4 10 2-5h6','M18 7H9l-5 5 5 5h9 M8 12h12','M12 2l8 3v6c0 5-4 8-8 11-5-3-8-6-8-11V5z M8 12h3l2-4 2 6 2-2','M4 20v-6a7 7 0 0 1 7-7h9m-4-4 4 4-4 4','M3 16h5l4-7 3 4 6-9 M3 20h6','M4 18l6-6-6-6 M12 18l6-6-6-6','M12 2l8 3v6c0 5-4 8-8 11-5-3-8-6-8-11V5z M14 5l-4 7h4l-4 7'],
+['M4 4v5a8 8 0 0 0 16 0V4h-4v6a4 4 0 0 1-8 0V4z','M12 3v5m-4-1 4 4 4-4 M4 13v6h16v-6','M3 18l6-4 3 2 8-9 M17 5h4v4','M4 8l7-4 7 4-7 4z M4 8v7l5 3m7-3h6m-3-3 3 3-3 3','M10 3a6 6 0 1 0 .1 0 M15 15l6 6','M3 7h10a6 6 0 0 1 0 12m-2-3 3 3 3-3','M3 8h16l-3-3m3 3-3 3 M21 16H5l3-3m-3 3 3 3','M6 21V3l12 2-3 4 3 3-12-2','M3 7l5-3 5 3-5 3z M8 10v5 M13 17h6l-3-4m3 4-3 4','M4 20l8-15 8 15-8-4z','M4 12l8-8 8 8-8 8z M12 8v5m0 3v.1','M3 7h12l-3-3m3 3-3 3 M21 17H9l3-3m-3 3 3 3','M3 10l7-4 7 4-7 4z M3 10v8l7 4 7-4v-8 M10 14v8 M12 4l3-2 7 4v8l-3 2']];
+
+const treeInfo=[
+  ['fire','火力','射击 · 装填','#f3b37e'],['body','车体','机动 · 撤离','#8ed3e0'],['tactic','战术','拾取 · 争点','#acd49c']
+];
+const $=id=>document.getElementById(id);
+function el(tag,content,css){
+  const e=document.createElement(tag);if(css)e.className=css;if(content!==undefined)e.textContent=content;return e;
+}
+function action(label,handler,css){
+  const b=el('button',label,css);b.type='button';b.onclick=handler;return b;
+}
+function icon(tree,idx){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+  path.setAttribute('d',tree===null?'M12 2v20M3.4 7l17.2 10M3.4 17l17.2-10M8 4l4 3 4-3M8 20l4-3 4 3M3 11l4-2-1-5M21 13l-4 2 1 5M3 13l4 2-1 5M21 11l-4-2 1-5':paths[tree][idx]);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');
+  path.setAttribute('stroke-width','1.65');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);return svg;
+}
+function field(label,control){const f=el('label',label);f.append(control);return f;}
+function selector(entries,value){
+  const s=el('select');for(const [v,l] of entries)s.add(new Option(l,v));s.value=value??'';return s;
+}
+function stylesheet(){const link=el('link');link.rel='stylesheet';link.href='/polar.css';return link;}
+const ask=(title,description,accept)=>confirmAction({title,description,accept});
+const withinDesktop=()=>matchMedia('(min-width:960px)').matches && navigator.userAgentData?.mobile!==true && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
+export function polarDesktop({api,state,navigate,showOffline,chooseRanked}){
+  const root=$('polarApp').attachShadow({mode:'open'}),content=el('div'),notice=el('p',undefined,'feedback');
+  notice.setAttribute('role','status');root.append(stylesheet(),content,notice);
+  const hist=$('polarHistory').attachShadow({mode:'open'}),panel=el('div',undefined,'archive');hist.append(stylesheet(),panel);
+  let account=null,tanks=[],files=[],owner=null,seq=0,active='config',pageId=1,nodeId='fire13',draft=null;
+  let busy=false,pollTimer=0,stopReplay=null,matchId=null,loadedMatch=null,offlineRead=null;
+  let historySeq=0,hfilter='all',hpage=1,hactive=false;
+  const page=()=>account?.pages.find(p=>p.id===pageId);
+  const dirty=()=>Boolean(draft && (draft.name!==page()?.name || TALENTS.some(n=>(draft.nodes[n.id]??0)!==(page()?.nodes[n.id]??0))));
+  const allowLeave=()=>!busy && (!dirty() || ask('放弃本页未保存的配点？','离开后将恢复到最近保存的天赋页。','放弃修改'));
+  function close(){seq++;clearTimeout(pollTimer);stopReplay?.();stopReplay=null;draft=null;account=null;busy=false;content.inert=false;notice.textContent='';}
+  function activeVisit(token){return token===seq && state.user?.id===owner && location.pathname==='/polar' && withinDesktop();}
+  function draftPage(){draft={name:page().name,nodes:{...page().nodes},version:page().version};}
+  async function open(){
+    close();owner=state.user?.id;const token=seq;
+    $('polarApp').hidden=!withinDesktop();$('polarMobile').hidden=withinDesktop();
+    if(!owner||!withinDesktop())return;
+    content.textContent='正在读取出战配置…';
+    try{
+      const [a,t,f]=await Promise.all([api('/api/polar/state'),api('/api/collection/tanks'),api('/api/collection/files')]);
+      if(!activeVisit(token))return;
+      account=a;tanks=t.tanks;files=f.files;pageId=Number(a.config.pageId)||a.pages[0].id;draftPage();
+      matchId=new URLSearchParams(location.search).get('match');loadedMatch=null;
+      active=matchId?'replay':'config';render();if(matchId)void watch(matchId);
+    }catch(e){if(activeVisit(token)){content.replaceChildren(action('重新读取',open));notice.textContent=e.message;}}
+  }
+  function visibility(){document.body.dataset.polarDesktop=String(withinDesktop());}
+  visibility();matchMedia('(min-width:960px)').addEventListener('change',()=>{
+    visibility();
+    if(location.pathname==='/polar')void open();if(location.pathname==='/history')void refreshOverview();
+  });
+  async function run(job){
+    if(busy || !withinDesktop())return;
+    const token=seq;busy=true;content.inert=true;notice.textContent='';
+    try{await job(token);}catch(e){if(activeVisit(token))notice.textContent=e.message;}
+    finally{if(activeVisit(token)){busy=false;content.inert=false;}}
+  }
+  function setTab(next){
+    if(active===next)return;
+    (async()=>{if(!(await allowLeave()))return;draftPage();active=next;notice.textContent='';
+      stopReplay?.();stopReplay=null;render();
+    })();
+  }
+  function render(){
+    stopReplay?.();stopReplay=null;
+    const hero=el('section',undefined,'hero'),inner=el('div',undefined,'wrap'),unit=el('div',undefined,'unit');
+    unit.append(icon(null));const title=el('div');title.append(el('small','极地大乱斗'),el('h2',{config:'冰原出战',talents:'天赋配置',shop:'冰原商城',replay:'对局回放'}[active]));
+    inner.append(unit,title);hero.append(inner);
+    const wrap=el('div',undefined,'wrap workspace'),tabs=el('nav',undefined,'tabs');tabs.setAttribute('aria-label','极地大乱斗');
+    for(const [id,label] of [['config','出战配置'],['talents','天赋页'],['shop','商城'],...(matchId?[['replay','本场回放']]:[])]){
+      const b=action(label,()=>setTab(id));b.setAttribute('aria-pressed',String(active===id));tabs.append(b);
+    }
+    tabs.append(el('span','等级 '+account.level+' · '+amount(account.xp)+' 经验 · '+amount(account.coins)+' 金币','wallet'));wrap.append(tabs);
+    content.replaceChildren(hero,wrap);
+    if(active==='talents')talentView(wrap);
+    else if(active==='shop')shopView(wrap);
+    else if(active==='replay')replayView(wrap);
+    else configView(wrap);
+  }
+  function configView(wrap){
+    const grid=el('div',undefined,'briefing'),form=el('form',undefined,'sheet'),info=el('section',undefined,'sheet rules');
+    const c=account.config;
+    const tank=selector([['','选择坦克'],...tanks.map(t=>[t.id,t.name])],c.tankId);
+    const file=selector([['','选择策略'],...files.filter(f=>f.compatible).map(f=>[f.id,strategyLabel(f)])],c.fileId);
+    const tree=selector(account.pages.map(p=>[p.id,p.name]),c.pageId??account.pages[0].id);
+    const skin=selector([['','默认外观'],...POLAR_SKINS.filter(s=>account.ownedSkins.includes(s.id)).map(s=>[s.id,s.name])],c.skinId);
+    const passive=el('input');passive.type='checkbox';passive.checked=(c.tankId===null && c.fileId===null)||Boolean(c.passive);
+    tank.onchange=()=>{skin.value=account.tankSkins?.[tank.value]??'';};
+    const passiveLabel=el('label',undefined,'check');passiveLabel.append(passive,'允许被匹配，离线也参赛');
+    form.append(el('h2','出战配置'),field('坦克',tank),field('策略',file),field('天赋页',tree),field('车体和配套弹效',skin),passiveLabel);
+    const cfg=()=>({tankId:tank.value,fileId:file.value,pageId:Number(tree.value),skinId:skin.value||null,passive:passive.checked,desktopWidth:window.innerWidth});
+    const edited=()=>Object.entries(cfg()).some(([key,val])=>key!=='desktopWidth' && val!==account.config[key]);
+    async function save(token){
+      if(!tank.value||!file.value)throw Error('请先选择有效的坦克和策略。');
+      const saved=await api('/api/polar/config','POST',cfg());if(!activeVisit(token))return false;
+      account.config=saved;account.tankSkins={...account.tankSkins,[tank.value]:skin.value||null};labelLaunch();return true;
+    }
+    const controls=el('div',undefined,'actions');
+    controls.append(action('保存配置',()=>run(async token=>{if(await save(token))notice.textContent='出战配置已保存。';})));
+    const launch=(training)=>run(async token=>{
+      if((edited() || !account.config.valid) && !await save(token))return;
+      const key='arena-polar-'+owner+'-'+(training?'training':'match');
+      let requestId=sessionStorage.getItem(key);
+      if(!requestId){requestId=crypto.randomUUID();sessionStorage.setItem(key,requestId);}
+      let created;
+      try{created=await api('/api/polar/'+(training?'training':'matches'),'POST',{requestId,desktopWidth:window.innerWidth});}
+      catch(e){if(e.status>=400 && e.status<500 && e.status!==429)sessionStorage.removeItem(key);throw e;}
+      sessionStorage.removeItem(key);if(!activeVisit(token))return;
+      openCreated(created);await watch(matchId);
+    });
+    const formal=action('',()=>launch(false),'save'),trial=action('',()=>launch(true));
+    function labelLaunch(){
+      const prefix=edited()||!account.config.valid?'保存并':'';
+      formal.textContent=prefix+'开始匹配';trial.textContent=prefix+'六人试跑';
+      formal.disabled=trial.disabled=!tank.value || !file.value;
+    }
+    form.onchange=labelLaunch;labelLaunch();controls.append(formal,trial);form.append(controls);
+    form.onsubmit=e=>e.preventDefault();
+    if(!c.valid && (c.fileId||c.tankId))form.append(el('p','此前的出战配置已失效，请重新选择并保存。','rule'));
+    if(!file.value||!tank.value)form.append(el('p','请选择有效的坦克和策略后保存。','rule'));
+    info.append(el('h2','冰原争点'),el('h3','0:00　六车混战'),el('p','每辆车 3 格生命，阵亡 5 秒后复活。'),
+      el('h3','2:00　资源点激活'),el('p','待复活者最后一次出战。连续独占每满一秒得 1 分，率先得到 30 分或最后存活即可获胜。'),
+      el('h3','4:00　终局'),el('p','存活者按资源分排名，淘汰者按最终淘汰时间排名。'),
+      el('p','主动匹配获得全额金币和经验，被动参赛获得半额。训练试跑无收益。','rule'));
+    grid.append(form,info);wrap.append(grid);
+  }
+  function openCreated(created){
+    loadedMatch=null;matchId=created.id;active='replay';
+    const url=new URL(location.href);url.searchParams.set('match',matchId);history.replaceState(history.state,'',url);render();
+  }
+  async function repeatTraining(token){
+    const key='arena-polar-repeat-'+owner+'-'+matchId;
+    let requestId=sessionStorage.getItem(key);
+    if(!requestId){requestId=crypto.randomUUID();sessionStorage.setItem(key,requestId);}
+    let created;
+    try{created=await api('/api/polar/training','POST',{requestId,referenceId:matchId,desktopWidth:window.innerWidth});}
+    catch(e){if(e.status>=400&&e.status<500&&e.status!==429)sessionStorage.removeItem(key);throw e;}
+    sessionStorage.removeItem(key);if(!activeVisit(token))return;openCreated(created);await watch(matchId);
+  }
+  async function watch(id){
+    clearTimeout(pollTimer);const token=seq;
+    try{
+      const data=await api('/api/polar/matches/'+encodeURIComponent(id));if(!activeVisit(token)||id!==matchId)return;
+      loadedMatch=data;
+      if(active==='replay')render();
+      if(['pending','queued','running'].includes(data.status))pollTimer=setTimeout(()=>watch(id),1500);
+      else{const a=await api('/api/polar/state');if(activeVisit(token)){account=a;content.querySelector('.wallet').textContent='等级 '+a.level+' · '+amount(a.xp)+' 经验 · '+amount(a.coins)+' 金币';}}
+    }catch(e){if(activeVisit(token)&&id===matchId)notice.textContent=e.message;}
+  }
+  function replayView(wrap){
+    const host=el('section',undefined,'sheet replay');
+    if(loadedMatch?.id===matchId && loadedMatch.frames?.length)stopReplay=showPolarReplay(host,loadedMatch);
+    else{
+      const failed=['failed','invalid'].includes(loadedMatch?.status);
+      host.append(el('p',failed?'本场模拟失败。':'正在等待服务器处理本场对局。'),action('刷新结果',()=>watch(matchId)));
+    }
+    if(loadedMatch?.id===matchId && loadedMatch.status==='completed')host.append(action('用当前配置同条件试跑',()=>run(repeatTraining)));
+    wrap.append(host);
+  }
+  function talentView(wrap){
+    const current=page(),top=el('div',undefined,'top'),pages=el('nav',undefined,'pages'),budget=el('div',undefined,'budget');
+    pages.setAttribute('aria-label','天赋页');
+    for(const p of account.pages){
+      const b=action('',async()=>{if(p.id===pageId || !await allowLeave())return;pageId=p.id;draftPage();notice.textContent='';render();},p.id===pageId?'active':'');
+      b.append(el('span',String(p.id).padStart(2,'0'),'nums'),p.name);pages.append(b);
+    }
+    const free=account.level-Object.values(draft.nodes).reduce((a,b)=>a+b,0);
+    budget.append(el('span','大乱斗等级 '+account.level,'level'),el('label','剩余点数'),el('b',free),'/ '+account.level);top.append(pages,budget);
+    const grid=el('div',undefined,'work'),trees=el('div',undefined,'trees');
+    for(const [i,[key,title,caption]] of treeInfo.entries()){
+      const nodes=TALENTS.filter(n=>n.tree===key),tree=el('section',undefined,'tree b'+i);
+      const header=el('div',undefined,'th'),heading=el('div');heading.append(el('h2',title),el('small',caption));
+      header.append(icon(i,12),heading,el('span',nodes.reduce((a,n)=>a+(draft.nodes[n.id]??0),0),'tcount'));tree.append(header);
+      let before=0;
+      for(let tier=1;tier<=6;tier++){
+        const threshold=(tier-1)*4,row=el('div',undefined,'tier'),gate=el('div',undefined,'gate'),items=el('div',undefined,'nodes');
+        gate.append(el('em',threshold));let invested=0;
+        for(const n of nodes.filter(n=>n.tier===tier)){
+          const rank=draft.nodes[n.id]??0;invested+=rank;
+          const b=action('',()=>{nodeId=n.id;render();content.querySelector('.node.pick')?.focus({preventScroll:true});},'node');
+          b.classList.toggle('lock',before<threshold);b.classList.toggle('cap',rank>0);b.classList.toggle('pick',n.id===nodeId);b.classList.toggle('ult',tier===6);
+          b.setAttribute('aria-label',n.name+' '+rank+'/'+n.max);b.setAttribute('aria-pressed',String(n.id===nodeId));
+          const art=el('span',undefined,'icon');art.append(icon(i,nodes.indexOf(n)),el('span',rank+'/'+n.max,'points'));
+          b.append(art,el('span',n.name,'nk'));items.append(b);
+        }
+        before+=invested;row.append(gate,items);tree.append(row);
+      }
+      trees.append(tree);
+    }
+    const n=TALENTS.find(n=>n.id===nodeId),i=treeInfo.findIndex(t=>t[0]===n.tree),group=TALENTS.filter(t=>t.tree===n.tree);
+    const side=el('aside',undefined,'side');side.style.setProperty('--c',treeInfo[i][3]);
+    const line=el('div',undefined,'topline');line.append(el('span','节点详情'),el('span',treeInfo[i][1]+' · 第'+n.tier+'层'));
+    const badge=el('div',undefined,'sideIcon');badge.append(icon(i,group.indexOf(n)));
+    const count=draft.nodes[n.id]??0,step=el('div',undefined,'stepper');
+    const next=value=>{const nodes={...draft.nodes};if(value>0)nodes[n.id]=value;else delete nodes[n.id];return nodes;};
+    const upError=count===n.max?'节点已点满':free===0?'本页点数已用完，可先收回其他节点的点数。':validateTalents(next(count+1),account.level);
+    const downError=count===0?'此节点尚未投入点数':validateTalents(next(count-1),account.level);
+    for(const [label,val,err,title] of [['−',count-1,downError,'减少一点'],['＋',count+1,upError,'增加一点']]){
+      const b=action(label,()=>{draft.nodes=next(val);notice.textContent='';render();content.querySelector('[aria-label="'+title+'"]')?.focus();});
+      b.setAttribute('aria-label',title);b.disabled=Boolean(err);if(err)b.title=err;step.append(b);if(val===count-1)step.append(el('output',count+' / '+n.max));
+    }
+    const rename=el('input');rename.value=draft.name;rename.maxLength=32;rename.oninput=()=>{draft.name=rename.value;};
+    const save=()=>run(async token=>{
+      if(!draft.name.trim())throw Error('请输入天赋页名称。');
+      let saved;
+      try{saved=await api('/api/polar/pages/'+pageId,'PATCH',{...draft,desktopWidth:window.innerWidth});}
+      catch(e){if(e.status===409 && activeVisit(token)){
+        const latest=await api('/api/polar/state');if(!activeVisit(token))return;account=latest;
+        if(await ask('当前页已被其他编辑器修改','重新载入可查看最新配点。如要保留草稿，请先记录所需的修改。','重新载入')){
+          draftPage();render();
+        }
+      }throw e;}
+      if(!activeVisit(token))return;account.pages=account.pages.map(p=>p.id===current.id?saved:p);draftPage();render();notice.textContent='已保存「'+saved.name+'」。';
+    });
+    const minor=el('div',undefined,'minor');
+    minor.append(action('重置本页',async()=>{if(await ask('重置「'+draft.name+'」？','将收回本页全部点数，保存后生效。','收回点数')){draft.nodes={};render();}}),
+      action('撤销未保存修改',()=>{draftPage();render();notice.textContent='已恢复已保存的配置。';}));
+    side.append(line,badge,el('h2',n.name),el('div',(n.tier===6?'终极天赋':'普通天赋')+' · '+((n.tier-1)*4)+' 点解锁','sub'),el('p',n.description,'desc'),
+      step,el('p',upError || (count>0&&downError) || '可投入天赋点','rule'),el('div',undefined,'spacer'),field('天赋页名称',rename),
+      action('AI 配点',()=>openPromptTask('请调整极地大乱斗第 '+pageId+' 页「'+draft.name+'」，保留其他页。','polar'),'ai'),action('保存当前页',save,'save'),minor);
+    grid.append(trees,side);wrap.append(top,grid,el('div','左侧数字为本系前层所需点数。','legend'));
+  }
+  function shopView(wrap){
+    const list=el('div',undefined,'shop-grid');
+    function buy(kind,skinId,price){
+      return run(async token=>{
+        if(!await ask('确认购买'+(kind==='page'?'天赋页':'外观')+'？','本次将使用 '+amount(price)+' 金币。','确认购买'))return;
+        const targetPage=kind==='page'?account.pages.length+1:undefined;
+        const key='arena-polar-purchase-'+owner+'-'+(skinId??'page-'+targetPage);
+        let id=sessionStorage.getItem(key);if(!id){id=crypto.randomUUID();sessionStorage.setItem(key,id);}
+        let updated;
+        try{updated=await api('/api/polar/shop','POST',{kind,skinId,pageId:targetPage,requestId:id,desktopWidth:window.innerWidth});}
+        catch(e){if(e.status>=400&&e.status<500&&e.status!==429)sessionStorage.removeItem(key);throw e;}
+        sessionStorage.removeItem(key);if(!activeVisit(token))return;account=updated;render();notice.textContent='购买成功，余额 '+amount(account.coins)+' 金币。';
+      });
+    }
+    for(const s of POLAR_SKINS){
+      const card=el('article',undefined,'product'),art=el('canvas');art.width=200;art.height=90;art.setAttribute('aria-label',s.name+'车体与弹效预览');
+      paintPolarPreview(art,s.id);card.append(art,el('h3',s.name),el('p',s.description));
+      if(account.ownedSkins.includes(s.id)){
+        const equipped=tanks.filter(t=>account.tankSkins?.[t.id]===s.id).map(t=>t.name);
+        card.append(el('small',equipped.length?'已装备 · '+equipped.join('、'):'已拥有'),action('前往出战配置装备',()=>setTab('config')));
+      }else{const b=action('购买 · 6,300 金币',()=>buy('skin',s.id,6300));b.disabled=account.coins<6300;if(b.disabled)b.title='余额不足';card.append(b);}
+      list.append(card);
+    }
+    const extra=el('section',undefined,'page-product'),b=action('加购一页 · 8,888 金币',()=>buy('page',undefined,8888));
+    b.disabled=account.pages.length>=10||account.coins<8888;b.title=account.pages.length>=10?'已达十页上限':account.coins<8888?'余额不足':'';
+    extra.append(el('h3','额外天赋页'),el('p','已拥有 '+account.pages.length+' / 10 页'),b);wrap.append(extra,list);
+  }
+  let offlineOwner=null,heldSummary=null;
+  function renderOffline(user){
+    if(offlineOwner!==user){offlineOwner=user;heldSummary=null;showOffline(null);}
+    if(heldSummary && location.pathname==='/')showOffline(heldSummary);
+  }
+  async function offline(){
+    const user=state.user?.id;renderOffline(user);
+    if(!user || !withinDesktop() || offlineRead)return;
+    const present=()=>state.user?.id===user && location.pathname==='/' && withinDesktop();
+    offlineRead=api('/api/polar/offline');
+    try{
+      const {unread}=await offlineRead;if(!unread||!present())return;
+      const r=await api('/api/polar/offline','POST',{desktopWidth:window.innerWidth});
+      if(r.games && state.user?.id===user){heldSummary={...r,coins:amount(r.coins),xp:amount(r.xp)};renderOffline(user);}
+    }catch{/* Retry an unavailable summary on the next lobby visit. */}
+    finally{offlineRead=null;if(state.user?.id!==user && location.pathname==='/')void offline();}
+  }
+  function showHistory(flag){
+    hactive=flag;$('polarHistory').hidden=!flag;$('historyMember').classList.toggle('reading-polar',flag);
+    $('modeWinRates').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===1?flag:!flag && state.historyType==='ranked')));
+  }
+  async function refreshOverview(){
+    const host=$('modeWinRates'),user=state.user?.id;if(!user||!withinDesktop()){host.replaceChildren();showHistory(false);return;}
+    const token=++historySeq;
+    try{
+      const data=await api('/api/polar/history?filter='+hfilter+'&page='+hpage);
+      if(token!==historySeq || state.user?.id!==user||location.pathname!='/history')return;
+      host.replaceChildren(...[['ranked','排位胜率'],['polar','大乱斗胜率']].map(([key,label])=>{
+        const {wins,games}=data.stats[key],b=action('',()=>{if(key==='ranked'){showHistory(false);chooseRanked();}else{hpage=1;hfilter='all';showHistory(true);void refreshOverview();}});
+        b.append(el('span',label),el('strong',games?(wins*100/games).toFixed(1)+'%':'暂无战绩'),el('small',wins+' 场独赢 / '+games+' 场已结算'));return b;
+      }));
+      showHistory(hactive);if(!hactive)return;
+      const filters=el('div',undefined,'tabs');for(const [key,name] of [['all','全部'],['active','主动'],['passive','离线参赛']]){
+        const b=action(name,()=>{hfilter=key;hpage=1;void refreshOverview();});b.setAttribute('aria-pressed',String(key===hfilter));filters.append(b);
+      }
+      const table=el('table'),head=el('tr');for(const name of ['时间','参赛身份','名次','资源分','金币','经验',''])head.append(el('th',name));table.append(head);
+      for(const row of data.matches){
+        const tr=el('tr');for(const v of [new Date(row.completedAt).toLocaleString('zh-CN'),row.role==='active'?'主动':'离线参赛',row.place,row.score,amount(row.coins),amount(row.xp)])tr.append(el('td',v));
+        const td=el('td');td.append(action('回放',async()=>{await navigate('/polar');if(location.pathname!=='/polar')return;
+          history.replaceState(history.state,'','/polar?match='+encodeURIComponent(row.id));await open();
+        }));tr.append(td);table.append(tr);
+      }
+      const pager=el('nav',undefined,'actions'),prev=action('上一页',()=>{hpage--;void refreshOverview();}),next=action('下一页',()=>{hpage++;void refreshOverview();});
+      prev.disabled=hpage<=1;next.disabled=hpage>=data.pages;pager.append(prev,el('span','第 '+hpage+' 页'),next);
+      panel.replaceChildren(filters,...(data.matches.length?[table]:[el('p','暂无战绩')]),pager);
+    }catch(e){if(token===historySeq && location.pathname==='/history'){const retry=action('重试',refreshOverview);host.replaceChildren(el('span',e.message),retry);}}
+  }
+  for(const id of ['historyListTab','historyStatsTab','historyFilters'])$(id).addEventListener('click',()=>showHistory(false));
+  return {open,close,allowLeave,offline,refreshOverview,renderOffline};
+}

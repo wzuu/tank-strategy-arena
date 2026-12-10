@@ -4,7 +4,9 @@ import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import Ajv2020 from 'ajv/dist/2020.js';
 import standaloneCode from 'ajv/dist/standalone/index.js';
+import {buildPolarEngine} from './polar-engine-build.mjs';
 import {buildShotPreview} from './build-shot-preview.mjs';
+import {polarSchema} from './polar-strategy.mjs';
 import {addDuelReplayEvents} from './duel-replay-v2.mjs';
 import {addReplayEventCapture} from './build-replay-events.mjs';
 import {GAME_RULES,LIMITS,SCHEMA,RULE_VERSION} from './strategy-spec.mjs';
@@ -78,6 +80,10 @@ const version=physicsHash==='7e519880edadd062f982e6e75841cef35c57bb60b422cdc13ea
   ? '63f038a4ce248490caaab827' : physicsHash.slice(0,24);
 const ajv = new Ajv2020({strict: true, allErrors: false, ownProperties: true, code: {source: true, esm: true}});
 const validator = standaloneCode(ajv, ajv.compile(SCHEMA));
+const polarDeclaration=structuredClone(polarSchema);
+delete polarDeclaration.properties.mobility.enum;
+const polarValidator=standaloneCode(ajv,ajv.compile(polarDeclaration));
+if (/\brequire\(/.test(polarValidator)) throw new Error('Polar validator contains an external dependency');
 if (/\brequire\(/.test(validator)) throw new Error('Browser validator contains an external dependency');
 await mkdir(assets, {recursive: true});
 await Promise.all([
@@ -92,11 +98,26 @@ await Promise.all([
     bundle:true,format:'esm',minify:true,define:{'process.env.NODE_ENV':'"production"'}
   }),
   copyFile(fileURLToPath(import.meta.resolve('glisse/styles.css')),new URL('glisse.css',assets)),
+  writeFile(new URL('polar-engine.mjs',assets),buildPolarEngine(prelude,core,adapter,
+    await readSource('./polar-engine-controller.js'),await readSource('./polar-engine-round.js')+'\n'+await readSource('./polar-engine-talents.js')+'\n'+await readSource('./polar-engine-preview.js'))),
   writeFile(new URL('engine.mjs', assets), addReplayEventCapture(engine,await readSource('./training-observer.js')+'\n'+await readSource('./replay-event-capture.js'))+'\n'+preview),
   writeFile(new URL('engine-duel-v2.mjs',assets),addDuelReplayEvents(duelEngine)),
   writeFile(new URL('engine-v1.mjs', assets), frozenCore+legacy+'\nexport {simulateRound};\n'),
   writeFile(new URL('strategy-spec.mjs', assets), spec),
   writeFile(new URL('validate-schema.mjs', assets), validator),
+  writeFile(new URL('validate-polar-schema.mjs', assets), polarValidator),
+  writeFile(new URL('validate-polar.mjs', assets), `import schema from './validate-polar-schema.mjs';
+export default function validate(data){
+  const valid=schema(data);
+  validate.errors=schema.errors;
+  if(!valid)return false;
+  const m=data.mobility;
+  if(m && m.forward+m.reverse+m.turn!==300){
+    validate.errors=[{instancePath:'/mobility',keyword:'mobilityTotal',params:{}}];
+    return false;
+  }
+  return true;
+}`),
   writeFile(new URL('validate.mjs', assets), `import validateSchema from './validate-schema.mjs';
 import {MOBILITY_POINTS} from './strategy-spec.mjs';
 export function validate(data) {

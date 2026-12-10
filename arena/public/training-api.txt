@@ -2,6 +2,17 @@
 
 每次生成或优化前先读 https://tank.3kkk.cn/strategy-prompt ，再取 GET /api/rules。提示词及接口文档公开，首次接入使用玩家复制的限时配对码。
 
+极地大乱斗（polar-v1）
+电脑玩家手动发起正式六人赛。在开赛时锁定六方的坦克、策略版本、天赋和皮肤，服务器独立结算。主动身份享全额金币与经验，被抽中是半额，是否打开网页不影响身份。AI 可申请 polar 配点、simulate 试跑、history 私有复盘和 strategies 策略管理权限。
+
+GET /api/polar/rules 公开地图和武器基准、每级经验、天赋效果、商城、六人策略 schema 和可直接保存的 example。六人文件 version 为 polar-v1；也可选既有三人策略。用 POST /api/v1/collection/files/validate 校验，传 source、modelVersion。专用文件可在策略列表保存，在电脑版大乱斗配置中选择。六人可指定 other1 至 other5、nearest、occupier 和 leader；动作 switchWeapon 可交换备用槽，诊断结合当前和备用武器、弹量与剩余准备时间。伤害、切换、复活与占点以当场规则版本和服务器回放为准。
+
+下列工具接口使用 /api/v1/account/polar 前缀及获批凭据。
+• GET /state 返回自己的等级、累计经验、余额、天赋页和当前配置。以 GET /api/polar/rules 的 talents、thresholds 和当前等级计算预算。PATCH /pages/{页号}，例如 {"version":1,"name":"抢点生存","nodes":{"body1":1}}。只改受托页，保留未使用点数。409 时重读该页并与玩家意图对照，不覆盖别人的更新。报告节点前后差异。
+• POST /training，传 {"requestId":"<新的 UUID>","seed":42}，返回 id。用 GET /training/{id} 等到结算。对比调整前后的表现时传新的 requestId 和原场 referenceId 复用原种子、出生位和五个对手。试跑不发金币、经验，也不写隐藏 Elo 或正式战绩。
+• GET /history?sameLoadout=true&limit=30 取当前策略版本与天赋配置的最近 30 场摘要，报告实际场数。通过 GET /matches/{id} 查 3～5 场代表性正式回放，决策仅属于本人。历史支持 filter=all、active、passive，先筛选再取最近 200 场，每页 10 场。两种模式的胜率都按各自全部已结算整场统计，仅独赢计入分子。
+• 开局六车 3 血，120 秒前阵亡等 5 秒复活。120 秒激活资源圈并完成最后一批复活，此后阵亡即淘汰。有效连续独占每整秒 1 分，30 分或成为最后存活者即胜。240 秒结算先看存活和资源分，再按最终淘汰时刻排序，同档并列。正式排位仍按原有三人三局计分。
+
 首次接入
 1. 从玩家复制的连接指令取得一次性配对码（有效 10 分钟）。为本次申请生成 32 字节加密随机值，编码为无填充的 43 字符 Base64URL，私下保存为 claimSecret。
 2. POST /api/v1/ai-connections，JSON 为 {"code":"<配对码>","name":"<玩家可识别的工具名称>","scopes":["strategies","tanks"],"claimSecret":"<领取凭证>"}。按任务选用指令允许的最少权限。响应 202 含 id 与 status。请求丢失可用原始参数重试，同一配对码不会新建第二条申请。

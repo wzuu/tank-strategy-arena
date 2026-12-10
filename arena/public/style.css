@@ -1287,3 +1287,13 @@ body .action-confirm button.danger-action:hover,body.signed-in .route-page .edit
  body[data-live-battle] #rankedStageActions{display:none}
  body[data-route="/"][data-mobile-arena-access=ready][data-mobile-loadout=setup]:not([data-live-battle]) #arenaPage>:is(.hero-panel,.dashboard){display:none}
 }
+#polarPage{padding:0;max-width:none}
+#polarPage>h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#modeWinRates{display:flex;gap:10px;margin:8px 0;flex-wrap:wrap}
+#modeWinRates button{display:flex;align-items:center;gap:10px;padding:6px 14px}
+#modeWinRates strong{font-size:17px}
+#historyMember.reading-polar :is(.report-toolbar,#historyListPanel,#historyStats){display:none}
+#polarHistory{min-height:0;overflow:auto}
+@media(max-width:959px){[data-task=polar],#modeWinRates,#polarHistory,#polarApp{display:none!important}}
+
+body[data-polar-desktop=false] [data-task=polar]{display:none}
