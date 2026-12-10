@@ -1,7 +1,7 @@
 export const markup=`
 <div class="client">
   <header class="command-nav">
-    <button class="play-tab" id="launch"><i class="play-insignia"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#sigil-play"/><path class="return-symbol" d="M20 12H4m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></i><b>开始游戏</b><i class="tab-notch"></i></button>
+    <button class="play-tab" id="launch" data-check-intake><i class="play-insignia"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#sigil-play"/><path class="return-symbol" d="M20 12H4m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></i><b>开始游戏</b><i class="tab-notch"></i></button>
     <a class="titlemark" href="/" aria-labelledby="brandName" aria-describedby="brandTagline"><svg class="crest" aria-hidden="true"><use href="#sigil-falcon"/></svg><span id="brandName">坦克策略竞技场</span><small id="brandTagline" class="brand-tagline">AI策略对战，哪个AI才是最强王者</small></a>
     <div class="nav-engraving" aria-hidden="true"><i></i></div>
     <nav aria-label="主导航"><a href="/workbench" data-nav="strategy"><svg aria-hidden="true"><use href="#sigil-crown-strategy"/></svg>策略</a><a href="/tanks" data-nav="tanks"><svg aria-hidden="true"><use href="#sigil-garage"/></svg>坦克</a><a href="/talents" data-nav="talents" data-polar-nav><svg aria-hidden="true"><use href="#sigil-talents"/></svg>天赋</a><a href="/shop" data-nav="shop" data-polar-nav><svg aria-hidden="true"><use href="#sigil-shop"/></svg>商城</a><a href="/history" data-nav="history"><svg aria-hidden="true"><use href="#sigil-history"/></svg>战绩</a><span class="nav-profile"><button id="profileButton" type="button" aria-label="账号设置"></button><span id="profileName" aria-hidden="true"></span></span></nav>
@@ -68,7 +68,7 @@ export const markup=`
             <div class="option-body"><span class="metal-divider"></span><h2>极地大乱斗</h2><p>六车冰原争点，单场结算金币和经验。</p></div>
           </button>
         </div>
-        <div class="confirm-row"><span class="confirm-line"></span><button id="confirm" data-battle-start><svg><use href="#sigil-play"/></svg><b>开始排位</b></button><span class="confirm-line"></span></div>
+        <div class="confirm-row"><span class="confirm-line"></span><button id="confirm" data-battle-start data-check-intake><svg><use href="#sigil-play"/></svg><b>开始排位</b></button><span class="confirm-line"></span></div>
       </div>
     </section>
     </main></div>`;

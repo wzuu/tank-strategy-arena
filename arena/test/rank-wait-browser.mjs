@@ -104,6 +104,12 @@ export async function testRankWaitBrowser(browser,origin) {
     assert.match(await page.locator('#rankChange').textContent(),/100.*106/);
     assert.equal(posts(),1);assert.deepEqual(replays,['wait-match-1']);
     assert.equal(await page.locator('#battleResource').innerText(),'本局无资源点');
+    const paused=route=>route.fulfill({json:{open:false,announcement:'',pauseReason:'结算后停赛'}});
+    await page.route('**/api/announcement',paused);
+    await page.locator('#battleAgain').click();await page.locator('#pauseMessage[open]').waitFor();
+    assert.equal(await page.locator('#battleEnd').isVisible(),true);assert.equal(posts(),1);
+    assert.match(await page.locator('#pauseMessageText').textContent(),/结算后停赛/);
+    await page.locator('#pauseMessage button').click();await page.unroute('**/api/announcement',paused);
     await Promise.all([
       page.waitForResponse(response=>response.url().endsWith('/wait-match-2/replay')),
       page.locator('#battleAgain').evaluate(button=>{button.click();button.click();})

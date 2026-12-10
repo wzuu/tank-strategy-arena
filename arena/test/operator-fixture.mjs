@@ -123,6 +123,16 @@ export async function testOperator({postgres,request,origin}){
         assert.equal(visitor.url(),origin+'/');await visitor.locator('#pauseMessage').getByRole('button',{name:'知道了'}).click();
         await p.getByRole('button',{name:'取消停赛'}).click();await p.locator('#state').getByText('开放开赛').waitFor();await visitor.reload();
         await start.click();await visitor.waitForURL('**/modes');
+        let starts=0;
+        visitor.on('request',r=>{if(r.method()==='POST' && /\/api\/(challenges|practice|polar\/matches)/.test(new URL(r.url()).pathname))starts++;});
+        await call(root+'intake/pause',{body:{text:'模式页停赛'}});
+        for(const choice of ['rank','sim','polar']){
+          await visitor.locator('[data-choice="'+choice+'"]').click();await visitor.locator('#confirm').click();
+          await visitor.locator('#pauseMessage[open]').waitFor();
+          assert.equal(visitor.url(),origin+'/modes');assert.match(await visitor.locator('#pauseMessageText').textContent(),/模式页停赛/);
+          await visitor.locator('#pauseMessage button').click();
+        }
+        assert.equal(starts,0);
         const deadline=time(8000);
         await call(root+'intake/notice',{body:{text:'限时公告',start:time(3500),end:deadline}});
         await call(root+'intake/pause',{body:{text:'到期恢复验收',end:deadline}});

@@ -186,10 +186,10 @@
                       <div id="mobileRankControlHost" data-theme="light"><button id="mobileRankButtonFallback" data-battle-start type="button" class="mobile-rank-fallback">开始排位</button></div>
                     </div>
                     <strong id="battleCall" class="battle-call" role="status" hidden></strong>
-                    <div id="battleEnd" class="battle-end" role="status" hidden><span>全场结束</span><strong id="battleVerdict"></strong><p id="battleTotals"></p><small id="battleChange"></small><button type="button" id="mobileRankNext" data-battle-start>开始新排位</button>
+                    <div id="battleEnd" class="battle-end" role="status" hidden><span>全场结束</span><strong id="battleVerdict"></strong><p id="battleTotals"></p><small id="battleChange"></small><button type="button" id="mobileRankNext" data-battle-start data-check-intake>开始新排位</button>
                       <div class="battle-end-actions">
                         <button type="button" id="battleLeave">返回大厅</button>
-                        <button type="button" id="battleAgain" data-battle-start>再来一局</button>
+                        <button type="button" id="battleAgain" data-battle-start data-check-intake>再来一局</button>
                       </div>
                       <small id="battleAgainStatus"></small>
                     </div>
@@ -208,9 +208,9 @@
                     </div>
                     <span id="replayLabel" class="pill" hidden></span>
                     <p id="battleStatus" class="pill battle-status" role="status" hidden></p>
-                    <button type="button" class="btn primary" id="nextPractice" data-battle-start hidden><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始下一局</span></button>
+                    <button type="button" class="btn primary" id="nextPractice" data-battle-start data-check-intake hidden><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg><span>开始下一局</span></button>
                     <button type="button" class="btn primary batch-next" id="nextBatchRound" hidden>播放下一局回放</button>
-                    <button type="button" class="btn primary batch-next" id="repeatBatch" data-battle-start hidden>再练十局</button>
+                    <button type="button" class="btn primary batch-next" id="repeatBatch" data-battle-start data-check-intake hidden>再练十局</button>
                   </div>
                 </div>
                 <aside id="battleLedger" hidden>
@@ -293,7 +293,7 @@
             <p id="rankChange" class="hint rating-change"></p>
             <ol id="rankRounds" class="round-lines"></ol>
             <p id="nextLoadout" class="hint"></p>
-            <div class="row wrap"><button id="rankAgain" data-battle-start type="button" class="primary">再战一场</button><button id="rankReplay" type="button">重播本场</button></div>
+            <div class="row wrap"><button id="rankAgain" data-battle-start data-check-intake type="button" class="primary">再战一场</button><button id="rankReplay" type="button">重播本场</button></div>
           </section>
           <details class="battle-card card" id="currentBattle" hidden aria-labelledby="battleNamesTitle">
             <summary id="battleNamesTitle"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"></use></svg> 本场坦克</summary>

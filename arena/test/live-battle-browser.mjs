@@ -54,6 +54,12 @@ export async function testLiveBattle(browser,origin){
     await page.locator('#defaultSpeed').selectOption('3');
     await page.locator('#defaultMute').check();
     await page.locator('#saveBattleSettings').click();
+    const paused=route=>route.fulfill({json:{open:false,announcement:'',pauseReason:'暂停下一场练习'}});
+    await page.route('**/api/announcement',paused);
+    await page.locator('#battleAgain').click();await page.locator('#pauseMessage[open]').waitFor();
+    assert.equal(await page.locator('#battleEnd').isVisible(),true);
+    assert.equal(await page.evaluate(()=>window.batchStarts.length),1);
+    await page.locator('#pauseMessage button').click();await page.unroute('**/api/announcement',paused);
     await page.locator('#battleAgain').evaluate(button=>{button.click();button.click();});
     await page.waitForFunction(()=>document.querySelector('#battleEnd').hidden);
     const [first,second,...extra]=await page.evaluate(()=>window.batchStarts);

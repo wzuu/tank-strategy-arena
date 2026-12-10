@@ -18,6 +18,7 @@ export async function testRankedThrottle(browser,origin) {
       let throttled=false,posts=0;
       await page.route('**/api/**',route=>{
         const path=new URL(route.request().url()).pathname;
+        if(path==='/api/announcement')return route.fulfill({json:{open:true,announcement:''}});
         const method=route.request().method();
         if(path==='/api/personal-keys') return route.fulfill({json:{canIssue:true,keys:[{first_used_at:'2026-12-01T00:00:00Z'}]}});
       if(path==='/api/me') return route.fulfill({json:{user,dev:false}});

@@ -122,7 +122,9 @@ export function polarDesktop({api,state,navigate,showOffline,chooseRanked}){
       openCreated(created);await watch(matchId);
     });
     const formal=action('',()=>launch(false),'save'),trial=action('',()=>launch(true));
-    for(const button of [formal,trial])button.setAttribute('data-battle-start','');
+    for(const button of [formal,trial]){
+      button.setAttribute('data-battle-start','');button.setAttribute('data-check-intake','');
+    }
     function labelLaunch(){
       const prefix=edited()||!account.config.valid?'保存并':'';
       formal.textContent=prefix+'开始匹配';trial.textContent=prefix+'六人试跑';
@@ -180,7 +182,7 @@ export function polarDesktop({api,state,navigate,showOffline,chooseRanked}){
     }
     if(loadedMatch?.id===matchId && loadedMatch.status==='completed'){
       const repeat=action('用当前配置同条件试跑',()=>run(repeatTraining));
-      repeat.setAttribute('data-battle-start','');host.append(repeat);
+      repeat.setAttribute('data-battle-start','');repeat.setAttribute('data-check-intake','');host.append(repeat);
     }
     host.append(action('返回出战',()=>{history.replaceState(history.state,'','/polar');void open();}));wrap.append(host);
   }
