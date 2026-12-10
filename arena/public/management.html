@@ -14,8 +14,37 @@
 <div class="card"><h2>待完成对局</h2><strong class="metric" id="total"></strong><div id="jobs"></div><p id="drain"></p></div></div></section>
 <section id="accounts" hidden><div class="title"><h1>账号管理</h1></div><div class="columns players"><div class="card"><form id="search"><label>查找账号<input name="q" type="search" placeholder="昵称、登录用户名或账号 ID"></label><button>查询</button></form><div id="list"></div><div class="pages"><button id="prev">上一页</button><button id="next">下一页</button></div></div>
 <div id="detail" class="card"><p>选择账号查看余额、状态和商城物品。</p></div></div></section>
-<section id="cdk" hidden><div class="title"><h1>CDK 管理</h1></div><div class="columns">
-<form id="generate" class="card"><h2>生成兑换码</h2><label>兑换类型<select name="kind"><option value="per_account">长期 · 每个账号限领一次</option><option value="single_use">一次性 · 首位领取后失效</option></select></label><label>每码奖励金币<input name="coins" type="number" min="1" max="1000000000" required></label><label>生成数量<input name="quantity" type="number" min="1" max="500" value="1" required></label><label id="customField">自定义兑换码（可选）<input name="customCode" maxlength="128" autocomplete="off" placeholder="例如 VIP2027，留空则随机生成"><small>区分大小写，以文字或数字开头，可含点、下划线和连字符。</small></label><button class="primary">生成 CDK</button></form>
-<div class="card"><h2>生成批次</h2><div id="batches" class="scroll-list"></div><div class="pages"><button id="batchPrev">上一页</button><button id="batchNext">下一页</button></div></div></div>
-<section class="card batch-detail" id="batch" hidden><div class="row"><h2 id="batchTitle">批次明细</h2><button id="exportJson">导出 JSON</button><button id="exportCsv">导出 CSV</button></div><p id="batchInfo"></p><div class="scroll-list" id="codes"></div><div id="claims" aria-live="polite"></div></section>
+<section id="cdk" hidden aria-labelledby="cdkTitle">
+  <div class="cdk-heading"><h1 id="cdkTitle">CDK 管理</h1><button id="newBatch" class="primary"><span aria-hidden="true">＋</span> 生成兑换码</button></div>
+  <div class="cdk-workspace">
+    <aside class="cdk-rail" aria-labelledby="batchesTitle">
+      <h2 id="batchesTitle">生成批次</h2>
+      <select id="batchSelect" aria-label="选择生成批次"></select>
+      <div id="batches" class="batch-list"></div>
+      <div class="cdk-pager" id="batchNav" hidden><button id="batchPrev" aria-label="上一页批次">上一页</button><span id="batchPage"></span><button id="batchNext" aria-label="下一页批次">下一页</button></div>
+    </aside>
+    <section id="batch" class="cdk-sheet" hidden aria-labelledby="batchTitle">
+      <div class="cdk-sheet-head"><div><h2 id="batchTitle">批次明细</h2><p id="batchDate"></p></div>
+        <div class="cdk-exports"><button id="exportJson">导出 JSON</button><button id="exportCsv">导出 CSV</button></div>
+      </div>
+      <dl class="cdk-stats" id="batchInfo">
+        <div><dt>每码金币</dt><dd id="rewardCoins"></dd></div><div><dt>发行数量</dt><dd id="issuedCodes"></dd></div><div><dt>累计领取</dt><dd id="totalClaims"></dd></div>
+      </dl>
+      <div class="cdk-tools"><input type="search" id="findCode" aria-label="搜索本批兑换码" placeholder="搜索本批兑换码"><select id="codeState" aria-label="筛选领取状态"><option value="all">全部状态</option><option value="unused">未领取</option><option value="used">已领取</option></select></div>
+      <table class="cdk-table"><thead><tr><th scope="col">兑换码</th><th scope="col">领取状态</th><th scope="col">操作</th></tr></thead><tbody id="codes"></tbody></table>
+      <p id="noCodes" class="cdk-empty" hidden>没有符合条件的兑换码</p>
+      <div class="cdk-pager code-nav"><span id="codeRange" role="status"></span><button id="codePrev" aria-label="上一页兑换码">上一页</button><button id="codeNext" aria-label="下一页兑换码">下一页</button></div>
+    </section>
+    <p id="noBatch" class="cdk-empty" hidden>还没有兑换码。点击「生成兑换码」创建第一个批次。</p>
+  </div>
+  <dialog id="generateDialog" class="cdk-dialog" aria-labelledby="generateTitle">
+    <form id="generate"><h2 id="generateTitle">生成兑换码</h2>
+      <label>兑换类型<select name="kind"><option value="per_account">长期 · 每个账号限领一次</option><option value="single_use">一次性 · 首位领取后失效</option></select></label>
+      <div class="cdk-pair"><label>每码奖励金币<input name="coins" type="number" min="1" max="1000000000" required></label><label>生成数量<input name="quantity" type="number" min="1" max="500" value="1" required></label></div>
+      <label id="customField">自定义兑换码（可选）<input name="customCode" maxlength="128" autocomplete="off" placeholder="例如 VIP2027，留空随机生成"><small>区分大小写，可使用文字、数字、点、下划线和连字符。</small></label>
+      <p id="generateError" role="alert" hidden></p>
+      <div class="cdk-dialog-actions"><button type="button" id="cancelGenerate">取消</button><button class="primary" type="submit">生成 CDK</button></div>
+    </form>
+  </dialog>
+  <dialog id="claimsDialog" class="cdk-dialog" aria-labelledby="claimsTitle"><header><h2 id="claimsTitle">领取记录</h2><button type="button" id="closeClaims">关闭</button></header><code id="claimsCode"></code><div id="claims" aria-live="polite"></div></dialog>
 </section></div><p id="feedback" role="status" aria-live="polite"></p></main></body></html>

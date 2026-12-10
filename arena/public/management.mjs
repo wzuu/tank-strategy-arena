@@ -10,7 +10,7 @@ async function api(path,body){
 }
 function display(active){
   session=active;$('desk').hidden=!active;$('logout').hidden=!active;$('login').hidden=active;
-  if(!active){current=null;pendingAction=null;detailVersion++;listVersion++;$('detail').replaceChildren();$('list').replaceChildren();$('batch').hidden=true;$('codes').replaceChildren();$('batches').replaceChildren();$('claims').replaceChildren();$('login').reset();$('login').elements.username.focus();}
+  if(!active){current=null;pendingAction=null;detailVersion++;listVersion++;$('detail').replaceChildren();$('list').replaceChildren();cdks.reset();$('login').reset();$('login').elements.username.focus();}
 }
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function button(text,fn,cls){const b=node('button',text,cls);b.type='button';b.onclick=()=>safe(fn);return b;}
@@ -27,6 +27,7 @@ function activity(s){
 async function enter(){
   const s=await api('intake');display(true);activity(s);
   schedules.load(s);
+  if(!$('cdk').hidden)await cdks.batches();
 }
 $('login').onsubmit=e=>{e.preventDefault();safe(async()=>{
   const form=e.currentTarget??$('login');await api('login',Object.fromEntries(new FormData(form)));form.reset();feedback('');await enter();
@@ -43,7 +44,7 @@ async function list(){
 async function select(id){const v=++detailVersion;current=null;$('detail').replaceChildren(node('p','正在读取账号…'));const u=await api('players/'+id);if(v===detailVersion)render(u);}
 $('search').onsubmit=e=>{e.preventDefault();query=$('search').elements.q.value.trim();offset=0;safe(list);};
 $('prev').onclick=()=>{offset=Math.max(0,offset-30);safe(list);};$('next').onclick=()=>{offset+=30;safe(list);};
-for(const tab of document.querySelectorAll('[data-tab]'))tab.onclick=()=>{for(const b of document.querySelectorAll('[data-tab]')){const on=b===tab;$(b.dataset.tab).hidden=!on;b.setAttribute('aria-pressed',String(on));}feedback('');if(tab.dataset.tab==='accounts')safe(list);if(tab.dataset.tab==='cdk')safe(batches);};
+for(const tab of document.querySelectorAll('[data-tab]'))tab.onclick=()=>{for(const b of document.querySelectorAll('[data-tab]')){const on=b===tab;$(b.dataset.tab).hidden=!on;b.setAttribute('aria-pressed',String(on));}feedback('');if(tab.dataset.tab==='accounts')safe(list);if(tab.dataset.tab==='cdk')safe(cdks.batches);};
 function render(u){
   current=u;
   const detail=$('detail'),section=(title)=>{const g=node('section',undefined,'group');g.append(node('h3',title));detail.append(g);return g;};
@@ -71,5 +72,5 @@ function render(u){
     row.append(node('span',label+(item.equipped?(type==='page'?'（出战中）':'（'+item.equipped+' 辆装备）'):'')),button('移除',()=>change({type,id:item.id},'移除'+label+effect),'danger'));goods.append(row);
   }
 }
-const batches=cdkPanel({api,safe,feedback,button,node});
+const cdks=cdkPanel({api,safe,feedback,button,node});
 enter().catch(e=>{display(false);if(e.message!=='请先登录管理后台。')feedback(e.message);});
