@@ -73,12 +73,12 @@ export function initHistoryStats(api,state) {
     $('statsRetry').hidden=true;
     $('statsStatus').textContent='正在读取战绩统计…';
     try {
-      const {totals,months}=await api('/api/history/stats?type='+state.historyType);
+      const {totals,months}=await api('/api/history/stats?type='+state.historyType+'&polar='+(document.body.dataset.polarDesktop==='true'));
       if (token!==request || next!==state.user?.id+'/'+state.historyType) return;
-      const labels={all:'全部',ranked:'排位',practice:'练习'};
+      const labels={all:'全部',polar:'大乱斗',ranked:'排位',practice:'练习'};
       $('statsStatus').textContent=totals.games?'':'当前筛选没有已完成的对战。';
       const summary='共 '+totals.games+' 场　'+totals.wins+' 胜 / '+totals.draws+' 平 / '+totals.losses+' 负';
-      $('historyOverview').replaceChildren(...[['总场',totals.games],['胜',totals.wins],['平',totals.draws],['负',totals.losses]].map(([label,n])=>{
+      $('historyOverview').replaceChildren(...[['总场',totals.games],['胜',totals.wins],['平',totals.draws],['负',totals.losses],['胜率',totals.games?(totals.wins*100/totals.games).toFixed(1)+'%':'—']].map(([label,n])=>{
         const metric=document.createElement('span'),value=document.createElement('b');
         value.textContent=n;metric.append(value,' '+label);return metric;
       }));

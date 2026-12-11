@@ -72,7 +72,7 @@ export function createPolarMap(random,createGrid,seed) {
         starts.some((i,j)=>starts.slice(0,j).some(k=>routing.distance[i][k]<4)))continue;
       routing.objectiveId=id;
       routing.objective={...routing.center(id),radius:.48*SIZE,activationTick:7200,
-        requiredTicks:1800,honorTarget:30};
+        tactical:true};
       const width=COLS*SIZE,height=ROWS*SIZE;
       const walls=[[0,0,width,0],[0,height,width,height],[0,0,0,height],[width,0,width,height]];
       for(const cell of grid.flat()){

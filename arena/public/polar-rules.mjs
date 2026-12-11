@@ -1,8 +1,8 @@
 import {shopSkins as POLAR_SKINS} from './skins.mjs';
 export {POLAR_SKINS};
-export const POLAR_VERSION='polar-v1';
+export const POLAR_VERSION='polar-v2';
 export const BASE=Object.freeze({
-  tickRate:60,slots:6,health:3,activationTick:7200,deadlineTick:14400,winningScore:30,
+  tickRate:60,slots:6,health:3,lives:10,activationTick:7200,deadlineTick:14400,healthInterval:15,healthCap:2,smallPackChance:0.75,
   spawnProtection:60,respawnDelay:300,forward:125,reverse:80,bodyTurn:3.3,turretTurn:4.5,
   pickupRadius:22,bulletSpeed:215,bulletRange:860,fireInterval:0.7,magazine:5,
   reloadSeconds:1.8,idleReloadSeconds:2,openingSeconds:0.3,equipSeconds:0.4,
@@ -91,21 +91,22 @@ export function levelForXp(xp){
   return level;
 }
 export const polarExample={version:'polar-v1',rules:[
-  {when:[{field:'enemyResourceScore',target:'leader',op:'gte',value:28}],
-    do:{move:'contest',aim:'enemy',aimTarget:'leader',shoot:'safe'}},
+  {when:[{field:'hp',op:'lte',value:1},{field:'powerupEtaMs',powerup:'largeHealth',op:'lte',value:3500}],
+    do:{move:'collect',powerup:'largeHealth',aim:'enemy',shoot:'safe'}},
   {when:[{field:'reserveWeapon',op:'eq',value:'laser'},{field:'enemyVisible',op:'eq',value:true}],
     do:{move:'hold',shoot:'safe',switchWeapon:true}},
-  {when:[{field:'objectiveActive',op:'eq',value:true}],do:{move:'capture',shoot:'safe'}}
+  {when:[{field:'enemyVisible',op:'eq',value:true}],do:{move:'pursue',shoot:'safe'}}
 ],fallback:{move:'collect',shoot:'safe'}};
 
 export const polarRules={version:POLAR_VERSION,base:BASE,talents:TALENTS,thresholds:talentThresholds,
   xpThresholds:Array.from({length:30},(_,i)=>xpForLevel(i+1)),skins:POLAR_SKINS,
   pagePrice:8888,pageLimit:10,freePages:3,
   rewards:{active:1,passive:0.5,secondsPerCoin:10,durationCoinLimit:12,ties:'占用名次奖励均分后乘身份系数，保留零头。'},
-  weapons:{normal:{damage:1},shotgun:{ammo:1,degrees:[-12,-6,0,6,12],damagePerTarget:1},
-    laser:{ammo:1,damagePerTarget:1},missile:{ammo:1,damage:2},gatling:{ammo:7,damage:1,burstInterval:0.1}},
-  phases:['开局各车 3 血，阵亡 5 秒复活。普通出生保护 1 秒，可移动，免伤，不能射击、计分或阻止对手占点。',
-    '2:00 先复活此前待复活者，再判当刻命中和最终淘汰。有效连续独占每整秒 1 分，独占中断舍弃尾数。',
-    '先到 30 分或成为唯一存活者立即胜出。4:00 先处理当刻击毁和占点，存活者按分数、淘汰者按最终淘汰时刻排名，同档并列。'],
+  weapons:{normal:{damage:1},shotgun:{ammo:1,degrees:[-12,-6,0,6,12],damagePerPellet:1},
+    laser:{ammo:1,damagePerTarget:2},missile:{ammo:1,damage:2},gatling:{ammo:7,damage:1,burstInterval:0.1}},
+  healing:{smallHealth:1,largeHealth:2},
+  phases:['每车 10 条命，每条命 3 血。阵亡消耗一命，尚有余命则 5 秒后复活，出生保护 1 秒。',
+    '2:00 开放战术圈。小、大血包分别恢复 1、2 血，最多 3 血。',
+    '最后仍有命的坦克获胜。4:00 截止时先比剩余命数，再比血量；出局者按耗尽最后一命的时刻从晚到早排名，相同则并列。'],
   coinsByPlace:[92,74,58,42,28,12],xpByPlace:[100,92,84,76,68,60],
   talentRules:'同属性按等级线性相加，上限 25%。等待启动时取样，按刻向上取整。相同窗口刷新，出生清短期窗口。停住为连续 0.25 秒无实际平移。脱战为连续 3 秒未开火，也未对敌造成或受到伤害。'};

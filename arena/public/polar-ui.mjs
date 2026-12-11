@@ -34,14 +34,12 @@ const ask=(title,description,accept)=>confirmAction({title,description,accept});
 export function isPolarRoute(path){return ['/polar','/talents','/shop'].includes(path);}
 const withinDesktop=()=>matchMedia('(min-width:960px)').matches && navigator.userAgentData?.mobile!==true && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
-export function polarDesktop({api,state,navigate,showOffline,chooseRanked}){
+export function polarDesktop({api,state,navigate,showOffline}){
   const root=$('polarApp').attachShadow({mode:'open'}),content=el('div'),notice=el('p',undefined,'feedback');
   notice.setAttribute('role','status');root.append(stylesheet(),content,notice);
-  const hist=$('polarHistory').attachShadow({mode:'open'}),panel=el('div',undefined,'archive');hist.append(stylesheet(),panel);
   const commonShop=()=>location.pathname==='/shop'&&['download-credit','rename-card'].includes(new URLSearchParams(location.search).get('item'));
   let goods={},account=null,tanks=[],rankedTanks=[],owner=null,seq=0,active='config',pageId=1,draft=null;
   let busy=false,pollTimer=0,stopReplay=null,matchId=null,loadedMatch=null,offlineRead=null;
-  let historySeq=0,hfilter='all',hpage=1,hactive=false;
   const page=()=>account?.pages.find(p=>p.id===pageId);
   const dirty=()=>Boolean(draft && (draft.name!==page()?.name || TALENTS.some(n=>(draft.nodes[n.id]??0)!==(page()?.nodes[n.id]??0))));
   const allowLeave=()=>!busy && (!dirty() || confirmAction({title:'放弃本页未保存的配点？',description:'离开后将恢复到最近保存的天赋页。',cancel:'继续配点',accept:'放弃修改',discard:true}));
@@ -66,7 +64,7 @@ export function polarDesktop({api,state,navigate,showOffline,chooseRanked}){
   function visibility(){document.body.dataset.polarDesktop=String(withinDesktop());}
   visibility();matchMedia('(min-width:960px)').addEventListener('change',()=>{
     visibility();
-    if(isPolarRoute(location.pathname))void open();if(location.pathname==='/history')void refreshOverview();
+    if(isPolarRoute(location.pathname))void open();if(!withinDesktop() && state.historyType==='polar')$('historyFilters').querySelector('[data-type=all]').click();
   });
   async function run(job){
     if(busy || !(withinDesktop()||commonShop()))return;
@@ -76,14 +74,15 @@ export function polarDesktop({api,state,navigate,showOffline,chooseRanked}){
   }
   function render(){
     stopReplay?.();stopReplay=null;content.className='view view-'+active;
+    $('polarApp').toggleAttribute('data-match',active==='replay');
+    if(active==='replay'){content.replaceChildren();replayView(content);return;}
     const hero=el('header',undefined,'hero'),inner=el('div',undefined,'wrap'),unit=el('div',undefined,'unit');
-    unit.append(icon(null));const title=el('div');title.append(el('small','极地大乱斗'),el('h2',{config:'冰原出战',talents:'天赋',shop:'冰原商城',replay:'对局回放'}[active]));
+    unit.append(icon(null));const title=el('div');title.append(el('small','极地大乱斗'),el('h2',{config:'冰原出战',talents:'天赋',shop:'冰原商城'}[active]));
     const wallet=el('span',(account.level?'等级 '+account.level+' · '+amount(account.xp)+' 经验 · ':'')+amount(account.coins)+' 金币','wallet');
     inner.append(unit,title,wallet);hero.append(inner);
     const wrap=el('div',undefined,'wrap workspace');content.replaceChildren(hero,wrap);
     if(active==='talents')talentView(wrap);
     else if(active==='shop')shopView(wrap);
-    else if(active==='replay')replayView(wrap);
     else configView(wrap);
   }
   function configView(wrap){
@@ -112,14 +111,7 @@ export function polarDesktop({api,state,navigate,showOffline,chooseRanked}){
     const store=action('保存配置',()=>run(async token=>{if(await save(token))notice.textContent='出战配置已保存。';}),'secondary');
     const launch=(training)=>run(async token=>{
       if((edited() || !account.config.valid) && !await save(token))return;
-      const key='arena-polar-'+owner+'-'+(training?'training':'match');
-      let requestId=sessionStorage.getItem(key);
-      if(!requestId){requestId=crypto.randomUUID();sessionStorage.setItem(key,requestId);}
-      let created;
-      try{created=await api('/api/polar/'+(training?'training':'matches'),'POST',{requestId,desktopWidth:window.innerWidth});}
-      catch(e){if(e.status>=400 && e.status<500 && e.status!==429)sessionStorage.removeItem(key);throw e;}
-      sessionStorage.removeItem(key);if(!activeVisit(token))return;
-      openCreated(created);await watch(matchId);
+      await startMatch(token,training);
     });
     const formal=action('',()=>launch(false),'save'),trial=action('',()=>launch(true));
     for(const button of [formal,trial]){
@@ -135,56 +127,53 @@ export function polarDesktop({api,state,navigate,showOffline,chooseRanked}){
     form.onchange=labelLaunch;labelLaunch();controls.append(formal,trial,store);form.append(controls);
     form.onsubmit=e=>e.preventDefault();
     const detail=el('details',undefined,'brief-rules');detail.append(el('summary','赛制与收益'),
-      el('p','六车各自为战，初始 3 格生命。前两分钟阵亡 5 秒后复活。2:00 资源点开放，待复活坦克最后一次归队。'),
-      el('p','独占资源点每满 1 秒得 1 分。先得 30 分或最后存活即可获胜。4:00 截止时按资源分和淘汰时间排名。'),
+      el('p','每车 10 条命，每命 3 血。阵亡后还有余命，5 秒后复活。血包可恢复当前生命。'),
+      el('p','最后仍有命的坦克获胜。4 分钟截止时依次比较剩余命数、血量，出局者按出局先后排名。'),
       el('p','主动匹配获得全额金币和经验，被动参赛获得半额。训练试跑无收益。'));
     const scene=el('div',undefined,'deploy-scene'),caption=el('div',undefined,'scene-caption');
-    caption.append(el('strong','冰原争点'),el('p','6 辆坦克　/　1 个资源点　/　4 分钟'));scene.append(caption);
+    caption.append(el('strong','冰原生存战'),el('p','6 辆坦克　/　10 条命　/　4 分钟'));scene.append(caption);
     form.append(detail);grid.append(form,scene);wrap.append(grid);
   }
   function openCreated(created){
     loadedMatch=null;matchId=created.id;active='replay';
-    const url=new URL(location.href);url.searchParams.set('match',matchId);history.replaceState(history.state,'',url);render();
+    const url=new URL(location.href);url.searchParams.delete('view');url.searchParams.set('match',matchId);history.replaceState(history.state,'',url);render();
   }
-  async function repeatTraining(token){
-    const key='arena-polar-repeat-'+owner+'-'+matchId;
+  async function startMatch(token,training,referenceId){
+    const mode=training?'training':'matches',key=referenceId?'arena-polar-repeat-'+owner+'-'+referenceId:'arena-polar-'+owner+'-'+(training?'training':'match');
     let requestId=sessionStorage.getItem(key);
     if(!requestId){requestId=crypto.randomUUID();sessionStorage.setItem(key,requestId);}
     let created;
-    try{created=await api('/api/polar/training','POST',{requestId,referenceId:matchId,desktopWidth:window.innerWidth});}
-    catch(e){if(e.status>=400&&e.status<500&&e.status!==429)sessionStorage.removeItem(key);throw e;}
-    sessionStorage.removeItem(key);if(!activeVisit(token))return;openCreated(created);await watch(matchId);
+    try{created=await api('/api/polar/'+mode,'POST',{requestId,referenceId,desktopWidth:window.innerWidth});}
+    catch(e){if(e.status>=400 && e.status<500 && e.status!==429)sessionStorage.removeItem(key);throw e;}
+    sessionStorage.removeItem(key);if(activeVisit(token)){openCreated(created);await watch(matchId);}
   }
   async function watch(id){
-    clearTimeout(pollTimer);const token=seq;
+    clearTimeout(pollTimer);const token=seq;notice.textContent='';
     try{
-      const data=await api('/api/polar/matches/'+encodeURIComponent(id));if(!activeVisit(token)||id!==matchId)return;
+      const data=await api('/api/polar/matches/'+encodeURIComponent(id)+'?view=battle');if(!activeVisit(token)||id!==matchId)return;
       loadedMatch=data;
       if(active==='replay')render();
       if(['pending','queued','running'].includes(data.status))pollTimer=setTimeout(()=>watch(id),1500);
-      else{const a=await api('/api/polar/state');if(activeVisit(token)){account=a;content.querySelector('.wallet').textContent='等级 '+a.level+' · '+amount(a.xp)+' 经验 · '+amount(a.coins)+' 金币';}}
-    }catch(e){if(activeVisit(token)&&id===matchId)notice.textContent=e.message;}
+    }catch(e){if(activeVisit(token)&&id===matchId)notice.replaceChildren(document.createTextNode(e.message+' '),action('重试',()=>watch(id)));}
   }
   function replayView(wrap){
-    const host=el('section',undefined,'sheet replay');
-    if(loadedMatch?.id===matchId && loadedMatch.frames?.length)stopReplay=showPolarReplay(host,loadedMatch);
-    else{
+    const host=el('section',undefined,'replay'),archive=new URLSearchParams(location.search).get('view')==='history';
+    const back=()=>navigate(archive?'/history':'/polar');
+    if(loadedMatch?.id===matchId && loadedMatch.frames?.length){
+      const actions=el('div',undefined,'actions');
+      actions.append(action(archive?'返回战绩':'返回出战',back));
+      const training=loadedMatch.mode==='polar-training';
+      const again=action(archive?'同条件试跑':'再来一局',()=>run(token=>startMatch(token,training||archive,
+        training||archive?matchId:undefined)),'save');
+      again.setAttribute('data-battle-start','');again.setAttribute('data-check-intake','');actions.append(again);
+      stopReplay=showPolarReplay(host,loadedMatch,{historyView:archive,actions});
+    }else{
       const failed=['failed','invalid'].includes(loadedMatch?.status);
-      host.append(el('p',failed?'本场模拟失败。':'正在等待服务器处理本场对局。'),action('刷新结果',()=>watch(matchId)));
-      if(loadedMatch?.participants?.length){
-        const lineup=el('ul');
-        lineup.setAttribute('aria-label','本场阵容');
-        for(const p of loadedMatch.participants){
-          lineup.append(el('li',p.name+'（'+({system:'系统',active:'主动',passive:'被动'}[p.role]??'试跑')+'）'));
-        }
-        host.append(lineup);
-      }
+      const waiting=el('div',undefined,'ice-wait');
+      waiting.append(el('h2',failed?'本场对局未能开始':'正在准备战场'),el('p',failed?'请返回出战配置后重试。':'六辆坦克就位后自动开始。'));
+      waiting.setAttribute('role','status');waiting.append(action(archive?'返回战绩':'返回出战',back));host.append(waiting);
     }
-    if(loadedMatch?.id===matchId && loadedMatch.status==='completed'){
-      const repeat=action('用当前配置同条件试跑',()=>run(repeatTraining));
-      repeat.setAttribute('data-battle-start','');repeat.setAttribute('data-check-intake','');host.append(repeat);
-    }
-    host.append(action('返回出战',()=>{history.replaceState(history.state,'','/polar');void open();}));wrap.append(host);
+    wrap.append(host);
   }
   function talentView(wrap){
     const current=page(),top=el('div',undefined,'top'),pages=el('nav',undefined,'pages'),budget=el('div',undefined,'budget');
@@ -335,36 +324,5 @@ export function polarDesktop({api,state,navigate,showOffline,chooseRanked}){
     }catch{/* Retry an unavailable summary on the next lobby visit. */}
     finally{offlineRead=null;if(state.user?.id!==user && location.pathname==='/')void offline();}
   }
-  function showHistory(flag){
-    hactive=flag;$('polarHistory').hidden=!flag;$('historyMember').classList.toggle('reading-polar',flag);
-    $('modeWinRates').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===1?flag:!flag && state.historyType==='ranked')));
-  }
-  async function refreshOverview(){
-    const host=$('modeWinRates'),user=state.user?.id;if(!user||!withinDesktop()){host.replaceChildren();showHistory(false);return;}
-    const token=++historySeq;
-    try{
-      const data=await api('/api/polar/history?filter='+hfilter+'&page='+hpage);
-      if(token!==historySeq || state.user?.id!==user||location.pathname!='/history')return;
-      host.replaceChildren(...[['ranked','排位胜率'],['polar','大乱斗胜率']].map(([key,label])=>{
-        const {wins,games}=data.stats[key],b=action('',()=>{if(key==='ranked'){showHistory(false);chooseRanked();}else{hpage=1;hfilter='all';showHistory(true);void refreshOverview();}});
-        b.append(el('span',label),el('strong',games?(wins*100/games).toFixed(1)+'%':'暂无战绩'),el('small',wins+' 场独赢 / '+games+' 场已结算'));return b;
-      }));
-      showHistory(hactive);if(!hactive)return;
-      const filters=el('div',undefined,'tabs');for(const [key,name] of [['all','全部'],['active','主动'],['passive','离线参赛']]){
-        const b=action(name,()=>{hfilter=key;hpage=1;void refreshOverview();});b.setAttribute('aria-pressed',String(key===hfilter));filters.append(b);
-      }
-      const table=el('table'),head=el('tr');for(const name of ['时间','参赛身份','名次','资源分','金币','经验','系统坦克',''])head.append(el('th',name));table.append(head);
-      for(const row of data.matches){
-        const tr=el('tr');for(const v of [new Date(row.completedAt).toLocaleString('zh-CN'),row.role==='active'?'主动':'离线参赛',row.place,row.score,amount(row.coins),amount(row.xp),row.systemTanks?.join('、')||'—'])tr.append(el('td',v));
-        const td=el('td');td.append(action('回放',async()=>{await navigate('/polar');if(location.pathname!=='/polar')return;
-          history.replaceState(history.state,'','/polar?match='+encodeURIComponent(row.id));await open();
-        }));tr.append(td);table.append(tr);
-      }
-      const pager=el('nav',undefined,'actions'),prev=action('上一页',()=>{hpage--;void refreshOverview();}),next=action('下一页',()=>{hpage++;void refreshOverview();});
-      prev.disabled=hpage<=1;next.disabled=hpage>=data.pages;pager.append(prev,el('span','第 '+hpage+' 页'),next);
-      panel.replaceChildren(filters,...(data.matches.length?[table]:[el('p','暂无战绩')]),pager);
-    }catch(e){if(token===historySeq && location.pathname==='/history'){const retry=action('重试',refreshOverview);host.replaceChildren(el('span',e.message),retry);}}
-  }
-  for(const id of ['historyListTab','historyStatsTab','historyFilters'])$(id).addEventListener('click',()=>showHistory(false));
-  return {open,close,allowLeave,offline,refreshOverview,renderOffline};
+  return {open,close,allowLeave,offline,renderOffline};
 }

@@ -1,11 +1,11 @@
-import {polarDamage,acceptProjectile,volleyActive,equipPolarItem,swapPolarItem} from '../../src/polar-engine-combat.mjs';
+import {collectHealthPack,polarDamage,acceptProjectile,volleyActive,equipPolarItem,swapPolarItem} from '../../src/polar-engine-combat.mjs';
 import {createPolarMap} from '../../src/polar-engine-map.mjs';
-import {advancePolarObjective,polarStandings} from '../../src/polar-engine-rules.mjs';
+import {polarOutcome,polarStandings} from '../../src/polar-engine-rules.mjs';
 import {TALENTS,POLAR_VERSION,BASE} from '../polar-rules.mjs';
 const polarParams=Object.fromEntries(TALENTS.map(node=>[node.id,node.perRank]));
 const effect=(tank,node)=>levelOf(tank,node)*(polarParams[node]??0);
 const POLAR_ITEM_LIMIT=BASE.itemCap,POLAR_ITEM_LIFE=BASE.itemLifetime*BASE.tickRate;
-let starts,pendingHits,itemBag;
+let starts,pendingHits,itemBag,healthSeed;
 const clock=()=>gameState.physicsTickCount;
 const waitTicks=(base,reduction=0)=>Math.ceil(base*(1-Math.min(.25,reduction)) - 1e-9);
 const polarLog=(type,payload)=>!gameState.preview && polarEvents.push({tick:clock(),type,...payload});
@@ -14,24 +14,30 @@ const ticksSince=tick=>clock()-tick;
 const within=(tank,obj=roundGrid.objective)=>Math.hypot(tank.x-obj.x,tank.y-obj.y)<=obj.radius;
 const polarPickupBonus=tank=>BASE.pickupRadius*(1+bonus(tank,'tactic1'))-(TANK_RADIUS+POWERUP_HALF);
 
-function polarDrop() {
-  if(gameState.powerups.length>=POLAR_ITEM_LIMIT)return;
+const isHealth=type=>type==='smallHealth'||type==='largeHealth';
+function healthRandom(){
+  healthSeed=(Math.imul(1664525,healthSeed)+1013904223)>>>0;
+  return healthSeed/4294967296;
+}
+function polarDrop(health=false) {
+  if(gameState.powerups.filter(p=>isHealth(p.type)===health).length>=(health?BASE.healthCap:POLAR_ITEM_LIMIT))return;
   const free=roundGrid.adjacent.map((_,i)=>i).filter(i=>!starts.includes(i) && i!==roundGrid.objectiveId &&
     !gameState.tanks.some(t=>t.alive && roundGrid.tile(t)===i) && !gameState.powerups.some(p=>roundGrid.tile(p)===i));
   if(!free.length)return;
-  if(!itemBag.length){
+  if(!health && !itemBag.length){
     itemBag=[...WEAPON_TYPES];
     for(let i=itemBag.length-1;i>0;i--) {
       const j=Math.floor(arenaRandom()*(i+1));[itemBag[i],itemBag[j]]=[itemBag[j],itemBag[i]];
     }
   }
-  const cell=free[Math.floor(arenaRandom()*free.length)];
-  const type=itemBag.pop();polarLog('drop',{weapon:type,cell});
+  const cell=free[Math.floor((health?healthRandom():arenaRandom())*free.length)];
+  const type=health?(healthRandom()<BASE.smallPackChance?'smallHealth':'largeHealth'):itemBag.pop();polarLog('drop',{weapon:type,cell});
   gameState.powerups.push({...roundGrid.center(cell),r:Math.floor(cell/13),c:cell%13,
     type,pulse:0,rot:0,expiresAt:clock()+POLAR_ITEM_LIFE});
 }
 
 function polarPickUp(tank,item) {
+  if(isHealth(item.type))return false;
   const result=equipPolarItem(tank,item.type);
   if(!result)return false;
   if(result==='equipped'){
@@ -133,8 +139,7 @@ function polarFire(tank) {
       }
     }
   } else if(type==='shotgun') {
-    const group=new Set();
-    for(const degrees of [-12,-6,0,6,12])polarBullet(tank,type,tank.angle+degrees*Math.PI/180,215*1.18,215*1.18*3.5,2.6,{group});
+    for(const degrees of [-12,-6,0,6,12])polarBullet(tank,type,tank.angle+degrees*Math.PI/180,215*1.18,215*1.18*3.5,2.6);
   } else if(type==='missile')polarBullet(tank,type,tank.angle,215*.92,215*.92*8,4.5);
   else if(type==='gatling'){tank.burst=true;polarGatling(tank);}
   if(type!=='normal' && type!=='gatling'){tank.weapon=null;tank.weaponAmmo=0;}
@@ -168,9 +173,9 @@ function beginPolarTick() {
 }
 
 function snapshotPolar() {
-  return {tick:clock(),capture:[...captureTicks],honor:captureTicks.map(n=>Math.floor(n/60)),
+  return {tick:clock(),
     tanks:gameState.tanks.map(t=>[t.id,coord(t.x),coord(t.y),coord(t.angle),t.alive,coord(t.shieldTimer),
-      t.weapon,coord(t.turretAngle),t.hp,t.reserve?.type??null,t.respawnTick]),
+      t.weapon,coord(t.turretAngle),t.hp,t.reserve?.type??null,t.respawnTick,t.lives]),
     bullets:gameState.bullets.map(b=>[coord(b.x),coord(b.y),b.radius,b.type,b.ownerId]),
     powerups:gameState.powerups.map(p=>[p.x,p.y,p.type]),
     laserOwners:gameState.lasers.map(l=>l.ownerId),lasers:gameState.lasers.map(l=>l.points.map(p=>[coord(p.x),coord(p.y)]))};
@@ -188,11 +193,11 @@ export function runPolarMatch({seed,participants}) {
   tankRoster=participants.map((p,id)=>({id,name:String(id),enabled:true,preset:'balanced',fireDesire:55,dodgeWeight:75,itemPriority:55}));
   pickSpreadSpawnCells=()=>starts.map(id=>({r:Math.floor(id/13),c:id%13}));
   prepareRound(true);gameState.phase='playing';
-  captureTicks=Array(6).fill(0);polarEvents=[];pendingHits=[];itemBag=[];
+  captureTicks=Array(6).fill(0);polarEvents=[];pendingHits=[];itemBag=[];healthSeed=(seed^0x48504b32)>>>0;
   roundMemory=participants.map((p,i)=>{
     const t=gameState.tanks[i],strategy=p.strategy??arenaSpec.EXAMPLE;
     t.talents=p.talents??p.talentPage?.nodes??{};t.baseMobility=strategy.mobility??{forward:100,turn:100,reverse:100};
-    t.hasMobilityTalents=Object.entries(t.talents).some(([id,n])=>n>0 && (/^body/.test(id) || /^tactic/.test(id)));t.mobility={...t.baseMobility};t.volleyReady=0;t.escapeUsed=false;t.eliminatedTick=null;
+    t.hasMobilityTalents=Object.entries(t.talents).some(([id,n])=>n>0 && (/^body/.test(id) || /^tactic/.test(id)));t.mobility={...t.baseMobility};t.lives=BASE.lives;t.volleyReady=0;t.escapeUsed=false;t.eliminatedTick=null;
     polarLoadout(t,0);polarLog('spawn',{slot:i,cell:starts[i],hp:t.hp,shieldUntil:t.shieldUntil});
     return polarMemory(strategy,t);
   });
@@ -203,22 +208,31 @@ export function runPolarMatch({seed,participants}) {
   for(let tick=1;tick<=DEADLINE_TICK;tick++) {
     stepPhysics(FIXED_DT);
     resolvePolarHits(tick);
-    if(tick%(BASE.itemInterval*60)===0)polarDrop();
+    for(const pack of gameState.powerups.filter(p=>isHealth(p.type))){
+      const t=collectHealthPack(pack,gameState.tanks,tank=>BASE.pickupRadius*(1+bonus(tank,'tactic1')));
+      if(t){
+        gameState.powerups.splice(gameState.powerups.indexOf(pack),1);t.itemsPicked++;t.pickupTick=tick;
+        polarLog('heal',{slot:t.id,typeId:pack.type,hp:t.hp});
+      }
+    }
+    if(tick<DEADLINE_TICK && tick%(BASE.itemInterval*60)===0)polarDrop();
+    if(tick<DEADLINE_TICK && tick%(BASE.healthInterval*60)===0)polarDrop(true);
     for(const t of gameState.tanks){
       Object.assign(t.motion,{x0:t.beforeX,y0:t.beforeY,x1:t.x,y1:t.y});
       t.velocityX=(t.x-t.beforeX)*60;t.velocityY=(t.y-t.beforeY)*60;
       finishPolarMotion(t,tick);
     }
-    outcome=advancePolarObjective(tick,roundGrid.objective,captureTicks,gameState.tanks);
+    for(const t of gameState.tanks)captureTicks[t.id]=t.wasOwner && tick>ACTIVATE_TICK?captureTicks[t.id]+1:0;
+    outcome=polarOutcome(tick,gameState.tanks);
     if(tick%3===0 || outcome)frames.push(snapshotPolar());
     if(outcome)break;
   }
-  const standings=polarStandings(gameState.tanks,captureTicks);
+  const standings=polarStandings(gameState.tanks);
   const places=gameState.tanks.map(t=>standings.find(r=>r.slot===t.id).rank);
   const {virtualW:width,virtualH:height}=mazeDim,objective=roundGrid.objective;
   const walls=layout.walls.map(w=>[w.x1,w.y1,w.x2,w.y2]);
   return {mode:'polar',ruleVersion:POLAR_VERSION,seed,durationTicks:clock(),outcome,standings,places,
-    winner:places.filter(n=>n===1).length===1?places.indexOf(1):null,honor:captureTicks.map(n=>Math.floor(n/60)),
+    winner:places.filter(n=>n===1).length===1?places.indexOf(1):null,
     width,height,walls,objective,map:{width,height,objective,starts,walls},frames,events:polarEvents,
     decisions:roundMemory.map(m=>[...new Set([...m.events,...m.swaps])].sort((a,b)=>a.tick-b.tick))};
 }

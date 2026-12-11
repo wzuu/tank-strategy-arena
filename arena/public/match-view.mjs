@@ -79,7 +79,7 @@ export function recordButton(item,select){
   if(place)badge.dataset.place=String(place);
   const info=node('span',null,'record-who');
   info.append(node('strong',item.tank_name+(standing.startsWith('并列')?' · 并列':'')),node('time',time?recordTime(time):'时间未知'));
-  const type=item.kind==='practice'?'练习':'排位';
+  const type=item.kind==='polar'?'大乱斗':item.kind==='practice'?'练习':'排位';
   button.setAttribute('aria-label',[item.tank_name,standing,type,time?recordTime(time):''].join(' '));
   button.append(badge,info,node('small',type,'type-tag'));
   button.onclick=()=>select(item.id,true);
@@ -88,15 +88,23 @@ export function recordButton(item,select){
 
 export function recordReport(item,{when,result,change,play}){
   const body=node('div',null,'record-detail'),header=node('header',null,'report-hero');
-  const type=item.kind==='practice'?'练习':rankedLabel(item);
+  const type=item.kind==='polar'?'大乱斗':item.kind==='practice'?'练习':rankedLabel(item);
   const top=node('div',null,'report-stamp');
   const time=item.completed_at??item.queued_at;
   top.append(node('span',type,'record-type'),node('time',time?when(time):'时间未知'));
   header.append(top,node('strong',recordPlace(item),'report-place'),node('h2',item.tank_name+' 对 '+(item.opponent??'待定')),
-    node('p','参赛策略 · '+(item.version_name??item.strategy_id??'未记录')));
+    node('p',item.kind==='polar'?(item.ranked_role==='active'?'主动参赛':'离线参赛'):'参赛策略 · '+(item.version_name??item.strategy_id??'未记录')));
   body.append(header,node('h3','整场结算'));
   const practice=item.kind==='practice';
-  if(item.participants?.length){
+  if(item.kind==='polar'){
+    const table=node('table',null,'report-table'),head=table.createTHead().insertRow(),rows=table.createTBody();
+    for(const label of ['参赛坦克','名次','剩余命数','血量','出局时间'])head.append(node('th',label));
+    for(const p of [...item.participants].sort((a,b)=>a.place-b.place)){
+      const row=rows.insertRow();
+      for(const value of [p.name+(p.slot===item.slot?' · 我':''),placeLabel(p,item.participants),p.lives??'—',p.hp??'—',p.eliminatedTick==null?'—':clockTime(p.eliminatedTick)])row.append(node('td',value));
+    }
+    body.append(table,node('p','本场获得 '+Number(item.ranked_coins).toLocaleString('zh-CN')+' 金币、'+Number(item.xp).toLocaleString('zh-CN')+' 经验'));
+  }else if(item.participants?.length){
     const table=node('table',null,'report-table'),head=table.createTHead().insertRow();
     const modern=item.rounds?.[0]?.scoringVersion;
     for(const label of ['参赛坦克','名次',modern?'比赛分':'净分',...(practice?[]:['赛季积分','榜单排名'])])head.append(node('th',label));

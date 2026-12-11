@@ -168,20 +168,22 @@ export async function settlePolarMatch(db,job,result){
     return true;
   });
 }
-export async function getPolarMatch(db,user,id,expectedMode=null){
+export async function getPolarMatch(db,user,id,expectedMode=null,battleOnly=false){
   if(!uuid(id))throw new HttpError(404,'找不到对局。');
-  const {rows:[row]}=await db.query(`SELECT m.id,m.mode,m.status,m.seed,m.rule_version,m.replay,m.standings,m.completed_at,e.slot,e.decisions,e.coin_units,e.xp_units,
+  const {rows:[row]}=await db.query(`SELECT m.id,m.mode,m.status,m.seed,m.rule_version,m.replay,m.standings,m.completed_at,e.slot,CASE WHEN $4 THEN NULL ELSE e.decisions END AS decisions,e.coin_units,e.xp_units,
     jsonb_build_object('tankId',e.snapshot->'tankId','name',e.snapshot->'name','strategyVersion',e.snapshot->'strategyVersion',
       'talents',e.snapshot->'talents','pageId',e.snapshot->'pageId','pageVersion',e.snapshot->'pageVersion',
       'skinId',e.snapshot->'skinId','level',e.snapshot->'level') AS loadout
     FROM polar_matches m JOIN polar_entries e ON e.match_id=m.id WHERE e.user_id=$1 AND m.id=$2
-      AND ($3::text IS NULL OR m.mode=$3) AND (m.mode='polar' OR m.owner_id=$1)`,[user,id,expectedMode]);
+      AND ($3::text IS NULL OR m.mode=$3) AND (m.mode='polar' OR m.owner_id=$1)`,[user,id,expectedMode,battleOnly]);
   if(!row)throw new HttpError(404,'找不到本人的大乱斗对局。');
   const {rows:participants}=await db.query(`SELECT slot,role,snapshot->>'name' AS name,snapshot->>'skinId' AS "skinId",
     CASE WHEN role='system' THEN snapshot->>'botId' END AS "botId",
     CASE WHEN role='system' THEN snapshot->'level' END AS level
     FROM polar_entries WHERE match_id=$1 ORDER BY slot`,[id]);
-  return {...(row.replay?JSON.parse(await decompress(row.replay)):{}),...jobInfo(row),participants,slot:row.slot,standings:row.standings??[],
+  const replay=row.replay?JSON.parse(await decompress(row.replay)):{};
+  if(battleOnly)delete replay.events;
+  return {...replay,...jobInfo(row),participants,slot:row.slot,standings:row.standings??[],
     completedAt:row.completed_at,loadout:row.loadout,coinUnits:row.coin_units,xpUnits:row.xp_units,
     coins:Number(row.coin_units)/UNITS,xp:Number(row.xp_units)/UNITS,
     decisions:row.decisions?JSON.parse(await decompress(row.decisions)):[]};
@@ -195,11 +197,11 @@ export async function getPolarHistory(db,user,query=new URLSearchParams()){
       JOIN polar_tanks t ON t.id=a.garage_tank_id AND NOT t.archived JOIN polar_files f ON f.id=t.file_id AND NOT f.deleted WHERE a.user_id=$1
       AND e.snapshot->>'strategyVersion'=f.revision_id::text AND e.snapshot->'talents'=p.nodes))`;
   const {rows:[data]}=await db.query(`WITH recent AS (
-    SELECT m.id,e.role,e.place,e.score,e.coin_units,e.xp_units,m.completed_at,m.seed,e.snapshot->>'strategyVersion' AS version
+    SELECT m.id,e.role,e.place,e.score,(SELECT r FROM jsonb_array_elements(m.standings) r WHERE (r->>'slot')::int=e.slot) AS standing,e.coin_units,e.xp_units,m.completed_at,m.seed,e.snapshot->>'strategyVersion' AS version
     FROM polar_entries e JOIN polar_matches m ON m.id=e.match_id WHERE `+where+`
     ORDER BY m.completed_at DESC,m.id DESC LIMIT 200)
     SELECT (SELECT count(*)::int FROM recent) AS total,COALESCE((SELECT json_agg(a ORDER BY a."completedAt" DESC,a.id DESC) FROM (
-    SELECT id,role,place,score,coin_units::float8/120 AS coins,xp_units::float8/120 AS xp,completed_at AS "completedAt",seed,version,
+    SELECT id,role,place,score,standing->'lives' AS lives,standing->'hp' AS hp,coin_units::float8/120 AS coins,xp_units::float8/120 AS xp,completed_at AS "completedAt",seed,version,
       ARRAY(SELECT bots.snapshot->>'name' FROM polar_entries bots
         WHERE bots.match_id=recent.id AND bots.role='system' ORDER BY bots.slot) AS "systemTanks"
     FROM recent ORDER BY completed_at DESC,id DESC OFFSET $4 LIMIT $5) a),'[]') AS matches,

@@ -4,7 +4,7 @@ import {ACTIVATE_TICK, DEADLINE_TICK, eligibleForCircle, resolvePolarTarget} fro
 
 let roundGrid, roundMemory, captureTicks, polarEvents;
 const levelOf=(tank,node)=>tank.talents?.[node] ?? 0;
-const polarTarget=(tank,key)=>resolvePolarTarget(tank,gameState.tanks,key,captureTicks,roundGrid.objective,gameState.physicsTickCount);
+const polarTarget=(tank,key)=>resolvePolarTarget(tank,gameState.tanks,key,roundGrid.objective,gameState.physicsTickCount);
 const ticksUntil=tick=>Math.max(0,tick-gameState.physicsTickCount);
 
 function polarMemory(strategy,tank) {
@@ -27,8 +27,8 @@ function polarPerception(tank,enemy,memory,tick,stationary) {
   const {tile,distance,size,objectiveId,objective}=roundGrid;
   const eta=p=>Math.round(distance[tile(p)][objectiveId]*size/tankTravelSpeed(p,1)*1000);
   const occupants=gameState.tanks.filter(p=>eligibleForCircle(p) && Math.hypot(p.x-objective.x,p.y-objective.y)<=objective.radius);
-  Object.assign(signals,{hp:tank.hp,enemyHp:enemy.hp,resourceScore:Math.floor(captureTicks[tank.id]/60),
-    enemyResourceScore:Math.floor(captureTicks[enemy.id]/60),remainingMs:elapsedMs(DEADLINE_TICK-tick),
+  Object.assign(signals,{hp:tank.hp,enemyHp:enemy.hp,lives:tank.lives,enemyLives:enemy.lives,resourceScore:0,
+    enemyResourceScore:0,remainingMs:elapsedMs(DEADLINE_TICK-tick),
     reserveWeapon:tank.reserve?.type ?? 'none',reserveAmmo:tank.reserve?.ammo ?? 0,
     switchCooldownMs:elapsedMs(ticksUntil(tank.switchReady)),ammo:tank.weapon?tank.weaponAmmo:tank.normalAmmo,
     reviveMs:elapsedMs(ticksUntil(tank.respawnTick)),objectiveCountdownMs:elapsedMs(ticksUntil(ACTIVATE_TICK)),
@@ -64,6 +64,9 @@ function polarMove(tank,memory,action,enemy,perception,tick) {
       const at=tile(tank);
       goal=action.powerup?gameState.powerups.filter(p=>p.type===action.powerup)
         .sort((a,b)=>distance[at][tile(a)]-distance[at][tile(b)])[0]:nearest;
+      if(tank.hp===BASE.health && goal && isHealth(goal.type) && !action.powerup){
+        goal=gameState.powerups.filter(p=>!isHealth(p.type)).sort((a,b)=>distance[at][tile(a)]-distance[at][tile(b)])[0];
+      }
       break;
     }
     case 'flank': goal=center(context.flank);break;
@@ -121,7 +124,7 @@ function decidePolar(tank,memory,tick) {
   const moveGoal=point?{x:coord(point.x),y:coord(point.y),cell:roundGrid.tile(point),...(point.type?{item:point.type}:{})}:null;
   const observations={inputs,incoming,moveGoal,objectiveEtaMs:view(nearest).signals.objectiveEtaMs,
     objectiveState:view(nearest).signals.objectiveState,targetHp:aim.hp,
-    targetScore:Math.floor(captureTicks[aim.id]/60)};
+    targetLives:aim.lives};
   memory.control={command,action,observations,aim:aim.id,bounce:where.look.bounce,junction:where.context.junction,
     moveTarget:enemy.id,rule,reason,swapped};
   memory.previousMove=action.move;
@@ -162,7 +165,7 @@ function polarController(tank,dt) {
     const event={tick,observations:memory.control.observations,rule:rule<0?null:rule,move:action.move,aim:action.aim??'movement',shoot:action.shoot,
       fireReason,...(shotType?{shotType}:{}),moveTarget,aimTarget:aim,hp:tank.hp,weapon:tank.weapon??'normal',
       ammo:tank.weapon?tank.weaponAmmo:tank.normalAmmo,reserveWeapon:tank.reserve?.type??'none',
-      reserveAmmo:tank.reserve?.ammo??0,resourceScore:Math.floor(captureTicks[tank.id]/60),
+      reserveAmmo:tank.reserve?.ammo??0,lives:tank.lives,resourceScore:0,
       switchReason:swapped?'reserve-weapon':reason,...(memory.steering?{steering:memory.steering}:{})};
     if(swapped)memory.swaps.push(event);
     saveDecision(memory,event);

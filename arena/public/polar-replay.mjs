@@ -1,6 +1,5 @@
 import {paintBattle,paintIcePickup,paintVehicle,slotAccents} from './replay-render.mjs';
-import {skinColors,skinNames} from './skins.mjs';
-import {POLAR_SKINS,TALENTS} from './polar-rules.mjs';
+import {skinColors} from './skins.mjs';
 
 const slotColors=['#b85d3b','#7154a2','#287a64','#4185b6','#b3843c','#be6188'];
 const skinPaint=(id,slot)=>skinColors(id)??{tank:slotColors[slot],bullet:slotColors[slot]};
@@ -33,14 +32,15 @@ export function formatPolarAmount(value){
 const time=t=>Math.floor(t/3600)+':'+String(Math.floor(t/60)%60).padStart(2,'0');
 
 function itemGuide(){
-  const guide=el('aside');guide.className='ice-guide';guide.hidden=true;
+  const guide=el('section');guide.className='ice-guide';guide.hidden=true;
   guide.setAttribute('aria-label','冰原道具图鉴');
   const items=el('ul');
   for(const [type,name,description] of [
-    ['shotgun','散弹','扇形射出 5 枚弹丸，同一发对每辆车最多造成 1 格伤害。'],
-    ['laser','激光','光束瞬间命中沿线坦克，遇墙可反射一次，每辆命中的坦克扣 1 格血。'],
+    ['shotgun','散弹','扇形射出 5 枚弹丸，每枚命中扣 1 格血。'],
+    ['laser','激光','光束瞬间命中沿线坦克，遇墙可反射一次，每辆命中的坦克扣 2 格血。'],
     ['missile','导弹','发射一枚导弹，命中扣 2 格血，满血坦克中弹后剩 1 格。'],
-    ['gatling','加特林','快速连射 7 发，弹道略有散布，适合压制路口。']
+    ['gatling','加特林','快速连射 7 发，弹道略有散布，每发扣 1 格血。'],
+    ['smallHealth','小血包','恢复 1 格血。'],['largeHealth','大血包','恢复 2 格血，最多恢复至 3 格。']
   ]){
     const row=el('li'),art=el('canvas'),descriptionBox=el('div');
     art.width=art.height=64;art.setAttribute('aria-hidden','true');
@@ -50,90 +50,52 @@ function itemGuide(){
   guide.append(items,el('p','普通炮是坦克的默认武器。'));return guide;
 }
 
-export function showPolarReplay(host,match){
+export function showPolarReplay(host,match,{historyView,actions}){
   const {frames,map,participants,standings}=match;
-  if(!frames?.length || !map){host.textContent='等待服务器生成回放。';return ()=>{};}
-  const round={...map,frames,mode:'polar'};
-  const names=participants.map(p=>p.role==='system'?p.name+'（系统）':p.name),colors=participants.map((p,i)=>skinPaint(p.skinId,i));
-  const canvas=el('canvas');canvas.width=map.width;canvas.height=map.height;canvas.setAttribute('aria-label','六车冰原战场');
-  const control=el('div'),play=el('button','播放'),speed=el('select'),seek=el('input'),clock=el('output');
-  control.className='replay-controls';seek.type='range';seek.min='0';seek.max=frames.length-1;seek.value='0';
-  seek.setAttribute('aria-label','回放进度');speed.setAttribute('aria-label','播放速度');
-  for(const n of [1,2,4,8])speed.add(new Option(n+'×',n));control.append(play,seek,clock,speed);
-  const score=el('div');score.className='replay-score';const chips=participants.map((p,i)=>{
-    const chip=el('div'),label=el('b',(i+1)+' · '+names[i]),value=el('small');
-    chip.style.borderColor=slotAccents[i];chip.append(label,value);score.append(chip);return value;
+  const round={...map,frames,mode:'polar'},names=participants.map(p=>p.name),colors=participants.map((p,i)=>skinPaint(p.skinId,i));
+  const canvas=el('canvas');canvas.width=map.width;canvas.height=map.height;canvas.className='ice-map';canvas.setAttribute('aria-label','六车冰原战场');
+  const bar=el('header'),title=el('h2',historyView?'大乱斗回放':match.mode==='polar-training'?'六人试跑':'极地大乱斗');
+  const timeLabel=el('span','游戏时间'),clock=el('output'),speed=el('button','1×'),settings=el('details'),summary=el('summary','观战设置');
+  const play=el('button','暂停'),seek=el('input'),controls=el('div');
+  speed.setAttribute('aria-label','切换对战倍速');seek.type='range';seek.min=0;seek.max=frames.length-1;seek.setAttribute('aria-label','回放进度');
+  controls.append(play);if(historyView)controls.append(seek);
+  controls.className='ice-settings';settings.append(summary,controls);timeLabel.append(clock);bar.className='ice-hud';bar.append(title,timeLabel,speed,settings);
+  const stage=el('div'),sidebar=el('aside'),roster=el('div'),layout=el('div'),guide=itemGuide(),toggle=el('button','道具图鉴');
+  layout.className='ice-battle';stage.className='ice-stage';roster.className='ice-roster';sidebar.className='ice-sidebar';
+  const chips=participants.map((p,i)=>{
+    const chip=el('div'),value=el('small');chip.style.setProperty('--accent',slotAccents[i]);
+    chip.append(el('b',p.name+(i===match.slot?' · 我':'')),value);roster.append(chip);return value;
   });
-  const table=el('table'),head=el('tr');for(const h of ['名次','坦克','资源分','身份'])head.append(el('th',h));table.append(head);
-  for(const row of [...standings].sort((a,b)=>a.place-b.place)){
-    const entry=participants[row.slot],tr=el('tr');
-    for(const v of [row.place,entry.name,row.score,{active:'主动',passive:'被动',system:'系统'}[entry.role]??'试跑'])tr.append(el('td',v));
-    table.append(tr);
-  }
-  const heading=el('div',undefined);heading.className='replay-header';
-  const resultNames={capture:'资源点胜利',elimination:'最后存活',mutual:'同时淘汰',timeout:'时间截止'};
-  heading.append(el('h3',match.mode==='polar-training'?'训练试跑':'正式大乱斗'),el('small',(resultNames[match.outcome]??'已结算')+' · 种子 '+match.seed+' · '+match.ruleVersion));
-  const ledger=el('p',match.mode==='polar-training'?'本次试跑无金币和经验收益。':'本场获得 '+formatPolarAmount(match.coins)+' 金币、'+formatPolarAmount(match.xp)+' 经验。');
-  const guide=itemGuide(),toggle=el('button','道具图鉴'),viewer=el('div');
-  viewer.className='ice-viewer';canvas.className='ice-map';toggle.type='button';
-  guide.id='ice-guide-'+match.id;toggle.setAttribute('aria-controls',guide.id);toggle.setAttribute('aria-expanded','false');
-  toggle.onclick=()=>{guide.hidden=!guide.hidden;toggle.setAttribute('aria-expanded',String(!guide.hidden));};
-  heading.append(toggle);viewer.append(canvas,control,guide);
-  host.replaceChildren(heading,viewer,score,el('h3','最终名次'),table,ledger);
-  if(match.loadout){
-    const l=match.loadout,details=el('details'),fields=el('dl');
-    const skin=POLAR_SKINS.find(s=>s.id===l.skinId)?.name??skinNames[l.skinId]??'经典外观';
-    const allocations=TALENTS.filter(n=>l.talents?.[n.id]>0).map(n=>n.name+' '+l.talents[n.id]+'/'+n.max);
-    const entries=[['坦克',l.name],['策略版本',l.strategyVersion],['等级',l.level],
-      ['天赋页','第 '+l.pageId+' 页 · 版本 '+l.pageVersion],['配点',allocations.join('、')||'尚未配点'],['外观',skin]];
-    for(const [key,value] of entries)fields.append(el('dt',key),el('dd',value));
-    details.append(el('summary','本人开局配置'),fields);host.append(details);
-  }
-  const highlights=(match.events??[]).filter(e=>['countdown','activate','kill','selfDestruct','escape','switch','respawn'].includes(e.type));
-  if(highlights.length){
-    const events=el('select');events.setAttribute('aria-label','跳到关键事件');
-    events.add(new Option('跳到关键事件',''));
-    const labels={countdown:'资源点倒计时',activate:'资源点激活',kill:'击毁',selfDestruct:'跳弹自毁',escape:'断尾求生',switch:'切换道具',respawn:'复活'};
-    for(const e of highlights){
-      const subject=names[e.slot??e.killer]??'';
-      const target=e.type==='kill'?(' '+(names[e.victim]??'')):'';
-      events.add(new Option(time(e.tick)+'　'+subject+' '+labels[e.type]+target,e.tick));
+  toggle.setAttribute('aria-expanded','false');toggle.onclick=()=>{guide.hidden=!guide.hidden;toggle.setAttribute('aria-expanded',String(!guide.hidden));};
+  sidebar.append(el('h3','参赛坦克'),roster,toggle,guide);
+  const result=el('section'),mine=standings.find(r=>r.slot===match.slot);
+  result.className='ice-result';result.hidden=true;
+  const tied=standings.filter(r=>r.place===mine?.place).length>1;
+  result.append(el('small','全场结束'),el('h2',(tied?'并列第 ':'第 ')+(mine?.place??'—')+' 名'),
+    el('p',match.mode==='polar-training'?'训练试跑':formatPolarAmount(match.coins)+' 金币　'+formatPolarAmount(match.xp)+' 经验'));
+  result.append(actions);stage.append(canvas,result);layout.append(stage,sidebar);host.replaceChildren(bar,layout);
+  let index=0,anim=0,prior=0,tick=0,rate=1;
+  function draw(i){
+    index=i;const frame=frames[i];seek.value=String(i);clock.textContent=time(frame.tick);
+    paintBattle(canvas.getContext('2d'),canvas.width,canvas.height,round,frame,names,null,colors,1.35);
+    for(const [slot,,,,alive,,,,hp,,respawn,lives] of frame.tanks){
+      const standing=i===frames.length-1?standings.find(r=>r.slot===slot):null;
+      const status=lives===0?'已出局':(lives==null?'':lives+' 命 · ')+(alive?hp+'/3 血':respawn?'等待复活':'已出局');
+      const value=standing?'第 '+standing.place+' 名 · '+(standing.eliminatedTick!=null?time(standing.eliminatedTick)+' 出局':status):status;
+      if(chips[slot].textContent!==value)chips[slot].textContent=value;
     }
-    events.onchange=()=>{if(events.value==='')return;stop();const frame=frames.findIndex(f=>f.tick>=Number(events.value));draw(frame<0?frames.length-1:frame);};
-    control.append(events);
-  }
-  if(match.decisions?.length){
-    const details=el('details'),summary=el('summary','本人决策记录（'+match.decisions.length+' 条）');
-    const select=el('select'),report=el('p'),pre=el('pre'),raw=el('details');
-    select.setAttribute('aria-label','查看某刻的决策');raw.append(el('summary','决策原始字段'),pre);
-    const moves={pursue:'追击',retreat:'撤退',evade:'闪避',collect:'拾取道具',hold:'守位',capture:'占点',
-      flank:'绕侧',cover:'寻找掩体',seekBounce:'寻找反弹射线',junction:'控制路口',guard:'防守据点',contest:'争夺据点',toCell:'移动到指定格'};
-    const weaponNames={normal:'普通弹',shotgun:'散弹',laser:'激光',gatling:'加特林',missile:'导弹',none:'无'};
-    for(const [i,d] of match.decisions.entries())select.add(new Option(time(d.tick)+' · '+(moves[d.move]??d.move),i));
-    function describe(){
-      const d=match.decisions[Number(select.value)];
-      report.textContent=(d.rule==null?'默认动作':'规则 '+(d.rule+1))+' · '+(moves[d.move]??d.move)+
-        ' · 瞄准 '+(names[d.aimTarget]??'无')+' · 当前 '+(weaponNames[d.weapon]??d.weapon)+' × '+d.ammo+
-        ' · 备用 '+(weaponNames[d.reserveWeapon]??'无')+' × '+(d.reserveAmmo??0)+(d.switchReason==='reserve-weapon'?' · 已切换备用道具':'');
-      pre.textContent=JSON.stringify(d,null,2);
-    }
-    select.onchange=()=>{stop();const d=match.decisions[Number(select.value)],i=frames.findIndex(f=>f.tick>=d.tick);draw(i<0?frames.length-1:i);describe();};
-    details.ontoggle=()=>{if(details.open)describe();};
-    details.append(summary,select,report,raw);host.append(details);
-  }
-  let index=0,anim=0,prior=0,tick=0;
-  function draw(i){index=i;const f=frames[i];seek.value=String(i);clock.textContent=time(f.tick)+' / '+time(frames.at(-1).tick);
-    paintBattle(canvas.getContext('2d'),canvas.width,canvas.height,round,f,names,null,colors,1.35);
-    for(const [slot,,,,alive,,,,hp,,respawn] of f.tanks){chips[slot].textContent=(alive?hp+' 格血':respawn?'等待复活':'已淘汰')+' · '+(f.honor?.[slot]??0)+' 分';}
+    result.hidden=i!==frames.length-1;
   }
   function stop(){cancelAnimationFrame(anim);anim=0;play.textContent='播放';}
   function step(now){
-    tick+=(now-prior)*.06*Number(speed.value);prior=now;let next=index;
+    tick+=(now-prior)*.06*rate;prior=now;let next=index;
     while(next+1<frames.length && frames[next+1].tick<=tick)next++;
     if(next!==index)draw(next);
     if(next===frames.length-1)stop();else anim=requestAnimationFrame(step);
   }
-  play.onclick=()=>{if(anim){stop();return;}if(index===frames.length-1)draw(0);tick=frames[index].tick;prior=performance.now();play.textContent='暂停';anim=requestAnimationFrame(step);};
+  function start(){if(index===frames.length-1)draw(0);tick=frames[index].tick;prior=performance.now();play.textContent='暂停';anim=requestAnimationFrame(step);}
+  play.onclick=()=>anim?stop():start();
+  speed.onclick=()=>{rate=rate===8?1:rate*2;speed.textContent=rate+'×';};
   seek.oninput=()=>{draw(Number(seek.value));tick=frames[index].tick;prior=performance.now();};
-  draw(0);return stop;
+  draw(0);start();return stop;
 }

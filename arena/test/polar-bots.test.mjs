@@ -55,21 +55,26 @@ test('seeded draws use the full roster without repeat or branch quotas',()=>{
 });
 
 test('fixed six-car groups and controlled leader state exercise the published bots and their actual decision trace',async()=>{
-  // Inspect one otherwise rare 20-point boundary inside a test-only copy of
+  // Inspect one otherwise rare eight-life boundary inside a test-only copy of
   // the built engine. The production engine exposes no state mutation API.
   const src=new URL('../public/generated/polar-engine.mjs',import.meta.url);
   const source=(await readFile(src,'utf8')).replace(/from '(\.{1,2}\/[^']+)'/g,(_,path)=>
     'from '+JSON.stringify(new URL(path,src).href));
   const probe=`
-    export function leaderAt20(slot,leader){
+    export function scenario(slot,leader,reserve=false){
       const actor=gameState.tanks[slot];
       const tick=ACTIVATE_TICK+20*60+1;
       gameState.physicsTickCount=tick;
       gameState.bullets=[];gameState.bulletTrajectories=[];
-      captureTicks=Array(6).fill(0);captureTicks[leader]=20*60;
+
       for(const tank of gameState.tanks){
-        Object.assign(tank,roundGrid.center(starts[tank.id]));
+        Object.assign(tank,roundGrid.center(starts[tank.id]));tank.lives=tank.id===leader?8:4;
         polarLoadout(tank,tick-120);tank.shieldTimer=0;tank.fireTimer=0;
+      }
+      if(reserve){
+        Object.assign(actor,{weapon:'laser',reserve:{type:'shotgun',ammo:1},switchReady:0});
+        Object.assign(gameState.tanks[leader],{x:actor.x+40,y:actor.y});
+        gameState.physicsTickCount=1000;
       }
       const m=roundMemory[slot]=polarMemory(roundMemory[slot].strategy,actor);
       polarController(actor,FIXED_DT);
@@ -79,7 +84,7 @@ test('fixed six-car groups and controlled leader state exercise the published bo
   try{
     const fixture=join(dir,'scenario.mjs');
     await writeFile(fixture,source+probe);
-    const {runPolarMatch,leaderAt20}=await import(pathToFileURL(fixture));
+    const {runPolarMatch,scenario}=await import(pathToFileURL(fixture));
     for(const parity of [0,1]){
       const participants=bots.filter((b,i)=>i%2===parity),seed=451+parity;
       const r=runPolarMatch({seed,participants});
@@ -87,10 +92,10 @@ test('fixed six-car groups and controlled leader state exercise the published bo
       assert.ok(r.durationTicks>=7200 && r.durationTicks<=14400);
       const trace=id=>r.decisions[participants.findIndex(b=>b.id===id)];
       if(parity===0){
-        assert.ok(trace('polar-bot-09').some(d=>[2,3].includes(d.rule) && d.switchReason==='reserve-weapon'));
-        const d=leaderAt20(5,1);
+        assert.equal(scenario(4,1,true).switchReason,'reserve-weapon');
+        const d=scenario(5,1);
         assert.equal(d.rule,2);assert.equal(d.move,'contest');assert.equal(d.aimTarget,1);
-        assert.equal(d.observations.targetScore,20);
+        assert.equal(d.observations.targetLives,8);
       }else{
         assert.ok(trace('polar-bot-02').some(d=>d.rule===4 && d.aim==='bounce' && d.shotType==='bounce' && d.fireReason==='fired'));
         assert.ok(trace('polar-bot-08').some(d=>d.rule===4 && d.move==='retreat' && d.hp===1));

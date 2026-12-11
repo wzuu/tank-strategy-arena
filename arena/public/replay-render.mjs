@@ -348,7 +348,8 @@ function paintIceObjective(ctx,round,frame){
   const goal=round.objective;if(!goal)return;
   const remaining=Math.ceil((goal.activationTick-frame.tick)/60);
   const eligible=frame.tanks.filter(([,x,y,,alive,shield])=>alive && !shield && Math.hypot(x-goal.x,y-goal.y)<=goal.radius);
-  const label=remaining>10?'资源点预告':remaining>0?remaining+' 秒后激活':eligible.length>1?'争夺中':eligible.length?'独占中':'资源点';
+  const area=goal.tactical?'战术区':'资源点';
+  const label=remaining>10?area+'预告':remaining>0?remaining+' 秒后激活':eligible.length>1?'争夺中':eligible.length?'独占中':area;
   ctx.save();ctx.beginPath();ctx.arc(goal.x,goal.y,goal.radius,0,Math.PI*2);
   ctx.fillStyle=remaining>0?'#b4e7f055':'#69dcf07f';ctx.fill();ctx.setLineDash([6,3]);
   ctx.strokeStyle='#166480';ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);
@@ -364,5 +365,10 @@ export function paintIcePickup(ctx,x,y,type){
   polygon(ctx,[[-13,-4],[-7,-12],[2,-14],[-3,-6]],'#e5faff');
   polygon(ctx,[[2,-14],[11,-8],[14,1],[5,-4]],'#95e1f6');
   polygon(ctx,[[7,12],[-3,14],[-12,7],[-4,7]],glow);
-  paintWeaponIcon(ctx,0,0,type,17);ctx.restore();
+  if(type==='smallHealth'||type==='largeHealth'){
+    const large=type==='largeHealth',size=large?18:13;
+    ctx.fillStyle=large?'#6e2740':'#1b5c54';ctx.fillRect(-10,-9,20,18);
+    ctx.fillStyle='#fff5dd';ctx.fillRect(-size/2,-2,size,4);ctx.fillRect(-2,-size/2,4,size);
+  }else paintWeaponIcon(ctx,0,0,type,17);
+  ctx.restore();
 }

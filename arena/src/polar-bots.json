@@ -8,7 +8,7 @@
       "version": "polar-v1",
       "rules": [
         {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyResourceScore","op":"gte","value":27,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
+        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyHp","op":"lte","value":2,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
         {"when":[{"field":"objectiveState","op":"eq","value":"own"}],"do":{"move":"hold","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"objectiveActive","op":"eq","value":true}],"do":{"move":"capture","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"enemyVisible","op":"eq","value":true}],"do":{"move":"pursue","aim":"enemy","shoot":"safe"}}
@@ -25,7 +25,7 @@
       "version": "polar-v1",
       "rules": [
         {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyResourceScore","op":"gte","value":27,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
+        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyHp","op":"lte","value":2,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
         {"when":[{"field":"objectiveState","op":"eq","value":"own"}],"do":{"move":"hold","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"objectiveActive","op":"eq","value":true}],"do":{"move":"capture","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"bounceShot","op":"eq","value":true}],"do":{"move":"hold","aim":"bounce","shoot":"safe"}},
@@ -43,7 +43,7 @@
       "version": "polar-v1",
       "rules": [
         {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyResourceScore","op":"gte","value":27,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
+        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyHp","op":"lte","value":2,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
         {"when":[{"field":"objectiveState","op":"eq","value":"own"}],"do":{"move":"hold","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"objectiveActive","op":"eq","value":true}],"do":{"move":"capture","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"ammo","op":"eq","value":0}],"do":{"move":"cover","aim":"enemy","shoot":"safe"}},
@@ -61,7 +61,7 @@
       "version": "polar-v1",
       "rules": [
         {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyResourceScore","op":"gte","value":27,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
+        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyHp","op":"lte","value":2,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
         {"when":[{"field":"objectiveState","op":"eq","value":"own"}],"do":{"move":"hold","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"objectiveActive","op":"eq","value":true}],"do":{"move":"capture","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"powerupEtaMs","op":"lte","value":1600,"powerup":"shotgun"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"shotgun"}},
@@ -79,7 +79,7 @@
       "version": "polar-v1",
       "rules": [
         {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyResourceScore","op":"gte","value":27,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
+        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyHp","op":"lte","value":2,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
         {"when":[{"field":"objectiveState","op":"eq","value":"own"}],"do":{"move":"hold","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"objectiveActive","op":"eq","value":true}],"do":{"move":"capture","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"enemyVisible","op":"eq","value":true}],"do":{"move":"cover","aim":"enemy","shoot":"safe"}}
@@ -96,7 +96,7 @@
       "version": "polar-v1",
       "rules": [
         {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyResourceScore","op":"gte","value":27,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
+        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyHp","op":"lte","value":2,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
         {"when":[{"field":"objectiveState","op":"eq","value":"own"}],"do":{"move":"hold","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"objectiveActive","op":"eq","value":true}],"do":{"move":"capture","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"enemyDistancePx","op":"lte","value":170}],"do":{"move":"retreat","aim":"enemy","shoot":"safe"}},
@@ -114,7 +114,7 @@
       "version": "polar-v1",
       "rules": [
         {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyResourceScore","op":"gte","value":27,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
+        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyHp","op":"lte","value":2,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
         {"when":[{"field":"objectiveActive","op":"eq","value":false},{"field":"objectiveCountdownMs","op":"lte","value":10000}],"do":{"move":"capture","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"objectiveState","op":"eq","value":"own"}],"do":{"move":"hold","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"objectiveActive","op":"eq","value":true}],"do":{"move":"capture","aim":"enemy","shoot":"safe"}},
@@ -132,7 +132,7 @@
       "version": "polar-v1",
       "rules": [
         {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyResourceScore","op":"gte","value":27,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
+        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyHp","op":"lte","value":2,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
         {"when":[{"field":"objectiveState","op":"eq","value":"own"}],"do":{"move":"hold","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"objectiveActive","op":"eq","value":true}],"do":{"move":"capture","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":235}],"do":{"move":"retreat","aim":"enemy","shoot":"safe"}},
@@ -150,7 +150,7 @@
       "version": "polar-v1",
       "rules": [
         {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyResourceScore","op":"gte","value":27,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
+        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyHp","op":"lte","value":2,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
         {"when":[{"field":"reserveWeapon","op":"eq","value":"laser"},{"field":"enemyVisible","op":"eq","value":true},{"field":"enemyDistancePx","op":"gte","value":225}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","switchWeapon":true}},
         {"when":[{"field":"reserveWeapon","op":"eq","value":"shotgun"},{"field":"enemyDistancePx","op":"lte","value":145}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","switchWeapon":true}},
         {"when":[{"field":"objectiveState","op":"eq","value":"own"}],"do":{"move":"hold","aim":"enemy","shoot":"safe"}},
@@ -169,7 +169,7 @@
       "version": "polar-v1",
       "rules": [
         {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyResourceScore","op":"gte","value":27,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
+        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyHp","op":"lte","value":2,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
         {"when":[{"field":"reserveWeapon","op":"eq","value":"missile"},{"field":"objectiveState","op":"eq","value":"enemy"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","switchWeapon":true}},
         {"when":[{"field":"objectiveActive","op":"eq","value":false},{"field":"objectiveCountdownMs","op":"lte","value":10000}],"do":{"move":"capture","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"objectiveState","op":"eq","value":"own"}],"do":{"move":"hold","aim":"enemy","shoot":"safe"}},
@@ -187,8 +187,8 @@
       "version": "polar-v1",
       "rules": [
         {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyResourceScore","op":"gte","value":27,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
-        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyResourceScore","op":"gte","value":20,"target":"leader"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"leader"}},
+        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyHp","op":"lte","value":2,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
+        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyLives","op":"gte","value":8,"target":"leader"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"leader"}},
         {"when":[{"field":"reserveWeapon","op":"eq","value":"gatling"},{"field":"objectiveState","op":"eq","value":"enemy"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","switchWeapon":true}},
         {"when":[{"field":"objectiveState","op":"eq","value":"own"}],"do":{"move":"hold","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"objectiveActive","op":"eq","value":true}],"do":{"move":"capture","aim":"enemy","shoot":"safe"}}
@@ -205,7 +205,7 @@
       "version": "polar-v1",
       "rules": [
         {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyResourceScore","op":"gte","value":27,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
+        {"when":[{"field":"objectiveActive","op":"eq","value":true},{"field":"enemyHp","op":"lte","value":2,"target":"occupier"}],"do":{"move":"contest","aim":"enemy","shoot":"safe","aimTarget":"occupier"}},
         {"when":[{"field":"reserveWeapon","op":"eq","value":"shotgun"},{"field":"objectiveState","op":"eq","value":"contested"},{"field":"enemyDistancePx","op":"lte","value":130}],"do":{"move":"contest","aim":"enemy","shoot":"safe","switchWeapon":true}},
         {"when":[{"field":"objectiveState","op":"eq","value":"own"}],"do":{"move":"hold","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"objectiveActive","op":"eq","value":true}],"do":{"move":"capture","aim":"enemy","shoot":"safe"}},

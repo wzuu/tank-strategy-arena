@@ -4,51 +4,41 @@ import assert from 'node:assert/strict';
 import {createArenaGrid} from '../public/generated/engine.mjs';
 import {createPolarMap} from '../src/polar-engine-map.mjs';
 import {runPolarMatch} from '../src/polar-engine.mjs';
-import {advancePolarObjective,polarStandings,resolvePolarTarget,ACTIVATE_TICK,DEADLINE_TICK} from '../src/polar-engine-rules.mjs';
-import {polarDamage,acceptProjectile,volleyActive,equipPolarItem,swapPolarItem} from '../src/polar-engine-combat.mjs';
+import {polarOutcome,polarStandings,resolvePolarTarget,ACTIVATE_TICK,DEADLINE_TICK} from '../src/polar-engine-rules.mjs';
+import {collectHealthPack,polarDamage,acceptProjectile,volleyActive,equipPolarItem,swapPolarItem} from '../src/polar-engine-combat.mjs';
 
 const ring={x:0,y:0,radius:10};
-const tanks=()=>Array.from({length:6},(_,id)=>({id,x:100+id*20,y:0,hp:3,shieldTimer:0,alive:true,
+const tanks=()=>Array.from({length:6},(_,id)=>({id,x:100+id*20,y:0,lives:10,hp:3,shieldTimer:0,alive:true,
   volleyReady:0,eliminatedTick:null,talents:{}}));
-const scores=()=>Array(6).fill(0);
 const hold={version:'polar-v1',rules:[],fallback:{move:'hold',shoot:'never'}};
 
-test('only continuous exclusive whole seconds count, with the final tick included',()=>{
-  const p=tanks(),capture=scores();
-  p[0].x=0;
-  advancePolarObjective(ACTIVATE_TICK,ring,capture,p);
-  for(let i=1;i<=54;i++)advancePolarObjective(ACTIVATE_TICK+i,ring,capture,p);
-  p[0].x=100;advancePolarObjective(ACTIVATE_TICK+55,ring,capture,p);
-  p[0].x=0;
-  for(let i=56;i<110;i++)advancePolarObjective(ACTIVATE_TICK+i,ring,capture,p);
-  p[1].x=0;advancePolarObjective(ACTIVATE_TICK+110,ring,capture,p);
-  assert.equal(capture[0],0);
-  p[1].shieldTimer=1;
-  for(let i=111;i<=218;i++)advancePolarObjective(ACTIVATE_TICK+i,ring,capture,p);
-  p[0].x=100;advancePolarObjective(ACTIVATE_TICK+219,ring,capture,p);
-  p[0].x=0;
-  for(let i=220;i<232;i++)advancePolarObjective(ACTIVATE_TICK+i,ring,capture,p);
-  assert.equal(capture[0],72);
-  capture[0]=30*60-1;
-  assert.equal(advancePolarObjective(DEADLINE_TICK,ring,capture,p),'capture');
+test('ten lives include the current tank and waiting tanks stay in contention',()=>{
+  const p=tanks(),victim=p[0];
+  for(let life=10;life>0;life--){
+    victim.hp=3;victim.alive=true;
+    const tick=7200+(10-life)*400;
+    assert.equal(polarDamage(victim,p[1],'laser',false,tick),'hit');
+    assert.equal(victim.hp,1);assert.equal(polarDamage(victim,p[1],'missile',false,tick),'kill');
+    assert.equal(polarDamage(victim,p[1],'normal',false,tick),undefined);
+    assert.equal(victim.lives,life-1);assert.equal(victim.respawnTick,life>1?tick+300:null);
+  }
+  p.slice(1).forEach(t=>t.alive=false);
+  assert.equal(polarOutcome(12000,p),undefined);
+  p.slice(2).forEach(t=>t.lives=0);assert.equal(polarOutcome(12000,p),'elimination');
+  p[1].lives=0;assert.equal(polarOutcome(12000,p),'mutual');
 });
-
-test('birth at 2:00, elimination at 2:00, tied survivors and simultaneous final deaths',()=>{
-  const p=tanks(),capture=[1800,720,720,0,0,0];
-  p[0].hp=p[1].hp=1;
-  assert.equal(polarDamage(p[0],p[3],'normal',false,7140),'kill');
-  assert.equal(p[0].respawnTick,7200);
-  assert.equal(p[0].eliminatedTick,null);
-  assert.equal(polarDamage(p[1],p[3],'normal',false,7200),'kill');
-  assert.equal(p[1].respawnTick,null);
-  assert.equal(p[1].eliminatedTick,7200);
-  const ranked=tanks();
-  [8500,8100,7600].forEach((tick,i)=>Object.assign(ranked[i+3],{alive:false,eliminatedTick:tick}));
-  assert.deepEqual(polarStandings(ranked,capture).map(r=>r.place),[1,2,2,4,5,6]);
-  ranked[2].eliminatedTick=9000;ranked[2].alive=false;
-  for(const t of ranked.slice(0,2)){t.hp=1;polarDamage(t,ranked[1-t.id],'normal',false,9500);}
-  assert.equal(advancePolarObjective(9500,ring,capture,ranked),'mutual');
-  assert.deepEqual(polarStandings(ranked,capture).map(r=>r.rank),[1,1,3,4,5,6]);
+test('survivors sort by lives then health, equal final death ticks share place',()=>{
+  const p=tanks();
+  [[3,0,null],[2,3,null],[2,1,null],[0,0,7201],[0,0,7201],[0,0,7200]].forEach(([lives,hp,eliminatedTick],i)=>Object.assign(p[i],{lives,hp,eliminatedTick}));
+  assert.deepEqual(polarStandings(p).map(r=>[r.slot,r.place]),[[0,1],[1,2],[2,3],[3,4],[4,4],[5,6]]);
+  assert.equal(polarOutcome(DEADLINE_TICK,p),'timeout');
+});
+test('health packs go to nearest living damaged tank and never exceed three HP',()=>{
+  const p=tanks(),pack={x:100,y:0,type:'largeHealth'},radius=()=>60;
+  assert.equal(collectHealthPack(pack,p,radius),null);
+  Object.assign(p[0],{hp:0,alive:false});p[1].hp=p[2].hp=2;p[2].x=p[1].x;
+  assert.equal(collectHealthPack(pack,[...p].reverse(),radius),p[1]);assert.equal(p[1].hp,3);
+  p[2].hp=1;pack.type='smallHealth';assert.equal(collectHealthPack(pack,p,radius),p[2]);assert.equal(p[2].hp,2);
 });
 
 test('paired rounds hit each victim once, expire and cannot chain; lethal guard survives once per match',()=>{
@@ -101,11 +91,11 @@ test('all six spawn cells and the ice objective satisfy route distances for 40 s
 });
 
 test('slot 5, the exclusive occupant and the living score leader are distinct targets',()=>{
-  const p=tanks(),capture=scores();p[5].x=0;capture[3]=28*60;
-  assert.equal(resolvePolarTarget(p[0],p,'other5',capture,ring,7300),p[5]);
-  assert.equal(resolvePolarTarget(p[0],p,'occupier',capture,ring,7300),p[5]);
-  assert.equal(resolvePolarTarget(p[0],p,'leader',capture,ring,7300),p[3]);
-  p[5].shieldTimer=1;assert.equal(resolvePolarTarget(p[0],p,'occupier',capture,ring,7300),null);
+  const p=tanks();p[5].x=0;p.forEach(t=>t.lives=5);p[3].lives=10;
+  assert.equal(resolvePolarTarget(p[0],p,'other5',ring,7300),p[5]);
+  assert.equal(resolvePolarTarget(p[0],p,'occupier',ring,7300),p[5]);
+  assert.equal(resolvePolarTarget(p[0],p,'leader',ring,7300),p[3]);
+  p[5].shieldTimer=1;assert.equal(resolvePolarTarget(p[0],p,'occupier',ring,7300),null);
 });
 
 test('six fixed strategies reproduce public frames, winning places and private target decisions',()=>{
@@ -120,10 +110,13 @@ test('six fixed strategies reproduce public frames, winning places and private t
   assert.equal(r.durationTicks,14400);assert.equal(r.outcome,'timeout');
   assert.deepEqual(r.places,[1,1,1,1,1,1]);assert.equal(r.frames[0].powerups.length,2);
   assert.equal(r.frames[0].tanks.length,6);assert.deepEqual(r.frames[0].tanks.map(t=>t[8]),[3,3,3,3,3,3]);
-  assert.ok(r.frames.every(f=>f.powerups.length<=4 && !('decisions' in f)));
+  assert.ok(r.frames.every(f=>f.powerups.filter(p=>!p[2].endsWith('Health')).length<=4 && f.powerups.filter(p=>p[2].endsWith('Health')).length<=2 && !('decisions' in f)));
   assert.equal(r.events.filter(e=>e.type==='spawn' && e.tick===0 && e.shieldUntil===60).length,6);
   assert.equal(r.events.filter(e=>e.type==='drop' && e.tick===0).length,2);
-  assert.equal(new Set(r.events.filter(e=>e.type==='drop').map(e=>e.weapon)).size,4);
+  assert.equal(new Set(r.events.filter(e=>e.type==='drop' && !e.weapon.endsWith('Health')).map(e=>e.weapon)).size,4);
+  const packs=r.events.filter(e=>e.type==='drop' && e.weapon.endsWith('Health'));
+  assert.equal(packs[0].tick,900);assert.ok(packs.every(e=>e.tick%900===0 && e.tick<14400));
+  assert.deepEqual(r.frames[0].tanks.map(t=>t[11]),Array(6).fill(10));
   assert.ok(r.events.some(e=>e.type==='countdown' && e.tick===6600));
   assert.ok(r.decisions[0].some(d=>d.aimTarget===5 && d.rule===0));
   const [turret,cooldown]=r.decisions[1][0].observations.inputs;

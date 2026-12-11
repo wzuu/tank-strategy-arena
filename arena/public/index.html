@@ -397,11 +397,9 @@
             <button id="historyStatsTab" tabindex="-1" role="tab" aria-selected="false" aria-controls="historyStats">战绩统计</button>
           </nav>
           <div class="report-overview"><h2>战绩总览</h2><p id="historyOverview" role="status">正在读取战绩统计…</p></div>
-          <div id="modeWinRates" aria-label="分模式胜率"></div>
-          <section id="polarHistory" hidden aria-label="极地大乱斗战绩"></section>
           <div class="report-toolbar"><h2 id="historyAreaTitle">全部战绩</h2><div id="historyFilters" class="board-tabs" aria-label="记录类型">
-            <button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="ranked" aria-pressed="false">排位</button><button type="button" data-type="practice" aria-pressed="false">练习</button>
-          </div></div>
+            <button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="ranked" aria-pressed="false">排位</button><button type="button" data-type="practice" aria-pressed="false">练习</button><button type="button" data-type="polar" aria-pressed="false">大乱斗</button>
+          </div><select id="polarHistoryRole" aria-label="大乱斗参赛身份" hidden><option value="all">全部身份</option><option value="active">主动</option><option value="passive">离线参赛</option></select></div>
           <section id="historyListPanel" role="tabpanel" aria-labelledby="historyListTab"><div class="report-list-pane">
             <div id="history" class="history-list"></div>
             <p id="historyStatus" class="notice" role="status"></p>
@@ -409,7 +407,7 @@
           </section>
           <section id="historyStats" class="history-stats" role="tabpanel" aria-labelledby="historyStatsTab" hidden>
             <h2>战绩统计</h2>
-            <p class="hint">统计全部已完成的整场对战，按上海时间归入结算月份。排位包含主动和被动场次。十局练习合计一场。三人对战独得第一为胜，并列第一为平，其余为负。</p>
+            <p class="hint">统计全部已完成的整场对战，按上海时间归入结算月份。排位包含主动和被动场次。十局练习合计一场。多人对战独得第一为胜，并列第一为平，其余为负。</p>
             <p id="statsStatus" class="notice" role="status"></p>
             <button id="statsRetry" type="button" hidden>重试统计</button>
             <div id="statsData" hidden>

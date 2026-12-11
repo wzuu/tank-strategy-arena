@@ -1410,17 +1410,12 @@ body.signed-in .route-page .editor-actions button.danger-action:hover{background
 }
 #polarPage{padding:0;max-width:none}
 #polarPage>h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#modeWinRates{display:flex;gap:10px;margin:8px 0;flex-wrap:wrap}
-#modeWinRates button{display:flex;align-items:center;gap:10px;padding:6px 14px}
-#modeWinRates strong{font-size:17px}
-#historyMember.reading-polar :is(.report-toolbar,#historyListPanel,#historyStats){display:none}
-#polarHistory{min-height:0;overflow:auto}
-@media(max-width:959px){[data-task=polar],#modeWinRates,#polarHistory,body:not([data-route="/shop"]) #polarApp{display:none!important}}
+@media(max-width:959px){[data-task=polar],#historyFilters [data-type=polar],body:not([data-route="/shop"]) #polarApp{display:none!important}}
 
 body[data-polar-desktop=false] [data-task=polar]{display:none}
 @media(min-width:960px){
-  body[data-route="/shop"] #appShell>main{display:flex;flex-direction:column;min-height:0;overflow:hidden}
-  body[data-route="/shop"] #polarPage{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;overflow:hidden}
-  body[data-route="/shop"] #polarApp:not([hidden]){flex:1;min-height:0;display:flex;flex-direction:column}
+  body:is([data-route="/shop"],[data-route="/polar"]:has(#polarApp[data-match])) #appShell>main{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  body:is([data-route="/shop"],[data-route="/polar"]:has(#polarApp[data-match])) #polarPage{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;overflow:hidden}
+  body:is([data-route="/shop"],[data-route="/polar"]:has(#polarApp[data-match])) #polarApp:not([hidden]){flex:1;min-height:0;display:flex;flex-direction:column}
 }
 html[data-battle-paused] [data-battle-start]:not([data-rank-retry] *){filter:grayscale(1) brightness(.7)!important;cursor:help}

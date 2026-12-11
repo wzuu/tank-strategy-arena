@@ -63,14 +63,32 @@ export async function listPersonalHistory(db,userId,params) {
   const time=params.get('beforeTime');
   if (params.getAll('type').length>1 || ((before!==null || time!==null) &&
       (!uuid(before) || !time || !Number.isFinite(Date.parse(time))))) throw new HttpError(422,'记录游标或类型无效。');
-  const {rows}=await db.query(`
-    SELECT h.id,h.type,h.kind,h.season,h.status,h.queued_at,COALESCE(h.completed_at,h.queued_at)::text AS cursor_time,h.completed_at,
-      h.strategy_digest,h.version_name,h.rule_version,h.ranking_mode,h.round_count,h.points_before,h.points_after,h.participants,h.ranked_coins,h.ranked_role,
+  const role=params.get('role')??'all';
+  if(!['all','active','passive'].includes(role))throw new HttpError(422,'参赛身份无效。');
+  const sources=[];
+  if(type!=='polar')sources.push(`    SELECT h.id,h.type,h.kind,h.season,h.status,h.queued_at,COALESCE(h.completed_at,h.queued_at)::text AS cursor_time,h.completed_at,
+      h.strategy_digest,h.version_name,h.rule_version,h.ranking_mode,h.round_count,h.points_before,h.points_after,h.participants,h.ranked_coins,h.ranked_role,NULL::float8 AS xp,
       h.opponent_points_before,h.opponent_points_after,h.opponent_rank_before,h.opponent_rank_after,
       h.decision_review->'summary' AS rule_analysis,h.rounds,h.winner_slot,COALESCE(octet_length(h.replay),0)>0 AS has_replay,h.slot,h.tank_id,h.strategy_id,h.tank_name,h.system_opponent,h.opponent,
       h.rank_before,h.rank_after,h.rating_before,h.rating_after
-    FROM ${historySource(type)} WHERE ($2::timestamptz IS NULL OR (COALESCE(h.completed_at,h.queued_at),h.id)<($2,$3::uuid))
-    ORDER BY COALESCE(h.completed_at,h.queued_at) DESC,h.id DESC LIMIT $4`,[userId,time,before,requested===null?size:size+1]);
+    FROM ${historySource(type)}`);
+  if(type==='polar'||(type==='all' && params.get('polar')==='true'))sources.push(`
+    SELECT m.id,'polar' AS type,m.mode AS kind,NULL AS season,m.status,m.created_at AS queued_at,m.completed_at::text AS cursor_time,m.completed_at,
+      NULL AS strategy_digest,NULL AS version_name,m.rule_version,NULL AS ranking_mode,1 AS round_count,NULL AS points_before,NULL AS points_after,
+      (SELECT jsonb_agg(jsonb_build_object('slot',p.slot,'name',p.snapshot->>'name','role',p.role,
+        'place',r->'place','lives',r->'lives','hp',r->'hp','eliminatedTick',r->'eliminatedTick') ORDER BY p.slot)
+        FROM polar_entries p LEFT JOIN LATERAL jsonb_array_elements(m.standings) r ON (r->>'slot')::int=p.slot WHERE p.match_id=m.id) AS participants,
+      e.coin_units::float8/120 AS ranked_coins,e.role AS ranked_role,e.xp_units::float8/120 AS xp,NULL AS opponent_points_before,NULL AS opponent_points_after,
+      NULL AS opponent_rank_before,NULL AS opponent_rank_after,NULL::jsonb AS rule_analysis,NULL::jsonb AS rounds,NULL::smallint AS winner_slot,
+      m.replay IS NOT NULL AS has_replay,e.slot,NULL::uuid AS tank_id,NULL::uuid AS strategy_id,e.snapshot->>'name' AS tank_name,
+      NULL AS system_opponent,NULL AS opponent,NULL AS rank_before,NULL AS rank_after,NULL AS rating_before,NULL AS rating_after
+    FROM polar_entries e JOIN polar_matches m ON m.id=e.match_id WHERE e.user_id=$1 AND m.mode='polar' AND m.status='completed'
+      AND ($5::text='all' OR e.role=$5)`);
+  const args=[userId,time,before,requested===null?size:size+1];
+  if(type==='polar'||sources.length>1)args.push(role);
+  const {rows}=await db.query(`SELECT * FROM (${sources.join(' UNION ALL ')}) list
+    WHERE ($2::timestamptz IS NULL OR (COALESCE(completed_at,queued_at),id)<($2,$3::uuid))
+    ORDER BY COALESCE(completed_at,queued_at) DESC,id DESC LIMIT $4`,args);
   const matches=rows.slice(0,size).map(historyView);
   return requested===null?{matches}:{matches,hasMore:rows.length>size};
 }

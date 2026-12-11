@@ -539,6 +539,7 @@ async function refreshChallenge() {
   }
 }
 async function playMatch(item) {
+  if(item.kind==='polar')return navigate('/polar?match='+encodeURIComponent(item.id)+'&view=history');
   text('battleStatus','');
   const replay=await requestClip('/api/matches/'+item.id+'/replay');
   const type=item.kind==='practice'?'practice':'ranked';
@@ -576,7 +577,7 @@ function closeHistoryReplay(){
 async function refreshHistory(page=historyPage){
   if(!state.user || (historyBusy && page===historyPage))return false;
   const type=state.historyType,read=++historyRead,cursor=historyCursors[page];
-  const query=new URLSearchParams({type,limit:'10'});
+  const query=new URLSearchParams({type,limit:'10',polar:String(document.body.dataset.polarDesktop==='true'),role:$('polarHistoryRole').value});
   if(cursor){
     query.set('before',cursor.id);
     query.set('beforeTime',cursor.cursor_time);
@@ -606,11 +607,12 @@ async function refreshHistory(page=historyPage){
   }
 }
 function emptyHistory(type){
-  return type==='all'?'还没有对战记录。':type==='ranked'?'还没有排位记录。':'还没有练习记录。';
+  return type==='polar'?'还没有大乱斗记录。':type==='all'?'还没有对战记录。':type==='ranked'?'还没有排位记录。':'还没有练习记录。';
 }
 function historyTab(statistics){
+  $('polarHistoryRole').hidden=statistics || state.historyType!=='polar';
   selectRoomTab($(statistics?'historyStatsTab':'historyListTab'));
-  text('historyAreaTitle',statistics?'战绩统计':({all:'全部战绩',practice:'练习战绩',ranked:'排位战绩'})[state.historyType]);
+  text('historyAreaTitle',statistics?'战绩统计':({all:'全部战绩',polar:'大乱斗战绩',practice:'练习战绩',ranked:'排位战绩'})[state.historyType]);
   if(statistics){closeHistoryReplay();void stats.refresh();}
 }
 function renderNickname(user){
@@ -651,7 +653,6 @@ async function initAccount() {
   if (user) {
     if(isPolarRoute(route))void polar.open();
     if(route==='/')void polar.offline();
-    if(route==='/history')void polar.refreshOverview();
     if(route==='/setup')openSetup();
     if(route==='/account')await accountSettings.open();
     if(['/workbench','/tanks'].includes(route))refreshLibrary();
@@ -798,6 +799,7 @@ function mountRoute(path,queryChanged=false) {
   if(path===route){
     crown.route(address);
     if(queryChanged && ['/tanks','/workbench'].includes(path))refreshLibrary();
+    if(queryChanged && path==='/polar')void polar.open();
     if(path==='/'){
       if(desktopLobby()){savePosition();clearPlayer();}
       else {showChallenge();void openLiveMatch();}
@@ -872,8 +874,8 @@ function mountRoute(path,queryChanged=false) {
     showChallenge();
     void openLiveMatch();
   }
-  if(path==='/history'){historyTab(false);void polar.refreshOverview();}
   if (path==='/history' && state.user) {
+    historyTab(false);
     void stats.refresh(true);
     refreshHistory().catch(error=>text('historyStatus',error.message));
   }
@@ -1512,6 +1514,7 @@ bind('historyFilters','click',async event=>{
   const type=event.target.closest('[data-type]')?.dataset.type;
   if (!type || type===state.historyType) return;
   state.historyType=type;
+  $('polarHistoryRole').value='all';
   void stats.refresh();
   closeHistoryReplay();
   historyRead++;historyBusy=false;historyPage=0;historyCursors=[null];historyHasMore=false;historyKey='';
@@ -1524,6 +1527,10 @@ bind('historyFilters','click',async event=>{
   }finally{
     if(state.historyType===type){$('history').inert=false;$('historyDetail').inert=false;}
   }
+},'historyStatus');
+bind('polarHistoryRole','change',()=>{
+  historyRead++;historyBusy=false;historyPage=0;historyCursors=[null];historyKey='';
+  return refreshHistory(0);
 },'historyStatus');
 bind('historyPrev','click',()=>refreshHistory(historyPage-1),'historyStatus');
 bind('historyNext','click',()=>refreshHistory(historyPage+1),'historyStatus');
@@ -1568,10 +1575,7 @@ function openSetup(){
   dismissSetup().catch(error=>text('setupStatus',error.message));
 }
 $('skipSetup').onclick=()=>dismissSetup().catch(error=>text('setupInviteStatus',error.message));
-const polar=polarDesktop({api,state,navigate,showOffline:summary=>crown.offline(summary),chooseRanked:()=>{
-  historyTab(false);
-  $('historyFilters').querySelector('[data-type=ranked]').click();
-}});
+const polar=polarDesktop({api,state,navigate,showOffline:summary=>crown.offline(summary)});
 const crown=crownLobby({state,navigate,dismissSetup,login:showLogin,startRank:()=>{
   if(!loadoutReady||!challengesKnown){retryArenaRead();return;}
   if(!state.loadout?.version){navigate('/setup');return;}

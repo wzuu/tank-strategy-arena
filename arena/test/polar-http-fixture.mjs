@@ -154,38 +154,48 @@ async function inspectSystemTanks(origin,secret,result,training){
     await library.getByRole('button',{name:'排位座驾',exact:true}).click();
     assert.equal(await library.getByRole('button',{name:'极光织幕'}).getAttribute('aria-pressed'),'true');
     await page.goto(origin+'/history');
-    await page.getByRole('button',{name:/大乱斗胜率/}).click();
-    const row=page.locator('#polarHistory tr').filter({hasText:system.map(p=>p.name).join('、')});
-    // Hold the first status read at the queued phase, then load the real settled replay.
-    await page.route('**/api/polar/matches/'+matchId,r=>r.fulfill({json:{id:matchId,status:'queued',participants}}),{times:1});
-    await row.getByRole('button',{name:'回放'}).click();
-    await page.waitForURL('**/polar?match='+matchId);
+    await page.getByRole('button',{name:'大乱斗',exact:true}).click();
+    await page.locator('#history .record-choice').first().click();
+    const blended=await page.request.get(origin+'/api/history?type=all&polar=true&limit=10');
+    assert.ok(blended.ok(),await blended.text());assert.ok((await blended.json()).matches.some(r=>r.id===matchId));
+    await page.getByRole('tab',{name:'战绩统计'}).click();
+    await page.locator('#statsTotals').filter({hasText:'大乱斗'}).waitFor();
+    await page.getByRole('tab',{name:'历史战绩'}).click();
+    for(const bot of system)await page.locator('#recordReport').getByRole('cell',{name:bot.name,exact:true}).waitFor();
+    await page.getByRole('button',{name:'观看回放'}).click();
+    await page.waitForURL('**/polar?match='+matchId+'&view=history');
     const arena=page.locator('#polarApp');
-    const lineup=arena.getByRole('list',{name:'本场阵容'});
-    await lineup.waitFor();
-    const queued=await lineup.locator('li').allTextContents();
-    assert.deepEqual(queued,participants.map(p=>p.name+'（'+{active:'主动',passive:'被动',system:'系统'}[p.role]+'）'));
-    await arena.getByRole('button',{name:'刷新结果'}).click();
-    for(const bot of system){
-      await arena.locator('.replay-score b').filter({hasText:bot.name+'（系统）'}).waitFor();
-      const standing=arena.getByRole('row').filter({has:page.getByRole('cell',{name:bot.name,exact:true})});
-      await standing.getByRole('cell',{name:'系统',exact:true}).waitFor();
-    }
     for(const record of [result,training]){
       if(record===training)await page.goto(origin+'/polar?match='+training.id);
-      const guide=arena.getByRole('button',{name:'道具图鉴'}),play=arena.getByRole('button',{name:'播放',exact:true});
-      const speed=arena.getByLabel('播放速度'),seek=arena.getByLabel('回放进度');
-      await guide.click();assert.equal(await guide.getAttribute('aria-expanded'),'true');
-      const items=arena.getByRole('complementary',{name:'冰原道具图鉴'});
-      assert.deepEqual(await items.locator('strong').allTextContents(),['散弹','激光','导弹','加特林']);
-      assert.equal(await items.locator('canvas').count(),4);
-      await speed.selectOption('2');
-      await seek.evaluate(input=>{input.value='5';input.dispatchEvent(new Event('input',{bubbles:true}));});
-      await guide.click();assert.equal(await seek.inputValue(),'5');
-      await play.click();await guide.click();await page.waitForFunction(()=>Number(document.querySelector('#polarApp').shadowRoot.querySelector('.replay input').value)>5);
-      assert.equal(await speed.inputValue(),'2');await arena.getByRole('button',{name:'暂停',exact:true}).click();
-      const map=await arena.locator('.ice-map').boundingBox(),legend=await items.boundingBox();
-      assert.ok(legend.x>=map.x+map.width-1 || legend.y>=map.y+map.height-1);
+      await arena.getByLabel('切换对战倍速').click();
+      await page.waitForFunction(()=>document.querySelector('#polarApp')?.shadowRoot?.querySelector('.ice-hud output')?.textContent==='0:01');
+      assert.equal(await arena.getByText('本人开局配置').count(),0);
+      assert.equal(await arena.locator('.ice-result').isVisible(),false);
+      const box=await arena.locator('.ice-map').boundingBox();assert.ok(box.width>500 && box.height>350 && box.y+box.height<=901);
+      await arena.getByRole('button',{name:'道具图鉴'}).click();
+      assert.deepEqual(await arena.locator('.ice-guide strong').allTextContents(),['散弹','激光','导弹','加特林','小血包','大血包']);
+      await arena.locator('summary').click();
+      await arena.getByRole('button',{name:'暂停',exact:true}).click();
+      if(record===result){
+        const seek=arena.getByLabel('回放进度');await seek.evaluate(input=>{input.value=input.max;input.dispatchEvent(new Event('input'));});
+        await arena.getByText('全场结束',{exact:true}).waitFor();
+      }else assert.equal(await arena.getByLabel('回放进度').count(),0);
     }
+    const {example}=await (await page.request.get(origin+'/api/polar/rules')).json();
+    const prepare=async(path,data)=>{
+      const response=await page.request.post(origin+'/api/polar/collection/'+path,{headers:{origin},data});
+      assert.ok(response.ok(),await response.text());return response.json();
+    };
+    const strategy=await prepare('files',{name:'生存方案',source:JSON.stringify(example)});
+    await prepare('tanks',{name:'十命测试车',fileId:strategy.id});
+    await page.goto(origin+'/polar');
+    const launch=arena.getByRole('button',{name:/六人试跑/});
+    await page.route('**/api/polar/training',r=>r.fulfill({json:{id:training.id}}),{times:1});
+    await page.route('**/api/polar/matches/'+training.id+'?view=battle',r=>r.fulfill({json:{id:training.id,status:'queued'}}),{times:1});
+    await launch.click();await arena.getByRole('heading',{name:'正在准备战场'}).waitFor();
+    await arena.getByLabel('六车冰原战场').waitFor();
+    await page.waitForFunction(()=>document.querySelector('#polarApp').shadowRoot.querySelector('output')?.textContent!=='0:00');
+    await page.setViewportSize({width:1024,height:650});
+    const compact=await arena.locator('.ice-map').boundingBox();assert.ok(compact.y+compact.height<=650);
   }finally{await browser.close();}
 }

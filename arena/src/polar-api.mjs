@@ -31,7 +31,7 @@ export async function polarApi({db,user,tool,path,req,params,readBody,throttle})
     const match=/^(matches|training)\/([^/]+)$/.exec(path);
     if(match && uuid(match[2])){
       const expectedMode=match[1]==='training'?'polar-training':tool?'polar':null;
-      return getPolarMatch(db,user,match[2],expectedMode);
+      return getPolarMatch(db,user,match[2],expectedMode,!tool && params.get('view')==='battle');
     }
   }
   if(method==='POST' && path==='offline' && !tool)return readPolarOffline(db,user);

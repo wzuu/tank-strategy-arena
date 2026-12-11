@@ -9,16 +9,18 @@ spec.version.const='polar-v1';
 spec.mobility.enum=publishedSchema.else.properties.mobility.enum;
 const rule=spec.rules.items.properties;
 const options=['nearest','occupier','leader','other1','other2','other3','other4','other5'];
+const pickupTypes=[...spec.fallback.properties.powerup.enum,'smallHealth','largeHealth'];
 for(const action of [spec.fallback,rule.do]){
+  action.properties.powerup={enum:pickupTypes};
   action.properties.moveTarget={enum:options};
   action.properties.aimTarget={enum:options};
   action.properties.switchWeapon={type:'boolean'};
   action.properties.cell.maximum=116;
 }
 const conditions=rule.when.items.oneOf;
-const selectors=new Set(['enemyHp','enemyResourceScore']);
+const selectors=new Set(['enemyHp','enemyLives','enemyResourceScore']);
 const additions={
-  hp:3,enemyHp:3,reserveAmmo:64,resourceScore:30,enemyResourceScore:30,
+  hp:3,enemyHp:3,lives:10,enemyLives:10,reserveAmmo:64,resourceScore:30,enemyResourceScore:30,
   switchCooldownMs:240000,reviveMs:5000,objectiveCountdownMs:120000,
   reserveWeapon:['none','shotgun','laser','missile','gatling']
 };
@@ -32,7 +34,9 @@ for(const [field,range] of Object.entries(additions)){
 for(const {properties} of conditions){
   if(properties.target)properties.target={enum:options};
   if(properties.slot)properties.slot={type:'integer',minimum:0,maximum:5};
+  if(properties.powerup?.enum)properties.powerup={enum:pickupTypes};
   const field=properties.field.const;
+  if(['itemType','powerupType'].includes(field) && properties.value.enum)properties.value={enum:pickupTypes};
   if(['tankSlot','bulletOwner'].includes(field))properties.value.maximum=5;
   if(field==='physicsTick')properties.value.maximum=14400;
   if(field==='powerupExpiresMs')properties.value.maximum=30000;
