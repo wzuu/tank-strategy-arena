@@ -1004,6 +1004,17 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
 #fileLibrary,#tankLibrary{grid-template-columns:minmax(0,1fr)}
 .collection-panes,.collection-rail,.collection-items,.library-editor label,.editor-fields{min-width:0}
 .editor-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.tank-editor .editor-fields{align-items:start}
+.tank-editor .editor-fields :is(input,select,button.tank-name-trigger){min-width:0;width:100%;height:42px}
+.tank-editor button.tank-name-trigger{justify-content:space-between;gap:12px;padding-inline:12px;font:inherit;text-align:start}
+.tank-name-trigger span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tank-name-trigger span:last-child{flex:none;font-size:13px;text-decoration:underline;text-underline-offset:3px}
+#tankRenameDialog .rename-fields{margin-top:16px}
+#tankRenameDialog label{display:grid;gap:6px;color:#dce6e5;font-size:14px}
+#tankRenameDialog input{width:100%;min-height:42px;background:#102731;color:#f3f1e8;border-color:#6a8389}
+#tankRenameDialog .rename-hint{font-size:14px;margin:10px 0 0}
+#tankRenameDialog a{display:inline-block;margin-top:5px;color:#eed09b}
+#tankRenameDialog [role=status]:empty{display:none}
 .collection-items button:not(.btn){display:grid;justify-content:stretch;justify-items:start;text-align:left;min-height:56px}
 #fileLibrary .collection-items button{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px}
 @media(min-width:960px){

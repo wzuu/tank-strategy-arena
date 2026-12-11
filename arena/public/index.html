@@ -450,6 +450,23 @@
   <p id="promptFeedback" role="status"></p>
   <div class="action-group editor-actions"><button type="button" id="promptCancel">取消</button><button type="button" class="primary" id="promptSubmit" disabled>复制 AI 连接指令</button></div>
 </dialog>
+<dialog id="tankRenameDialog" class="action-confirm" aria-labelledby="tankRenameTitle">
+  <form>
+    <div class="confirm-body">
+      <h2 id="tankRenameTitle">修改坦克名称</h2>
+      <div class="rename-fields">
+        <label>新名称<input name="nameInput" maxlength="32" required autocomplete="off" aria-describedby="tankRenameCost"></label>
+        <p class="rename-hint" id="tankRenameCost"></p>
+        <a data-route>前往商城购买改名卡</a>
+      </div>
+      <p role="status" aria-live="polite"></p>
+    </div>
+    <div class="confirm-actions">
+      <button type="button" class="confirm-button" name="cancelButton">取消</button>
+      <button type="submit" class="confirm-button confirm-main" name="submitButton">保存新名称</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="setupCreateDialog" class="modal collection-dialog" aria-labelledby="setupCreateTitle">
   <h2 id="setupCreateTitle">新建坦克</h2>
   <form id="setupCreateForm" class="library-editor"><label>名称<input id="setupName" maxlength="32" required autocomplete="off"></label>

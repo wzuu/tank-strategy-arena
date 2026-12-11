@@ -1,5 +1,6 @@
 import {EXAMPLE,LIMITS} from './generated/strategy-spec.mjs';
 import {strategyLabel,strategyIdentity,nextStrategyName} from './strategy-label.mjs';
+import {openTankRename} from './tank-rename.mjs';
 import {skinPicker} from './skin-picker.mjs';
 import {MAX_TANKS,MAX_STRATEGIES} from './collection-limits.mjs';
 import validate from './generated/validate.mjs';
@@ -36,7 +37,10 @@ function button(label,click){
 
 export function library({state,api,reload}){
   let sequence=0,guard=null,resume=null;
-  function leave(){sequence++;guard=null;}
+  function leave(){
+    sequence++;guard=null;
+    const rename=document.getElementById('tankRenameDialog');if(rename.open)rename.close();
+  }
   function allowLeave(){return guard?guard():true;}
   async function render(path,focusId,mode){
     const desktop=document.body.dataset.polarDesktop==='true';
@@ -138,8 +142,10 @@ export function library({state,api,reload}){
       const name=node('input');
       const suggested=fileMode?nextStrategyName(files):'';
       name.required=true;name.maxLength=32;name.value=item?.name??suggested;
-      const fields=node('div');fields.className='editor-fields';fields.append(field('名称',name));form.append(fields);
-      let payload,requestName;
+      const fields=node('div');fields.className='editor-fields';
+      if(fileMode||!item)fields.append(field('名称',name));
+      form.append(fields);
+      let payload,focusControl=name,reopenRename;
       const error=node('p');error.className='editor-error';error.setAttribute('role','alert');
       if(fileMode){
         const style=select(['进攻型','防守型','均衡型'].map(x=>[x,x]),item?.style??'均衡型');
@@ -170,32 +176,42 @@ export function library({state,api,reload}){
         form.append(field('策略内容',source),fileRow);
         payload=()=>({...(!item&&name.value===suggested?{}:{name:name.value}),style:style.value,...(!item||source.value!==initial?{source:source.value}:{})});
       }else{
-        if(item){
-          const count=wallet.renameCards??0;
-          const hint=node('small','持有改名卡 '+count+' 张 · '+(item.name_chosen?'修改名称消耗 1 张':'首次命名免费'));
-          const nameBlock=node('div'),nameLabel=fields.firstChild;
-          hint.id='tankRenameHint';name.setAttribute('aria-describedby',hint.id);
-          nameLabel.replaceWith(nameBlock);nameBlock.append(nameLabel,hint);
-          if(!count){
-            const link=node('a','前往商城购买改名卡');
-            const back='/tanks?'+new URLSearchParams({...(polar?{mode:'polar'}:{}),edit:item.id});
-            link.href='/shop?'+new URLSearchParams({item:'rename-card',returnTo:back});link.dataset.route='';
-            link.onclick=event=>{
-              if(event.button===0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey){
-                resume={owner,id:item.id,polar,name:name.value,fileId:file.value,skin};dirty=false;
-              }
-            };nameBlock.append(link);
-          }
-
-        }
         const available=files.filter(f=>f.compatible && (polar || f.strategy?.version!=='polar-v1'));
         const file=select([['','未绑定'],...available.map(f=>[f.id,strategyLabel(f)])],item?.file_id);
-        fields.append(field('绑定策略',file));
         let skin=item?.skin??(item && !polar?'legacy':defaultTankSkin);
-        if(item && item.id===returned && resume?.owner===owner && resume.id===item.id && resume.polar===polar){
-          name.value=resume.name;file.value=resume.fileId;skin=resume.skin;
-          dirty=name.value!==item.name || file.value!==(item.file_id??'') || skin!==item.skin;resume=null;focus=true;
+        if(item){
+          const currentName=node('span',item.name),renameButton=button('',()=>showRename());
+          renameButton.className='tank-name-trigger';renameButton.setAttribute('aria-label','修改坦克名称');
+          renameButton.append(currentName,node('span','改名'));focusControl=renameButton;
+          fields.append(field('名称',renameButton));
+          let requestName;
+          function showRename(draft){
+            if(pending)return;
+            const back='/tanks?'+new URLSearchParams({...(polar?{mode:'polar'}:{}),edit:item.id});
+            openTankRename({tank:item,cards:wallet.renameCards??0,draft,
+              shopUrl:'/shop?'+new URLSearchParams({item:'rename-card',returnTo:back}),
+              onShop:value=>{resume={owner,id:item.id,polar,name:value,fileId:file.value,skin};dirty=false;},
+              save:async value=>{
+                pending=true;
+                try{
+                  if(requestName?.value!==value)requestName={value,id:crypto.randomUUID()};
+                  await api(url,'PATCH',{name:value,renameRequestId:requestName.id});
+                  if(seq!==sequence||state.user?.id!==owner||!form.isConnected)return;
+                  if(item.name_chosen)wallet.renameCards=Math.max(0,(wallet.renameCards??0)-1);
+                  item.name=value;item.name_chosen=true;currentName.textContent=value;
+                  const row=buttons.get(item.id);row.setAttribute('aria-label',value);row.querySelector('strong').textContent=value;
+                  if(!polar)void reload().catch(e=>{notice.textContent=e.message;});
+                }finally{pending=false;}
+              }
+            });
+          }
+          if(item.id===returned && resume?.owner===owner && resume.id===item.id && resume.polar===polar){
+            const draft=resume;resume=null;file.value=draft.fileId;skin=draft.skin;
+            dirty=file.value!==(item.file_id??'')||skin!==(item.skin??'legacy');
+            reopenRename=()=>showRename(draft.name);
+          }
         }
+        fields.append(field('绑定策略',file));
         const cards=node('div');
         skinPicker(cards,skin,key=>{skin=key;dirty=true;},state.user?.colors,wallet.ownedSkins);
         form.append(cards);
@@ -222,7 +238,7 @@ export function library({state,api,reload}){
           deploy.disabled=item.ranked;form.append(deploy);
         }
         payload=()=>({
-          name:name.value,
+          ...(!item?{name:name.value}:{}),
           ...(file.value!==(item?.file_id??'')?{fileId:file.value||null}:{}),
           ...((!polar && skin==='legacy') || (item && skin===item.skin)?{}:{skin})
         });
@@ -247,14 +263,6 @@ export function library({state,api,reload}){
         for(const b of controls.children)b.disabled=true;
         try{
           const body=method==='DELETE'?undefined:payload();
-          if(!fileMode && item && body?.name!==undefined && body.name.trim()!==item.name){
-            if(item.name_chosen){
-              if(!wallet.renameCards)throw Error('改名卡不足，请先去商城购买。');
-              if(!await confirmAction({title:'修改坦克名称？',description:'将使用 1 张改名卡，把名称改为「'+body.name.trim()+'」。',accept:'使用改名卡'}))return;
-            }
-            if(requestName?.value!==body.name)requestName={value:body.name,id:crypto.randomUUID()};
-            body.renameRequestId=requestName.id;
-          }
           if(body?.source!==undefined)checkSource(body.source,polar);
           const result=await api(url,method,body);
           if(state.user?.id!==owner||location.pathname!==path||!form.isConnected)return;
@@ -273,7 +281,7 @@ export function library({state,api,reload}){
         const meta=node('small');meta.append(node('span','最后修改时间 '+when),node('span','修改者 '+editorName));heading.append(meta);
       }
       editor.replaceChildren(heading,form);
-      if(focus)name.focus();
+      if(reopenRename)reopenRename();else if(focus)focusControl.focus();
     }
   }
   return {render,allowLeave,leave};

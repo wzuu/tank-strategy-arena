@@ -44,7 +44,7 @@ const assets = new Map([
   ['/style.css','style.css'],['/strategy-style.css','strategy-style.css'],['/app.mjs','app.mjs'],['/practice.mjs','practice.mjs'],['/trio-score.mjs','trio-score.mjs'],['/match-view.mjs','match-view.mjs'],
   ['/strategy-error.mjs','strategy-error.mjs'],['/replay-effects.mjs','replay-effects.mjs'],['/replay-render.mjs','replay-render.mjs'],
   ['/collection-limits.mjs','collection-limits.mjs'],['/live-battle.mjs','live-battle.mjs'],['/video-download.mjs','video-download.mjs'],['/replay-audio.mjs','replay-audio.mjs'],
-  ['/history-stats.mjs','history-stats.mjs'],['/confirm-action.mjs','confirm-action.mjs'],['/confirm-action.css','confirm-action.css'],
+  ['/history-stats.mjs','history-stats.mjs'],['/tank-rename.mjs','tank-rename.mjs'],['/confirm-action.mjs','confirm-action.mjs'],['/confirm-action.css','confirm-action.css'],
   ['/training-api/ranked','training-api.txt'],['/training-api/polar','polar-api.txt'],['/training-api/access','ai-access.txt'],
   ['/strategy-prompt/polar','polar-prompt.txt'],['/ai-workflow.mjs','ai-workflow.mjs'],
   ['/generated/glisse.css','generated/glisse.css'],
