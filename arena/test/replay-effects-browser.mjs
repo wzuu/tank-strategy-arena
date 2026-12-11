@@ -21,7 +21,7 @@ export async function testReplayEffectsBrowser(browser,origin) {
     };
     await seek(dodge.tick);
     const label=page.locator('#replayLabel');
-    assert.match(await label.textContent(),/极限闪避/);
+    assert.match(await label.textContent(),/闪避炮火/);
     assert.match(await page.locator('#play').textContent(),/播放/);
     const speed=page.locator('#battleSpeed:visible,#speed:visible');
     await speed.click();
@@ -30,9 +30,9 @@ export async function testReplayEffectsBrowser(browser,origin) {
     await page.locator('#play').click();
     assert.match(await page.locator('#play').textContent(),/播放/);
     await seek(kill.tick-12);
-    assert.match(await label.textContent(),/击杀慢放/);
+    assert.match(await label.textContent(),/正在攻击/);
     await page.locator('#play').click();
-    await page.waitForFunction(()=>document.querySelector('#replayLabel').textContent.endsWith('击毁'));
+    await page.waitForFunction(()=>document.querySelector('#replayLabel').textContent.includes('击毁'));
     await page.waitForFunction(()=>document.getElementById('play').textContent==='播放');
     assert.equal(await speed.textContent(),chosen);
     assert.equal(await page.locator('#seek').inputValue(),String(round.frames.length-1));

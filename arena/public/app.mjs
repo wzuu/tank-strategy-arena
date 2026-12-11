@@ -1,3 +1,4 @@
+import {matchSearch} from './match-search.mjs';
 import {enableTabKeys,selectRoomTab} from './room-tabs.mjs';
 import {battleSpeeds as speeds,liveBattle,receivePractice} from './live-battle.mjs';
 import {loadoutLabel} from './strategy-label.mjs';
@@ -9,7 +10,7 @@ import {paintBattle} from './replay-render.mjs';
 import {initVideoDownload} from './video-download.mjs';
 import {EXAMPLE} from './generated/strategy-spec.mjs';
 import {viewerOrder,trioResult,displayScore} from './trio-score.mjs';
-import {initScoreboard,clockTime,lockedVersion,recordButton,recordReport,rankedLabel,rankingChange,roundLines} from './match-view.mjs';
+import {initScoreboard,clockTime,recordButton,recordReport,rankedLabel,rankingChange,roundLines} from './match-view.mjs';
 import {copyConnectionPrompt,initAiWorkflow,openPromptTask} from './ai-workflow.mjs';
 import {polarDesktop,isPolarRoute} from './polar-ui.mjs';
 import {initHistoryStats} from './history-stats.mjs';
@@ -228,7 +229,7 @@ let submittingChallenge=false,challengesKnown=false;
 let challengeError='';
 let challengeRequest=0;
 let pendingRank=null;
-let waitingSince=0,replayFailure=null,progressError='',pendingTimer=0,readingPending=false;
+let leftRankSubmission=false,rankSearch=null,waitingSince=0,replayFailure=null,progressError='',pendingTimer=0,readingPending=false;
 let accountKnown=false,loadoutReady=false,replacingAccount=false,accountCheck=null;
 let identityReadError='',loadoutReadError='',challengeReadError='',retryingArena=false;
 let throttleUntil=0,throttleTimer=0;
@@ -307,12 +308,23 @@ function showRankWaiting(match) {
     else if(match?.status==='invalid') mode='invalid';
     else if(loading) mode=replayFailure?.id===match.id?'replay-error':'replay';
   }
+  if(desktopLobby() || (leftRankSubmission && submittingChallenge))mode='';
+  const failed=mode==='invalid' || mode==='replay-error';
+  if(!mode || failed){
+    rankSearch?.stop();rankSearch=null;$('waitSearch').replaceChildren();
+  }else if(!rankSearch){
+    rankSearch=matchSearch(waitingSince || Date.now(),()=>{
+      if(submittingChallenge)leftRankSubmission=true;
+      if(state.challenge?.id)writeStored('dismissed',state.challenge.id);
+      views.delete('/');clearPlayer();navigate('/');showChallenge();
+    });
+    $('waitSearch').replaceChildren(rankSearch.element);
+  }
   layer.hidden=!mode;
   if(!mode) return;
   layer.dataset.state=mode;
-  const long=pending && waitingSince && Date.now()-waitingSince>=10000;
-  const title={prepare:'正在准备对战',queued:'对阵已确定，等待模拟',running:'正在模拟对战',replay:'正在加载本场对战画面',
-    invalid:'本场模拟失败','replay-error':'本场对战画面加载失败'}[mode];
+  const title={prepare:'正在准备对战',queued:'正在匹配对手',running:'正在准备战场',replay:'正在准备战场',
+    invalid:'本场对战未能开始','replay-error':'本场对战画面加载失败'}[mode];
   if($('waitTitle').textContent!==title) text('waitTitle',title);
   const names=mode!=='prepare' && match?.tank_name && match?.opponent;
   $('waitTeams').hidden=!names;
@@ -327,11 +339,10 @@ function showRankWaiting(match) {
   let detail='';
   if(mode==='invalid') detail=match.failure_reason || '服务端未能完成本场模拟。';
   if(mode==='replay-error') detail=replayFailure.message;
-  if(pending && mode!=='prepare') detail=progressError ||
-    (long?(mode==='running'?'仍在模拟，可稍后从战绩观看。':'仍在等待服务端模拟，可稍后从战绩查看。'):'');
+  if(pending && mode!=='prepare')detail=progressError;
   $('waitDetail').hidden=!detail;
   if($('waitDetail').textContent!==detail) text('waitDetail',detail);
-  $('waitHistory').hidden=!(long || mode==='replay-error' || mode==='invalid');
+  $('waitHistory').hidden=!failed;
   $('waitRetryMatch').hidden=mode!=='invalid';
   $('waitRetryReplay').hidden=mode!=='replay-error';
 }
@@ -378,7 +389,6 @@ function showChallenge() {
   if (inMatch) tankName=match.tank_name ?? '正在读取本场坦克';
   else if (!accountKnown || (state.user && !loadoutReady)) tankName='正在读取出战信息…';
   else if (!state.user) tankName='尚未登录';
-  text('loadoutHeading',inMatch?'本场出战':'当前出战');
   text('arenaTank',tankName);
   // The hero panel mirrors the desktop loadout line.
   text('heroTank',tankName);
@@ -386,9 +396,6 @@ function showChallenge() {
   text('arenaVersion',digest?(inMatch?(match.version_name??'本场出战策略'):loadoutLabel(version)):inMatch?'':state.user?'在坦克管理中绑定策略后即可出战。':'登录后使用自己的坦克参加排位。');
   text('heroVersion',digest?((inMatch?match.version_name:loadoutLabel(version))??'本场出战策略'):state.user?(version?'':'还没有出战策略'):'登录后可参加排位');
   text('nextLoadout',tank && version?'再战使用 '+tank.name+' · '+loadoutLabel(version):'');
-  const strategyId=inMatch?match.strategy_id:version?.id;
-  $('arenaStrategyDetail').hidden=!strategyId;
-  text('arenaStrategyId',strategyId ?? '');
   text('arenaOpponent',inMatch && match.opponent?'本场对手　'+match.opponent:'');
   if (route==='/' && !state.clip) {
     const own=inMatch?match.tank_name:tank?.name;
@@ -489,7 +496,7 @@ function rememberChallenge(match) {
     liveFinished=false;
     replayFailure=null;
     progressError='';
-    waitingSince=0;
+    if(!submittingChallenge)waitingSince=0;
   }
   if(match?.status==='invalid' && isLivePlayer()){clearPlayer();views.delete('/');liveId=null;}
   state.challenge=match;
@@ -500,6 +507,7 @@ function rememberChallenge(match) {
     else sessionStorage.removeItem(key);
   } catch { /* The open page still tracks the challenge without storage. */ }
   if(pendingRank && match && match.id!==pendingRank.previous) {
+    if(leftRankSubmission)writeStored('dismissed',match.id);
     pendingRank=null;
     writeStored('pending-rank',null);
   }
@@ -544,8 +552,8 @@ async function playMatch(item) {
   const replay=await requestClip('/api/matches/'+item.id+'/replay');
   const type=item.kind==='practice'?'practice':'ranked';
   if (!replay || selectedRecord!==item.id || route!=='/history' || (state.historyType!=='all' && state.historyType!==type)) return;
-  if (item.kind==='practice') loadClip(replay,'练习回放','不计排位。',null,{tank:item.tank_id,version:item.strategy_id},{},item);
-  else loadClip(replay,'排位回放',systemMatchLabel(item),null,null,{},item);
+  if (item.kind==='practice') loadClip(replay,'练习对战','不计排位。',null,{tank:item.tank_id,version:item.strategy_id},{},item);
+  else loadClip(replay,'排位对战',systemMatchLabel(item),null,null,{},item);
   $('historyPlayer').closest('.room-content').scrollTop=0;
   $('backToRecords').focus({preventScroll:true});
 }
@@ -780,14 +788,18 @@ async function openLiveMatch() {
       state.clip.rounds=clip.rounds;
       $('round').replaceChildren(...clip.rounds.map((_,i)=>option(i,'第 '+(i+1)+' 局')));$('round').value=state.round;
       state.clip.provisional=false;clipMatch=match;
-      director.update(true,rankingChange(match));showChallenge();return;
+      director.update(true,match.ranked_coins!=null?'获得 '+match.ranked_coins+' 金币':'');showChallenge();return;
+    }
+    if(rankSearch){
+      await rankSearch.ready();
+      if(state.user!==user || state.challenge?.id!==match.id || desktopLobby() || route!=='/' || dismissed(match))return;
     }
     clip.provisional=partial;clip.total=match.round_count??clip.rounds.length;
     const saved=readStored('progress');
     const resume=saved?.id===match.id?saved:{};
     liveId=match.id;
     liveFinished=Boolean(resume.finished);
-    loadClip(clip,'排位回放',systemMatchLabel(match),null,null,resume,match);
+    loadClip(clip,'排位对战',systemMatchLabel(match),null,null,resume,match);
     showChallenge();
   } catch(error) {
     if (state.user===user && state.challenge?.id===match.id && route==='/') {
@@ -846,7 +858,7 @@ function mountRoute(path,queryChanged=false) {
   renderMobileControls();
   if(isMobileTankPickerOpen())closeMobileTankPicker(false);
   placeReplayLabels();
-  if(path!=='/') { $('rankWaiting').hidden=true;schedulePendingRead(); }
+  if(path!=='/') { showRankWaiting(null);schedulePendingRead(); }
   for (const entry of pages.values()) $(entry.id).hidden=entry.id!==page.id;
   if(path==='/'){
     void refreshMobileAccess();
@@ -1054,7 +1066,6 @@ function loadClip(clip,label,status='',source=null,batch=null,position={},match=
   clipLabel=label;
   clipStatus=status;
   clipMatch=match;
-  lockedVersion(match);
   text('battleStatus',status);
   practiceSource=source;
   activeBatch=batch;
@@ -1063,7 +1074,7 @@ function loadClip(clip,label,status='',source=null,batch=null,position={},match=
     arrangeHistoryPlayer();director.historyControls();
   }
   if(route==='/simulation' || isLivePlayer()){
-    director.begin(clip,clip.total??clip.rounds.length,match?.slot??0,!clip.provisional,isLivePlayer() && !clip.provisional?rankingChange(match):'');
+    director.begin(clip,clip.total??clip.rounds.length,match?.slot??0,!clip.provisional,isLivePlayer() && !clip.provisional && match?.ranked_coins!=null?'获得 '+match.ranked_coins+' 金币':'');
     $('rankWaiting').hidden=true;
   }
   $('repeatSample').hidden=route!=='/simulation';
@@ -1071,9 +1082,9 @@ function loadClip(clip,label,status='',source=null,batch=null,position={},match=
   $('replayControls').hidden=false;
   $('replaySound').hidden=false;
   $('currentBattle').hidden=false;
-  const historical=label.endsWith('回放');
+  const historical=route==='/history';
   $('modeBadge').dataset.mode=historical?'replay':'playing';
-  text('modeBadge',historical?'回放中':'练习');
+  text('modeBadge',historical?'观战中':isLivePlayer()?'排位对战':'练习');
   $('batchResults').hidden=!batch;
   $('batchRounds').replaceChildren();
   if (batch && !director.active) {
@@ -1316,12 +1327,15 @@ function showLogin() {
 async function submitChallenge() {
   if (!accountKnown) return;
   if (!state.user) return showLogin();
+  if(dismissed(state.challenge) && unfinished(state.challenge)){
+    writeStored('dismissed',null);showChallenge();schedulePendingRead(0);void openLiveMatch();return;
+  }
   if (throttled()) {showChallenge();return;}
   const loadout=selectedLoadout();
   if (!loadoutReady || !challengesKnown || !loadout || submittingChallenge || unfinished(state.challenge)) return;
   const previousRequest=pendingRank;
   challengeError='';
-  submittingChallenge=true;
+  leftRankSubmission=false;waitingSince=Date.now();submittingChallenge=true;
   challengeRequest++;
   showChallenge();
   try {

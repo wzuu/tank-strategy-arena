@@ -76,7 +76,7 @@ export async function testRankWaitBrowser(browser,origin) {
       await page.locator('#queue:visible:enabled, #mobileRankButton:visible:enabled, #mobileRankButtonFallback:visible:enabled').waitFor();
       if(viewport.width<960){assert.equal(await page.locator('#arenaPlayer').isVisible(),true);assert.equal(await page.locator('#matchDetails').isVisible(),false);}
       await page.locator('#queue:visible, #mobileRankButton:visible, #mobileRankButtonFallback:visible').click();
-      await page.getByRole('button',{name:'正在准备对战',exact:true}).waitFor();
+      await page.locator('#waitSearch .search-time').waitFor();
       await page.locator('#queue').evaluate(b=>b.click());
       assert.equal(await page.locator('#rankWaiting').isVisible(),true);
       await page.waitForFunction(()=>document.querySelector('#waitTitle').textContent==='正在准备对战');
@@ -90,7 +90,7 @@ export async function testRankWaitBrowser(browser,origin) {
     }
   }
   await scenario('quick',{width:1280,height:800},'no-preference',async({page,releaseReplay,posts,replays,keys})=>{
-    await page.getByText('正在加载本场对战画面',{exact:true}).waitFor();
+    await page.getByText('正在准备战场',{exact:true}).waitFor();
     assert.deepEqual(await page.locator('#waitTeams strong:visible').allTextContents(),names);
     assert.equal(await page.locator('#rankScore').textContent(),'');
     assert.equal(await page.locator('#arenaStanding').isVisible(),false);
@@ -117,7 +117,7 @@ export async function testRankWaitBrowser(browser,origin) {
     assert.equal(posts(),2);assert.notEqual(keys[0],keys[1]);
   });
   await scenario('progressive',{width:1280,height:800},'reduce',async({page,setStatus,releaseReplay})=>{
-    await page.getByText('对阵已确定，等待模拟',{exact:true}).waitFor();
+    await page.getByText('正在匹配对手',{exact:true}).waitFor();
     setStatus('running');
     await page.locator('#battleLedger').waitFor();
     assert.equal(await page.locator('#battleRows li').count(),5);
@@ -128,14 +128,15 @@ export async function testRankWaitBrowser(browser,origin) {
     assert.equal(await page.locator('#battleRows small').count(),1);
   });
   await scenario('slow',{width:390,height:844},'reduce',async({page,setStatus,releaseReplay,posts})=>{
-    await page.locator('#waitHistory').waitFor();
-    setStatus('running');
-    await page.getByText('正在模拟对战',{exact:true}).waitFor();
-    assert.match(await page.locator('#waitDetail').textContent(),/仍在模拟/);
-    assert.doesNotMatch(await page.locator('#rankWaiting').textContent(),/\d+%/);
-    assert.equal(await page.locator('.wait-pulse i').first().evaluate(el=>getComputedStyle(el).animationName),'none');
+    await page.locator('#waitTeams').waitFor();
+    const leave=page.locator('#rankWaiting').getByRole('button',{name:'返回首页'});
+    assert.equal(await leave.isVisible(),false);
+    await page.clock.fastForward(31000);
+    await leave.waitFor();assert.match(await page.locator('#waitSearch .search-time').textContent(),/已等待 0:3/);
+    assert.equal(await page.locator('#waitSearch .search-scope i').evaluate(el=>getComputedStyle(el).animationName),'none');
+    await leave.click();await page.waitForURL(origin+'/');
     setStatus('completed');releaseReplay();
-    await page.locator('#waitHistory').click();
+    await navigateTo(page,'/history');
     const card=await chooseRecord(page);
     await card.locator('.watch-record').click();
     await openReplaySettings(page);

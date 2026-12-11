@@ -15,9 +15,12 @@ function replayEliminations(round,events,end) {
 }
 
 export function replayEffectLabel(effect,players) {
-  if(effect.type==='dodge') return '极限闪避';
-  if(effect.type==='selfDestruct') return effect.impact?(players?.[effect.event.victim]??'坦克')+' · 跳弹自毁':'跳弹自毁慢放';
-  return effect.impact?'击毁':'击杀慢放';
+  const {event}=effect;
+  if(effect.type==='dodge')return (players?.[event.slot]??'坦克')+' 闪避炮火';
+  const attacker=players?.[event.killer]??'战场炮火',victim=players?.[event.victim]??'坦克';
+  if(!effect.impact)return effect.type==='selfDestruct'?victim+' 遭遇反弹炮弹':attacker+' 正在攻击 '+victim;
+  const seconds=Math.floor(event.tick/60),at=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+  return at+' '+(effect.type==='selfDestruct'?victim+' 被自己的炮弹击毁':attacker+' 击毁 '+victim);
 }
 
 // All times here are screen milliseconds at the player's 1× setting. Seek bars and

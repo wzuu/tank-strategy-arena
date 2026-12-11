@@ -85,8 +85,7 @@ export async function testPlayerGuide(browser,origin) {
     await page.locator('.watch-record').click();
     await openReplaySettings(page);
     assert.equal(new URL(page.url()).pathname,'/history');
-    await page.locator('#lockedStrategy').waitFor();
-    assert.equal(await page.locator('#lockedId').textContent(),version.id);
+    assert.equal(await page.locator('#lockedStrategy').count(),0);
     await page.waitForFunction(()=>document.querySelectorAll('#round option').length===10);
     await page.locator('#round').selectOption('9');
     await seekEnd();
@@ -118,7 +117,7 @@ export async function testPlayerGuide(browser,origin) {
     await navigateTo(page,'/history');
     await page.locator('#historyFilters [data-type=ranked]').click();
     await chooseRecord(page,page.locator('#history .record-choice').filter({hasText:name}).first());
-    await page.locator('#recordReport tr').filter({hasText:name}).getByText(own.pointsBefore+' → '+own.pointsAfter,{exact:true}).first().waitFor();
+    await page.locator('#recordReport tr').filter({hasText:name}).getByText(new RegExp('第 '+own.place+' 名')).first().waitFor();
     await page.locator('#recordReport').getByText('本场获得 '+settled.ranked_coins+' 金币',{exact:true}).waitFor();
     await testReplayDisplay(page);
     assert.deepEqual(errors,[]);

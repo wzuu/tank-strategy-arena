@@ -83,7 +83,7 @@ export async function testReplayDisplay(page) {
       }
     }
     await page.setViewportSize(original);await openReplaySettings(page);
-    await page.waitForFunction(()=>document.getElementById('lockedId').textContent==='locked-old');
+    assert.equal(await page.locator('#lockedId').count(),0);
     await page.locator('#round').selectOption('1');
     await seek(0);
     const unoccupied=await center();
@@ -91,10 +91,10 @@ export async function testReplayDisplay(page) {
     assert.equal(await page.locator('#team0').textContent(),players[1]);
     assert.equal(await page.locator('#points0').textContent(),'1');
     assert.match(await page.locator('#status0').textContent(),/散弹.*护盾中/);
-    assert.match(await page.locator('#status1').textContent(),/激光.*无护盾/);
+    assert.match(await page.locator('#status1').textContent(),/^激光$/);
     await seek(1);
     assert.notDeepEqual(await center(),unoccupied);
-    assert.match(await page.locator('#captureStatus').textContent(),/我的坦克 0\.7 秒.*先手坦克 2\.0 秒/);
+    assert.match(await page.locator('#captureStatus').textContent(),/资源点无人占领/);
     assert.equal(await page.locator('#clock').textContent(),'1:00.0');
     await page.locator('#round').selectOption('2');
     await seek(2);

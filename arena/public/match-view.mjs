@@ -92,8 +92,8 @@ export function recordReport(item,{when,result,change,play}){
   const top=node('div',null,'report-stamp');
   const time=item.completed_at??item.queued_at;
   top.append(node('span',type,'record-type'),node('time',time?when(time):'时间未知'));
-  header.append(top,node('strong',recordPlace(item),'report-place'),node('h2',item.tank_name+' 对 '+(item.opponent??'待定')),
-    node('p',item.kind==='polar'?(item.ranked_role==='active'?'主动参赛':'离线参赛'):'参赛策略 · '+(item.version_name??item.strategy_id??'未记录')));
+  header.append(top,node('strong',recordPlace(item),'report-place'),node('h2',item.tank_name+' 对 '+(item.opponent??'待定')));
+  if(item.kind==='polar')header.append(node('p',item.ranked_role==='active'?'主动参赛':'离线参赛'));
   body.append(header,node('h3','整场结算'));
   const practice=item.kind==='practice';
   if(item.kind==='polar'){
@@ -106,23 +106,15 @@ export function recordReport(item,{when,result,change,play}){
     body.append(table,node('p','本场获得 '+Number(item.ranked_coins).toLocaleString('zh-CN')+' 金币、'+Number(item.xp).toLocaleString('zh-CN')+' 经验'));
   }else if(item.participants?.length){
     const table=node('table',null,'report-table'),head=table.createTHead().insertRow();
-    const modern=item.rounds?.[0]?.scoringVersion;
-    for(const label of ['参赛坦克','名次',modern?'比赛分':'净分',...(practice?[]:['赛季积分','榜单排名'])])head.append(node('th',label));
+    for(const label of ['参赛坦克','名次','得分'])head.append(node('th',label));
     const rows=table.createTBody();
     for(const slot of viewerOrder(item.participants.length,item.slot)){
       const p=item.participants.find(entry=>entry.slot===slot);
       const row=rows.insertRow();
-      const recorded=p.pointsAfter!=null;
-      const standing=n=>n==null?'未上榜':String(n);
       const values=[p.name+(p.slot===item.slot?' · 我':''),placeLabel(p,item.participants),displayScore(p.score)];
-      if(!practice)values.push(recorded?p.pointsBefore+' → '+p.pointsAfter:'—',recorded?standing(p.rankBefore)+' → '+standing(p.rankAfter):'—');
       for(const value of values)row.append(node('td',value));
     }
     body.append(table);
-    if(modern && item.participants.some((p,i,a)=>a.some((other,j)=>j!==i && p.score===other.score))){
-      const wins=item.participants.map(p=>p.name+' '+item.rounds.filter(r=>r.winner===p.slot).length+' 局');
-      body.append(node('p','比赛分相同时先比独胜，再比直接交手。本场独胜：'+wins.join('、')+'。','hint'));
-    }
     if(practice)body.append(node('p','不计排位','hint'));
     else if(item.ranked_coins!=null)body.append(node('p','本场获得 '+item.ranked_coins+' 金币'));
   }else{
@@ -141,31 +133,10 @@ export function recordReport(item,{when,result,change,play}){
         (r.places.filter(p=>p===mine).length>1?'并列第 ':'第 ')+mine+' 名':r.winner==null?'平局':r.winner===item.slot?'胜':'负'));
       if(r.scores)cell.append(node('span',displayScore(r.scores[item.slot])+(r.scoringVersion?' 比赛分':' 净分')));
       cell.append(node('small',reason??'已结束'));
-      if(r.places && item.participants?.length){
-        const detail=node('details'),summary=node('summary','各方得分');
-        detail.append(summary);
-        for(const p of item.participants){
-          const slot=p.slot,honor=r.honor?' · '+r.honor[slot]+' 荣誉点':'';
-          detail.append(node('small',p.name+' · 第 '+r.places[slot]+' 名 · '+displayScore(r.scores?.[slot])+' 分'+honor));
-        }
-        cell.append(detail);
-      }
-      if(item.type==='ranked' && item.participants?.length===3){
-        const review=node('details');review.append(node('summary','我的规则复盘'));
-        const data=item.rule_analysis?.[i];
-        if(data){
-          data.hits.forEach((hits,n)=>review.append(node('small','规则 '+(n+1)+' · 命中 '+hits+' · 被挡 '+data.blocked[n])));
-          review.append(node('small','默认动作 '+data.fallbackTicks+' 次'));
-        }else review.append(node('small','此局未记录完整的规则命中数据。'));
-        if(r.evidence){
-          review.append(node('small','确认闪避 '+r.evidence.dodges.filter(d=>d.slot===item.slot).length+' 次'));
-          for(const d of r.evidence.deaths){
-            const names=item.participants.map(p=>p.name);
-            review.append(node('small',names[d.victim]+' · '+(d.victim===d.killer?'自身弹药':names[d.killer])+' · '+d.weapon+
-              (d.distancePx==null?'':' · '+d.distancePx+' 像素')+(d.reflected?' · 反弹':'')));
-          }
-        }
-        cell.append(review);
+      for(const death of roundDeaths(r)){
+        const name=slot=>item.participants?.find(p=>p.slot===slot)?.name??(slot===item.slot?item.tank_name:item.opponent);
+        const victim=name(death.victim),killer=name(death.killer);
+        if(victim)cell.append(node('small',clockTime(death.tick)+' · '+(killer && killer!==victim?killer+' 击毁 '+victim:victim+' 阵亡')));
       }
       list.append(cell);
     });
@@ -175,14 +146,6 @@ export function recordReport(item,{when,result,change,play}){
     const button=node('button','观看回放','watch-record');button.type='button';button.onclick=()=>play(item);body.append(button);
   }else if(item.status==='completed')body.append(node('p','暂无回放','hint'));
   return body;
-}
-export function lockedVersion(item) {
-
-  $('lockedStrategy').hidden=!item?.strategy_id;
-  if (!item?.strategy_id) return;
-  set('lockedDigest',item.version_name??'本场参赛策略');
-  set('lockedId',item.strategy_id);
-  set('lockedHash',item.strategy_digest??'');
 }
 export function paintObjective(ctx,round,frame) {
   const goal=round.objective;
@@ -205,6 +168,19 @@ export function paintObjective(ctx,round,frame) {
     ctx.fillStyle='#fff1bd';ctx.fillText(label,goal.x,y);
   }
   ctx.restore();
+}
+const recordedDeaths=new WeakMap();
+export function roundDeaths(round){
+  if(recordedDeaths.has(round))return recordedDeaths.get(round);
+  const deaths=[...(round.evidence?.deaths??[])];
+  for(const e of round.events??[]){
+    if((e.type==='kill'||e.type==='selfDestruct') && !deaths.some(d=>d.victim===e.victim && d.tick===e.tick))deaths.push(e);
+  }
+  deaths.sort((a,b)=>a.tick-b.tick);recordedDeaths.set(round,deaths);return deaths;
+}
+function deathStatus(round,slot,tick){
+  const death=roundDeaths(round).find(e=>e.victim===slot && e.tick<=tick);
+  return death?clockTime(death.tick)+' 阵亡':'已出局';
 }
 export function initScoreboard() {
   let previousClip=null,completedCount=-1;
@@ -229,7 +205,6 @@ export function initScoreboard() {
     $('captureStatus').hidden=true;
     $('roundEvents').hidden=true;
     $('clipEvents').replaceChildren();
-    lockedVersion(null);
   }
   function frame(clip,roundIndex,position,first=0,finished=position===clip.rounds[roundIndex].frames.length-1) {
     const round=clip.rounds[roundIndex],snapshot=round.frames[position];
@@ -255,15 +230,15 @@ export function initScoreboard() {
     }
     for (const [id,,,,alive,shield,weapon] of snapshot.tanks) {
       const equipment=weapons[weapon || 'normal'] ?? weapon;
-      set('status'+order.indexOf(id),alive?equipment+(shield>0?' · 护盾中':' · 无护盾'):'已出局');
+      set('status'+order.indexOf(id),alive?equipment+(shield>0?' · 护盾中':''):deathStatus(round,id,snapshot.tick));
     }
     const goal=round.objective,progress=snapshot.capture;
     const active=Boolean(goal && snapshot.tick>=goal.activationTick && Array.isArray(progress));
     $('captureStatus').hidden=!active;
     if (active) {
-      const secs=ticks=>(ticks/60).toFixed(1);
-      if(goal.honorTarget) set('captureStatus','荣誉点　'+order.map(slot=>clip.players[slot]+' '+snapshot.honor[slot]+'/'+goal.honorTarget).join(' · '));
-      else set('captureStatus','据点占领　'+order.map(slot=>clip.players[slot]+' '+secs(progress[slot])+' 秒').join(' · ')+' / '+secs(goal.requiredTicks)+' 秒');
+      const inside=snapshot.tanks.filter(([,x,y,,alive])=>alive && Math.hypot(x-goal.x,y-goal.y)<=goal.radius)
+        .map(([slot])=>clip.players[slot]);
+      set('captureStatus',inside.length?inside.join('、')+(inside.length===1?' 正在占点':' 正在争夺资源点'):'资源点无人占领');
     }
   }
   return {clear,frame};

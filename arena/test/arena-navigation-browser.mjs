@@ -144,7 +144,8 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await page.locator('#mobileRankNext').waitFor();
     assert.ok(['胜利','平局','落败'].includes(await page.locator('#battleVerdict').textContent()));
     assert.equal(await page.locator('#battleRows small').count(),rounds);
-    assert.match(await page.locator('#battleChange').textContent(),/我方积分 100 → .*排名 未上榜 →/);
+    assert.equal(await page.locator('#battleTotals li').count(),3);
+    assert.ok(await page.locator('#battleLeave').isVisible());
     await nav('/workbench');
     await page.goBack();
     await page.locator('#battleEnd').waitFor();

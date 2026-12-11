@@ -1,3 +1,4 @@
+import {clockTime,roundDeaths} from './match-view.mjs';
 import {roundScores,trioResult,displayScore} from './trio-score.mjs';
 import {paintWeaponIcon} from './replay-render.mjs';
 
@@ -71,7 +72,9 @@ export function liveBattle({audio,next,leave,finished}){
       }else{
         const scores=points(clip.rounds[i],clip.players.length),top=winners(scores);
         result.textContent=top.length===1?clip.players[top[0]]+(clip.rounds[i].outcome==='honor'?' 荣誉点获胜':' 获胜'):'并列第一 · '+top.map(s=>clip.players[s]).join('、');
-        const score=document.createElement('small');score.textContent=scores.map((v,s)=>clip.players[s]+' '+(v>0 && !clip.rounds[i].scoringVersion?'+':'')+displayScore(v)).join('　');li.append(score);
+        const summary=document.createElement('small'),round=clip.rounds[i];
+        const deaths=roundDeaths(round);
+        summary.textContent=deaths.length?deaths.map(e=>clockTime(e.tick)+' '+clip.players[e.victim]+' 阵亡').join('　'):'本局结束';li.append(summary);
       }
       return li;
     });
@@ -103,7 +106,16 @@ export function liveBattle({audio,next,leave,finished}){
       const label=victory?(top.length===1?'胜利':'平局'):'落败';
       $('battleEnd').dataset.outcome=label;
       $('battleVerdict').textContent=label;
-      $('battleTotals').textContent=clip.players.map((name,s)=>name+' '+displayScore(sums[s])+' 分').join('　');
+      $('battlePlayer').textContent=clip.players[viewer];
+      const places=final?.places??sums.map(value=>1+sums.filter(score=>score>value).length);
+      const ordered=clip.players.map((name,slot)=>({name,slot,place:places[slot]})).sort((a,b)=>a.place-b.place || a.slot-b.slot);
+      $('battleTotals').replaceChildren(...ordered.map(({name,slot,place})=>{
+        const row=document.createElement('li'),rank=document.createElement('b'),tank=document.createElement('strong'),score=document.createElement('small');
+        rank.textContent=(places.filter(n=>n===place).length>1?'并列第 ':'第 ')+place+' 名';
+        tank.textContent=name+(slot===viewer?' · 我':'');const lastDeath=roundDeaths(clip.rounds.at(-1)).find(e=>e.victim===slot);
+        score.textContent=displayScore(sums[slot])+' 分'+(lastDeath?' · 末局 '+clockTime(lastDeath.tick)+' 阵亡':'');
+        row.classList.toggle('own',slot===viewer);row.append(rank,tank,score);return row;
+      }));
       $('battleChange').textContent=detail || '';
       $('battleEnd').hidden=false;finished();return;
     }
@@ -136,8 +148,8 @@ export function liveBattle({audio,next,leave,finished}){
       const lines=[];
       while(eliminationIndex<eliminations.length && eliminations[eliminationIndex].tick===event.tick){
         const {type,killer,victim}=eliminations[eliminationIndex++];
-        lines.push(type==='selfDestruct'?clip.players[victim]+' 被自己的反弹炮弹击毁':
-          (clip.players[killer]??'战场炮火')+' 击毁 '+(clip.players[victim]??'坦克'));
+        lines.push(clockTime(event.tick)+' · '+(type==='selfDestruct'?clip.players[victim]+' 被自己的反弹炮弹击毁':
+          (clip.players[killer]??'战场炮火')+' 击毁 '+(clip.players[victim]??'坦克')));
       }
       call(lines.join('　·　'));holdUntil=now+1500;
       return event.ms;

@@ -182,7 +182,11 @@ export async function getPolarMatch(db,user,id,expectedMode=null,battleOnly=fals
     CASE WHEN role='system' THEN snapshot->'level' END AS level
     FROM polar_entries WHERE match_id=$1 ORDER BY slot`,[id]);
   const replay=row.replay?JSON.parse(await decompress(row.replay)):{};
-  if(battleOnly)delete replay.events;
+  if(battleOnly){
+    replay.deaths=(replay.events??[]).filter(e=>e.type==='kill' || e.type==='selfDestruct')
+      .map(({tick,killer,victim})=>({tick,killer,victim}));
+    delete replay.events;
+  }
   return {...replay,...jobInfo(row),participants,slot:row.slot,standings:row.standings??[],
     completedAt:row.completed_at,loadout:row.loadout,coinUnits:row.coin_units,xpUnits:row.xp_units,
     coins:Number(row.coin_units)/UNITS,xp:Number(row.xp_units)/UNITS,

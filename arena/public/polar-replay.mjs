@@ -69,11 +69,11 @@ function battleResult(match,actions){
   ledger.append(el('h3','最终排名'),list,actions);result.append(hero,ledger);return result;
 }
 
-export function showPolarReplay(host,match,{historyView,actions}){
+export function showPolarReplay(host,match,{historyView,actions,atResult=false}){
   const {frames,map,participants,standings}=match;
   const round={...map,frames,mode:'polar'},names=participants.map(p=>p.name),colors=participants.map((p,i)=>skinPaint(p.skinId,i));
   const canvas=el('canvas');canvas.width=map.width;canvas.height=map.height;canvas.className='ice-map';canvas.setAttribute('aria-label','六车冰原战场');
-  const bar=el('header'),title=el('h2',historyView?'大乱斗回放':match.mode==='polar-training'?'六人试跑':'极地大乱斗');
+  const bar=el('header'),title=el('h2',match.mode==='polar-training'?'大乱斗练习':'极地大乱斗');
   const timeLabel=el('span','游戏时间'),clock=el('output'),speed=el('button','1×'),settings=el('details'),summary=el('summary','观战设置');
   const play=el('button','暂停'),seek=el('input'),controls=el('div');
   speed.setAttribute('aria-label','切换对战倍速');seek.type='range';seek.min=0;seek.max=frames.length-1;seek.setAttribute('aria-label','回放进度');
@@ -86,6 +86,18 @@ export function showPolarReplay(host,match,{historyView,actions}){
     chip.append(rank,el('b',p.name+(i===match.slot?' · 我':'')),value);roster.append(chip);return {chip,value,rank};
   });
   sidebar.append(el('h3','即时排名'),roster,itemGuide());
+  const deaths=match.deaths??[],log=el('section'),lines=el('ol');
+  log.className='ice-combat-log';log.append(el('h3','战况'),lines);log.hidden=true;sidebar.append(log);
+  let logged=0;
+  function showDeaths(tick){
+    while(logged && deaths[logged-1].tick>tick){lines.firstChild.remove();logged--;}
+    while(logged<deaths.length && deaths[logged].tick<=tick){
+      const {tick:at,killer,victim}=deaths[logged++];
+      const line=el('li');line.append(el('time',time(at)),killer===victim?names[victim]+' 被自己的炮弹击毁':
+        (names[killer]??'战场炮火')+' 击毁 '+names[victim]);lines.prepend(line);
+    }
+    log.hidden=!logged;
+  }
   const result=battleResult(match,actions),outTicks=[];
   for(const row of standings)outTicks[row.slot]=row.eliminatedTick??0;
   stage.append(canvas);layout.append(stage,sidebar);host.replaceChildren(bar,layout,result);
@@ -93,6 +105,7 @@ export function showPolarReplay(host,match,{historyView,actions}){
   function draw(i){
     index=i;const frame=frames[i];seek.value=String(i);clock.textContent=time(frame.tick);
     paintBattle(canvas.getContext('2d'),canvas.width,canvas.height,round,frame,names,null,colors,1.35);
+    showDeaths(frame.tick);
     const order=[...frame.tanks].sort((a,b)=>(b[11]??0)-(a[11]??0) || b[8]-a[8] ||
       (a[11]===0 && b[11]===0?outTicks[b[0]]-outTicks[a[0]]:0) || a[0]-b[0]);
     order.forEach(([slot,,,,alive,,,,hp,,respawn,lives],position)=>{
@@ -100,7 +113,7 @@ export function showPolarReplay(host,match,{historyView,actions}){
       if(roster.children[position]!==chip)roster.insertBefore(chip,roster.children[position]);
       const number=String(position+1);
       if(rank.textContent!==number)rank.textContent=number;
-      const status=lives===0?'已出局':(lives==null?'':lives+' 命 · ')+(alive?hp+'/3 血':respawn?'等待复活':'已出局');
+      const status=lives===0?time(outTicks[slot])+' 出局':(lives==null?'':lives+' 命 · ')+(alive?hp+'/3 血':respawn?'等待复活':'已出局');
       if(value.textContent!==status)value.textContent=status;
     });
     layout.hidden=i===frames.length-1;result.hidden=!layout.hidden;
@@ -116,5 +129,6 @@ export function showPolarReplay(host,match,{historyView,actions}){
   play.onclick=()=>anim?stop():start();
   speed.onclick=()=>{rate=rate===8?1:rate*2;speed.textContent=rate+'×';};
   seek.oninput=()=>{draw(Number(seek.value));tick=frames[index].tick;prior=performance.now();};
-  draw(0);start();return stop;
+  if(atResult){draw(frames.length-1);stop();}else{draw(0);start();}
+  return stop;
 }

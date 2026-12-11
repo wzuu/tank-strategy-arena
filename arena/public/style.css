@@ -1,3 +1,4 @@
+@import url('/match-search.css');
 /* Tank Strategy Arena: monochrome game workspace on a light canvas. */
 *,*::before,*::after{box-sizing:border-box}
 :root{
@@ -902,7 +903,6 @@ dialog.commander-dialog{width:min(380px,92vw);max-height:90dvh;padding:0;backgro
 body[data-route="/simulation"] #practice:not(:has(#battleLedger:not([hidden])))>:not(#stage){display:none}
 body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayLabel){display:none}
 @media(prefers-reduced-motion:no-preference){
- .battle-end:not([hidden]){animation:battle-reveal .55s ease-out}
  .battle-call:not([hidden]){animation:battle-reveal .18s ease-out}
  @keyframes battle-reveal{from{opacity:0}to{opacity:1}}
 }
@@ -1069,7 +1069,7 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
  #arenaPlayer #round{grid-column:3;grid-row:1;width:100%}#arenaPlayer #replayMore{grid-column:4;grid-row:1}
  #arenaPlayer #replayControls:not([hidden]){display:contents}#arenaPlayer #seek{grid-column:1/-1;width:100%}
  #arenaPlayer #replaySound{grid-column:1/-1}#arenaPlayer #replayControlsBar:not([data-expanded=true]) #replaySound{display:none}
- #arenaPlayer #battleTools,#arenaPlayer #battleEnd>:not(#mobileRankNext),#arenaPage #rankAgain{display:none}
+ #arenaPlayer #battleTools,#arenaPage #rankAgain{display:none}
  #arenaPlayer #mobileRankNext{display:inline-flex;background:#17242b;color:white;padding:12px 20px;border:1px solid #c6a369;border-radius:10px}#arenaPlayer #battleEnd{background:transparent;backdrop-filter:none;align-content:center;justify-items:center}
  body[data-live-battle][data-route="/"] #arenaPage>.dashboard>.dashboard-side:has(#rankResult:not([hidden])){display:block!important}
  body[data-live-battle] #arenaPage .dashboard-side .ranking-card{display:none}
@@ -1237,7 +1237,7 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
 #practice[data-history-layout]>#matchDetails,
 #practice[data-history-layout] #stage .canvas-wrap>:not(canvas),
 #practice[data-history-layout] #batchRounds,
-#practice[data-history-layout]:not(:has(#replayControlsBar[data-expanded=true]))>:is(#lockedStrategy,#roundEvents,#batchResults){display:none}
+#practice[data-history-layout]:not(:has(#replayControlsBar[data-expanded=true]))>:is(#roundEvents,#batchResults){display:none}
 #practice[data-history-layout]>.replay-detail{flex:none;max-height:10dvh;overflow:auto;margin:0}
 #practice[data-history-layout] #batchResults{margin:0;padding:3px 10px}
 #batchResults .batch-next{position:static;transform:none;box-shadow:none;margin-inline-start:8px}
@@ -1425,3 +1425,34 @@ body[data-polar-desktop=false] [data-task=polar]{display:none}
   body:is([data-route="/shop"],[data-route="/polar"]:has(#polarApp[data-match])) #polarApp:not([hidden]){flex:1;min-height:0;display:flex;flex-direction:column}
 }
 html[data-battle-paused] [data-battle-start]:not([data-rank-retry] *){filter:grayscale(1) brightness(.7)!important;cursor:help}
+
+/* An opaque end screen replaces the field while the match controls remain available. */
+body[data-live-battle] #practice:has(#battleEnd:not([hidden])){grid-template-columns:minmax(0,1fr)}
+body[data-live-battle] #practice:has(#battleEnd:not([hidden])) #battleLedger{display:none}
+body[data-live-battle] #stage .canvas-wrap:has(#battleEnd:not([hidden])){max-width:none;aspect-ratio:auto}
+#stage .canvas-wrap:has(#battleEnd:not([hidden])) #battle{display:none}
+#stage .canvas-wrap #battleEnd:not([hidden]){position:relative;inset:auto;display:grid;width:100%;grid-template-columns:1fr 1fr;align-items:stretch;justify-items:stretch;gap:0;text-align:left;background:#102731;min-height:clamp(330px,65vh,690px);padding:0;overflow:auto;border-radius:0}
+#stage #battleEnd:before,#stage #battleVerdict:before,#stage #battleVerdict:after{display:none}
+#stage #battleEnd .rank-result-hero{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:10px;padding:clamp(20px,4vw,64px);background:linear-gradient(0deg,#0b2029 0%,#102731b8 41%,#132a3340 80%),url('/art-dawn.webp') 50% center/cover}
+.rank-result-hero span,.rank-result-hero small{color:#e6cd9f}.rank-result-hero p{margin:0;color:#f4e5c7;font-size:20px}
+#stage #battleVerdict{padding:0;letter-spacing:.04em}
+#stage #battleEnd .rank-result-ledger{display:block;align-self:center;padding:clamp(16px,3vw,48px)}
+.rank-result-ledger h2{color:#e1c597;font:600 20px Georgia,SimSun,serif}
+#battleTotals{padding:0;list-style:none}
+#battleTotals li{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:12px 8px;border-bottom:1px solid #37545b}
+#battleTotals li.own{background:#283d40;box-shadow:inset 3px 0 #d5b779}
+#battleTotals b{color:#e4c994;font-size:13px}#battleTotals small{color:#bccdce}
+.rank-result-ledger .battle-end-actions{justify-content:flex-end;margin-top:20px}
+@media(max-width:959px){
+ #arenaPlayer #battleEnd .battle-end-actions #battleAgain{display:none}
+ #stage .canvas-wrap #battleEnd:not([hidden]){grid-template-columns:1fr}
+ #arenaPlayer .canvas-wrap:has(#battleEnd:not([hidden])){height:auto}
+ #arenaPlayer #battleEnd .rank-result-hero{padding:18px 22px;background-position:center 45%}
+ #stage #battleVerdict{font-size:32px}
+ #stage .canvas-wrap:has(#rankWaiting:not([hidden])) #battle{display:none}
+}
+
+#arenaPage:has(#rankWaiting:not([hidden])) :is(.hero-panel,.rank-feedback,.dashboard-side,#rankedStageActions,.mobile-replay-heading){display:none!important}
+#arenaPage:has(#rankWaiting:not([hidden])) .dashboard{display:block}
+#rankWaiting:not([hidden]){background:radial-gradient(ellipse at 50% 40%,#26444b,#102731 75%)}
+#rankWaiting .search-contact{margin-top:4px}

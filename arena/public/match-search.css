@@ -1,0 +1,10 @@
+.match-search{display:grid;justify-items:center;gap:12px;font:14px/1.4 "Microsoft YaHei",sans-serif;color:#d0e0dd}
+.search-scope{position:relative;width:clamp(62px,12vh,112px);aspect-ratio:1;border-radius:50%;border:1px solid #859c94;background:repeating-radial-gradient(circle,transparent 0 22%,#78928b55 23% 24%,transparent 25% 29%),linear-gradient(90deg,transparent 49.6%,#79938f66 50%,transparent 50.6%),linear-gradient(transparent 49.6%,#79938f66 50%,transparent 50.6%),#16343d;box-shadow:0 0 0 4px #132a31,0 0 0 5px #796d50}
+.search-scope i{position:absolute;inset:3%;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 270deg,#6accca44 340deg,#b3e7cf 359deg,transparent 360deg);animation:search-sweep 1.6s linear infinite}
+@keyframes search-sweep{to{transform:rotate(360deg)}}
+.match-search.found .search-scope i{animation:none;background:radial-gradient(circle,#ffe1a1 0 5%,transparent 7%);box-shadow:inset 0 0 20px #d9b96944}
+.search-contact{color:#f2d59e;font:600 clamp(16px,2vw,23px)/1.2 Georgia,SimSun,serif}
+.search-time{color:#bdcfcd;font-variant-numeric:tabular-nums}
+.match-search button{border:1px solid #8e825f;background:#18353e;color:#f1dfb7;padding:7px 16px;border-radius:3px}
+.match-search [hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){.search-scope i{animation:none}}

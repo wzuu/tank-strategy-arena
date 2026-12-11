@@ -1,3 +1,4 @@
+import {matchSearch} from './match-search.mjs';
 import {TALENTS,POLAR_SKINS,polarRules,validateTalents} from './polar-rules.mjs';
 import {confirmAction} from './confirm-action.mjs';
 import {openPromptTask} from './ai-workflow.mjs';
@@ -40,11 +41,11 @@ export function polarDesktop({api,state,navigate,showOffline}){
   notice.setAttribute('role','status');root.append(stylesheet(),content,notice);
   const commonShop=()=>location.pathname==='/shop'&&['download-credit','rename-card'].includes(new URLSearchParams(location.search).get('item'));
   let goods={},account=null,tanks=[],rankedTanks=[],owner=null,seq=0,active='config',pageId=1,draft=null;
-  let busy=false,pollTimer=0,stopReplay=null,matchId=null,loadedMatch=null,offlineRead=null,waitingSince=0;
+  let busy=false,pollTimer=0,stopReplay=null,matchId=null,loadedMatch=null,offlineRead=null,waitingSince=0,search=null;
   const page=()=>account?.pages.find(p=>p.id===pageId);
   const dirty=()=>Boolean(draft && (draft.name!==page()?.name || TALENTS.some(n=>(draft.nodes[n.id]??0)!==(page()?.nodes[n.id]??0))));
-  const allowLeave=()=>!busy && (!dirty() || confirmAction({title:'放弃本页未保存的配点？',description:'离开后将恢复到最近保存的天赋页。',cancel:'继续配点',accept:'放弃修改',discard:true}));
-  function close(){seq++;clearTimeout(pollTimer);stopReplay?.();stopReplay=null;draft=null;account=null;busy=false;content.inert=false;notice.textContent='';}
+  const allowLeave=()=>(!busy || Boolean(search)) && (!dirty() || confirmAction({title:'放弃本页未保存的配点？',description:'离开后将恢复到最近保存的天赋页。',cancel:'继续配点',accept:'放弃修改',discard:true}));
+  function close(){seq++;clearTimeout(pollTimer);stopReplay?.();stopReplay=null;search=null;draft=null;account=null;busy=false;content.inert=false;notice.textContent='';}
   function activeVisit(token){return token===seq && state.user?.id===owner && isPolarRoute(location.pathname) && (withinDesktop() || commonShop());}
   function draftPage(){draft={name:page().name,nodes:{...page().nodes},version:page().version};}
   async function open(){
@@ -54,7 +55,7 @@ export function polarDesktop({api,state,navigate,showOffline}){
     if(!owner||!enabled)return;
     matchId=location.pathname==='/polar'?new URLSearchParams(location.search).get('match'):null;loadedMatch=null;
     if(matchId){
-      waitingSince=performance.now();active='replay';render();void watch(matchId);return;
+      waitingSince=Date.now();active='replay';render();void watch(matchId);return;
     }
     content.textContent='正在读取出战配置…';
     try{
@@ -76,10 +77,10 @@ export function polarDesktop({api,state,navigate,showOffline}){
     try{await job(token);}catch(e){if(activeVisit(token))notice.textContent=e.message;}
     finally{if(activeVisit(token)){busy=false;content.inert=false;}}
   }
-  function render(){
-    stopReplay?.();stopReplay=null;content.className='view view-'+active;
+  function render(atResult=false){
+    stopReplay?.();stopReplay=null;search=null;content.className='view view-'+active;
     $('polarApp').toggleAttribute('data-match',active==='replay');
-    if(active==='replay'){content.replaceChildren();replayView(content);return;}
+    if(active==='replay'){content.replaceChildren();replayView(content,atResult);return;}
     const hero=el('header',undefined,'hero'),inner=el('div',undefined,'wrap'),unit=el('div',undefined,'unit');
     unit.append(icon(null));const title=el('div');title.append(el('small','极地大乱斗'),el('h2',{config:'冰原出战',talents:'天赋',shop:'冰原商城'}[active]));
     inner.append(unit,title,accountProgress(account,true));hero.append(inner);
@@ -113,9 +114,14 @@ export function polarDesktop({api,state,navigate,showOffline}){
     const controls=el('div',undefined,'actions');
     const store=action('保存配置',()=>run(async token=>{if(await save(token))notice.textContent='出战配置已保存。';}),'secondary');
     const launch=(training)=>run(async token=>{
-      waitingSince=performance.now();notice.textContent='正在准备出战配置…';
-      if((edited() || !account.config.valid) && !await save(token))return;
-      await startMatch(token,training);
+      const saveFirst=edited() || !account.config.valid;
+      beginWaiting();
+      try{
+        if(saveFirst && !await save(token))return;
+        await startMatch(token,training);
+      }catch(error){
+        if(activeVisit(token)){active='config';render();}throw error;
+      }
     });
     const formal=action('',()=>launch(false),'save'),trial=action('',()=>launch(true));
     for(const button of [formal,trial]){
@@ -138,18 +144,20 @@ export function polarDesktop({api,state,navigate,showOffline}){
     caption.append(el('strong','冰原生存战'),el('p','6 辆坦克　/　10 条命　/　4 分钟'));scene.append(caption);
     form.append(detail);grid.append(form,scene);wrap.append(grid);
   }
+  function beginWaiting(){
+    active='replay';matchId=null;loadedMatch=null;waitingSince=Date.now();render();content.inert=false;
+  }
   function openCreated(created){
     loadedMatch=null;matchId=created.id;active='replay';
-    const url=new URL(location.href);url.searchParams.delete('view');url.searchParams.set('match',matchId);history.replaceState(history.state,'',url);render();
+    const url=new URL(location.href);url.searchParams.delete('view');url.searchParams.set('match',matchId);history.replaceState(history.state,'',url);if(!search)render();
   }
-  async function startMatch(token,training,referenceId){
-    if(active==='replay')waitingSince=performance.now();
-    notice.textContent='正在创建对局…';
-    const mode=training?'training':'matches',key=referenceId?'arena-polar-repeat-'+owner+'-'+referenceId:'arena-polar-'+owner+'-'+(training?'training':'match');
+  async function startMatch(token,training){
+    notice.textContent='';
+    const mode=training?'training':'matches',key='arena-polar-'+owner+'-'+(training?'training':'match');
     let requestId=sessionStorage.getItem(key);
     if(!requestId){requestId=crypto.randomUUID();sessionStorage.setItem(key,requestId);}
     let created;
-    try{created=await api('/api/polar/'+mode,'POST',{requestId,referenceId,desktopWidth:window.innerWidth});}
+    try{created=await api('/api/polar/'+mode,'POST',{requestId,desktopWidth:window.innerWidth});}
     catch(e){if(e.status>=400 && e.status<500 && e.status!==429)sessionStorage.removeItem(key);throw e;}
     sessionStorage.removeItem(key);if(activeVisit(token)){openCreated(created);await watch(matchId);}
   }
@@ -157,9 +165,12 @@ export function polarDesktop({api,state,navigate,showOffline}){
     clearTimeout(pollTimer);const token=seq;notice.textContent='';
     try{
       const data=await api('/api/polar/matches/'+encodeURIComponent(id)+'?view=battle');if(!activeVisit(token)||id!==matchId)return;
-      const previous=loadedMatch?.status;loadedMatch=data;
-      if(active==='replay' && previous!==data.status)render();
+      if(data.frames?.length && search && !new URLSearchParams(location.search).has('view')){
+        await search.ready();if(!activeVisit(token)||id!==matchId)return;
+      }
+      loadedMatch=data;
       if(['pending','queued','running'].includes(data.status))pollTimer=setTimeout(()=>watch(id),1500);
+      else render();
     }catch(e){
       if(activeVisit(token)&&id===matchId){
         loadedMatch={id,status:'unavailable'};render();
@@ -167,32 +178,35 @@ export function polarDesktop({api,state,navigate,showOffline}){
       }
     }
   }
-  function replayView(wrap){
-    const host=el('section',undefined,'replay'),archive=new URLSearchParams(location.search).get('view')==='history';
-    const back=()=>navigate(archive?'/history':'/polar');
+  function replayView(wrap,atResult){
+    const host=el('section',undefined,'replay'),archive=Boolean(matchId) && new URLSearchParams(location.search).get('view')==='history';
+    const back=()=>navigate('/');
     if(loadedMatch?.id===matchId && loadedMatch.frames?.length){
       const actions=el('div',undefined,'actions');
-      actions.append(action(archive?'返回战绩':'返回出战',back));
+      actions.append(action('返回首页',back));
       const training=loadedMatch.mode==='polar-training';
-      const again=action(archive?'同条件试跑':'再来一局',()=>run(token=>startMatch(token,training||archive,
-        training||archive?matchId:undefined)),'save');
+      const again=action('再来一局',()=>run(async token=>{
+        const previous=loadedMatch;
+        beginWaiting();
+        try{await startMatch(token,training);}
+        catch(error){
+          if(activeVisit(token)){
+            loadedMatch=previous;matchId=previous.id;render(true);
+            notice.replaceChildren(document.createTextNode(error.message+' '),action('出战配置',()=>navigate('/polar')));
+          }
+        }
+      }),'save');
       again.setAttribute('data-battle-start','');again.setAttribute('data-check-intake','');actions.append(again);
-      stopReplay=showPolarReplay(host,loadedMatch,{historyView:archive,actions});
+      stopReplay=showPolarReplay(host,loadedMatch,{historyView:archive,actions,atResult});
     }else{
       const status=loadedMatch?.status,failed=['failed','invalid','unavailable'].includes(status);
       const waiting=el('div',undefined,'ice-wait');
-      const label=el('h2',failed?(status==='unavailable'?'对局暂时无法读取':'本场对局未能开始'):archive?'正在载入回放':'正在准备战场');
+      const label=el('h2',failed?(status==='unavailable'?'对局暂时无法读取':'本场对局未能开始'):archive?'正在载入对局':'正在准备战场');
       label.setAttribute('aria-live','polite');waiting.append(label);
       if(!failed){
-        const counter=el('strong'),detail=el('p');
-        const update=()=>{
-          const elapsed=Math.floor((performance.now()-waitingSince)/1000);
-          counter.textContent=archive || elapsed>=6?'已等待 '+elapsed+' 秒':'预计 '+(6-elapsed)+' 秒';
-        };
-        detail.textContent=archive?'正在读取比赛画面':status==='queued'?'已入队，轮到本场后自动开打':status==='running'?'战场准备中，就绪后自动开打':'正在读取对局状态';
-        waiting.append(counter,detail);update();const timer=setInterval(update,250);stopReplay=()=>clearInterval(timer);
-      }
-      waiting.append(action(archive?'返回战绩':'返回出战',back));host.append(waiting);
+        search=matchSearch(waitingSince,back,{archive});waiting.append(search.element);stopReplay=search.stop;
+      }else waiting.append(action('返回首页',back));
+      host.append(waiting);
     }
     wrap.append(host);
   }

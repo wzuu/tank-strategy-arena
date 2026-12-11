@@ -36,7 +36,7 @@ export async function testLiveBattle(browser,origin){
     assert.equal(await page.locator('#battleResource').innerText(),'1 秒后出现');
     assert.equal(await page.locator('#battleTime').innerText(),'0:00');
     await page.locator('#battleSpeed').click();
-    const kill=page.locator('#battleCall').getByText('赤炉 被自己的反弹炮弹击毁',{exact:true});
+    const kill=page.locator('#battleCall').getByText(/0:01.*赤炉 被自己的反弹炮弹击毁/);
     await kill.waitFor();await page.waitForTimeout(700);assert.ok(await kill.isVisible());
     assert.equal(await page.locator('#battleTime').innerText(),'0:01');
     assert.equal(await page.locator('#battleResource').innerText(),'已开放');
@@ -46,7 +46,7 @@ export async function testLiveBattle(browser,origin){
     assert.ok((await log.first().innerText()).includes('霜境 获胜'));
     await page.getByText('下一局将在 2 秒后开始').waitFor();
     await page.getByText('下一局将在 1 秒后开始').waitFor();
-    await page.getByText('霜境 击毁 赤炉',{exact:true}).waitFor();
+    await page.getByText(/霜境 击毁 赤炉/).waitFor();
     await page.locator('#battleEnd').waitFor();
     assert.equal(await page.locator('#battleVerdict').innerText(),'胜利');
     assert.equal(await log.locator('small').count(),2);

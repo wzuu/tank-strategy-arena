@@ -158,7 +158,7 @@
       <div class="dashboard">
         <div class="dashboard-main">
           <section class="battle-card card" aria-label="对战地图与回放">
-            <header class="mobile-replay-heading"><h2>对战回放</h2><p id="mobileReplaySummary">暂无对战记录</p><a data-route href="/history">更多记录</a></header>
+            <header class="mobile-replay-heading"><h2>排位对战</h2><p id="mobileReplaySummary">暂无对战记录</p><a data-route href="/history">更多记录</a></header>
             <div id="arenaPlayer" class="player-host">
               <section id="practice" class="arena" aria-label="战场">
                 <div class="scoreboard" aria-label="本场比分">
@@ -187,19 +187,21 @@
                       <div id="mobileRankControlHost" data-theme="light"><button id="mobileRankButtonFallback" data-battle-start type="button" class="mobile-rank-fallback">开始排位</button></div>
                     </div>
                     <strong id="battleCall" class="battle-call" role="status" hidden></strong>
-                    <div id="battleEnd" class="battle-end" role="status" hidden><span>全场结束</span><strong id="battleVerdict"></strong><p id="battleTotals"></p><small id="battleChange"></small><button type="button" id="mobileRankNext" data-battle-start data-check-intake>开始新排位</button>
-                      <div class="battle-end-actions">
-                        <button type="button" id="battleLeave">返回大厅</button>
-                        <button type="button" id="battleAgain" data-battle-start data-check-intake>再来一局</button>
+                    <section id="battleEnd" class="battle-end" aria-label="对战结算" hidden>
+                      <header class="rank-result-hero"><span>全场结束</span><strong id="battleVerdict"></strong><p id="battlePlayer"></p><small id="battleChange"></small></header>
+                      <div class="rank-result-ledger"><h2>最终排名</h2><ol id="battleTotals"></ol>
+                        <div class="battle-end-actions"><button type="button" id="battleLeave">返回首页</button>
+                          <button type="button" id="battleAgain" data-battle-start data-check-intake>再来一局</button>
+                          <button type="button" id="mobileRankNext" data-battle-start data-check-intake>再来一局</button></div>
+                        <small id="battleAgainStatus"></small>
                       </div>
-                      <small id="battleAgainStatus"></small>
-                    </div>
+                    </section>
                     <div id="rankWaiting" class="rank-wait" hidden>
                       <div id="waitTeams" class="wait-teams" hidden aria-label="本场对阵">
                         <strong id="waitOwn"></strong><span aria-hidden="true">VS</span><strong id="waitOpponent"></strong><strong id="waitThird" hidden></strong>
                       </div>
                       <p id="waitTitle" role="status"></p>
-                      <div class="wait-pulse" aria-hidden="true"><i></i><i></i><i></i></div>
+                      <div id="waitSearch"></div>
                       <p id="waitDetail" class="hint" hidden></p>
                       <div class="wait-actions">
                         <button id="waitRetryReplay" type="button" hidden>重新加载本场对战画面</button>
@@ -263,7 +265,6 @@
                   <summary>对局详情</summary>
                   <div class="match-details-body">
                     <div><span class="eyebrow">本场对阵</span><p id="arenaOpponent">—</p></div>
-                    <div><span class="eyebrow">出战版本</span><p id="loadoutHeading">当前出战</p><details id="arenaStrategyDetail" hidden><summary>版本详情</summary><code id="arenaStrategyId"></code></details></div>
                     <details id="modeRules" hidden><summary>本赛季排位规则</summary><p id="modeRulesText" class="hint"></p></details>
                     <div class="match-details-extra">
                       <button type="button" id="arenaPractice" data-battle-start>练习十局</button>
@@ -271,7 +272,6 @@
                     </div>
                   </div>
                 </details>
-                <details id="lockedStrategy" class="replay-detail" hidden><summary id="lockedDigest"></summary><p>版本 ID <code id="lockedId"></code></p><p>摘要 <code id="lockedHash"></code></p></details>
                 <details id="roundEvents" class="replay-detail" hidden><summary id="latestRoundResult">已结束局次</summary><ol id="clipEvents"></ol></details>
               </section>
             </div>

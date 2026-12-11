@@ -204,8 +204,18 @@ async function inspectSystemTanks(origin,secret,result,training){
         await jump(record.frames.length-1);
         await arena.getByText('全场结束',{exact:true}).waitFor();
         assert.equal(await arena.locator('.ice-map').isVisible(),false);
+        await arena.getByRole('button',{name:'返回首页'}).waitFor();
+        await arena.getByRole('button',{name:'再来一局'}).waitFor();
+        assert.equal(await arena.getByText('同条件试跑').count(),0);
         assert.deepEqual(await arena.locator('.result-ledger li').evaluateAll(rows=>rows.map(r=>Number(r.dataset.place))),record.standings.map(r=>r.place).sort((a,b)=>a-b));
         await jump(0);await arena.locator('.ice-map').waitFor();
+        await jump(record.frames.length-1);
+        let rematch;
+        await page.route('**/api/polar/matches',r=>{rematch=r.request().postDataJSON();return r.fulfill({json:{id:record.id}});},{times:1});
+        await arena.getByRole('button',{name:'再来一局'}).click();
+        await arena.getByLabel('六车冰原战场').waitFor();
+        assert.ok(rematch.requestId);assert.equal(rematch.referenceId,undefined);
+        assert.equal(new URL(page.url()).searchParams.has('view'),false);
       }else assert.equal(await arena.getByLabel('回放进度').count(),0);
     }
     const {example}=await (await page.request.get(origin+'/api/polar/rules')).json();
@@ -220,7 +230,8 @@ async function inspectSystemTanks(origin,secret,result,training){
     await page.route('**/api/polar/training',r=>r.fulfill({json:{id:training.id}}),{times:1});
     await page.route('**/api/polar/matches/'+training.id+'?view=battle',r=>r.fulfill({json:{id:training.id,status:'queued'}}),{times:1});
     await launch.click();await arena.getByRole('heading',{name:'正在准备战场'}).waitFor();
-    await arena.getByText(/预计 [1-6] 秒/).waitFor();
+    await arena.getByText(/已等待 0:0/).waitFor();
+    assert.equal(await arena.getByRole('button',{name:'返回首页'}).isVisible(),false);
     await arena.getByLabel('六车冰原战场').waitFor();
     await page.waitForFunction(()=>document.querySelector('#polarApp').shadowRoot.querySelector('output')?.textContent!=='0:00');
     await page.setViewportSize({width:1024,height:650});

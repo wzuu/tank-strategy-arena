@@ -256,7 +256,7 @@ async function run() {
   await nav('/');
   await until(()=>visible('#arenaPlayer #battleLedger') && $('#battleRows').children.length===3,'three settled qualification rounds',90000);
   check($('#arenaMode').textContent.includes('三人积分排位'),'expected a three-player ranked season');
-  check($('#lockedId').textContent.trim().length>0,'locked strategy detail is empty');
+  check(!$('#lockedId'),'strategy ID appeared on the battlefield');
   const controls=['#play','#speed','#round','#replayMore'].map(s=>$(s).getBoundingClientRect());
   check(controls.every(r=>Math.abs(r.top-controls[0].top)<3),'main control bounds '+JSON.stringify(controls.map(r=>[r.x,r.top,r.width,r.height])));
   check($('#seek').getBoundingClientRect().top>=controls[0].bottom-1,'progress not on a separate row');
@@ -277,7 +277,7 @@ async function run() {
   await tap('#speed');await tap('#speed');await tap('#speed');
   await until(()=>visible('#mobileRankNext'),'rank result',360000);
   check($('#battleRows').querySelectorAll('small').length===3,'three round results missing');
-  check($('#battleChange').textContent.includes('我方积分 100 →'),'qualification points missing');
+  check($('#battleTotals').children.length===3,'final standings missing');
   const score=$('#rankScore').textContent.match(/（([^）]+)）/)[1];
   await nav('/history');
   const card=$('#recordReport');
