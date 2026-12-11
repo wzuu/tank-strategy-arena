@@ -19,7 +19,8 @@ async function player(db,id){
   if(!row)throw new HttpError(404,'找不到该账号。');
   const {rows:pages}=await db.query('SELECT p.id,p.name,p.id=a.page_id AS equipped FROM polar_pages p JOIN polar_accounts a USING(user_id) WHERE user_id=$1 AND p.id>$2 ORDER BY p.id',[id,polarRules.freePages]);
   const {rows:owned}=await db.query(`SELECT s.skin_id AS id,count(t.id)::int AS equipped FROM polar_skins s
-    LEFT JOIN polar_tanks t ON t.owner_id=s.user_id AND t.skin=s.skin_id AND NOT t.archived WHERE s.user_id=$1 GROUP BY s.skin_id`,[id]);
+    LEFT JOIN (SELECT owner_id,skin,id,archived FROM polar_tanks UNION ALL
+      SELECT owner_id,skin,id,archived FROM tanks) t ON t.owner_id=s.user_id AND t.skin=s.skin_id AND NOT t.archived WHERE s.user_id=$1 GROUP BY s.skin_id`,[id]);
   const skins=POLAR_SKINS.filter(s=>owned.some(r=>r.id===s.id)).map(s=>({id:s.id,name:s.name,equipped:owned.find(r=>r.id===s.id).equipped}));
   return {...row,pages,skins};
 }
@@ -57,6 +58,7 @@ async function modify(db,id,body){
       case 'skin':
         if(!POLAR_SKINS.some(s=>s.id===action.id))throw new HttpError(422,'只能移除商城外观。');
         await lockAccount(client,id);
+        await client.query("UPDATE tanks SET skin='dawn' WHERE owner_id=$1 AND skin=$2",[id,action.id]);
         await client.query('UPDATE polar_tanks SET skin=NULL WHERE owner_id=$1 AND skin=$2',[id,action.id]);
         await client.query('DELETE FROM polar_tank_skins WHERE user_id=$1 AND skin_id=$2',[id,action.id]);
         await client.query('UPDATE polar_accounts SET skin_id=NULL WHERE user_id=$1 AND skin_id=$2',[id,action.id]);

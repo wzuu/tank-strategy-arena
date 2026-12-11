@@ -20,7 +20,7 @@ export async function testPolarHttp({postgres,request,origin}){
   const garage='/api/polar/collection/';
   await expect(web('/api/collection/files','POST',{name:'冰原先遣',source}),422);
   const file=await expect(web(garage+'files','POST',{name:'冰原先遣',source}));
-  const tank=await expect(web(garage+'tanks','POST',{name:'冰原座驾',fileId:file.id}));
+  const tank=await expect(web(garage+'tanks','POST',{name:'冰原座驾',fileId:file.id,skin:'dawn'}));
   const rankedTank=await expect(web('/api/collection/tanks','POST',{name:'排位座驾'}));
   const rankedFiles=await expect(web('/api/collection/files'));
   const rankedTanks=await expect(web('/api/collection/tanks'));
@@ -28,10 +28,16 @@ export async function testPolarHttp({postgres,request,origin}){
   await expect(web('/api/collection/tanks/'+rankedTank.id,'PATCH',{fileId:file.id}),404);
   const listed=await expect(web(garage+'tanks'));
   assert.deepEqual(listed.tanks.map(t=>[t.id,t.file_id,t.valid]),[[tank.id,file.id,true]]);
+  assert.equal(listed.tanks[0].skin,'dawn');
+  for(const skin of ['frost','forge'])await expect(web(garage+'tanks/'+tank.id,'PATCH',{skin}));
   await expect(web(garage+'tanks/'+tank.id,'PATCH',{skin:'aurora'}),422);
+  await expect(web('/api/collection/tanks/'+rankedTank.id,'PATCH',{skin:'aurora'}),422);
   await expect(web('/api/polar/state'));
   await postgres.query('UPDATE polar_accounts SET rename_cards=1 WHERE user_id=$1',[id]);
-  await postgres.query("INSERT INTO polar_skins(user_id,skin_id) VALUES($1,'aurora')",[id]);
+  await postgres.query('UPDATE polar_accounts SET coin_units=6300*120 WHERE user_id=$1',[id]);
+  await expect(web('/api/polar/shop','POST',{kind:'skin',skinId:'aurora',requestId:randomUUID()}));
+  await expect(web('/api/collection/tanks/'+rankedTank.id,'PATCH',{skin:'aurora'}));
+  assert.deepEqual((await expect(web('/api/account/inventory'))).ownedSkins,['aurora']);
   await expect(web(garage+'tanks/'+tank.id,'PATCH',{name:'冰原座驾改',skin:'aurora'}));
   await expect(web(garage+'files/'+file.id,'DELETE'),409);
   await expect(web('/api/polar/config','POST',{desktopWidth:1440,tankId:rankedTank.id,pageId:1}),422);
@@ -124,6 +130,20 @@ async function inspectSystemTanks(origin,secret,result,training){
     const context=await browser.newContext({viewport:{width:1440,height:900}});
     await context.addCookies([{name:'arena_session',value:secret,url:origin}]);
     const page=await context.newPage();
+    await page.goto(origin+'/tanks?mode=polar');
+    const library=page.locator('#tankLibrary'),outfit=library.getByLabel('车体和配套弹效');
+    for(const [skin,title] of [['dawn','熔金曙光'],['frost','霜境前哨'],['forge','赤炉之心']]){
+      await library.getByRole('button',{name:'创建坦克',exact:true}).click();
+      await outfit.getByRole('option',{name:title,exact:true}).waitFor({state:'attached'});
+      await library.getByLabel('名称',{exact:true}).fill('初始'+title);
+      await outfit.selectOption(skin);
+      await library.getByRole('button',{name:'保存',exact:true}).click();
+      await library.getByText('已保存。',{exact:true}).waitFor();
+      assert.equal(await outfit.inputValue(),skin);
+    }
+    await page.goto(origin+'/tanks');
+    await library.getByRole('button',{name:'排位座驾',exact:true}).click();
+    assert.equal(await library.getByRole('button',{name:'极光织幕'}).getAttribute('aria-pressed'),'true');
     await page.goto(origin+'/history');
     await page.getByRole('button',{name:/大乱斗胜率/}).click();
     const row=page.locator('#polarHistory tr').filter({hasText:system.map(p=>p.name).join('、')});

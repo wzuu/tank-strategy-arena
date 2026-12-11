@@ -1,3 +1,6 @@
+import {createCanvas} from '@napi-rs/canvas';
+import {paintPolarPreview} from '../public/polar-replay.mjs';
+import {shopSkins} from '../public/skins.mjs';
 import {createHash} from 'node:crypto';
 import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
@@ -86,6 +89,12 @@ const polarValidator=standaloneCode(ajv,ajv.compile(polarDeclaration));
 if (/\brequire\(/.test(polarValidator)) throw new Error('Polar validator contains an external dependency');
 if (/\brequire\(/.test(validator)) throw new Error('Browser validator contains an external dependency');
 await mkdir(assets, {recursive: true});
+for(const {id} of shopSkins){
+  const canvas=createCanvas(400,180);
+  canvas.getContext('2d').scale(2,2);
+  paintPolarPreview(canvas,id);
+  await writeFile(new URL('art-'+id+'.webp',assets),await canvas.encode('webp',92));
+}
 await Promise.all([
   build({
     entryPoints:[fileURLToPath(new URL('./mobile-login.mjs',import.meta.url))],

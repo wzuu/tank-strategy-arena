@@ -2,13 +2,13 @@ import {openPromptTask} from './ai-workflow.mjs';
 import {MAX_TANKS} from './collection-limits.mjs';
 import {strategyLabel} from './strategy-label.mjs';
 import {skinPicker} from './skin-picker.mjs';
-import {skinNames} from './skins.mjs';
+import {availableSkins,skinNames} from './skins.mjs';
 const steps=['tank','skin','file','apply'];
 const $=id=>document.getElementById(id);
 const option=(value,text)=>new Option(text,value);
 
 export function initSetup({state,api,simulate,loadLoadout,refreshAccess}){
-  let owner=null,draft={},files=[],tanks=[],sequence=0,loading=false;
+  let owner=null,draft={},files=[],tanks=[],ownedSkins=[],sequence=0,loading=false;
   const selectedTank=()=>tanks.find(t=>t.id===draft.tank);
   const selectedFile=()=>files.find(f=>f.id===draft.file);
   const key=()=>'arena-setup:'+owner;
@@ -17,7 +17,7 @@ export function initSetup({state,api,simulate,loadLoadout,refreshAccess}){
   }
   function loadOwner(id){
     if(owner===id)return;
-    owner=id;files=[];tanks=[];draft={};
+    owner=id;files=[];tanks=[];ownedSkins=[];draft={};
     try{draft=JSON.parse(sessionStorage.getItem(key()))??{};}catch{}
     if(!draft || typeof draft!=='object' || Array.isArray(draft))draft={};
     if(!steps.includes(draft.step) && draft.step!=='ai')draft.step='tank';
@@ -53,9 +53,9 @@ export function initSetup({state,api,simulate,loadLoadout,refreshAccess}){
     $('setupFile').value=draft.file??'';
     $('setupFileDetail').textContent=file?file.description+(file.compatible?'':' · '+file.reason):files.length?'选择策略可查看打法说明。':'当前没有策略，可以请 AI 创建。';
     const group=$('setupSkins'),classic=Boolean(tank&&!tank.skin);
-    if(!group.children.length||Boolean(group.querySelector('[data-skin=legacy]'))!==classic||group.dataset.owner!==owner){
-      skinPicker(group,classic?'legacy':draft.skin,skin=>{draft.skin=skin;delete draft.applied;store();paint();},state.user?.colors);
-      group.dataset.owner=owner;
+    if(!group.children.length||Boolean(group.querySelector('[data-skin=legacy]'))!==classic||group.dataset.owner!==owner||group.dataset.owned!==ownedSkins.join()){
+      skinPicker(group,classic?'legacy':draft.skin,skin=>{draft.skin=skin;delete draft.applied;store();paint();},state.user?.colors,ownedSkins);
+      group.dataset.owner=owner;group.dataset.owned=ownedSkins.join();
     }
     for(const b of group.children)b.setAttribute('aria-pressed',String(b.dataset.skin===draft.skin));
     $('setupSummary').textContent=[tank?.name??'尚未选择坦克',skinNames[draft.skin]??'经典外观',file?strategyLabel(file):'尚未选择策略'].join(' · ');
@@ -73,9 +73,10 @@ export function initSetup({state,api,simulate,loadLoadout,refreshAccess}){
     const serial=++sequence;
     loading=true;paint();
     try{
-      const [garage,library]=await Promise.all([api('/api/collection/tanks'),api('/api/collection/files')]);
+      const [garage,library,inventory]=await Promise.all([api('/api/collection/tanks'),api('/api/collection/files'),api('/api/account/inventory')]);
       if(serial!==sequence||owner!==state.user?.id)return;
-      files=library.files;tanks=garage.tanks;
+      files=library.files;tanks=garage.tanks;ownedSkins=inventory.ownedSkins??[];
+      if(draft.skin && draft.skin!=='legacy' && !availableSkins(ownedSkins).some(([id])=>id===draft.skin))draft.skin=selectedTank()?.skin??'legacy';
       if(draft.step==='ai'&&!draft.beforeAI)draft.beforeAI=files.map(f=>f.id);
       if(selectId||!selectedTank())pickTank(tanks.find(t=>t.id===selectId)??tanks.find(t=>t.ranked)??tanks[0]);
       if(!selectedFile())draft.file='';

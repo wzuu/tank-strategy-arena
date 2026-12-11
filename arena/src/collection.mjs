@@ -1,4 +1,4 @@
-import {rename} from './account-items.mjs';
+import {rename,requireTankSkin} from './account-items.mjs';
 import {MAX_STRATEGIES} from '../public/collection-limits.mjs';
 import {starterFiles} from './starter-strategies.mjs';
 import {transaction} from './db.mjs';
@@ -117,7 +117,7 @@ export async function editInTransaction(client,user,kind,id,method,body,editor={
     } else {
       if (id && body.name!==undefined) await rename(client,user,'ranked',id,displayName(body.name),body.renameRequestId);
       if (body.skin!==undefined) {
-        if (!['dawn','frost','forge'].includes(body.skin)) throw new HttpError(422,'未知皮肤。');
+        await requireTankSkin(client,user,body.skin);
         await client.query('UPDATE tanks SET skin=$2 WHERE id=$1',[tank.id,body.skin]);
       }
       if (body.fileId===null) await client.query('UPDATE tanks SET managed=true,file_id=NULL,active_strategy_id=NULL WHERE id=$1',[tank.id]);

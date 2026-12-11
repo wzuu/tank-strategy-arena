@@ -36,6 +36,7 @@ import {ACTIVE_SEASON as SEASON,RANKED_MODE,RANKED_ROUNDS,INITIAL_POINTS} from '
 import {operatorApi} from './operator.mjs';
 import {allowBattle,battleNotice} from './battle-intake.mjs';
 const assets = new Map([
+  ...polarRules.skins.map(({id})=>['/art-'+id+'.webp','generated/art-'+id+'.webp']),
   ['/management','management.html'],['/manage-schedule.mjs','manage-schedule.mjs'],['/manage-cdks.mjs','manage-cdks.mjs'],['/management.mjs','management.mjs'],['/management.css','management.css'],['/notice.mjs','notice.mjs'],
   ['/polar','index.html'],['/talents','index.html'],['/shop','index.html'], ...['polar-ui.mjs','polar-replay.mjs','polar.css','polar-rules.mjs','generated/validate-polar.mjs','generated/validate-polar-schema.mjs'].map(name=>['/'+name,name]),
   ...['/','/workbench','/tanks','/account','/modes','/setup','/simulation','/battle','/leaderboard','/history'].map(path=>[path,'index.html']),

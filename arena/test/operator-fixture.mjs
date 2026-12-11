@@ -74,8 +74,11 @@ export async function testOperator({postgres,request,origin}){
     await call('/api/polar/shop',{cookie:player,body:{kind:'page',requestId:randomUUID(),pageId:4,desktopWidth:1440}});
     await postgres.query("INSERT INTO polar_skins VALUES($1,'aurora')",[user]);
     await postgres.query("INSERT INTO polar_tanks(owner_id,name,skin) VALUES($1,$2,'aurora')",[user,'验'+user.slice(0,6)]);
+    const ranked=await call('/api/collection/tanks',{cookie:player,body:{name:'排'+user.slice(0,6),skin:'aurora'}});
+    assert.equal((await call(target)).skins.find(s=>s.id==='aurora').equipped,2);
     await op('skin',{id:'dawn'},422);await op('skin',{id:'aurora'});
     assert.equal((await postgres.query('SELECT skin FROM polar_tanks WHERE owner_id=$1',[user])).rows[0].skin,null);
+    assert.equal((await postgres.query('SELECT skin FROM tanks WHERE id=$1',[ranked.id])).rows[0].skin,'dawn');
     const second=randomUUID(),secret2=randomBytes(32).toString('base64url'),other='arena_session='+secret2;
     await postgres.query('INSERT INTO profiles(id,subject,nickname) VALUES($1,$2,$3)',[second,'cdk:'+second,'领'+second.slice(0,6)]);
     await postgres.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 hour')",[digest(secret2),second]);

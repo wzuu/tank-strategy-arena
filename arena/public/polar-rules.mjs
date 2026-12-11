@@ -1,3 +1,5 @@
+import {shopSkins as POLAR_SKINS} from './skins.mjs';
+export {POLAR_SKINS};
 export const POLAR_VERSION='polar-v1';
 export const BASE=Object.freeze({
   tickRate:60,slots:6,health:3,activationTick:7200,deadlineTick:14400,winningScore:30,
@@ -96,18 +98,6 @@ export const polarExample={version:'polar-v1',rules:[
   {when:[{field:'objectiveActive',op:'eq',value:true}],do:{move:'capture',shoot:'safe'}}
 ],fallback:{move:'collect',shoot:'safe'}};
 
-export const POLAR_SKINS=[
-  ['white-patrol','白夜巡哨','雪白窄炮塔、橙色识别带，暖白弹芯','#eee9dc','#fff2cd'],
-  ['aurora','极光织幕','墨绿弧甲、青紫灯槽，青色短弹尾','#245353','#6bf0ec'],
-  ['icebreaker','赤锈破冰船','铁锈红楔形车首、船舷编号，铜色弹芯','#944936','#db9567'],
-  ['driller','冰芯钻探者','工程黄钻头护罩、黑色履带，琥珀短尾','#e3b14f','#ffbf52'],
-  ['prism','玄冰棱镜','黑蓝折面装甲、细冰裂纹，蓝白菱形弹芯','#243b55','#bedfff'],
-  ['rescue','雪线救援','朱红圆顶、白色探照灯，橙白脉冲弹','#cd5147','#ffc59e'],
-  ['buoy','深海浮标','海军蓝密封舱、橘色浮筒，淡蓝环形弹尾','#274a68','#a4e1ff'],
-  ['falcon','霜羽游隼','银灰后掠侧甲、细长炮塔，银白短尾','#aebec4','#f0f6ff'],
-  ['hammer','冻土重锤','深褐宽履带、铆接前甲，赭金弹芯','#695247','#d49c56'],
-  ['observatory','长夜天文台','靛蓝穹顶、黄铜星轨，淡金星点弹尾','#474b82','#fde3a0']
-].map(([id,name,description,tank,bullet])=>({id,name,description,tank,bullet,price:6300}));
 export const polarRules={version:POLAR_VERSION,base:BASE,talents:TALENTS,thresholds:talentThresholds,
   xpThresholds:Array.from({length:30},(_,i)=>xpForLevel(i+1)),skins:POLAR_SKINS,
   pagePrice:8888,pageLimit:10,freePages:3,

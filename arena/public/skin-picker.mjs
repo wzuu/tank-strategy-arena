@@ -1,11 +1,11 @@
-import {skinNames} from './skins.mjs';
+import {availableSkins} from './skins.mjs';
 import {paintBattle} from './replay-render.mjs';
 
-export function skinPicker(group,current,choose,classicColors){
+export function skinPicker(group,current,choose,classicColors,ownedSkins){
   group.className='skin-cards';
   group.setAttribute('role','group');
   group.setAttribute('aria-label','坦克皮肤');
-  const choices=Object.entries(skinNames);
+  const choices=availableSkins(ownedSkins);
   if(current==='legacy')choices.push(['legacy','经典外观']);
   group.replaceChildren();
   function select(skin){

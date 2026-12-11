@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {starterSkinNames,shopSkins} from '../public/skins.mjs';
 import {transaction} from './db.mjs';
 import {HttpError,uuid} from './validation.mjs';
 
@@ -14,9 +15,16 @@ function rewards(){
   return list.filter(r=>r.reward==='coins');
 }
 export const configuredCoinReward=code=>rewards().find(r=>r.code===code);
+export async function requireTankSkin(db,user,id){
+  if(typeof id==='string' && Object.hasOwn(starterSkinNames,id))return;
+  if(!shopSkins.some(s=>s.id===id))throw new HttpError(422,'未知皮肤。');
+  if(!(await db.query('SELECT FROM polar_skins WHERE user_id=$1 AND skin_id=$2',[user,id])).rowCount)
+    throw new HttpError(422,'请先拥有要装备的商城皮肤。');
+}
 export async function inventory(db,user){
   const {rows:[r]}=await db.query('SELECT coin_units,rename_cards,download_credits FROM polar_accounts WHERE user_id=$1',[user]);
-  return {coins:Number(r?.coin_units??0)/120,renameCards:r?.rename_cards??0,renamePrice:RENAME_PRICE,
+  const {rows:skins}=await db.query('SELECT skin_id FROM polar_skins WHERE user_id=$1 ORDER BY skin_id',[user]);
+  return {ownedSkins:skins.map(s=>s.skin_id),coins:Number(r?.coin_units??0)/120,renameCards:r?.rename_cards??0,renamePrice:RENAME_PRICE,
     downloadCredits:r?.download_credits??0,downloadPrice:DOWNLOAD_PRICE};
 }
 async function wallet(client,user){

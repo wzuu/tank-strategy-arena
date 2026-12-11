@@ -39,7 +39,7 @@ export function polarDesktop({api,state,navigate,showOffline,chooseRanked}){
   notice.setAttribute('role','status');root.append(stylesheet(),content,notice);
   const hist=$('polarHistory').attachShadow({mode:'open'}),panel=el('div',undefined,'archive');hist.append(stylesheet(),panel);
   const commonShop=()=>location.pathname==='/shop'&&['download-credit','rename-card'].includes(new URLSearchParams(location.search).get('item'));
-  let goods={},account=null,tanks=[],owner=null,seq=0,active='config',pageId=1,draft=null;
+  let goods={},account=null,tanks=[],rankedTanks=[],owner=null,seq=0,active='config',pageId=1,draft=null;
   let busy=false,pollTimer=0,stopReplay=null,matchId=null,loadedMatch=null,offlineRead=null;
   let historySeq=0,hfilter='all',hpage=1,hactive=false;
   const page=()=>account?.pages.find(p=>p.id===pageId);
@@ -55,9 +55,9 @@ export function polarDesktop({api,state,navigate,showOffline,chooseRanked}){
     if(!owner||!enabled)return;
     content.textContent='正在读取出战配置…';
     try{
-      const [a,t,inventory]=await Promise.all([desktop?api('/api/polar/state'):null,desktop&&location.pathname!=='/talents'?api('/api/polar/collection/tanks'):null,shop?api('/api/account/inventory'):null]);
+      const [a,t,inventory,ranked]=await Promise.all([desktop?api('/api/polar/state'):null,desktop&&location.pathname!=='/talents'?api('/api/polar/collection/tanks'):null,shop?api('/api/account/inventory'):null,desktop&&shop?api('/api/collection/tanks'):null]);
       if(!activeVisit(token))return;
-      goods=inventory??{};account=a??{coins:goods.coins};tanks=t?.tanks??[];if(a){pageId=Number(a.config.pageId)||a.pages[0].id;draftPage();}
+      rankedTanks=ranked?.tanks??[];goods=inventory??{};account=a??{coins:goods.coins};tanks=t?.tanks??[];if(a){pageId=Number(a.config.pageId)||a.pages[0].id;draftPage();}
       matchId=location.pathname==='/polar'?new URLSearchParams(location.search).get('match'):null;loadedMatch=null;
       active=location.pathname==='/shop'?'shop':location.pathname==='/talents'?'talents':matchId?'replay':'config';render();if(matchId)void watch(matchId);
       if(shop&&commonShop()){const id=new URLSearchParams(location.search).get('item');content.querySelector('[data-product='+id+']')?.focus();}
@@ -301,10 +301,11 @@ export function polarDesktop({api,state,navigate,showOffline,chooseRanked}){
     if(!withinDesktop())return;
     for(const s of POLAR_SKINS){
       const card=el('article',undefined,'product'),art=el('canvas');card.dataset.product=s.id;card.tabIndex=-1;art.width=200;art.height=90;art.setAttribute('aria-label',s.name+'车体与弹效预览');
-      paintPolarPreview(art,s.id);card.append(art,el('h3',s.name),el('p',s.description));
+      paintPolarPreview(art,s.id);card.append(art,el('h3',s.name),el('p',s.description+'。排位与大乱斗通用。'));
       if(account.ownedSkins.includes(s.id)){
-        const equipped=tanks.filter(t=>t.skin===s.id).map(t=>t.name);
-        card.append(el('small',equipped.length?'已装备 · '+equipped.join('、'):'已拥有'),action('前往坦克管理',()=>navigate('/tanks?mode=polar')));
+        const equipped=[...rankedTanks.filter(t=>t.skin===s.id).map(t=>'排位 · '+t.name),
+          ...tanks.filter(t=>t.skin===s.id).map(t=>'大乱斗 · '+t.name)];
+        card.append(el('small',equipped.length?'已装备 · '+equipped.join('、'):'已拥有'),action('排位坦克',()=>navigate('/tanks')),action('大乱斗坦克',()=>navigate('/tanks?mode=polar')));
       }else{const b=action('购买 · '+amount(s.price)+' 金币',()=>buy('skin',s.id,s.price));b.disabled=account.coins<s.price;if(b.disabled)b.title='余额不足';card.append(b);}
       list.append(card);
     }

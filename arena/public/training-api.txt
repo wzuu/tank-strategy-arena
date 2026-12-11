@@ -175,7 +175,7 @@ rounds 含每局的 seed、spawnOrder（按出生位列出参赛槽位）、plac
 
 工具接入与策略文件
 网页「策略 → AI 接入」可审核新工具并撤销。具名个人 API 密钥保留给现有工具使用，权限范围为策略、坦克、练习、试跑、本人回放及榜单。
-GET /api/v1/account/collection/files、/tanks 查询本人排位资源（tanks 的完整路径为 /api/v1/account/collection/tanks）。在集合 POST 创建，指定 /{id} 后 PATCH 修改、DELETE 删除。每个账号最多创建 10 份策略和 5 辆坦克。达到上限时创建返回 409，已有资源仍可修改。AI 写入必填 modelVersion。其余文件字段有 name、style（进攻型、防守型、均衡型）、versionName、source（JSON 字符串）；name 不含风格前缀。新建时省略 name 会分配「策略1」这样的编号，页面自动在名称前显示【风格】。按委托给文件贴标签，更新原文件应 PATCH 同一 id。GET files/{id}/versions 查历史。坦克支持 name、skin（dawn/frost/forge）、fileId（null 解除）、ranked。坦克名称全站唯一，系统坦克名保留；创建或改名遇到 409 时请选择其他名称。练习用 POST /api/v1/account/practice/batches。排行榜用 GET /api/leaderboard。
+GET /api/v1/account/collection/files、/tanks 查询本人排位资源（tanks 的完整路径为 /api/v1/account/collection/tanks）。在集合 POST 创建，指定 /{id} 后 PATCH 修改、DELETE 删除。每个账号最多创建 10 份策略和 5 辆坦克。达到上限时创建返回 409，已有资源仍可修改。AI 写入必填 modelVersion。其余文件字段有 name、style（进攻型、防守型、均衡型）、versionName、source（JSON 字符串）；name 不含风格前缀。新建时省略 name 会分配「策略1」这样的编号，页面自动在名称前显示【风格】。按委托给文件贴标签，更新原文件应 PATCH 同一 id。GET files/{id}/versions 查历史。坦克支持 name、skin（初始 dawn/frost/forge，或本账号已购的商城皮肤 ID；与大乱斗通用）、fileId（null 解除）、ranked。坦克名称全站唯一，系统坦克名保留；创建或改名遇到 409 时请选择其他名称。练习用 POST /api/v1/account/practice/batches。排行榜用 GET /api/leaderboard。
 正式排位使用当前出战坦克和策略，消耗本账号的主动排位名额，结算计入赛季积分。玩家委托参赛时：
   POST /api/v1/account/challenges
   Authorization: Bearer <token>

@@ -1,4 +1,4 @@
-import {rename} from './account-items.mjs';
+import {rename,requireTankSkin} from './account-items.mjs';
 import {MAX_TANKS} from '../public/collection-limits.mjs';
 import {aiEditor,editLibraryFile,listLibraryFiles,revisions} from './collection.mjs';
 import {transaction} from './db.mjs';
@@ -13,11 +13,9 @@ export async function polarTanks(db,user){
   return rows.map(({strategy,...tank})=>({...tank,valid:Boolean(strategy && eligibleStrategy(strategy))}));
 }
 async function editPolarTank(client,user,id,method,body){
-  let previousSkin=null;
   if(id){
-    const {rows:[tank]}=await client.query('SELECT skin FROM polar_tanks WHERE owner_id=$1 AND id=$2 AND NOT archived',[user,id]);
+    const {rows:[tank]}=await client.query('SELECT id FROM polar_tanks WHERE owner_id=$1 AND id=$2 AND NOT archived',[user,id]);
     if(!tank)throw new HttpError(404,'找不到大乱斗坦克。');
-    previousSkin=tank.skin;
   }else{
     const {rows:[count]}=await client.query('SELECT count(*)::int AS n FROM polar_tanks WHERE owner_id=$1 AND NOT archived',[user]);
     if(count.n>=MAX_TANKS)throw new HttpError(409,'每个账号最多创建 '+MAX_TANKS+' 辆大乱斗坦克。');
@@ -39,9 +37,7 @@ async function editPolarTank(client,user,id,method,body){
     await client.query('UPDATE polar_tanks SET file_id=$2 WHERE id=$1',[id,body.fileId]);
   }
   if(body.skin!==undefined){
-    if(body.skin!==null && body.skin!==previousSkin
-      && !(await client.query('SELECT FROM polar_skins WHERE user_id=$1 AND skin_id=$2',[user,body.skin])).rowCount)
-      throw new HttpError(422,'请先拥有要装备的大乱斗外观。');
+    if(body.skin!==null)await requireTankSkin(client,user,body.skin);
     await client.query('UPDATE polar_tanks SET skin=$2 WHERE id=$1',[id,body.skin]);
   }
   return {id};

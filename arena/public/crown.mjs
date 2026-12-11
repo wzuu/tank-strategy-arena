@@ -1,3 +1,4 @@
+import {skinNames} from './skins.mjs';
 import {strategyIdentity} from './strategy-label.mjs';
 import {openPromptTask} from './ai-workflow.mjs';
 import {markup,symbols} from './crown-view.mjs';
@@ -51,7 +52,7 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
     else strategy.textContent='未绑定';
     const skin=t?.skin;
     let image=q('.veh-case img');
-    if(skin){if(!image){image=document.createElement('img');q('.veh-case').append(image);}image.src='/art-'+skin+'.webp';image.alt=slides.find(s=>s[0]===skin)?.[1]??'';}else image?.remove();
+    if(skin){if(!image){image=document.createElement('img');q('.veh-case').append(image);}image.src='/art-'+skin+'.webp';image.alt=skinNames[skin]??'';}else image?.remove();
     const hint=q('#compatibility'),mobileHint=document.getElementById('mobileRulesChange');
     if(state.user&&state.loadout&&state.rules) {
       const marker='arena-rules:'+state.user.id;

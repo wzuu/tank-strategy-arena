@@ -6,8 +6,8 @@ import validate from './generated/validate.mjs';
 import validatePolar from './generated/validate-polar.mjs';
 import {strategyError} from './strategy-error.mjs';
 import {confirmAction} from './confirm-action.mjs';
-import {skinNames} from './skins.mjs';
-import {POLAR_SKINS,polarExample} from './polar-rules.mjs';
+import {availableSkins,skinNames} from './skins.mjs';
+import {polarExample} from './polar-rules.mjs';
 import {paintPolarPreview} from './polar-replay.mjs';
 
 function node(tag,text){
@@ -199,9 +199,7 @@ export function library({state,api,reload}){
         }
         if(polar){
           const outfit=node('div');outfit.className='polar-outfit';
-          const options=POLAR_SKINS.filter(s=>account.ownedSkins.includes(s.id));
-          const choices=[['','默认外观'],...options.map(s=>[s.id,s.name])];
-          if(skinNames[skin])choices.push([skin,skinNames[skin]]);
+          const choices=[['','默认外观'],...availableSkins(account.ownedSkins)];
           const choice=select(choices,skin);
           const preview=node('canvas');preview.width=190;preview.height=74;
           preview.setAttribute('aria-hidden','true');
@@ -213,7 +211,7 @@ export function library({state,api,reload}){
             form.append(link);
           }
         }else{
-          const cards=node('div');skinPicker(cards,skin,key=>{skin=key;dirty=true;},state.user?.colors);form.append(cards);
+          const cards=node('div');skinPicker(cards,skin,key=>{skin=key;dirty=true;},state.user?.colors,wallet.ownedSkins);form.append(cards);
         }
         if(item && !polar){
           const deploy=button(item.ranked?'当前出战坦克':'设为出战坦克',async()=>{

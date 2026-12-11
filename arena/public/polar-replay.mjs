@@ -2,19 +2,8 @@ import {paintBattle,paintIcePickup,paintVehicle,slotAccents} from './replay-rend
 import {skinColors,skinNames} from './skins.mjs';
 import {POLAR_SKINS,TALENTS} from './polar-rules.mjs';
 
-const styles=[
-  {detail:'stripe',trim:'#ef9b54',nose:11},{detail:'arc',trim:'#94dfda',nose:12},
-  {detail:'prow',trim:'#d7a178',nose:17},{detail:'drill',trim:'#52565a',nose:17},
-  {detail:'facet',trim:'#93d6ef',nose:15,shot:'diamond'},{detail:'lamp',trim:'#f6e9c6',dome:true},
-  {detail:'float',trim:'#ff9858',dome:true,shot:'ring'},{detail:'wing',trim:'#bdcddd',nose:16},
-  {detail:'rivets',trim:'#d3b18a',nose:11},{detail:'orbit',trim:'#cbb174',dome:true,shot:'star'}
-];
 const slotColors=['#b85d3b','#7154a2','#287a64','#4185b6','#b3843c','#be6188'];
-const skinPaint=(id,slot)=>{
-  const i=POLAR_SKINS.findIndex(s=>s.id===id),skin=POLAR_SKINS[i];
-  return skin?{tank:skin.tank,bullet:skin.bullet,skin:id,trail:skin.bullet+'88',style:styles[i]}:
-    skinColors(id)??{tank:slotColors[slot],bullet:slotColors[slot]};
-};
+const skinPaint=(id,slot)=>skinColors(id)??{tank:slotColors[slot],bullet:slotColors[slot]};
 
 export function paintPolarPreview(canvas,id){
   const ctx=canvas.getContext('2d'),paint=skinPaint(id,0);
