@@ -184,8 +184,22 @@ async function inspectSystemTanks(origin,secret,result,training){
     await page.getByRole('button',{name:'观看回放'}).click();
     await page.waitForURL('**/polar?match='+matchId+'&view=history');
     const arena=page.locator('#polarApp');
+    async function checkKills(record){
+      await arena.getByLabel('大乱斗结算').waitFor();
+      const ordered=[...record.standings].sort((a,b)=>a.place-b.place||a.slot-b.slot);
+      assert.deepEqual(await arena.locator('.result-ledger li').evaluateAll(rows=>rows.map(r=>[Number(r.dataset.place),r.lastChild.textContent])),
+        ordered.map(row=>[row.place,row.kills+' 击杀']));
+    }
     for(const record of [result,training]){
-      if(record===training)await page.goto(origin+'/polar?match='+training.id);
+      if(record===training){
+        // Exercise a saved replay from before kill totals were stored in the standings.
+        await page.route('**/api/polar/matches/'+training.id+'?view=battle',async route=>{
+          const response=await route.fetch(),data=await response.json();
+          for(const row of data.standings)delete row.kills;
+          await route.fulfill({json:data});
+        },{times:1});
+        await page.goto(origin+'/polar?match='+training.id);
+      }
       await arena.getByLabel('切换对战倍速').click();
       await page.waitForFunction(()=>document.querySelector('#polarApp')?.shadowRoot?.querySelector('.ice-hud .battle-times strong')?.textContent==='0:01');
       assert.equal(await arena.getByText('本人开局配置').count(),0);
@@ -203,6 +217,7 @@ async function inspectSystemTanks(origin,secret,result,training){
       assert.equal(await arena.getByText('观战设置').count(),0);
       assert.equal(await arena.getByRole('button',{name:/^(暂停|播放)$/}).count(),0);
       assert.equal(await arena.locator('input[type=range]').count(),0);
+      assert.doesNotMatch(await arena.locator('.ice-roster').innerText(),/击杀/);
       if(record===result){
         await page.clock.fastForward(Math.floor(record.durationTicks*1000/60/4));
         const visible=await arena.locator('.ice-battle').evaluate(el=>({
@@ -227,7 +242,7 @@ async function inspectSystemTanks(origin,secret,result,training){
         await arena.getByRole('button',{name:'返回首页'}).waitFor();
         await arena.getByRole('button',{name:'再来一局'}).waitFor();
         assert.equal(await arena.getByText('同条件试跑').count(),0);
-        assert.deepEqual(await arena.locator('.result-ledger li').evaluateAll(rows=>rows.map(r=>Number(r.dataset.place))),record.standings.map(r=>r.place).sort((a,b)=>a-b));
+        await checkKills(record);
         let rematch;
         await page.route('**/api/polar/matches',r=>{rematch=r.request().postDataJSON();return r.fulfill({json:{id:record.id}});},{times:1});
         await arena.getByRole('button',{name:'再来一局'}).click();
@@ -241,6 +256,8 @@ async function inspectSystemTanks(origin,secret,result,training){
         assert.ok(rematch.requestId);assert.equal(rematch.referenceId,undefined);
         assert.equal(new URL(page.url()).searchParams.has('view'),false);
       }
+      await page.clock.fastForward(600000);
+      await checkKills(record);
     }
     const {example}=await (await page.request.get(origin+'/api/polar/rules')).json();
     const prepare=async(path,data)=>{

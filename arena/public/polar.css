@@ -234,6 +234,7 @@ svg{width:24px;height:24px;vertical-align:middle}
 .result-ledger li{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding:10px;border-bottom:1px solid var(--line)}
 .result-ledger li.own{background:#283d40;box-shadow:inset 3px 0 #d5b779}
 .result-ledger li b{font-size:13px;color:#c0d2d5}.result-ledger li[data-place="1"] b{color:#f2cf85}
+.result-ledger li>span{justify-self:end;white-space:nowrap;font-variant-numeric:tabular-nums;color:#d6e1e3}
 .result-ledger .actions{justify-content:flex-end}
 @media(max-height:760px){.ice-sidebar{padding:10px}.ice-roster li{padding:3px 0}.ice-guide{margin-top:10px}.result-ledger li{padding:7px}}
 
