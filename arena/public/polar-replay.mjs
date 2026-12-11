@@ -1,3 +1,4 @@
+import {compareSurvival} from './polar-rules.mjs';
 import {formatPolarAmount} from './account-progress.mjs';
 import {paintBattle,paintIcePickup,paintVehicle,slotAccents} from './replay-render.mjs';
 import {createReplayTimeline} from './replay-effects.mjs';
@@ -53,7 +54,11 @@ function battleResult(match,actions){
   const mine=ordered.find(row=>row.slot===match.slot);
   const placeText=row=>(ordered.some(other=>other!==row && other.place===row.place)?'并列第 ':'第 ')+row.place+' 名';
   rank.textContent=mine?placeText(mine):'已结束';
-  hero.append(el('small','全场结束'),rank,el('p',match.participants[match.slot].name));
+  const reasons={elimination:'仅剩一辆坦克',mutual:'最后的坦克同时出局',capture:'独占累计达到 30 分'};
+  const reason=match.outcome==='timeout'
+    ? (!match.map.objective?'时间到 · 按生存排名':match.map.objective.tactical?'时间到 · 按剩余命数、血量排名':'时间到 · 按资源分结算')
+    : reasons[match.outcome];
+  hero.append(el('small',reason??'全场结束'),rank,el('p',match.participants[match.slot].name));
   if(match.mode==='polar-training')hero.append(el('span','试跑不计收益'));
   else{
     const rewards=el('dl');
@@ -81,6 +86,7 @@ export function showPolarReplay(host,match,{actions,atResult=false,audio,directo
   const canvas=el('canvas');canvas.width=map.width;canvas.height=map.height;canvas.className='ice-map';canvas.setAttribute('aria-label','六车冰原战场');
   const bar=document.getElementById('battleTools').cloneNode(true);
   const clock=bar.querySelector('#battleTime'),resource=bar.querySelector('#battleResource');
+  if(!map.objective)resource.parentElement.remove();
   const speed=bar.querySelector('#battleSpeed'),mute=bar.querySelector('#battleMute'),settings=bar.querySelector('#openBattleSettings');
   for(const element of [bar,...bar.querySelectorAll('[id]')])element.removeAttribute('id');
   bar.classList.add('ice-hud');bar.hidden=false;
@@ -103,10 +109,12 @@ export function showPolarReplay(host,match,{actions,atResult=false,audio,directo
   const ranking=el('section');ranking.append(el('h3','即时排名'),roster);sidebar.append(ranking,itemGuide());
   const deaths=match.deaths??[],log=el('section'),lines=el('ol');
   log.className='ice-combat-log';log.append(el('h3','战况'),lines);log.hidden=true;sidebar.append(log);
+  const kills=participants.map(()=>0);
   let logged=0;
   function showDeaths(tick){
     while(logged<deaths.length && deaths[logged].tick<=tick){
       const {tick:at,killer,victim}=deaths[logged++];
+      if(killer!==victim && kills[killer]!==undefined)kills[killer]++;
       const line=el('li');line.append(el('time',time(at)),killer===victim?names[victim]+' 被自己的炮弹击毁':
         (names[killer]??'战场炮火')+' 击毁 '+names[victim]);lines.prepend(line);
     }
@@ -132,12 +140,18 @@ export function showPolarReplay(host,match,{actions,atResult=false,audio,directo
   applyDefaults();audio.setRound(round);saved.addEventListener('click',applyDefaults);
   function draw(i,finished=false){
     index=i;const frame=frames[i];clock.textContent=time(frame.tick);
-    const remaining=Math.ceil((map.objective.activationTick-frame.tick)/60);
-    resource.textContent=remaining>0?remaining+' 秒后出现':'已开放';
+    if(map.objective){
+      const remaining=Math.ceil((map.objective.activationTick-frame.tick)/60);
+      resource.textContent=remaining>0?remaining+' 秒后出现':'已开放';
+    }
     paintBattle(canvas.getContext('2d'),canvas.width,canvas.height,round,frame,names,timeline.effectAt(elapsed),colors,1.35,false,recentHits[i]);
     showDeaths(frame.tick);
-    const order=[...frame.tanks].sort((a,b)=>(b[11]??0)-(a[11]??0) || b[8]-a[8] ||
-      (a[11]===0 && b[11]===0?outTicks[b[0]]-outTicks[a[0]]:0) || a[0]-b[0]);
+    const survival=t=>({lives:t[11],hp:t[8],kills:kills[t[0]],eliminatedTick:outTicks[t[0]]});
+    const order=[...frame.tanks].sort((a,b)=>{
+      if(!map.objective)return compareSurvival(survival(a),survival(b)) || a[0]-b[0];
+      return (b[11]??0)-(a[11]??0) || b[8]-a[8] ||
+        (a[11]===0 && b[11]===0?outTicks[b[0]]-outTicks[a[0]]:0) || a[0]-b[0];
+    });
     order.forEach(([slot,,,,alive,,,,hp,,respawn,lives],position)=>{
       const {chip,value,rank}=chips[slot];
       if(roster.children[position]!==chip)roster.insertBefore(chip,roster.children[position]);

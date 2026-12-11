@@ -360,7 +360,14 @@ function paintIceObjective(ctx,round,frame){
   const remaining=Math.ceil((goal.activationTick-frame.tick)/60);
   const eligible=frame.tanks.filter(([,x,y,,alive,shield])=>alive && !shield && Math.hypot(x-goal.x,y-goal.y)<=goal.radius);
   const area=goal.tactical?'战术区':'资源点';
-  const label=remaining>10?area+'预告':remaining>0?remaining+' 秒后激活':eligible.length>1?'争夺中':eligible.length?'独占中':area;
+  let label=area;
+  if(remaining>10)label=area+'预告';
+  else if(remaining>0)label=remaining+' 秒后激活';
+  else if(eligible.length>1)label='争夺中';
+  else if(eligible.length===1){
+    const points=frame.honor?.[eligible[0][0]];
+    label=Number.isFinite(points)?'独占中 · '+points+'/30 分':'独占中';
+  }
   ctx.save();ctx.beginPath();ctx.arc(goal.x,goal.y,goal.radius,0,Math.PI*2);
   ctx.fillStyle=remaining>0?'#b4e7f055':'#69dcf07f';ctx.fill();ctx.setLineDash([6,3]);
   ctx.strokeStyle='#166480';ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);

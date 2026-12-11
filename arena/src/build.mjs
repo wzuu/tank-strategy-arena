@@ -9,7 +9,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import standaloneCode from 'ajv/dist/standalone/index.js';
 import {buildPolarEngine} from './polar-engine-build.mjs';
 import {buildShotPreview} from './build-shot-preview.mjs';
-import {polarSchema} from './polar-strategy.mjs';
+import {compatiblePolarSchema} from './polar-strategy.mjs';
 import {addDuelReplayEvents} from './duel-replay-v2.mjs';
 import {addReplayEventCapture} from './build-replay-events.mjs';
 import {GAME_RULES,LIMITS,SCHEMA,RULE_VERSION} from './strategy-spec.mjs';
@@ -83,7 +83,7 @@ const version=physicsHash==='7e519880edadd062f982e6e75841cef35c57bb60b422cdc13ea
   ? '63f038a4ce248490caaab827' : physicsHash.slice(0,24);
 const ajv = new Ajv2020({strict: true, allErrors: false, ownProperties: true, code: {source: true, esm: true}});
 const validator = standaloneCode(ajv, ajv.compile(SCHEMA));
-const polarDeclaration=structuredClone(polarSchema);
+const polarDeclaration=structuredClone(compatiblePolarSchema);
 delete polarDeclaration.properties.mobility.enum;
 const polarValidator=standaloneCode(ajv,ajv.compile(polarDeclaration));
 if (/\brequire\(/.test(polarValidator)) throw new Error('Polar validator contains an external dependency');

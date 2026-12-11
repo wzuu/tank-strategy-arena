@@ -6,7 +6,7 @@ const polarSpawnReadyReduction=t=>bonus(t,'fire4',t.spawnTick>0 && 'tactic2');
 const polarReadyReduction=t=>bonus(t,'fire10','tactic7');
 const polarReloadReduction=t=>bonus(t,'fire2',t.normalAmmo===0?'fire8':'fire5');
 const polarTurretSpeed=t=>BASE.turretTurn*(1+bonus(t,'fire3',ticksSince(t.retargetTick)<60 && 'fire7',
-  t.inside && ticksSince(t.justEntered)<60 && 'tactic10'));
+  ticksSince(t.lastHeal)<60 && 'tactic10'));
 function polarIntervalReduction(t) {
   const tick=clock();
   t.normalStreak=tick-t.lastNormalTick<=72?t.normalStreak+1:1;
@@ -37,17 +37,27 @@ function updatePolarMobility(t,command,tick) {
       t.lastSeen=tick;
     }
   }
+  let healthRoute;
+  if(levelOf(t,'tactic8') && t.hp<BASE.health && command.move>0){
+    const {tile,center,distance,adjacent}=roundGrid;
+    const pack=gameState.powerups.filter(p=>isHealth(p.type)).sort((a,b)=>distance[from][tile(a)]-distance[from][tile(b)])[0];
+    if(pack){
+      const dest=tile(pack),next=adjacent[from].find(id=>distance[id][dest]<distance[from][dest]);
+      healthRoute=from===dest?pack:(next!==undefined?center(next):null);
+    }
+  }
+  const surrounded=levelOf(t,'tactic12') && t.moving && gameState.tanks.filter(p=>p!==t && p.alive &&
+    Math.hypot(t.x-p.x,t.y-p.y)<=3*roundGrid.size).length>=2;
   const goal=memory.goal;
   const sharp=goal && Math.abs(normalizeAngle(bearing(t,goal)-t.angle))>=Math.PI/2;
   const common=[start && 'body6',retreat && 'body11'];
   const forward=['body1',...common,tick-t.lastHit<60 && 'body9',tick-t.reengaged<90 && 'body12',
     tick-t.spawnTick<120 && 'tactic3',tick-t.pickupTick<90 && 'tactic4',
-    towards(t,nearestItem) && 'tactic5',tick>=ACTIVATE_TICK-600 && tick<ACTIVATE_TICK &&
-      towards(t,roundGrid.objective) && 'tactic8',tick-t.justLost<120 && 'tactic11'];
+    towards(t,nearestItem) && 'tactic5',towards(t,healthRoute) && 'tactic8',tick-t.lastKill<120 && 'tactic11'];
   const reverse=['body2',...common,tick-t.lastHit<120 && 'body4',outOfCombat && 'body8'];
   const turn=['body3',t.moving && command.move<0 && 'body5',t.hp===1 && 'body7',sharp && 'body10',
     t.spawnTick>0 && tick-t.spawnTick<120 && 'tactic6',tick-t.pickupTick<120 && 'tactic9',
-    t.moving && t.contesting && 'tactic12'];
+    surrounded && 'tactic12'];
   t.mobility={forward:t.baseMobility.forward*percent(t,forward)/100,reverse:t.baseMobility.reverse*percent(t,reverse)/100,
     turn:t.baseMobility.turn*percent(t,turn)/100};
 }
@@ -56,12 +66,4 @@ function finishPolarMotion(t,tick){
   if(moving && !t.moving && tick-t.stoppedSince>=15)t.lastMoveStart=tick;
   if(!moving && t.moving)t.stoppedSince=tick;
   t.moving=moving;
-  const inside=tick>=ACTIVATE_TICK && eligibleForCircle(t) && within(t);
-  if(inside && !t.inside && tick-t.lastExit>=120)t.justEntered=tick;
-  if(!inside && t.inside)t.lastExit=tick;
-  t.inside=inside;
-  const occupants=inside?gameState.tanks.filter(p=>eligibleForCircle(p) && within(p)).length:0;
-  if(t.wasOwner && occupants!==1)t.justLost=tick;
-  t.wasOwner=inside && occupants===1;
-  t.contesting=inside && occupants>1;
 }

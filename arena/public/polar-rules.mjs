@@ -1,12 +1,12 @@
 import {shopSkins as POLAR_SKINS} from './skins.mjs';
 export {POLAR_SKINS};
-export const POLAR_VERSION='polar-v2';
+export const POLAR_VERSION='polar-v3';
 export const BASE=Object.freeze({
-  tickRate:60,slots:6,health:3,lives:10,activationTick:7200,deadlineTick:14400,healthInterval:15,healthCap:2,smallPackChance:0.75,
+  tickRate:60,slots:6,health:3,lives:10,deadlineTick:14400,healthInterval:15,healthCap:2,smallPackChance:0.75,
   spawnProtection:60,respawnDelay:300,forward:125,reverse:80,bodyTurn:3.3,turretTurn:4.5,
   pickupRadius:22,bulletSpeed:215,bulletRange:860,fireInterval:0.7,magazine:5,
   reloadSeconds:1.8,idleReloadSeconds:2,openingSeconds:0.3,equipSeconds:0.4,
-  mapCols:13,mapRows:9,cellSize:66,objectiveRadiusCells:0.48,
+  mapCols:13,mapRows:9,cellSize:66,
   itemInterval:8,itemLifetime:30,itemCap:4,modifierCap:25
 });
 export const talentThresholds=[0,4,8,12,16,20];
@@ -39,7 +39,7 @@ const rows={
     ['急转脱困',5,'期望行进方向与车头夹角至少 90° 时，车体角速度每级增加 5%。'],
     ['残血撤离',5,'剩 1 格血且正在远离最近存活敌车时，当前方向移速每级增加 5%。'],
     ['重新接敌',5,'脱战后首次直视存活敌车，前进速度每级增加 5%，持续 1.5 秒。连续失去敌车视线 3 秒且再次脱战可重新触发。'],
-    ['断尾求生',0,'每场一次，致命伤保留 1 格血，获得 1 秒可移动的免伤保护。保护期间无法开火、占点或争夺。复活保留已用状态。']
+    ['断尾求生',0,'每场一次，致命伤保留 1 格血，获得 1 秒可移动的免伤保护。保护期间无法开火。复活保留已用状态。']
   ],
   tactic:[
     ['拾取半径',4,'道具拾取半径每级增加 4%。'],
@@ -49,11 +49,11 @@ const rows={
     ['空手寻物',4,'双槽均无道具且正在接近最近可达道具时，前进速度每级增加 4%。'],
     ['复活后转向',5,'阵亡复活起 2 秒，车体角速度每级增加 5%。'],
     ['道具切换',5,'首次装备道具或主动换槽时，准备时间每级缩短 5%，沿用现有开火冷却。'],
-    ['争点前整备',5,'1:50 至资源点激活前，朝资源圈接近时，前进速度每级增加 5%。'],
+    ['寻医加速',5,'未满血时，沿最短路线前进靠近最近的血包，前进速度每级增加 5%。'],
     ['取物后转向',5,'成功拾取后 2 秒，车体角速度每级增加 5%。'],
-    ['进圈部署',5,'进已激活资源圈的前 1 秒，炮塔角速度每级增加 5%。离圈即止，连续离圈满 2 秒可重新触发。'],
-    ['失点反应',5,'本人的有效连续独占中断后 2 秒，前进速度每级增加 5%。'],
-    ['争夺转移',5,'本人具备争夺资格且在争夺中的圈内平移时，车体角速度每级增加 5%。'],
+    ['补给瞄准',5,'拾取血包恢复生命后 1 秒，炮塔角速度每级增加 5%。'],
+    ['击破转移',5,'击毁敌车后 2 秒，前进速度每级增加 5%。'],
+    ['混战机动',5,'移动时若 3 格内至少有两辆存活敌车，车体角速度每级增加 5%。'],
     ['战地储备',0,'解锁独立备用道具槽，主动切换保留各槽弹量和开火冷却。当前与备用均已占用时，道具留在地面。']
   ]
 };
@@ -98,6 +98,12 @@ export const polarExample={version:'polar-v1',rules:[
   {when:[{field:'enemyVisible',op:'eq',value:true}],do:{move:'pursue',shoot:'safe'}}
 ],fallback:{move:'collect',shoot:'safe'}};
 
+export function compareSurvival(a,b){
+  if(a.lives!==b.lives)return b.lives-a.lives;
+  if(a.lives===0)return b.eliminatedTick-a.eliminatedTick || b.kills-a.kills;
+  return b.kills-a.kills || b.hp-a.hp;
+}
+
 export function placementXp(place,ties,passive){
   const occupied=polarRules.xpByPlace.slice(place-1,place-1+ties);
   return occupied.reduce((sum,xp)=>sum+xp,0)/ties/(passive?2:1);
@@ -111,7 +117,7 @@ export const polarRules={version:POLAR_VERSION,base:BASE,talents:TALENTS,thresho
     laser:{ammo:1,damagePerTarget:2},missile:{ammo:1,damage:2},gatling:{ammo:7,damage:1,burstInterval:0.1}},
   healing:{smallHealth:1,largeHealth:2},
   phases:['每车 10 条命，每条命 3 血。阵亡消耗一命，尚有余命则 5 秒后复活，出生保护 1 秒。',
-    '2:00 开放战术圈。小、大血包分别恢复 1、2 血，最多 3 血。',
-    '最后仍有命的坦克获胜。4:00 截止时先比剩余命数，再比血量；出局者按耗尽最后一命的时刻从晚到早排名，相同则并列。'],
+    '小、大血包分别恢复 1、2 血，最多 3 血。',
+    '只剩一辆车有余命时获胜。4 分钟到时，先比剩余命数，同命先比击杀数，再比血量。已出局的车越晚出局名次越高，同刻出局比击杀数。各项相同则并列。'],
   coinsByPlace:[92,74,58,42,28,12],xpByPlace:[100,92,84,76,68,60],
   talentRules:'同属性按等级线性相加，上限 25%。等待启动时取样，按刻向上取整。相同窗口刷新，出生清短期窗口。停住为连续 0.25 秒无实际平移。脱战为连续 3 秒未开火，也未对敌造成或受到伤害。'};

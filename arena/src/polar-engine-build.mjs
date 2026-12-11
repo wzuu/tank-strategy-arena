@@ -35,7 +35,15 @@ export function buildPolarEngine(prelude, core, adapter, controller, mode) {
   core = core.replaceAll('Math.min(1.3, 0.65 + (activeRules.tankSpeed / 105) * 0.35)', '1');
   const cut = adapter.indexOf('function rankedAction(');
   if (cut < 0) throw Error('Missing arcade controller boundary');
-  const shared = replace(adapter.slice(0,cut), 'activeRules.tankSpeed*0.72','BASE.reverse');
+  let shared = replace(adapter.slice(0,cut), 'activeRules.tankSpeed*0.72','BASE.reverse');
+  // The polar controller uses the shared combat observations without the ranked objective.
+  const areaStart=shared.indexOf('    objectiveActive:active,');
+  const areaEnd=shared.indexOf('\n  });',areaStart);
+  if(areaStart<0 || areaEnd<0)throw Error('Missing ranked objective observations');
+  shared=shared.slice(0,areaStart)+shared.slice(areaEnd);
+  shared=replace(shared,'const active=tick>=objective.activationTick;','');
+  shared=replace(shared,'const within=p=>Math.hypot(p.x-objective.x,p.y-objective.y)<=objective.radius;','');
+  shared=replace(shared,'const inside=gameState.tanks.filter(p=>p.alive && within(p));','');
   return prelude + core + '\n' + shared + '\nfunction advancePolarProjectiles(dt,dodgeObservers=[]) {\n' +
     sampled + '}\n' + controller + '\n' + mode;
 }

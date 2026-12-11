@@ -53,44 +53,31 @@ export function createPolarMap(random,createGrid,seed) {
     const fixed=attempt===32;
     const grid=makeGrid(random,fixed);
     const routing=createGrid(grid,SIZE,[],seed);
-    const objectives=fixed?[58]:shuffled(all,random);
-    for(const id of objectives) {
-      let starts=[];
-      if(fixed) starts=[6,28,36,80,88,110];
-      else for(let min=4;min<=7 && starts.length!==6;min++) {
-        starts=[];
-        const candidates=shuffled(all.filter(i=>routing.distance[i][id]>=min &&
-          routing.distance[i][id]<=min+3),random);
-        for(const cell of candidates) {
-          if(starts.every(i=>routing.distance[i][cell]>=4))starts.push(cell);
-          if(starts.length===6)break;
-        }
-      }
-      if(starts.length!==6)continue;
-      const distances=starts.map(i=>routing.distance[i][id]);
-      if(Math.min(...distances)<3 || Math.max(...distances)-Math.min(...distances)>3 ||
-        starts.some((i,j)=>starts.slice(0,j).some(k=>routing.distance[i][k]<4)))continue;
-      routing.objectiveId=id;
-      routing.objective={...routing.center(id),radius:.48*SIZE,activationTick:7200,
-        tactical:true};
-      const width=COLS*SIZE,height=ROWS*SIZE;
-      const walls=[[0,0,width,0],[0,height,width,height],[0,0,0,height],[width,0,width,height]];
-      for(const cell of grid.flat()){
-        const x=cell.c*SIZE,y=cell.r*SIZE;
-        if(cell.c<COLS-1 && cell.walls.right)walls.push([x+SIZE,y,x+SIZE,y+SIZE]);
-        if(cell.r<ROWS-1 && cell.walls.bottom)walls.push([x,y+SIZE,x+SIZE,y+SIZE]);
-      }
-      const segments=walls.map(([x1,y1,x2,y2])=>({x1,y1,x2,y2}));
-      // Preserve wall order at corners. Include a full neighbouring cell so a
-      // collision correction can still encounter the next wall in this step.
-      routing.wallsByCell=all.map(i=>{
-        const {x,y}=routing.center(i),margin=SIZE*1.5;
-        return segments.filter(w=>Math.max(w.x1,w.x2)>=x-margin && Math.min(w.x1,w.x2)<=x+margin &&
-          Math.max(w.y1,w.y2)>=y-margin && Math.min(w.y1,w.y2)<=y+margin);
-      });
-      return {grid,routing,starts:shuffled(starts,random),walls:segments,
-        dim:{cols:COLS,rows:ROWS,cellSize:SIZE,virtualW:width,virtualH:height}};
+    const starts=[];
+    for(const cell of (fixed?[6,28,36,80,88,110]:shuffled(all,random))){
+      if(starts.every(id=>routing.distance[id][cell]>=4 && routing.distance[id][cell]<255))starts.push(cell);
+      if(starts.length===6)break;
     }
+    if(starts.length!==6)continue;
+    delete routing.objective;
+    delete routing.objectiveId;
+    const width=COLS*SIZE,height=ROWS*SIZE;
+    const walls=[[0,0,width,0],[0,height,width,height],[0,0,0,height],[width,0,width,height]];
+    for(const cell of grid.flat()){
+      const x=cell.c*SIZE,y=cell.r*SIZE;
+      if(cell.c<COLS-1 && cell.walls.right)walls.push([x+SIZE,y,x+SIZE,y+SIZE]);
+      if(cell.r<ROWS-1 && cell.walls.bottom)walls.push([x,y+SIZE,x+SIZE,y+SIZE]);
+    }
+    const segments=walls.map(([x1,y1,x2,y2])=>({x1,y1,x2,y2}));
+    // Preserve wall order at corners. Include a full neighbouring cell so a
+    // collision correction can still encounter the next wall in this step.
+    routing.wallsByCell=all.map(i=>{
+      const {x,y}=routing.center(i),margin=SIZE*1.5;
+      return segments.filter(w=>Math.max(w.x1,w.x2)>=x-margin && Math.min(w.x1,w.x2)<=x+margin &&
+        Math.max(w.y1,w.y2)>=y-margin && Math.min(w.y1,w.y2)<=y+margin);
+    });
+    return {grid,routing,starts:shuffled(starts,random),walls:segments,
+      dim:{cols:COLS,rows:ROWS,cellSize:SIZE,virtualW:width,virtualH:height}};
   }
   throw Error('Invalid polar fallback map');
 }

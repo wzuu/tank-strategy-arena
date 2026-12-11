@@ -17,7 +17,7 @@ const polarLibraryTasks={
   create:['帮我生成一份大乱斗进攻型策略，叫「冰原突袭」，保存到大乱斗策略目录。','按玩家要求命名、标注风格并保存专用策略。'],
   optimize:['用最近的大乱斗复盘优化「冰原突袭」，保存回原文件，再用同一组对手试跑。','读取本人当场版本，按委托 PATCH 同一份大乱斗文件。调整后的六人试跑传 referenceId 复用原场对手和种子，报告改动及前后结果。'],
   review:['复盘最近使用「冰原突袭」的大乱斗，找出一场丢分的原因。','先取同策略版本、同天赋配置的最近 30 场摘要，再挑 3～5 场本人回放，用实际场数、局内时间和本人决策解释结果。'],
-  simulate:['用我当前的大乱斗坦克做一次六人试跑，告诉我名次和占点情况。','POST /api/v1/account/polar/training 并通过响应中的 id 读取试跑结果，报告种子、名次和整数资源分。']
+  simulate:['用我当前的大乱斗坦克做一次六人试跑，告诉我名次和剩余命数。','POST /api/v1/account/polar/training 并通过响应中的 id 读取试跑结果，报告种子、名次和剩余命数。']
 };
 const scopeNames={polar:'读取大乱斗配置与修改天赋页',strategy_read:'读取策略',history:'读取本人战绩与回放',strategies:'读取和管理策略',tanks:'读取和管理坦克',simulate:'运行和读取模拟对战',ranked:'发起正式排位并查看结果（计入赛季积分）'};
 const modelVersionInstruction='每次创建或修改策略时，在请求 JSON 顶层填写 modelVersion，使用运行环境提供的本次实际模型名称和版本。无法确认版本时先向玩家核实。接口若返回 422 且 field 为 modelVersion，补全后重新提交。';

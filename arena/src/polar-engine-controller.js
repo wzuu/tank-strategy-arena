@@ -1,13 +1,16 @@
+import {polarAction,readsPolarZone} from '../../src/polar-compatibility.mjs';
 // Compiled alongside the arcade engine. A decision is held for four physics ticks.
 // Movement and turret turning still advance every 1/60 second.
-import {ACTIVATE_TICK, DEADLINE_TICK, eligibleForCircle, resolvePolarTarget} from '../../src/polar-engine-rules.mjs';
+import {DEADLINE_TICK, resolvePolarTarget} from '../../src/polar-engine-rules.mjs';
 
-let roundGrid, roundMemory, captureTicks, polarEvents;
+let roundGrid, roundMemory, polarEvents;
 const levelOf=(tank,node)=>tank.talents?.[node] ?? 0;
-const polarTarget=(tank,key)=>resolvePolarTarget(tank,gameState.tanks,key,roundGrid.objective,gameState.physicsTickCount);
+const polarTarget=(tank,key)=>resolvePolarTarget(tank,gameState.tanks,key);
 const ticksUntil=tick=>Math.max(0,tick-gameState.physicsTickCount);
 
 function polarMemory(strategy,tank) {
+  // Keep saved rule indices for decision traces.
+  strategy={...strategy,rules:strategy.rules.map(rule=>({...rule,do:polarAction(rule.do)})),fallback:polarAction(strategy.fallback)};
   const fields=new Set(strategy.rules.flatMap(rule=>rule.when.map(c=>c.field)));
   const actions=[...strategy.rules.map(rule=>rule.do),strategy.fallback];
   const seekBounce=actions.some(a=>a.move==='seekBounce');
@@ -24,16 +27,11 @@ function polarPerception(tank,enemy,memory,tick,stationary) {
   const look=memory.looks[enemy.id] ??= {};
   const result=gameSignals(tank,enemy,memory,tick,stationary,look);
   const {signals}=result;
-  const {tile,distance,size,objectiveId,objective}=roundGrid;
-  const eta=p=>Math.round(distance[tile(p)][objectiveId]*size/tankTravelSpeed(p,1)*1000);
-  const occupants=gameState.tanks.filter(p=>eligibleForCircle(p) && Math.hypot(p.x-objective.x,p.y-objective.y)<=objective.radius);
-  Object.assign(signals,{hp:tank.hp,enemyHp:enemy.hp,lives:tank.lives,enemyLives:enemy.lives,resourceScore:0,
-    enemyResourceScore:0,remainingMs:elapsedMs(DEADLINE_TICK-tick),
+  Object.assign(signals,{hp:tank.hp,enemyHp:enemy.hp,lives:tank.lives,enemyLives:enemy.lives,
+    remainingMs:elapsedMs(DEADLINE_TICK-tick),
     reserveWeapon:tank.reserve?.type ?? 'none',reserveAmmo:tank.reserve?.ammo ?? 0,
     switchCooldownMs:elapsedMs(ticksUntil(tank.switchReady)),ammo:tank.weapon?tank.weaponAmmo:tank.normalAmmo,
-    reviveMs:elapsedMs(ticksUntil(tank.respawnTick)),objectiveCountdownMs:elapsedMs(ticksUntil(ACTIVATE_TICK)),
-    objectiveEtaMs:eta(tank),enemyObjectiveEtaMs:eta(enemy),objectiveState:tick<ACTIVATE_TICK?'inactive':
-      occupants.length===0?'empty':occupants.length>1?'contested':occupants[0]===tank?'own':'enemy'});
+    reviveMs:elapsedMs(ticksUntil(tank.respawnTick))});
   if (memory.world) {
     const original=signals.world;
     signals.world=c=>{
@@ -48,7 +46,7 @@ function polarPerception(tank,enemy,memory,tick,stationary) {
 }
 
 function polarMove(tank,memory,action,enemy,perception,tick) {
-  const {objective,center,tile,distance,adjacent}=roundGrid;
+  const {center,tile,distance,adjacent}=roundGrid;
   const {context,look,nearest}=perception;
   const move=action.move;
   let goal=null,command={move:0,turn:0};
@@ -73,7 +71,6 @@ function polarMove(tank,memory,action,enemy,perception,tick) {
     case 'cover': if(context.cover!=null)goal=center(context.cover);break;
     case 'junction': if(context.junction!=null)goal=center(context.junction);break;
     case 'seekBounce': if(look.bounce==null)goal=center(look.bounceTile??context.junction??context.flank);break;
-    case 'capture': case 'guard': case 'contest': goal=objective;break;
     case 'toCell': goal=center(action.cell);break;
   }
   if(goal) command=routeInMaze(tank,goal);
@@ -97,7 +94,7 @@ function decidePolar(tank,memory,tick) {
     if(!views.has(enemy.id))views.set(enemy.id,polarPerception(tank,enemy,memory,tick,stationary));
     return views.get(enemy.id);
   }
-  const available=(action,conditions)=>[action.moveTarget,action.aimTarget,...conditions.map(c=>c.target)]
+  const available=(action,conditions)=>!conditions.some(readsPolarZone) && [action.moveTarget,action.aimTarget,...conditions.map(c=>c.target)]
     .every(key=>!key || polarTarget(tank,key));
   const previous=memory.action;
   const {action,rule,reason}=selectAction(memory.strategy,memory,view(nearest).signals,tick,
@@ -122,8 +119,7 @@ function decidePolar(tank,memory,tick) {
   const incoming=approach?{owner:approach.ownerId,segments:approach.segments.map(s=>[coord(s.x1),coord(s.y1),coord(s.x2),coord(s.y2)])}:null;
   const point=memory.goal;
   const moveGoal=point?{x:coord(point.x),y:coord(point.y),cell:roundGrid.tile(point),...(point.type?{item:point.type}:{})}:null;
-  const observations={inputs,incoming,moveGoal,objectiveEtaMs:view(nearest).signals.objectiveEtaMs,
-    objectiveState:view(nearest).signals.objectiveState,targetHp:aim.hp,
+  const observations={inputs,incoming,moveGoal,targetHp:aim.hp,
     targetLives:aim.lives};
   memory.control={command,action,observations,aim:aim.id,bounce:where.look.bounce,junction:where.context.junction,
     moveTarget:enemy.id,rule,reason,swapped};
@@ -166,7 +162,7 @@ function polarController(tank,dt) {
     const event={tick,observations:memory.control.observations,rule:rule<0?null:rule,move:action.move,aim:action.aim??'movement',shoot:action.shoot,
       fireReason,...(shotType?{shotType}:{}),moveTarget,aimTarget:aim,hp:tank.hp,weapon:tank.weapon??'normal',
       ammo:tank.weapon?tank.weaponAmmo:tank.normalAmmo,reserveWeapon:tank.reserve?.type??'none',
-      reserveAmmo:tank.reserve?.ammo??0,lives:tank.lives,resourceScore:0,
+      reserveAmmo:tank.reserve?.ammo??0,lives:tank.lives,
       switchReason:swapped?'reserve-weapon':reason,...(memory.steering?{steering:memory.steering}:{})};
     if(swapped)memory.swaps.push(event);
     saveDecision(memory,event);

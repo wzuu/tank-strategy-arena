@@ -2,12 +2,12 @@
 
 生成策略与天赋方案见 /strategy-prompt/polar，当前规则见 /api/polar/rules。已有凭据直接使用；首次接入见 /training-api/access。
 
-极地大乱斗（比赛规则 polar-v2，策略格式 polar-v1）
+极地大乱斗（比赛规则 polar-v3，策略格式 polar-v1）
 同时生成天赋与策略需要 polar 和 strategies 权限；绑定坦克另需 tanks。已有凭据缺少权限时，从「极地大乱斗」任务复制连接指令，申请本次需要的权限。
 
 电脑玩家手动发起正式六人赛。在开赛时锁定六方的坦克、策略版本、天赋和皮肤，服务器独立结算。主动身份享全额金币与经验，被抽中是半额，是否打开网页不影响身份。AI 按委托申请 polar 配点、simulate 试跑、history 私有复盘、strategies 策略管理或 tanks 坦克管理权限。
 
-GET /api/polar/rules 公开地图和武器基准、每级经验、天赋效果、商城、六人策略 schema 和可直接保存的 example。新建六人策略建议以 example 中的 polar-v1 开始。兼容的旧格式策略可以保存在大乱斗专用目录。POST /api/v1/collection/files/validate 可预检文件，提交 source（策略 JSON 字符串）、modelVersion（本次实际模型名称和版本）。预检成功后仍须将文件保存到目标模式的目录。六人可指定 other1 至 other5、nearest、occupier 和 leader；动作 switchWeapon 可交换备用槽，诊断结合当前和备用武器、弹量与剩余准备时间。伤害、切换、复活与占点以当场规则版本和服务器回放为准。
+GET /api/polar/rules 公开地图和武器基准、每级经验、天赋效果、商城、六人策略 schema 和可直接保存的 example。新建六人策略建议以 example 中的 polar-v1 开始。兼容的旧格式策略可以保存在大乱斗专用目录。POST /api/v1/collection/files/validate 可预检文件，提交 source（策略 JSON 字符串）、modelVersion（本次实际模型名称和版本）。预检成功后仍须将文件保存到目标模式的目录。六人可指定 other1 至 other5、nearest 和 leader；动作 switchWeapon 可交换备用槽，诊断结合当前和备用武器、弹量与剩余准备时间。伤害、切换、复活与排名以当场规则版本和服务器回放为准。
 
 大乱斗专用资产
 桌面「策略 → 大乱斗」对应 /workbench?mode=polar，「坦克 → 大乱斗」对应 /tanks?mode=polar。大乱斗每账号有 10 份策略和 5 辆坦克的额度。按目标模式查找 ID；旧版迁入的副本可保留原 ID，后续修改各自独立。
@@ -19,9 +19,9 @@ GET /api/polar/rules 公开地图和武器基准、每级经验、天赋效果�
 真人席位不足时，从 12 辆专用系统坦克中等概率抽取并补齐六车，同场各不重复。每辆系统车固定 30 级、已投入 30 点天赋。历史的 systemTanks 按参赛槽位列出当场系统车名，回放的 participants 中可按 role=system 识别。新系统车带有 botId；复用旧局时沿用当场身份、策略与天赋快照。
 
 其余大乱斗工具接口使用 /api/v1/account/polar 前缀及获批凭据。
-• GET /state 返回自己的等级、累计经验、余额、天赋页和当前配置。以 GET /api/polar/rules 的 talents、thresholds 和当前等级计算预算。每页总投入最多为当前等级，按本系已投入的前层点数解锁下一层。nodes 为该页完整目标配置。PATCH /pages/{页号}，例如 {"version":1,"name":"抢点生存","nodes":{"body1":1}}。只改受托页，保留未使用点数。409 时重读该页并与玩家意图对照，不覆盖别人的更新。报告节点前后差异。
-• POST /training，传 {"requestId":"<新的 UUID>","seed":42}，返回 id。用 GET /training/{id} 等到结算。对比调整前后的表现时传新的 requestId 和原场 referenceId 复用原种子、出生位和五个对手。试跑不发金币、经验，也不写隐藏 Elo 或正式战绩。
+• GET /state 返回自己的等级、累计经验、余额、天赋页和当前配置。以 GET /api/polar/rules 的 talents、thresholds 和当前等级计算预算。每页总投入最多为当前等级，按本系已投入的前层点数解锁下一层。nodes 为该页完整目标配置。PATCH /pages/{页号}，例如 {"version":1,"name":"冰原生存","nodes":{"body1":1}}。只改受托页，保留未使用点数。409 时重读该页并与玩家意图对照，不覆盖别人的更新。报告节点前后差异。
+• POST /training，传 {"requestId":"<新的 UUID>","seed":42}，返回 id。用 GET /training/{id} 等到结算。对比调整前后的表现时传新的 requestId 和原场 referenceId 复用原种子和五个对手。同版本内出生位可复现，跨规则版本的试跑使用新规则生成地图。试跑不发金币、经验，也不写隐藏 Elo 或正式战绩。
 • GET /history?sameLoadout=true&limit=30 取当前策略版本与天赋配置的最近 30 场摘要，报告实际场数。通过 GET /matches/{id} 查 3～5 场代表性正式回放，决策仅属于本人。历史支持 filter=all、active、passive，先筛选再取最近 200 场，每页 10 场。大乱斗胜率按全部已结算正式大乱斗整场统计，仅独赢计入分子。
-• 每车 10 命，每命 3 血。阵亡有余命则 5 秒后复活。最后尚有余命者获胜。4 分钟截止时有命者依次按命数、血量排名，等复活按 0 血；已出局者按最后一命耗尽时刻从晚到早排名，相同并列。
+• 每车 10 命，每命 3 血。阵亡有余命则 5 秒后复活。最后尚有余命者获胜。4 分钟截止时有命者依次按命数、击杀数、血量排名，等复活按 0 血；已出局者按最后一命耗尽时刻从晚到早排名，同刻再比较击杀数。各项相同并列。
 • 普通弹、每枚散弹与机关枪子弹伤害 1；导弹与同一束激光伤害 2。小、大血包（smallHealth、largeHealth）回 1、2 血，满血不会拾取。每 15 秒尝试刷新，最多同时 2 包，30 秒消失。可用 lives、enemyLives 和 hp、enemyHp 生成生存策略。
-• 战术圈在 2:00 激活，可触发圈内天赋。leader 优先取剩余命数最多、再取血量最高的存活敌车，平手按距离和槽位。旧 resourceScore、enemyResourceScore 恒为 0；ownCaptureMs、enemyCaptureMs 表示当前连续控制时间。standings 含 lives、hp、eliminatedTick、place，每个坦克帧末尾的索引 11 为剩余命数。
+• 击毁敌车并使其损失一条命记一次击杀，自毁与触发断尾不计。leader 选择余命最多的存活敌车，同命时按血量、距离和槽位选择。旧策略读取资源点或资源分的规则会跳过；旧占点移动按追击最近敌车处理，occupier 按 nearest 处理。standings 含 lives、kills、hp、eliminatedTick、place，每个坦克帧的索引 11 是剩余命数。

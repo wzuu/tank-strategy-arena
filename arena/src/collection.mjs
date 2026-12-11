@@ -1,3 +1,4 @@
+import {polarAction,readsPolarZone} from './polar-compatibility.mjs';
 import {rename,requireTankSkin} from './account-items.mjs';
 import {MAX_STRATEGIES} from '../public/collection-limits.mjs';
 import {starterFiles} from './starter-strategies.mjs';
@@ -21,7 +22,7 @@ function targetDescription(strategy){
   }
   targets.add(strategy?.fallback?.aimTarget);targets.add(strategy?.fallback?.moveTarget);
   const options=strategy?.version==='polar-v1'?['other1','other2','other3','other4','other5','occupier','leader']:['other1','other2'];
-  const targetNames={occupier:'当前独占者',leader:'资源分最高的存活敌方'};
+  const targetNames={occupier:'最近的存活敌方',leader:'剩余命数最多的存活敌方'};
   const explicit=options.filter(t=>targets.has(t)).map(t=>targetNames[t]??'另一方 '+t.slice(-1));
   return explicit.length?'指定目标：'+explicit.join('、')+'；其余默认最近存活敌方':'默认选择最近的存活敌方';
 }
@@ -39,8 +40,14 @@ export async function listLibraryFiles(db,user,polar=false) {
   return files.map(f=>{
     let reason=null;
     try{strategyData(JSON.stringify(f.strategy),{allowPolar:polar});}catch(error){reason=error.message;}
-    return {...f,description:starterFiles.find(s=>s.digest===f.digest)?.description??describe(f.strategy),compatible:!reason,reason,
-      targeting:targetDescription(f.strategy)};
+    let effective=f.strategy;
+    if(polar && !reason){
+      effective={...f.strategy,rules:f.strategy.rules.filter(r=>!r.when.some(readsPolarZone)).map(r=>({...r,do:polarAction(r.do)})),
+        fallback:polarAction(f.strategy.fallback)};
+    }
+    const starter=polar?null:starterFiles.find(s=>s.digest===f.digest);
+    return {...f,description:starter?.description??describe(effective),compatible:!reason,reason,
+      targeting:targetDescription(effective)};
   });
 }
 

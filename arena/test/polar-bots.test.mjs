@@ -61,9 +61,25 @@ test('fixed six-car groups and controlled leader state exercise the published bo
   const source=(await readFile(src,'utf8')).replace(/from '(\.{1,2}\/[^']+)'/g,(_,path)=>
     'from '+JSON.stringify(new URL(path,src).href));
   const probe=`
+    export function survivalChecks(){
+      const tick=2000;gameState.physicsTickCount=tick;
+      const [t,b,c]=gameState.tanks;
+      gameState.tanks.forEach(p=>{p.alive=false;});
+      polarLoadout(t,tick-200);t.alive=true;t.hp=2;t.moving=true;
+      Object.assign(t,roundGrid.center(starts[0]));
+      const pack={...roundGrid.center(roundGrid.adjacent[starts[0]][0]),type:'smallHealth'};
+      gameState.powerups=[pack];t.motion={x0:t.x,y0:t.y,x1:t.x+Math.sign(pack.x-t.x),y1:t.y+Math.sign(pack.y-t.y)};
+      t.talents={tactic8:1,tactic10:1,tactic11:1,tactic12:1};t.lastHeal=tick-59;t.lastKill=tick-119;
+      Object.assign(b,{alive:true,x:t.x+10,y:t.y});Object.assign(c,{alive:true,x:t.x+20,y:t.y});
+      updatePolarMobility(t,{move:1},tick);
+      const during=[t.mobility.forward/t.baseMobility.forward,t.mobility.turn/t.baseMobility.turn,polarTurretSpeed(t)/BASE.turretTurn];
+      t.hp=3;c.alive=false;gameState.physicsTickCount++;
+      updatePolarMobility(t,{move:1},tick+1);
+      return [during,[t.mobility.forward/t.baseMobility.forward,t.mobility.turn/t.baseMobility.turn,polarTurretSpeed(t)/BASE.turretTurn]];
+    }
     export function scenario(slot,leader,reserve=false){
       const actor=gameState.tanks[slot];
-      const tick=ACTIVATE_TICK+20*60+1;
+      const tick=140*60+1;
       gameState.physicsTickCount=tick;
       gameState.bullets=[];gameState.bulletTrajectories=[];
 
@@ -84,21 +100,27 @@ test('fixed six-car groups and controlled leader state exercise the published bo
   try{
     const fixture=join(dir,'scenario.mjs');
     await writeFile(fixture,source+probe);
-    const {runPolarMatch,scenario}=await import(pathToFileURL(fixture));
+    const {runPolarMatch,scenario,survivalChecks}=await import(pathToFileURL(fixture));
     for(const parity of [0,1]){
       const participants=bots.filter((b,i)=>i%2===parity),seed=451+parity;
       const r=runPolarMatch({seed,participants});
       assert.equal(r.standings.length,6);
+      const kills=r.events.filter(e=>e.type==='kill');
+      assert.ok(kills.length>0);
+      for(const row of r.standings){
+        assert.equal(row.kills,kills.filter(e=>e.killer===row.slot && e.victim!==row.slot).length);
+      }
       assert.ok(r.durationTicks>=7200 && r.durationTicks<=14400);
       const trace=id=>r.decisions[participants.findIndex(b=>b.id===id)];
       if(parity===0){
         assert.equal(scenario(4,1,true).switchReason,'reserve-weapon');
         const d=scenario(5,1);
-        assert.equal(d.rule,2);assert.equal(d.move,'contest');assert.equal(d.aimTarget,1);
+        assert.equal(d.rule,2);assert.equal(d.move,'pursue');assert.equal(d.aimTarget,1);
         assert.equal(d.observations.targetLives,8);
+        assert.deepEqual(survivalChecks(),[[1.1,1.05,1.05],[1,1,1]]);
       }else{
-        assert.ok(trace('polar-bot-02').some(d=>d.rule===4 && d.aim==='bounce' && d.shotType==='bounce' && d.fireReason==='fired'));
-        assert.ok(trace('polar-bot-08').some(d=>d.rule===4 && d.move==='retreat' && d.hp===1));
+        assert.ok(trace('polar-bot-02').some(d=>d.aim==='bounce' && d.shotType==='bounce' && d.fireReason==='fired'));
+        assert.ok(trace('polar-bot-08').some(d=>d.move==='retreat' && d.hp===1));
       }
     }
   }finally{await rm(dir,{recursive:true,force:true});}

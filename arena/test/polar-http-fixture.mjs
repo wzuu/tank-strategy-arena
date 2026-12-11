@@ -15,7 +15,8 @@ export async function testPolarHttp({postgres,request,origin}){
   }
   const rules=await expect(web('/api/polar/rules'));
   assert.equal(rules.talents.length,39);
-  assert.equal(rules.base.slots,6);
+  assert.equal(rules.base.slots,6);assert.equal(rules.version,'polar-v3');
+  assert.doesNotMatch(JSON.stringify(rules.schema),/objectiveState|occupier|"capture"/);
   const source=JSON.stringify(rules.example);
   const garage='/api/polar/collection/';
   await expect(web('/api/collection/files','POST',{name:'冰原先遣',source}),422);
@@ -105,6 +106,7 @@ export async function testPolarHttp({postgres,request,origin}){
   assert.equal(result.status,'completed');
   assert.ok(result.coins>0 && result.xp>0);
   const battleView=await expect(web(formal+'/'+match.id+'?view=battle'));
+  assert.equal(battleView.map.objective,undefined);
   assert.deepEqual(battleView.effects,result.events.filter(e=>['hit','kill','selfDestruct','dodge'].includes(e.type)));
   assert.equal(battleView.events,undefined);assert.deepEqual(battleView.decisions,[]);
   assert.deepEqual((await expect(web(formal,'POST',start),202)).id,match.id);
@@ -197,7 +199,7 @@ async function inspectSystemTanks(origin,secret,result,training){
       await page.locator('#battleSettings').getByRole('button',{name:'关闭'}).click();
       const mute=arena.locator('.ice-hud button[aria-pressed]'),oldMute=await mute.getAttribute('aria-pressed');
       await mute.click();assert.notEqual(await mute.getAttribute('aria-pressed'),oldMute);
-      assert.match(await arena.locator('.ice-hud .battle-times').innerText(),/资源点.*秒后出现/s);
+      assert.doesNotMatch(await arena.locator('.ice-hud .battle-times').innerText(),/资源点|战术区/);
       assert.equal(await arena.getByText('观战设置').count(),0);
       assert.equal(await arena.getByRole('button',{name:/^(暂停|播放)$/}).count(),0);
       assert.equal(await arena.locator('input[type=range]').count(),0);
@@ -212,11 +214,14 @@ async function inspectSystemTanks(origin,secret,result,training){
         const [min,sec]=visible.time.split(':').map(Number),tick=(min*60+sec)*60;
         const out=slot=>record.standings.find(r=>r.slot===slot).eliminatedTick??0;
         assert.ok(record.frames.filter(f=>f.tick>=tick && f.tick<tick+60).some(frame=>{
-          const order=[...frame.tanks].sort((a,b)=>b[11]-a[11]||b[8]-a[8]||(a[11]===0?out(b[0])-out(a[0]):0)||a[0]-b[0]);
+          const kills=Array(6).fill(0);for(const e of record.events)if(e.type==='kill' && e.tick<=frame.tick)kills[e.killer]++;
+          const order=[...frame.tanks].sort((a,b)=>b[11]-a[11]||(a[11]===0?out(b[0])-out(a[0]):0)||kills[b[0]]-kills[a[0]]||b[8]-a[8]||a[0]-b[0]);
           return order.every(([slot],i)=>visible.names[i]===participants[slot].name+(slot===record.slot?' · 我':''));
         }));
         await page.clock.fastForward(600000);
-        await arena.getByText('全场结束',{exact:true}).waitFor();
+        await arena.getByLabel('大乱斗结算').waitFor();
+        const reason={elimination:'仅剩一辆坦克',mutual:'最后的坦克同时出局',timeout:'时间到 · 按生存排名'}[record.outcome];
+        assert.equal(await arena.locator('.result-hero small').textContent(),reason);
         assert.equal(await arena.locator('.ice-map').isVisible(),false);
         assert.equal(await arena.locator('.ice-hud').isVisible(),false);
         await arena.getByRole('button',{name:'返回首页'}).waitFor();

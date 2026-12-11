@@ -1,10 +1,11 @@
+import {readsPolarZone} from './polar-compatibility.mjs';
 import {SCHEMA} from './strategy-spec.mjs';
 import {publishedSchema} from './published-schema.mjs';
 
 // Clone the current declaration before widening any constraints. Ranked submissions
 // and archived engine fingerprints must keep their own three-slot contract.
-export const polarSchema=structuredClone(SCHEMA.else);
-const spec=polarSchema.properties;
+export const compatiblePolarSchema=structuredClone(SCHEMA.else);
+const spec=compatiblePolarSchema.properties;
 spec.version.const='polar-v1';
 spec.mobility.enum=publishedSchema.else.properties.mobility.enum;
 const rule=spec.rules.items.properties;
@@ -45,5 +46,19 @@ for(const {properties} of conditions){
   if(['cellPathCells','enemyPathCells'].includes(field))properties.value.maximum=117;
   if(field==='ownCaptureMs'||field==='enemyCaptureMs')properties.value.maximum=30000;
   if(properties.value.maximum===90000)properties.value.maximum=240000;
+}
+// Stored strategies remain valid; new authors only see active combat choices.
+export const polarSchema=structuredClone(compatiblePolarSchema);
+const current=polarSchema.properties;
+const currentRule=current.rules.items.properties;
+const targets=options.filter(key=>key!=='occupier');
+for(const action of [currentRule.do,current.fallback]){
+  action.properties.move.enum=action.properties.move.enum.filter(move=>!['capture','guard','contest'].includes(move));
+  for(const key of ['moveTarget','aimTarget'])action.properties[key].enum=targets;
+}
+currentRule.when.items.oneOf=currentRule.when.items.oneOf.filter(({properties})=>
+  !readsPolarZone({field:properties.field.const}));
+for(const {properties} of currentRule.when.items.oneOf){
+  if(properties.target)properties.target.enum=targets;
 }
 export {polarExample} from '../public/polar-rules.mjs';

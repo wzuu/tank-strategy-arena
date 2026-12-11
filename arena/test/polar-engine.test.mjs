@@ -4,10 +4,9 @@ import assert from 'node:assert/strict';
 import {createArenaGrid} from '../public/generated/engine.mjs';
 import {createPolarMap} from '../src/polar-engine-map.mjs';
 import {runPolarMatch} from '../src/polar-engine.mjs';
-import {polarOutcome,polarStandings,resolvePolarTarget,ACTIVATE_TICK,DEADLINE_TICK} from '../src/polar-engine-rules.mjs';
+import {polarOutcome,polarStandings,resolvePolarTarget,DEADLINE_TICK} from '../src/polar-engine-rules.mjs';
 import {collectHealthPack,polarDamage,acceptProjectile,volleyActive,equipPolarItem,swapPolarItem} from '../src/polar-engine-combat.mjs';
 
-const ring={x:0,y:0,radius:10};
 const tanks=()=>Array.from({length:6},(_,id)=>({id,x:100+id*20,y:0,lives:10,hp:3,shieldTimer:0,alive:true,
   volleyReady:0,eliminatedTick:null,talents:{}}));
 const hold={version:'polar-v1',rules:[],fallback:{move:'hold',shoot:'never'}};
@@ -27,10 +26,12 @@ test('ten lives include the current tank and waiting tanks stay in contention',(
   p.slice(2).forEach(t=>t.lives=0);assert.equal(polarOutcome(12000,p),'elimination');
   p[1].lives=0;assert.equal(polarOutcome(12000,p),'mutual');
 });
-test('survivors sort by lives then health, equal final death ticks share place',()=>{
+test('lives precede kills and health; kills break simultaneous elimination ties',()=>{
   const p=tanks();
   [[3,0,null],[2,3,null],[2,1,null],[0,0,7201],[0,0,7201],[0,0,7200]].forEach(([lives,hp,eliminatedTick],i)=>Object.assign(p[i],{lives,hp,eliminatedTick}));
   assert.deepEqual(polarStandings(p).map(r=>[r.slot,r.place]),[[0,1],[1,2],[2,3],[3,4],[4,4],[5,6]]);
+  p[2].kills=3;p[4].kills=4;p[5].kills=20;
+  assert.deepEqual(polarStandings(p).map(r=>r.slot),[0,2,1,4,3,5]);
   assert.equal(polarOutcome(DEADLINE_TICK,p),'timeout');
 });
 test('health packs go to nearest living damaged tank and never exceed three HP',()=>{
@@ -78,24 +79,22 @@ test('reserve preserves ammunition, rejects a third pickup and inherits firing c
   assert.equal(t.reserve.ammo,3);
 });
 
-test('all six spawn cells and the ice objective satisfy route distances for 40 seeds',()=>{
+test('six spawn cells are separated and the map has no objective for 40 seeds',()=>{
   for(let seed=1;seed<=40;seed++){
     let state=seed;
     const random=()=>((state=(1664525*state+1013904223)>>>0)/4294967296);
     const {starts,routing,dim}=createPolarMap(random,createArenaGrid,seed);
     assert.deepEqual([dim.cols,dim.rows,dim.cellSize],[13,9,66]);
-    const ds=starts.map(id=>routing.distance[id][routing.objectiveId]);
-    assert.ok(Math.max(...ds)<255 && Math.max(...ds)-Math.min(...ds)<=3 && Math.min(...ds)>=3);
+    assert.equal(routing.objective,undefined);assert.equal(new Set(starts).size,6);
     assert.ok(starts.every((id,i)=>starts.slice(0,i).every(other=>routing.distance[id][other]>=4)));
   }
 });
 
-test('slot 5, the exclusive occupant and the living score leader are distinct targets',()=>{
-  const p=tanks();p[5].x=0;p.forEach(t=>t.lives=5);p[3].lives=10;
-  assert.equal(resolvePolarTarget(p[0],p,'other5',ring,7300),p[5]);
-  assert.equal(resolvePolarTarget(p[0],p,'occupier',ring,7300),p[5]);
-  assert.equal(resolvePolarTarget(p[0],p,'leader',ring,7300),p[3]);
-  p[5].shieldTimer=1;assert.equal(resolvePolarTarget(p[0],p,'occupier',ring,7300),null);
+test('legacy occupier resolves to nearest living opponent; leader still prefers lives',()=>{
+  const p=tanks();p[3].lives=10;p[0].lives=p[1].lives=p[2].lives=8;
+  assert.equal(resolvePolarTarget(p[0],p,'other5'),p[5]);
+  assert.equal(resolvePolarTarget(p[0],p,'occupier'),p[1]);
+  assert.equal(resolvePolarTarget(p[0],p,'leader'),p[3]);
 });
 
 test('six fixed strategies reproduce public frames, winning places and private target decisions',()=>{
@@ -106,7 +105,10 @@ test('six fixed strategies reproduce public frames, winning places and private t
     {field:'tankAimDeg',slot:0,op:'gte',value:0},
     {field:'tankCooldownMs',slot:0,op:'gte',value:1}
   ],do:{move:'hold',shoot:'never'}}]}};
+  participants[2]={strategy:{...hold,rules:[{when:[{field:'objectiveActive',op:'eq',value:false}],
+    do:{move:'capture',aim:'enemy',shoot:'safe'}}],fallback:hold.fallback}};
   const r=runPolarMatch({seed:224,participants});
+  assert.ok(r.decisions[2].every(d=>d.rule===null && d.move==='hold'));
   assert.equal(r.durationTicks,14400);assert.equal(r.outcome,'timeout');
   assert.deepEqual(r.places,[1,1,1,1,1,1]);assert.equal(r.frames[0].powerups.length,2);
   assert.equal(r.frames[0].tanks.length,6);assert.deepEqual(r.frames[0].tanks.map(t=>t[8]),[3,3,3,3,3,3]);
@@ -117,7 +119,7 @@ test('six fixed strategies reproduce public frames, winning places and private t
   const packs=r.events.filter(e=>e.type==='drop' && e.weapon.endsWith('Health'));
   assert.equal(packs[0].tick,900);assert.ok(packs.every(e=>e.tick%900===0 && e.tick<14400));
   assert.deepEqual(r.frames[0].tanks.map(t=>t[11]),Array(6).fill(10));
-  assert.ok(r.events.some(e=>e.type==='countdown' && e.tick===6600));
+  assert.ok(!r.events.some(e=>e.type==='countdown'||e.type==='activate'));assert.equal(r.map.objective,undefined);
   assert.ok(r.decisions[0].some(d=>d.aimTarget===5 && d.rule===0));
   const [turret,cooldown]=r.decisions[1][0].observations.inputs;
   const bodyDeg=(r.frames[0].tanks[0][3]*180/Math.PI+360)%360;

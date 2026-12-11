@@ -12,7 +12,7 @@ const paths=[
 ['M4 4v5a8 8 0 0 0 16 0V4h-4v6a4 4 0 0 1-8 0V4z','M12 3v5m-4-1 4 4 4-4 M4 13v6h16v-6','M3 18l6-4 3 2 8-9 M17 5h4v4','M4 8l7-4 7 4-7 4z M4 8v7l5 3m7-3h6m-3-3 3 3-3 3','M10 3a6 6 0 1 0 .1 0 M15 15l6 6','M3 7h10a6 6 0 0 1 0 12m-2-3 3 3 3-3','M3 8h16l-3-3m3 3-3 3 M21 16H5l3-3m-3 3 3 3','M6 21V3l12 2-3 4 3 3-12-2','M3 7l5-3 5 3-5 3z M8 10v5 M13 17h6l-3-4m3 4-3 4','M4 20l8-15 8 15-8-4z','M4 12l8-8 8 8-8 8z M12 8v5m0 3v.1','M3 7h12l-3-3m3 3-3 3 M21 17H9l3-3m-3 3 3 3','M3 10l7-4 7 4-7 4z M3 10v8l7 4 7-4v-8 M10 14v8 M12 4l3-2 7 4v8l-3 2']];
 
 const treeInfo=[
-  ['fire','火力','射击 · 装填','#f3b37e'],['body','车体','机动 · 撤离','#8ed3e0'],['tactic','战术','拾取 · 争点','#acd49c']
+  ['fire','火力','射击 · 装填','#f3b37e'],['body','车体','机动 · 撤离','#8ed3e0'],['tactic','战术','拾取 · 生存','#acd49c']
 ];
 const $=id=>document.getElementById(id);
 function el(tag,content,css){
@@ -138,7 +138,7 @@ export function polarDesktop({api,state,navigate,audio,director,showOffline}){
     form.onsubmit=e=>e.preventDefault();
     const detail=el('details',undefined,'brief-rules');detail.append(el('summary','赛制与收益'),
       el('p','每车 10 条命，每命 3 血。阵亡后还有余命，5 秒后复活。血包可恢复当前生命。'),
-      el('p','最后仍有命的坦克获胜。4 分钟截止时依次比较剩余命数、血量，出局者按出局先后排名。'),
+      el('p',polarRules.phases[2]),
       el('p','主动匹配获得全额金币和经验，被动参赛获得半额。训练试跑无收益。'));
     const scene=el('div',undefined,'deploy-scene'),caption=el('div',undefined,'scene-caption');
     caption.append(el('strong','冰原生存战'),el('p','6 辆坦克　/　10 条命　/　4 分钟'));scene.append(caption);
