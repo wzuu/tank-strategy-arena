@@ -72,8 +72,12 @@ function battleResult(match,actions){
     line.classList.toggle('own',own);line.dataset.place=row.place;
     // Older standings predate kill totals, but their replay still records each death.
     const kills=row.kills??match.deaths?.filter(e=>e.killer===row.slot && e.victim!==row.slot).length;
+    const tick=row.eliminatedTick;
+    const status=tick!=null
+      ? time(tick)+'.'+String(Math.floor(tick%60*100/60)).padStart(2,'0')+' 出局'
+      : row.lives!=null?'剩 '+row.lives+' 命':'未出局';
     line.append(el('b',placeText(row)),el('strong',match.participants[row.slot].name+(own?' · 我':'')),
-      el('span',(kills??'—')+' 击杀'));
+      el('span',status),el('span',(kills??'—')+' 击杀'));
     list.append(line);
   }
   ledger.append(el('h3','最终排名'),list,actions);result.append(hero,ledger);return result;

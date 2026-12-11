@@ -184,11 +184,17 @@ async function inspectSystemTanks(origin,secret,result,training){
     await page.getByRole('button',{name:'观看回放'}).click();
     await page.waitForURL('**/polar?match='+matchId+'&view=history');
     const arena=page.locator('#polarApp');
-    async function checkKills(record){
+    async function checkFinalStandings(record){
       await arena.getByLabel('大乱斗结算').waitFor();
       const ordered=[...record.standings].sort((a,b)=>a.place-b.place||a.slot-b.slot);
-      assert.deepEqual(await arena.locator('.result-ledger li').evaluateAll(rows=>rows.map(r=>[Number(r.dataset.place),r.lastChild.textContent])),
-        ordered.map(row=>[row.place,row.kills+' 击杀']));
+      const actual=await arena.locator('.result-ledger li').evaluateAll(rows=>rows.map(r=>[
+        Number(r.dataset.place),...Array.from(r.querySelectorAll('span'),s=>s.textContent)
+      ]));
+      assert.deepEqual(actual,ordered.map(row=>{
+        const cs=Math.floor(row.eliminatedTick*100/60);
+        const stamp=Math.floor(cs/6000)+':'+String(Math.floor(cs/100)%60).padStart(2,'0')+'.'+String(cs%100).padStart(2,'0');
+        return [row.place,row.eliminatedTick==null?'剩 '+row.lives+' 命':stamp+' 出局',row.kills+' 击杀'];
+      }));
     }
     for(const record of [result,training]){
       if(record===training){
@@ -242,7 +248,7 @@ async function inspectSystemTanks(origin,secret,result,training){
         await arena.getByRole('button',{name:'返回首页'}).waitFor();
         await arena.getByRole('button',{name:'再来一局'}).waitFor();
         assert.equal(await arena.getByText('同条件试跑').count(),0);
-        await checkKills(record);
+        await checkFinalStandings(record);
         let rematch;
         await page.route('**/api/polar/matches',r=>{rematch=r.request().postDataJSON();return r.fulfill({json:{id:record.id}});},{times:1});
         await arena.getByRole('button',{name:'再来一局'}).click();
@@ -257,7 +263,7 @@ async function inspectSystemTanks(origin,secret,result,training){
         assert.equal(new URL(page.url()).searchParams.has('view'),false);
       }
       await page.clock.fastForward(600000);
-      await checkKills(record);
+      await checkFinalStandings(record);
     }
     const {example}=await (await page.request.get(origin+'/api/polar/rules')).json();
     const prepare=async(path,data)=>{
