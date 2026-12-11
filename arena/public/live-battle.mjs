@@ -62,25 +62,25 @@ export function liveBattle({audio,next,leave,finished}){
     clip=null;delete document.body.dataset.liveBattle;
     for(const id of ['battleLedger','battleTools','battleCall','battleEnd'])$(id).hidden=true;
   }
-  function ledger(){
-    const rows=Array.from({length:total},(_,i)=>{
+  function ledger(record=clip,count=total,index=current,completed=done,pending=deadline){
+    const rows=Array.from({length:count},(_,i)=>{
       const li=document.createElement('li'),n=document.createElement('strong'),result=document.createElement('span');
       n.textContent='第 '+(i+1)+' 局';li.append(n,result);
-      if(i>=done){
-        const active=i===current && !deadline;
+      if(i>=completed){
+        const active=i===index && !pending;
         result.textContent=active?'对战中':'未开始';if(active)li.setAttribute('aria-current','step');
       }else{
-        const scores=points(clip.rounds[i],clip.players.length),top=winners(scores);
-        result.textContent=top.length===1?clip.players[top[0]]+(clip.rounds[i].outcome==='honor'?' 荣誉点获胜':' 获胜'):'并列第一 · '+top.map(s=>clip.players[s]).join('、');
-        const summary=document.createElement('small'),round=clip.rounds[i];
+        const scores=points(record.rounds[i],record.players.length),top=winners(scores);
+        result.textContent=top.length===1?record.players[top[0]]+(record.rounds[i].outcome==='honor'?' 荣誉点获胜':' 获胜'):'并列第一 · '+top.map(s=>record.players[s]).join('、');
+        const summary=document.createElement('small'),round=record.rounds[i];
         const deaths=roundDeaths(round);
-        summary.textContent=deaths.length?deaths.map(e=>clockTime(e.tick)+' '+clip.players[e.victim]+' 阵亡').join('　'):'本局结束';li.append(summary);
+        summary.textContent=deaths.length?deaths.map(e=>clockTime(e.tick)+' '+record.players[e.victim]+' 阵亡').join('　'):'本局结束';li.append(summary);
       }
       return li;
     });
     $('battleRows').replaceChildren(...rows);
-    $('battleCount').textContent=done+' / '+total;
-    const list=$('battleRows'),row=rows[current];
+    $('battleCount').textContent=completed+' / '+count;
+    const list=$('battleRows'),row=rows[index];
     if(row && list.scrollHeight>list.clientHeight){
       const excess=row.getBoundingClientRect().bottom-list.getBoundingClientRect().bottom;
       if(excess>0)list.scrollTop+=excess;
@@ -159,6 +159,7 @@ export function liveBattle({audio,next,leave,finished}){
       eliminationIndex=eliminations.findIndex(e=>e.ms>=offset);
       if(eliminationIndex<0)eliminationIndex=eliminations.length;
     },
+    historyRound(record,index,ended){ledger(record,record.rounds.length,index,index+Number(ended),0);},
     historyControls(){speed=defaults.speed;controls();},
     accountSettings(){settings(true);},
     openSettings(){settings();},get defaults(){return {...defaults};},

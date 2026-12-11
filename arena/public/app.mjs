@@ -539,9 +539,20 @@ async function refreshChallenge() {
 async function playMatch(item) {
   if(item.kind==='polar')return navigate('/polar?match='+encodeURIComponent(item.id)+'&view=history');
   text('battleStatus','');
-  const replay=await requestClip('/api/matches/'+item.id+'/replay');
+  const host=$('historyPlayer'),loading=$('historyReplayLoading');
+  host.hidden=false;loading.hidden=false;
+  loading.textContent='正在载入回放…';loading.setAttribute('aria-busy','true');
+  $('backToRecords').focus({preventScroll:true});
+  let replay;
+  try{replay=await requestClip('/api/matches/'+item.id+'/replay');}
+  catch(error){
+    loading.removeAttribute('aria-busy');loading.textContent=error.message+' ';
+    const retry=document.createElement('button');retry.type='button';retry.textContent='重新载入';
+    retry.onclick=()=>playMatch(item);loading.append(retry);return;
+  }
   const type=item.kind==='practice'?'practice':'ranked';
   if (!replay || selectedRecord!==item.id || route!=='/history' || (state.historyType!=='all' && state.historyType!==type)) return;
+  loading.hidden=true;loading.removeAttribute('aria-busy');
   if (item.kind==='practice') loadClip(replay,'练习对战','不计排位。',null,{tank:item.tank_id,version:item.strategy_id},{},item);
   else loadClip(replay,'排位对战',systemMatchLabel(item),null,null,{},item);
   $('historyPlayer').closest('.room-content').scrollTop=0;
@@ -560,6 +571,13 @@ function selectRecord(id,open=false){
   $('recordReport').replaceChildren(...(item?[recordReport(item,{when,result:matchResult(item),change:rankingChange(item),play})]:[]));
   if(open && phoneScreen.matches)$('backToList').focus();
 }
+function returnToRecord(id){
+  navigate('/history');
+  if(records.some(r=>r.id===id)){selectRecord(id,true);return;}
+  // A freshly opened replay may belong to an older page. Start the archive at that match.
+  changeHistoryFilter('polar',{at:id}).then(()=>{if(route==='/history' && records.some(r=>r.id===id))selectRecord(id,true);})
+    .catch(error=>text('historyStatus',error.message));
+}
 function pageControls(){
   $('historyPrev').disabled=historyBusy||historyPage===0;
   $('historyNext').disabled=historyBusy||!historyHasMore;
@@ -569,14 +587,16 @@ function closeHistoryReplay(){
   views.delete('/history');
   if(route!=='/history')return;
   clipRequest?.abort();clipRequest=null;
+  if(document.fullscreenElement===$('practice'))void document.exitFullscreen().catch(()=>{});
   if(clipMatch)clearPlayer();
-  $('historyPlayer').hidden=true;
+  $('historyPlayer').hidden=true;$('historyReplayLoading').hidden=true;
 }
 async function refreshHistory(page=historyPage){
   if(!state.user || (historyBusy && page===historyPage))return false;
   const type=state.historyType,read=++historyRead,cursor=historyCursors[page];
   const query=new URLSearchParams({type,limit:'10',polar:String(document.body.dataset.polarDesktop==='true'),role:$('polarHistoryRole').value});
-  if(cursor){
+  if(cursor?.at)query.set('startingAt',cursor.at);
+  else if(cursor){
     query.set('before',cursor.id);
     query.set('beforeTime',cursor.cursor_time);
   }
@@ -677,7 +697,7 @@ const canvas=$('battle');
 const ctx=canvas.getContext('2d');
 let speedIndex=0;
 let animation=0;
-let replayTime=null,replayMs=0;
+let replayTime=null,replayMs=0,archiveRoundEnded=false;
 function currentReplayEffect() {return state.clip && replayTime ? replayTime.effectAt(replayMs) : null;}
 let sampleClip,previewStarted=false;
 let battleState='';
@@ -728,9 +748,11 @@ function finishLiveMatch() {
 }
 function clearPlayer() {
   if($('practice').dataset.historyLayout){
+    $('historyPlayer').prepend($('backToRecords'));
+    $('practice').append($('videoEntry'));
     $('stage').prepend($('battleTools'));
     $('nextPractice').after($('nextBatchRound'),$('repeatBatch'));
-    delete $('practice').dataset.historyLayout;
+    delete $('practice').dataset.historyLayout;$('practice').removeAttribute('data-ranked-archive');
     $('openBattleSettings').removeAttribute('aria-expanded');
     $('openBattleSettings').removeAttribute('aria-controls');
     setReplayExpanded(false);
@@ -827,6 +849,7 @@ function mountRoute(path,queryChanged=false) {
     }
     const visitingDownloadShop=path==='/shop' && new URLSearchParams(location.search).get('item')==='download-credit';
     if(route==='/history'){
+      $('historyReplayLoading').hidden=true;
       views.delete('/history');$('historyMember').classList.remove('reading-record');
     }
     if(route==='/shop' && path!=='/history')views.delete('/history');
@@ -934,9 +957,11 @@ function arrangeHistoryPlayer(){
   const layout=mobile?'ranked-phone':'battle';
   const player=$('practice'),tools=$('battleTools'),bar=$('replayControlsBar');
   if(player.dataset.historyLayout!==layout)setReplayExpanded(false);
+  $('battleLedger').hidden=mobile || clipMatch.kind==='practice';
+  player.toggleAttribute('data-ranked-archive',clipMatch.kind!=='practice');
   player.dataset.historyLayout=layout;player.dataset.singleRound=String(state.clip.rounds.length===1);
-  // The live toolbar is above the live arena. History reserves a row below the map.
-  bar.before(tools);tools.hidden=mobile;
+  $('stage').before(tools);tools.hidden=mobile;
+  (mobile?$('historyPlayer'):tools).prepend($('backToRecords'));
   (mobile?bar:tools).append($('videoEntry'));
   if(clipMatch.kind==='practice')$('batchResults').append($('nextBatchRound'),$('repeatBatch'));
   $('openBattleSettings').setAttribute('aria-controls','replayControlsBar');
@@ -957,6 +982,10 @@ function draw() {
   }else if(round && route==='/history'){
     if(canvas.width!==round.width || canvas.height!==round.height){canvas.width=round.width;canvas.height=round.height;}
     if(frame)director.clock(frame.tick,round.objective?.activationTick);
+    const ended=replayTime && replayMs>=replayTime.durationMs;
+    if(clipMatch && clipMatch.kind!=='practice' && archiveRoundEnded!==ended){
+      archiveRoundEnded=ended;director.historyRound(state.clip,state.round,ended);
+    }
   }else if(canvas.width!==836 || canvas.height!==532){canvas.width=836;canvas.height=532;}
   paintBattle(ctx,canvas.width,canvas.height,round,frame,state.clip?.players,effect,state.clip?.colors,
     director.active?Math.max(1,Math.min(1.85,640/(canvas.clientWidth || 836))):1,phoneRank());
@@ -1031,6 +1060,8 @@ function start() {
 function pickRound(index) {
   stop();
   state.round=index;
+  archiveRoundEnded=false;
+  if(route==='/history' && clipMatch?.kind!=='practice')director.historyRound(state.clip,index,false);
   videoDownload.select(route==='/history' && clipMatch ? {user:state.user.id,matchId:clipMatch.id,round:index+1} : null);
   state.frame=0;
   battleState='';
@@ -1521,14 +1552,13 @@ bind('rankReplay','click',()=>{
   savePosition();
   showChallenge();
 },'queueStatus');
-bind('historyFilters','click',async event=>{
-  const type=event.target.closest('[data-type]')?.dataset.type;
-  if (!type || type===state.historyType) return;
+async function changeHistoryFilter(type,cursor=null){
+  if (!type || (type===state.historyType && !cursor && !historyCursors[0]?.at)) return;
   state.historyType=type;
   $('polarHistoryRole').value='all';
   void stats.refresh();
   closeHistoryReplay();
-  historyRead++;historyBusy=false;historyPage=0;historyCursors=[null];historyHasMore=false;historyKey='';
+  historyRead++;historyBusy=false;historyPage=0;historyCursors=[cursor];historyHasMore=false;historyKey='';
   $('history').inert=true;$('historyDetail').inert=true;
   historyTab(!$('historyStats').hidden);pageControls();text('historyStatus','正在读取战绩…');
   for (const button of $('historyFilters').children) button.setAttribute('aria-pressed',String(type===button.dataset.type));
@@ -1538,7 +1568,8 @@ bind('historyFilters','click',async event=>{
   }finally{
     if(state.historyType===type){$('history').inert=false;$('historyDetail').inert=false;}
   }
-},'historyStatus');
+}
+bind('historyFilters','click',event=>changeHistoryFilter(event.target.closest('[data-type]')?.dataset.type),'historyStatus');
 bind('polarHistoryRole','change',()=>{
   historyRead++;historyBusy=false;historyPage=0;historyCursors=[null];historyKey='';
   return refreshHistory(0);
@@ -1586,7 +1617,7 @@ function openSetup(){
   dismissSetup().catch(error=>text('setupStatus',error.message));
 }
 $('skipSetup').onclick=()=>dismissSetup().catch(error=>text('setupInviteStatus',error.message));
-const polar=polarDesktop({api,state,navigate,audio:replayAudio,director,showOffline:summary=>crown.offline(summary)});
+const polar=polarDesktop({api,state,navigate,returnToRecord,archiveDownload:choice=>{videoDownload.select(choice);videoDownload.open();},audio:replayAudio,director,showOffline:summary=>crown.offline(summary)});
 const crown=crownLobby({api,state,navigate,dismissSetup,login:showLogin,startRank:()=>{
   if(!loadoutReady||!challengesKnown){retryArenaRead();return;}
   if(!state.loadout?.version){navigate('/setup');return;}

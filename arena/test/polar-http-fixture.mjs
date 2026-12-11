@@ -127,6 +127,8 @@ export async function testPolarHttp({postgres,request,origin}){
     return matches.find(m=>m.id===match.id).participants.map(p=>p.kills);
   };
   assert.deepEqual(await archiveKills('polar'),expectedKills);
+  const anchored=await expect(web('/api/history?type=polar&startingAt='+match.id+'&limit=10'));
+  assert.equal(anchored.matches[0].id,match.id);
   // A pre-kill-total snapshot must produce the same report from the archived events.
   await postgres.query('UPDATE polar_matches SET standings=$2 WHERE id=$1',
     [match.id,JSON.stringify(result.standings.map(({kills,...row})=>row))]);
@@ -200,6 +202,11 @@ async function inspectSystemTanks(origin,secret,result,training){
     await page.getByRole('button',{name:'观看回放'}).click();
     await page.waitForURL('**/polar?match='+matchId+'&view=history');
     const arena=page.locator('#polarApp');
+    await arena.getByRole('button',{name:'下载',exact:true}).click();
+    await page.getByRole('dialog',{name:'下载大乱斗整场回放'}).getByRole('button',{name:'关闭'}).click();
+    await arena.getByRole('button',{name:'返回本场详情'}).click();
+    await page.locator('#history [aria-pressed=true][data-match-id="'+matchId+'"]').waitFor();
+    await page.getByRole('button',{name:'观看回放'}).click();
     async function checkFinalStandings(record){
       await arena.getByLabel('大乱斗结算').waitFor();
       const ordered=[...record.standings].sort((a,b)=>a.place-b.place||a.slot-b.slot);
@@ -230,7 +237,7 @@ async function inspectSystemTanks(origin,secret,result,training){
       assert.deepEqual(await arena.locator('.ice-guide strong').allTextContents(),['散弹','激光','导弹','加特林','小血包','大血包']);
       const laser=arena.locator('.ice-guide li').filter({hasText:'激光'}),tip=laser.getByRole('tooltip');
       assert.equal(await tip.isVisible(),false);await laser.hover();await tip.waitFor();
-      assert.equal(await arena.locator('.ice-hud button').count(),3);
+      assert.equal(await arena.locator('.ice-hud button:not(.archive-button)').count(),3);
       await arena.getByLabel('对战设置').click();await page.locator('#battleSettings[open]').waitFor();
       await page.locator('#battleSettings').getByRole('button',{name:'关闭'}).click();
       const mute=arena.locator('.ice-hud button[aria-pressed]'),oldMute=await mute.getAttribute('aria-pressed');

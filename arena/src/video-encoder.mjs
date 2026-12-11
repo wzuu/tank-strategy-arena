@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {gunzipSync} from 'node:zlib';
 import {createCanvas} from '@napi-rs/canvas';
+import {skinColors} from '../public/skins.mjs';
 import {paintBattle} from '../public/replay-render.mjs';
 import {createReplayTimeline} from '../public/replay-effects.mjs';
 import {audioRate,mixReplayPcm} from '../public/replay-audio.mjs';
@@ -14,7 +15,7 @@ import {clockTime} from '../public/match-view.mjs';
 import {trioResult,viewerOrder,displayScore} from '../public/trio-score.mjs';
 
 const require=createRequire(import.meta.url);
-const width=640,boardHeight=408,header=56,fps=20;
+const width=640,header=56,fps=20;
 const font='"Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif';
 const maxFile=24*1024*1024;
 let localEncoder;
@@ -36,10 +37,13 @@ export function encoderPath() {
   throw Object.assign(new Error('No H.264/AAC encoder available'),{code:'FFMPEG_UNAVAILABLE'});
 }
 
-export async function encodeVideo(compressed,number,signal,viewerSlot=0,renderVersion=2) {
-  const clip=JSON.parse(gunzipSync(compressed,{maxOutputLength:96*1024*1024}).toString());
+export async function encodeVideo(compressed,number,signal,viewerSlot=0,renderVersion=2,polarLineup=null) {
+  const saved=JSON.parse(gunzipSync(compressed,{maxOutputLength:96*1024*1024}).toString());
+  const clip=polarLineup?{rounds:[{...saved,...saved.map,mode:'polar'}],players:polarLineup.map(p=>p.name),
+    colors:polarLineup.map(p=>skinColors(p.skinId))}:saved;
   const round=clip.rounds[number-1],plan=createReplayTimeline(round);
-  if (!round.frames?.length || plan.durationMs>100000) throw new Error('Invalid round duration');
+  if (!round.frames?.length || plan.durationMs>(polarLineup?481000:100000)) throw new Error('Invalid round duration');
+  const boardHeight=polarLineup?2*Math.round(width*round.height/round.width/2):408;
   const canvas=createCanvas(width,boardHeight+header),ctx=canvas.getContext('2d');
   const trio=clip.players.length===3,order=viewerOrder(clip.players.length,viewerSlot);
   const prior=clip.rounds.slice(0,number-1);
@@ -60,7 +64,7 @@ export async function encodeVideo(compressed,number,signal,viewerSlot=0,renderVe
     }
     const child=spawn(ffmpeg,['-hide_banner','-loglevel','error','-nostdin','-f','rawvideo','-pixel_format','rgba',
       '-video_size',width+'x'+(boardHeight+header),'-framerate',String(fps),'-i','pipe:0',...audio,'-c:v','libx264',
-      '-preset','ultrafast','-threads','1','-crf','23','-pix_fmt','yuv420p','-profile:v','baseline','-movflags','+faststart',
+      '-preset','ultrafast','-threads','1','-crf','23',...(polarLineup?['-maxrate','325k','-bufsize','650k']:[]),'-pix_fmt','yuv420p','-profile:v','baseline','-movflags','+faststart',
       '-map_metadata','-1',output],{stdio:['pipe','ignore','ignore'],windowsHide:true});
     const closed=once(child,'close');
     // On a failed spawn the process and pipe can reject before a frame is ready.
@@ -73,13 +77,15 @@ export async function encodeVideo(compressed,number,signal,viewerSlot=0,renderVe
           const ms=Math.min(plan.durationMs,i*1000/fps),tick=plan.tickAt(ms);
           while (index+1<round.frames.length && round.frames[index+1].tick<=tick) index++;
           const frame=round.frames[index],score=[...before];
-          if (ms>=plan.durationMs) {
+          if (!polarLineup && ms>=plan.durationMs) {
             if (trio) round.scores.forEach((value,slot)=>{score[slot]+=value;});
             else if (round.winner!==null) score[round.winner]++;
           }
           ctx.fillStyle='#faf8f2';ctx.fillRect(0,0,width,header);
           ctx.textBaseline='middle';ctx.font='bold 18px '+font;ctx.fillStyle='#242627';
-          if (trio) {
+          if (polarLineup) {
+            ctx.textAlign='center';ctx.fillText('极地大乱斗',width/2,20);
+          } else if (trio) {
             ctx.textAlign='center';
             order.forEach((slot,i)=>ctx.fillText(clip.players[slot]+'  '+displayScore(score[slot]),(i+.5)*width/3,20,width/3-12));
           } else {
@@ -87,7 +93,7 @@ export async function encodeVideo(compressed,number,signal,viewerSlot=0,renderVe
             ctx.textAlign='right';ctx.fillText(clip.players[1-viewerSlot],width-12,20,width/2-65);
             ctx.textAlign='center';ctx.fillText(score[viewerSlot]+' : '+score[1-viewerSlot],width/2,20);
           }
-          ctx.font='14px '+font;ctx.fillText('第 '+number+' / '+clip.rounds.length+' 局    '+clockTime(frame.tick),width/2,43);
+          ctx.font='14px '+font;ctx.fillText((polarLineup?'':'第 '+number+' / '+clip.rounds.length+' 局    ')+clockTime(frame.tick),width/2,43);
           ctx.save();ctx.translate(0,header);
           paintBattle(ctx,width,boardHeight,round,frame,clip.players,plan.effectAt(ms),clip.colors);
           ctx.restore();

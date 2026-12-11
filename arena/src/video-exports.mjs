@@ -58,7 +58,9 @@ export async function reserveVideo(db,user,{matchId,round,requestId}) {
     const {rows:[previous]}=await client.query('SELECT '+rowspec+' FROM video_exports WHERE request_id=$1 AND user_id=$2',[requestId,user]);
     if (previous && (previous.match_id!==matchId.toLowerCase() || previous.round!==round)) throw new HttpError(409,'请求编号已用于另一局。');
     const {rows:[match]}=await client.query(`SELECT h.type FROM ${historySource('all')} WHERE h.id=$2 AND ${hasReplay}
-      AND jsonb_array_length(h.rounds)>=$3`,[user,matchId,round]);
+      AND jsonb_array_length(h.rounds)>=$3
+      UNION ALL SELECT 'polar' FROM polar_matches m JOIN polar_entries e ON e.match_id=m.id
+      WHERE m.id=$2 AND e.user_id=$1 AND m.mode='polar' AND m.status='completed' AND m.replay IS NOT NULL AND $3=1`,[user,matchId,round]);
     if (!match) throw new HttpError(404,'找不到本人的该局历史回放。');
     const source=await requireSlot(client,user,previous);
     const id=previous?.id ?? randomUUID();

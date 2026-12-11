@@ -36,7 +36,7 @@ const ask=(title,description,accept)=>confirmAction({title,description,accept});
 export function isPolarRoute(path){return ['/polar','/talents','/shop'].includes(path);}
 const withinDesktop=()=>matchMedia('(min-width:960px)').matches && navigator.userAgentData?.mobile!==true && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
-export function polarDesktop({api,state,navigate,audio,director,showOffline}){
+export function polarDesktop({api,state,navigate,returnToRecord,archiveDownload,audio,director,showOffline}){
   const root=$('polarApp').attachShadow({mode:'open'}),content=el('div'),notice=el('p',undefined,'feedback');
   notice.setAttribute('role','status');root.append(stylesheet(),content,notice);
   const commonShop=()=>location.pathname==='/shop'&&['download-credit','rename-card'].includes(new URLSearchParams(location.search).get('item'));
@@ -179,10 +179,19 @@ export function polarDesktop({api,state,navigate,audio,director,showOffline}){
   }
   function replayView(wrap,atResult){
     const host=el('section',undefined,'replay'),archive=Boolean(matchId) && new URLSearchParams(location.search).get('view')==='history';
-    const back=()=>navigate('/');
+    const back=()=>archive?returnToRecord(matchId):navigate('/');
+    let archiveNav;
+    if(archive){
+      const nav=el('nav',undefined,'archive-actions');
+      nav.append(action('返回本场详情',back,'archive-button'));
+      if(loadedMatch?.frames?.length && loadedMatch.mode==='polar'){
+        nav.append(action('下载',()=>archiveDownload({user:owner,matchId,round:1,polar:true}),'archive-button'));
+      }
+      wrap.append(nav);archiveNav=nav;
+    }
     if(loadedMatch?.id===matchId && loadedMatch.frames?.length){
       const actions=el('div',undefined,'actions');
-      actions.append(action('返回首页',back));
+      actions.append(action('返回首页',()=>navigate('/')));
       const training=loadedMatch.mode==='polar-training';
       const again=action('再来一局',()=>run(async token=>{
         const previous=loadedMatch;
@@ -196,15 +205,15 @@ export function polarDesktop({api,state,navigate,audio,director,showOffline}){
         }
       }),'save');
       again.setAttribute('data-battle-start','');again.setAttribute('data-check-intake','');actions.append(again);
-      stopReplay=showPolarReplay(host,loadedMatch,{actions,atResult,audio,director});
+      stopReplay=showPolarReplay(host,loadedMatch,{actions,atResult,audio,director,archiveNav});
     }else{
       const status=loadedMatch?.status,failed=['failed','invalid','unavailable'].includes(status);
       const waiting=el('div',undefined,'ice-wait');
       const label=el('h2',failed?(status==='unavailable'?'对局暂时无法读取':'本场对局未能开始'):archive?'正在载入对局':'正在准备战场');
       label.setAttribute('aria-live','polite');waiting.append(label);
       if(!failed){
-        search=matchSearch(waitingSince,back,{archive});waiting.append(search.element);stopReplay=search.stop;
-      }else waiting.append(action('返回首页',back));
+        search=matchSearch(waitingSince,()=>navigate('/'),{archive});waiting.append(search.element);stopReplay=search.stop;
+      }else if(!archive)waiting.append(action('返回首页',back));
       host.append(waiting);
     }
     wrap.append(host);

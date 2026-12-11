@@ -1447,3 +1447,23 @@ body[data-live-battle] #stage .canvas-wrap:has(#battleEnd:not([hidden])){max-wid
 #rankWaiting:not([hidden]):has(.search-wheel):not(:has([data-phase=intro],[data-phase=archive])){
   background:radial-gradient(ellipse at center,#142c35e8 6%,#102630c9 45%,#0e2028b5),linear-gradient(0deg,#0d202b,transparent 65%),url('/art-dawn.webp') center/cover;
 }
+
+#historyPlayer:has(#historyReplayLoading:not([hidden])) #practice{display:none}
+#historyReplayLoading{margin:auto;text-align:center;color:var(--ink);font-size:16px}
+#historyReplayLoading[aria-busy=true]::before{content:'';display:block;margin:0 auto 12px;width:28px;height:28px;border:2px solid #72959b;border-top-color:#e3c689;border-radius:50%;animation:archive-spin 1s linear infinite}
+@keyframes archive-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#historyReplayLoading::before{animation:none}}
+@media(min-width:960px){
+ #historyPanel:has(#historyPlayer:not([hidden])){grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:stretch;max-width:1520px;margin:auto}
+ #historyPanel:has(#historyPlayer:not([hidden]))>.room-banner{display:none}
+ #historyPanel:has(#historyPlayer:not([hidden]))>.room-content{background:#15343d}
+ #historyPlayer:not([hidden]){margin:0}
+ #practice[data-history-layout=battle][data-ranked-archive]{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,24%);grid-template-rows:auto minmax(0,1fr) auto;gap:8px 18px}
+ #practice[data-history-layout=battle][data-ranked-archive]>:is(.scoreboard,#batchResults,#roundEvents){display:none}
+ #practice[data-history-layout=battle][data-ranked-archive]>#battleTools{grid-area:1/1}
+ #practice[data-history-layout=battle][data-ranked-archive]>#stage{grid-area:2/1;border:1px solid #526769;border-radius:4px}
+ #practice[data-history-layout=battle][data-ranked-archive] #battle{background:#192c31}
+ #practice[data-history-layout=battle][data-ranked-archive]>#battleLedger{grid-area:1/2/4/3;max-height:100%;overflow:auto}
+ #practice[data-history-layout=battle][data-ranked-archive]>#replayControlsBar{grid-area:3/1}
+}
+#practice[data-history-layout] #battleTools #backToRecords{width:auto;padding:0 9px;white-space:nowrap}

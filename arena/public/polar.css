@@ -247,3 +247,7 @@ svg{width:24px;height:24px;vertical-align:middle}
 .ice-wait:has(.search-wheel):not(:has([data-phase=intro],[data-phase=archive])){
   background:radial-gradient(ellipse at center,#142c35e8 6%,#102630c9 45%,#0e2028b5),linear-gradient(0deg,#0d202b,transparent 65%),url('/art-frost.webp') center/cover;
 }
+
+.ice-hud button.archive-button{width:auto;padding-inline:10px;white-space:nowrap}
+.archive-actions[hidden]{display:none}
+.archive-actions{display:flex;justify-content:space-between;gap:8px;padding:8px clamp(10px,1.3vw,20px);border-bottom:1px solid var(--line)}

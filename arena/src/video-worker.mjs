@@ -18,7 +18,8 @@ export async function processVideo(db,shutdown) {
       ORDER BY created_at,id LIMIT 1) RETURNING id,user_id,match_id,kind,round,render_version`,[[ENGINE_VERSION,PRE_EVADE_ENGINE,PRE_WORLD_ENGINE,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS]]);
     if (!job) return false;
     const ctrl=new AbortController();
-    const signal=shutdown?AbortSignal.any([ctrl.signal,shutdown,AbortSignal.timeout(150000)]):AbortSignal.any([ctrl.signal,AbortSignal.timeout(150000)]);
+    const deadline=AbortSignal.timeout(job.kind==='polar'?480000:150000);
+    const signal=AbortSignal.any(shutdown?[ctrl.signal,shutdown,deadline]:[ctrl.signal,deadline]);
     let checking;
     const monitor=setInterval(()=>{
       if (checking) return;
@@ -33,11 +34,13 @@ export async function processVideo(db,shutdown) {
       if (checking) await checking;
     }
     try {
-      const source=job.kind==='practice'?'SELECT replay,0 AS slot FROM practice_batches WHERE id=$1 AND user_id=$2':
+      const source=job.kind==='polar'?`SELECT m.replay,e.slot,(SELECT jsonb_agg(jsonb_build_object('name',p.snapshot->>'name','skinId',p.snapshot->>'skinId') ORDER BY p.slot)
+          FROM polar_entries p WHERE p.match_id=m.id) AS lineup FROM polar_matches m JOIN polar_entries e ON e.match_id=m.id
+          WHERE m.id=$1 AND e.user_id=$2 AND m.mode='polar' AND m.status='completed'`:job.kind==='practice'?'SELECT replay,0 AS slot FROM practice_batches WHERE id=$1 AND user_id=$2':
         "SELECT m.replay,e.slot FROM matches m JOIN entries e ON e.match_id=m.id WHERE m.id=$1 AND e.user_id=$2 AND m.status='completed'";
       const {rows:[record]}=await client.query(source,[job.match_id,job.user_id]);
       if (!record?.replay) throw new Error('Unavailable personal replay');
-      const file=await encodeVideo(record.replay,job.round,signal,record.slot,job.render_version);
+      const file=await encodeVideo(record.replay,job.round,signal,record.slot,job.render_version,record.lineup);
       await stopMonitor();
       signal.throwIfAborted();
       await client.query(`UPDATE video_exports SET status='ready',file=$2,file_at=clock_timestamp(),digest=$3,

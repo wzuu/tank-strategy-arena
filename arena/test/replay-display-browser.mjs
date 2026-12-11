@@ -62,7 +62,13 @@ export async function testReplayDisplay(page) {
     assert.match(await card.textContent(),/击毁获胜/);
     assert.match(await card.textContent(),/占领获胜/);
     assert.match(await card.textContent(),/超时平局/);
+    const slowReplay=Promise.withResolvers();
+    await page.route('**/api/matches/new/replay',async route=>{await slowReplay.promise;await getNew(route);},{times:1});
     await card.locator('.watch-record').click();
+    try{
+      await page.getByText('正在载入回放…',{exact:true}).waitFor();
+      assert.ok(await page.locator('#backToRecords').isVisible());
+    }finally{slowReplay.resolve();}
     await page.locator('#historyPlayer #videoEntry').waitFor();
     const original=page.viewportSize();
     const insideStage=async()=>{
@@ -75,7 +81,7 @@ export async function testReplayDisplay(page) {
     for(const [width,height] of [[1366,768],[1920,1080],[390,844]]){
       await page.setViewportSize({width,height});await insideStage();
       if(width>=960){
-        assert.equal(await page.locator('#battleTools button:visible').count(),4);
+        assert.equal(await page.locator('#battleTools button:visible').count(),5);
         await openReplaySettings(page);await page.locator('#fullscreen').click();
         await page.waitForFunction(()=>Boolean(document.fullscreenElement));await insideStage();
         await page.locator('#fullscreen').click();await page.waitForFunction(()=>!document.fullscreenElement);

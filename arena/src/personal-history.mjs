@@ -109,8 +109,15 @@ export async function listPersonalHistory(db,userId,params) {
       AND ($5::text='all' OR e.role=$5)`);
   const args=[userId,time,before,requested===null?size:size+1];
   if(type==='polar'||sources.length>1)args.push(role);
+  const start=params.get('startingAt');
+  let anchor='';
+  if(start!==null){
+    if(type!=='polar' || !uuid(start))throw new HttpError(422,'无效的大乱斗战绩位置。');
+    args.push(start);
+    anchor=' AND (completed_at,id)<=(SELECT m.completed_at,m.id FROM polar_matches m JOIN polar_entries e ON m.id=e.match_id WHERE m.id=$'+args.length+' AND e.user_id=$1)';
+  }
   const {rows}=await db.query(`SELECT * FROM (${sources.join(' UNION ALL ')}) list
-    WHERE ($2::timestamptz IS NULL OR (COALESCE(completed_at,queued_at),id)<($2,$3::uuid))
+    WHERE ($2::timestamptz IS NULL OR (COALESCE(completed_at,queued_at),id)<($2,$3::uuid))${anchor}
     ORDER BY COALESCE(completed_at,queued_at) DESC,id DESC LIMIT $4`,args);
   const matches=rows.slice(0,size).map(historyView);
   for(const match of matches){

@@ -112,12 +112,15 @@ export function initVideoDownload(api) {
     }
   }
   el('videoStart').addEventListener('click',()=>void download(view));
-  el('videoEntry').addEventListener('click',()=>{
+  document.body.append(el('videoTools'));
+  function open(){
     if(!view)return;
-    el('videoTitle').textContent='下载第 '+view.round+' 小局回放';
+    el('videoTitle').textContent=view.polar?'下载大乱斗整场回放':'下载第 '+view.round+' 小局回放';
+    el('videoShop').href='/shop?item=download-credit&returnTo='+encodeURIComponent(location.pathname+location.search);
     el('videoTools').showModal();void quota(view);
-  });
+  }
+  el('videoEntry').addEventListener('click',open);
   el('videoCancel').addEventListener('click',()=>{if(view)void cancel(view);});
 
-  return {select};
+  return {select,open};
 }

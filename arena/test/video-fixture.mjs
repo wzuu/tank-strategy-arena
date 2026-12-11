@@ -91,6 +91,18 @@ export async function testVideos({postgres,workerPool,origin}) {
   assert.equal((await web('/api/videos/quota',{who:null})).status,401);
   assert.equal((await reserve(randomUUID(),1,other)).status,404);
   assert.equal((await reserve(randomUUID(),4)).status,404);
+  const polarId=randomUUID();
+  await postgres.query("INSERT INTO polar_matches(id,owner_id,request_id,request_body,mode,rule_version,seed,status,replay) VALUES($1,$2,$3,'{}','polar','polar-v3',1,'completed',$4)",
+    [polarId,other.id,randomUUID(),gzipSync(JSON.stringify({...sample,map:{width:100,height:80,walls:[]}}))]);
+  for(let slot=0;slot<6;slot++)await postgres.query('INSERT INTO polar_entries(match_id,slot,user_id,role,snapshot) VALUES($1,$2,$3,$4,$5)',
+    [polarId,slot,slot===0?other.id:null,slot===0?'active':'system',JSON.stringify({name:'冰原'+slot,skinId:'frost'})]);
+  const polarJob=(who,round)=>web('/api/videos',{method:'POST',who,body:{requestId:randomUUID(),matchId:polarId,round}});
+  await expect(polarJob(owner,1),404);await expect(polarJob(other,2),404);
+  const polarVideo=(await (await expect(polarJob(other,1),202)).json()).video;
+  await processVideo(workerPool);
+  const polarReady=(await (await expect(web('/api/videos/'+polarVideo.id,{who:other}),200)).json()).video;
+  const polarMp4=Buffer.from(await (await expect(web(polarReady.file,{who:other}),200)).arrayBuffer());
+  assert.equal(polarMp4.toString('ascii',4,8),'ftyp');
   const buy=requestId=>web('/api/shop/downloads',{method:'POST',body:{requestId}});
   const balances=async()=>{const q=await quota();return [q.freeRemaining,q.purchasedRemaining,q.remaining];};
   assert.deepEqual(await balances(),[1,0,1]);

@@ -89,7 +89,7 @@ export function polarField(match){
     colors:match.participants.map((p,i)=>skinPaint(p.skinId,i))};
 }
 
-export function showPolarReplay(host,match,{actions,atResult=false,audio,director}){
+export function showPolarReplay(host,match,{actions,atResult=false,audio,director,archiveNav}){
   const {frames,map,participants,standings}=match;
   const {round,names,colors}=polarField(match);
   const canvas=el('canvas');canvas.width=map.width;canvas.height=map.height;canvas.className='ice-map';canvas.setAttribute('aria-label','六车冰原战场');
@@ -98,6 +98,12 @@ export function showPolarReplay(host,match,{actions,atResult=false,audio,directo
   if(!map.objective)resource.parentElement.remove();
   const speed=bar.querySelector('#battleSpeed'),mute=bar.querySelector('#battleMute'),settings=bar.querySelector('#openBattleSettings');
   for(const element of [bar,...bar.querySelectorAll('[id]')])element.removeAttribute('id');
+  const archiveButtons=archiveNav?Array.from(archiveNav.children):[];
+  if(archiveButtons.length){
+    bar.prepend(archiveButtons[0]);
+    bar.append(...archiveButtons.slice(1));
+    archiveNav.hidden=true;
+  }
   bar.classList.add('ice-hud');bar.hidden=false;
   settings.removeAttribute('aria-controls');settings.removeAttribute('aria-expanded');
   settings.onclick=()=>director.openSettings();
@@ -170,6 +176,7 @@ export function showPolarReplay(host,match,{actions,atResult=false,audio,directo
       if(value.textContent!==status)value.textContent=status;
     });
     layout.hidden=finished;result.hidden=!finished;
+    if(finished && archiveNav){archiveNav.append(...archiveButtons);archiveNav.hidden=false;}
     if(finished && document.getElementById('battleSettings').open)document.getElementById('battleSettings').close();
   }
   function pause(){cancelAnimationFrame(anim);anim=0;audio.silence();}
