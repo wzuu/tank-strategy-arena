@@ -1,3 +1,4 @@
+import {createReplayEventCapture} from '../../src/replay-event-capture.js';
 import {collectHealthPack,polarDamage,acceptProjectile,volleyActive,equipPolarItem,swapPolarItem} from '../../src/polar-engine-combat.mjs';
 import {createPolarMap} from '../../src/polar-engine-map.mjs';
 import {polarOutcome,polarStandings} from '../../src/polar-engine-rules.mjs';
@@ -5,7 +6,7 @@ import {TALENTS,POLAR_VERSION,BASE} from '../polar-rules.mjs';
 const polarParams=Object.fromEntries(TALENTS.map(node=>[node.id,node.perRank]));
 const effect=(tank,node)=>levelOf(tank,node)*(polarParams[node]??0);
 const POLAR_ITEM_LIMIT=BASE.itemCap,POLAR_ITEM_LIFE=BASE.itemLifetime*BASE.tickRate;
-let starts,pendingHits,itemBag,healthSeed;
+let dodgeCapture,starts,pendingHits,itemBag,healthSeed;
 const clock=()=>gameState.physicsTickCount;
 const waitTicks=(base,reduction=0)=>Math.ceil(base*(1-Math.min(.25,reduction)) - 1e-9);
 const polarLog=(type,payload)=>!gameState.preview && polarEvents.push({tick:clock(),type,...payload});
@@ -192,6 +193,7 @@ export function runPolarMatch({seed,participants}) {
   pendingRules={...arenaSpec.GAME_RULES,tankSpeed:BASE.forward,bulletSpeed:BASE.bulletSpeed,fireCooldown:BASE.fireInterval,spawnShield:BASE.spawnProtection/60,bulletLife:BASE.bulletRange/BASE.bulletSpeed,powerupInterval:BASE.itemInterval};
   tankRoster=participants.map((p,id)=>({id,name:String(id),enabled:true,preset:'balanced',fireDesire:55,dodgeWeight:75,itemPriority:55}));
   pickSpreadSpawnCells=()=>starts.map(id=>({r:Math.floor(id/13),c:id%13}));
+  dodgeCapture=createReplayEventCapture(moveTank,TANK_RADIUS);
   prepareRound(true);gameState.phase='playing';
   captureTicks=Array(6).fill(0);polarEvents=[];pendingHits=[];itemBag=[];healthSeed=(seed^0x48504b32)>>>0;
   roundMemory=participants.map((p,i)=>{
@@ -208,6 +210,7 @@ export function runPolarMatch({seed,participants}) {
   for(let tick=1;tick<=DEADLINE_TICK;tick++) {
     stepPhysics(FIXED_DT);
     resolvePolarHits(tick);
+    dodgeCapture.finish(gameState.tanks);
     for(const pack of gameState.powerups.filter(p=>isHealth(p.type))){
       const t=collectHealthPack(pack,gameState.tanks,tank=>BASE.pickupRadius*(1+bonus(tank,'tactic1')));
       if(t){
@@ -233,7 +236,7 @@ export function runPolarMatch({seed,participants}) {
   const walls=layout.walls.map(w=>[w.x1,w.y1,w.x2,w.y2]);
   return {mode:'polar',ruleVersion:POLAR_VERSION,seed,durationTicks:clock(),outcome,standings,places,
     winner:places.filter(n=>n===1).length===1?places.indexOf(1):null,
-    width,height,walls,objective,map:{width,height,objective,starts,walls},frames,events:polarEvents,
+    width,height,walls,objective,map:{width,height,objective,starts,walls},frames,events:[...polarEvents,...dodgeCapture.evidence().dodges].sort((a,b)=>a.tick-b.tick),
     decisions:roundMemory.map(m=>[...new Set([...m.events,...m.swaps])].sort((a,b)=>a.tick-b.tick))};
 }
 

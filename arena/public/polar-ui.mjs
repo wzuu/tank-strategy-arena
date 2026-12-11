@@ -36,7 +36,7 @@ const ask=(title,description,accept)=>confirmAction({title,description,accept});
 export function isPolarRoute(path){return ['/polar','/talents','/shop'].includes(path);}
 const withinDesktop=()=>matchMedia('(min-width:960px)').matches && navigator.userAgentData?.mobile!==true && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
-export function polarDesktop({api,state,navigate,showOffline}){
+export function polarDesktop({api,state,navigate,audio,director,showOffline}){
   const root=$('polarApp').attachShadow({mode:'open'}),content=el('div'),notice=el('p',undefined,'feedback');
   notice.setAttribute('role','status');root.append(stylesheet(),content,notice);
   const commonShop=()=>location.pathname==='/shop'&&['download-credit','rename-card'].includes(new URLSearchParams(location.search).get('item'));
@@ -199,7 +199,7 @@ export function polarDesktop({api,state,navigate,showOffline}){
         }
       }),'save');
       again.setAttribute('data-battle-start','');again.setAttribute('data-check-intake','');actions.append(again);
-      stopReplay=showPolarReplay(host,loadedMatch,{historyView:archive,actions,atResult});
+      stopReplay=showPolarReplay(host,loadedMatch,{actions,atResult,audio,director});
     }else{
       const status=loadedMatch?.status,failed=['failed','invalid','unavailable'].includes(status);
       const waiting=el('div',undefined,'ice-wait');

@@ -26,8 +26,8 @@ export function buildPolarEngine(prelude, core, adapter, controller, mode) {
     .replace('const subDt = dt / subSteps;', 'const subDt = travelTime / subSteps;')
     .replace('if (destroyed) gameState.bullets.splice(i, 1);', 'if (destroyed || b.life <= 0) gameState.bullets.splice(i, 1);');
   const sampled = replace(integrate, 'if (!destroyed) observeDodgePasses',
-    'if(gameState.preview)gameState.preview.last=[b.x,b.y,b.dodgeLeg+Number(reflected)];\n      if (!destroyed) observeDodgePasses');
-  core = core.slice(0,start) + '  advancePolarProjectiles(dt,dodgeObservers);\n' + core.slice(end);
+    'if(gameState.preview)gameState.preview.last=[b.x,b.y,b.dodgeLeg+Number(reflected)];\n      else if(!destroyed)dodgeCapture.sample(b,gameState.tanks,clock(),reflected);\n      if (!destroyed) observeDodgePasses');
+  core = core.slice(0,start) + '  dodgeCapture.advance(gameState.tanks,clock(),dt);\n  advancePolarProjectiles(dt,dodgeObservers);\n' + core.slice(end);
   const ending = core.indexOf('  // 7) 胜负判定');
   const next = core.indexOf('function updateMissileGuidance(', ending);
   if (ending < 0 || next < 0) throw Error('Missing arcade physics end');

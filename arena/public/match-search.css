@@ -1,11 +1,14 @@
 .match-search{display:grid;justify-items:center;align-content:center;gap:12px;width:min(100%,580px);margin:auto;color:#d7e4e1;font:14px/1.45 "Microsoft YaHei",sans-serif}
 .search-wheel{display:grid;grid-template-areas:"dial";place-items:center;width:100%}
-.search-scope,.search-window{grid-area:dial}
+.search-scope,.search-bezel{grid-area:dial}
+.search-bezel{position:relative;isolation:isolate;width:min(94%,380px);padding:9px 19px;clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px),0 12px);background:radial-gradient(circle at 11px 12px,#e9d3aa 0 1px,#435052 2px,#182b2f 3px,transparent 4px),radial-gradient(circle at calc(100% - 11px) 12px,#e9d3aa 0 1px,#435052 2px,#182b2f 3px,transparent 4px),radial-gradient(circle at 11px calc(100% - 12px),#d8c49b 0 1px,#435052 2px,#182b2f 3px,transparent 4px),radial-gradient(circle at calc(100% - 11px) calc(100% - 12px),#d8c49b 0 1px,#435052 2px,#182b2f 3px,transparent 4px),linear-gradient(160deg,#e1c68b 0%,#6c6958 10%,#24363a 28%,#506469 62%,#c0a26a 89%,#354240);box-shadow:inset 0 2px #f1d7a7,inset 0 -3px #142b30}
+.search-bezel:before,.search-bezel:after{content:"";position:absolute;top:50%;transform:translateY(-50%);border-block:6px solid transparent}
+.search-bezel:before{left:5px;border-left:9px solid #f2ce83}.search-bezel:after{right:5px;border-right:9px solid #f2ce83}
 .search-scope{position:relative;width:clamp(126px,22vh,188px);aspect-ratio:1;border-radius:50%;border:1px solid #9e8e6c;background:repeating-conic-gradient(from -1deg,#a3c4bc88 0deg 1deg,transparent 1deg 12deg);box-shadow:0 0 0 5px #18343b,0 0 0 6px #647874,inset 0 0 18px #162a33}
 .search-scope i{position:absolute;inset:7%;border:1px solid #73938f;border-radius:50%;background:conic-gradient(from 0deg,#122e36 0deg 235deg,#23636c 308deg,#b2e6d9 357deg,#203a41 360deg)}
-.search-window{position:relative;isolation:isolate;width:min(92%,340px);height:4.5em;overflow:hidden;border-block:1px solid #8a8468;background:linear-gradient(90deg,#152d35d9,#152d35 20% 80%,#152d35d9);color:#f2dfb6;font:600 clamp(17px,2.1vw,24px)/1.5 Georgia,SimSun,serif}
-.search-window:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#18343bf5,transparent 40% 60%,#18343bf5);border-inline:3px solid #c6ae76}
-.search-reel b{display:block;height:1.5em;text-align:center}
+.search-window{position:relative;isolation:isolate;width:100%;height:4.5em;overflow:hidden;border-block:1px solid #8a8468;background:linear-gradient(90deg,#152d35d9,#152d35 20% 80%,#152d35d9);color:#f2dfb6;font:600 clamp(17px,2.1vw,24px)/1.5 Georgia,SimSun,serif}
+.search-window:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#18343bf5,transparent 40% 60%,#18343bf5);box-shadow:inset 0 5px 9px #06171c,inset 0 -5px 9px #06171c}
+.search-reel b{background:linear-gradient(180deg,#44595540 0%,transparent 8% 93%,#081b2288 99%);display:block;height:1.5em;text-align:center}
 .match-search[data-phase=locked] .search-window{border-color:#f5d696;box-shadow:0 0 24px #e1bb712e}
 .match-search:not([data-phase=intro]) .search-contact{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .match-search[data-phase=archive] .search-wheel,.match-search[data-phase=intro] .search-wheel{display:none}

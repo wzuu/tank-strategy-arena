@@ -161,6 +161,7 @@ export function liveBattle({audio,next,leave,finished}){
     },
     historyControls(){speed=defaults.speed;controls();},
     accountSettings(){settings(true);},
+    openSettings(){settings();},get defaults(){return {...defaults};},
     get holding(){return Boolean(holdUntil);},
     endRound(){done=current+1;deadline=performance.now()+3000;ledger();advance();},
     update(ready,change){committed=ready;if(change)detail=change;advance();}

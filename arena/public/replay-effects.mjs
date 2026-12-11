@@ -117,7 +117,7 @@ export function paintReplayEffect(ctx,round,frame,effect,players) {
       ctx.lineTo(x+Math.cos(a)*(r+6),y+Math.sin(a)*(r+6));ctx.stroke();
     }
   }
-  const label=replayEffectLabel(effect,players);
+  const label=dodge && round.mode==='polar'?(players?.[event.slot]??'坦克')+' 极限闪避':replayEffectLabel(effect,players);
   ctx.font='bold 15px sans-serif';
   ctx.textAlign='center';ctx.textBaseline='middle';
   const width=ctx.measureText(label).width+18;

@@ -1,5 +1,7 @@
 import {formatPolarAmount} from './account-progress.mjs';
 import {paintBattle,paintIcePickup,paintVehicle,slotAccents} from './replay-render.mjs';
+import {createReplayTimeline} from './replay-effects.mjs';
+import {battleSpeeds} from './live-battle.mjs';
 import {skinColors} from './skins.mjs';
 
 const slotColors=['#b85d3b','#7154a2','#287a64','#4185b6','#b3843c','#be6188'];
@@ -73,28 +75,36 @@ export function polarField(match){
     colors:match.participants.map((p,i)=>skinPaint(p.skinId,i))};
 }
 
-export function showPolarReplay(host,match,{historyView,actions,atResult=false}){
+export function showPolarReplay(host,match,{actions,atResult=false,audio,director}){
   const {frames,map,participants,standings}=match;
   const {round,names,colors}=polarField(match);
   const canvas=el('canvas');canvas.width=map.width;canvas.height=map.height;canvas.className='ice-map';canvas.setAttribute('aria-label','六车冰原战场');
-  const bar=el('header'),title=el('h2',match.mode==='polar-training'?'大乱斗练习':'极地大乱斗');
-  const timeLabel=el('span','游戏时间'),clock=el('output'),speed=el('button','1×'),settings=el('details'),summary=el('summary','观战设置');
-  const play=el('button','暂停'),seek=el('input'),controls=el('div');
-  speed.setAttribute('aria-label','切换对战倍速');seek.type='range';seek.min=0;seek.max=frames.length-1;seek.setAttribute('aria-label','回放进度');
-  controls.append(play);if(historyView)controls.append(seek);
-  controls.className='ice-settings';settings.append(summary,controls);timeLabel.append(clock);bar.className='ice-hud';bar.append(title,timeLabel,speed,settings);
+  const bar=document.getElementById('battleTools').cloneNode(true);
+  const clock=bar.querySelector('#battleTime'),resource=bar.querySelector('#battleResource');
+  const speed=bar.querySelector('#battleSpeed'),mute=bar.querySelector('#battleMute'),settings=bar.querySelector('#openBattleSettings');
+  for(const element of [bar,...bar.querySelectorAll('[id]')])element.removeAttribute('id');
+  bar.classList.add('ice-hud');bar.hidden=false;
+  settings.removeAttribute('aria-controls');settings.removeAttribute('aria-expanded');
+  settings.onclick=()=>director.openSettings();
+  const timeline=createReplayTimeline({...round,events:match.effects});
+  const hits=(match.effects??[]).filter(e=>e.type==='hit');
+  const recentHits=[];let firstHit=0,endHit=0;
+  for(const frame of frames){
+    while(endHit<hits.length && hits[endHit].tick<=frame.tick)endHit++;
+    while(firstHit<endHit && hits[firstHit].tick+18<=frame.tick)firstHit++;
+    recentHits.push(hits.slice(firstHit,endHit));
+  }
   const stage=el('div'),sidebar=el('aside'),roster=el('ol'),layout=el('div');
   layout.className='ice-battle';stage.className='ice-stage';roster.className='ice-roster';sidebar.className='ice-sidebar';
   const chips=participants.map((p,i)=>{
     const chip=el('li'),value=el('small'),rank=el('span',i+1);chip.style.setProperty('--accent',slotAccents[i]);
     chip.append(rank,el('b',p.name+(i===match.slot?' · 我':'')),value);roster.append(chip);return {chip,value,rank};
   });
-  sidebar.append(el('h3','即时排名'),roster,itemGuide());
+  const ranking=el('section');ranking.append(el('h3','即时排名'),roster);sidebar.append(ranking,itemGuide());
   const deaths=match.deaths??[],log=el('section'),lines=el('ol');
   log.className='ice-combat-log';log.append(el('h3','战况'),lines);log.hidden=true;sidebar.append(log);
   let logged=0;
   function showDeaths(tick){
-    while(logged && deaths[logged-1].tick>tick){lines.firstChild.remove();logged--;}
     while(logged<deaths.length && deaths[logged].tick<=tick){
       const {tick:at,killer,victim}=deaths[logged++];
       const line=el('li');line.append(el('time',time(at)),killer===victim?names[victim]+' 被自己的炮弹击毁':
@@ -104,11 +114,27 @@ export function showPolarReplay(host,match,{historyView,actions,atResult=false})
   }
   const result=battleResult(match,actions),outTicks=[];
   for(const row of standings)outTicks[row.slot]=row.eliminatedTick??0;
-  stage.append(canvas);layout.append(stage,sidebar);host.replaceChildren(bar,layout,result);
-  let index=0,anim=0,prior=0,tick=0,rate=1;
-  function draw(i){
-    index=i;const frame=frames[i];seek.value=String(i);clock.textContent=time(frame.tick);
-    paintBattle(canvas.getContext('2d'),canvas.width,canvas.height,round,frame,names,null,colors,1.35);
+  const field=el('div'),column=el('div');
+  field.className='ice-field';column.className='ice-column';field.append(canvas);
+  stage.append(field);column.append(bar,stage);layout.append(column,sidebar);host.replaceChildren(layout,result);
+  let index=0,anim=0,prior=0,elapsed=0,rate=1;
+  const saved=document.getElementById('saveBattleSettings');
+  function controls(){
+    speed.textContent=rate+'×';
+    const muted=audio.preferences.muted,symbol=document.getElementById(muted?'battle-silent':'battle-sound');
+    mute.setAttribute('aria-pressed',String(muted));mute.setAttribute('aria-label',muted?'开启音效':'静音');
+    const icon=mute.querySelector('svg');icon.setAttribute('viewBox',symbol.getAttribute('viewBox'));
+    icon.replaceChildren(...Array.from(symbol.children,node=>node.cloneNode(true)));
+  }
+  function applyDefaults(event){
+    const defaults=director.defaults;rate=defaults.speed;audio.configure(defaults,event);controls();
+  }
+  applyDefaults();audio.setRound(round);saved.addEventListener('click',applyDefaults);
+  function draw(i,finished=false){
+    index=i;const frame=frames[i];clock.textContent=time(frame.tick);
+    const remaining=Math.ceil((map.objective.activationTick-frame.tick)/60);
+    resource.textContent=remaining>0?remaining+' 秒后出现':'已开放';
+    paintBattle(canvas.getContext('2d'),canvas.width,canvas.height,round,frame,names,timeline.effectAt(elapsed),colors,1.35,false,recentHits[i]);
     showDeaths(frame.tick);
     const order=[...frame.tanks].sort((a,b)=>(b[11]??0)-(a[11]??0) || b[8]-a[8] ||
       (a[11]===0 && b[11]===0?outTicks[b[0]]-outTicks[a[0]]:0) || a[0]-b[0]);
@@ -120,19 +146,22 @@ export function showPolarReplay(host,match,{historyView,actions,atResult=false})
       const status=lives===0?time(outTicks[slot])+' 出局':(lives==null?'':lives+' 命 · ')+(alive?hp+'/3 血':respawn?'等待复活':'已出局');
       if(value.textContent!==status)value.textContent=status;
     });
-    bar.hidden=layout.hidden=i===frames.length-1;result.hidden=!layout.hidden;
+    layout.hidden=finished;result.hidden=!finished;
+    if(finished && document.getElementById('battleSettings').open)document.getElementById('battleSettings').close();
   }
-  function stop(){cancelAnimationFrame(anim);anim=0;play.textContent='播放';}
+  function pause(){cancelAnimationFrame(anim);anim=0;audio.silence();}
   function step(now){
-    tick+=(now-prior)*.06*rate;prior=now;let next=index;
+    elapsed=Math.min(timeline.durationMs,elapsed+(now-prior)*rate);prior=now;
+    const tick=timeline.tickAt(elapsed);let next=index;
     while(next+1<frames.length && frames[next+1].tick<=tick)next++;
-    if(next!==index)draw(next);
-    if(next===frames.length-1)stop();else anim=requestAnimationFrame(step);
+    const finished=elapsed>=timeline.durationMs;
+    if(next!==index || finished || next===frames.length-1)draw(next,finished);
+    audio.advance(tick);
+    if(finished)pause();else anim=requestAnimationFrame(step);
   }
-  function start(){if(index===frames.length-1)draw(0);tick=frames[index].tick;prior=performance.now();play.textContent='暂停';anim=requestAnimationFrame(step);}
-  play.onclick=()=>anim?stop():start();
-  speed.onclick=()=>{rate=rate===8?1:rate*2;speed.textContent=rate+'×';};
-  seek.oninput=()=>{draw(Number(seek.value));tick=frames[index].tick;prior=performance.now();};
-  if(atResult){draw(frames.length-1);stop();}else{draw(0);start();}
-  return stop;
+  speed.onclick=()=>{rate=battleSpeeds[(battleSpeeds.indexOf(rate)+1)%battleSpeeds.length];controls();};
+  mute.onclick=event=>{audio.configure({...audio.preferences,muted:!audio.preferences.muted},event);controls();};
+  if(atResult){elapsed=timeline.durationMs;draw(frames.length-1,true);}
+  else{draw(0);prior=performance.now();anim=requestAnimationFrame(step);}
+  return ()=>{pause();saved.removeEventListener('click',applyDefaults);audio.setRound(null);audio.restore();};
 }

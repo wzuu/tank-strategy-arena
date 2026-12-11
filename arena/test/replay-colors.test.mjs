@@ -25,3 +25,21 @@ test('shared web and video painter maps hulls, shells and lasers by absolute slo
   paintBattle(ctx,canvas.width,canvas.height,round,legacy,null);
   assert.deepEqual([pixel(30,30),pixel(90,30),pixel(30,64),pixel(30,85)],['#b85d3b','#6b539b','#171717','#78e4f3']);
 });
+
+test('polar hull health and contact effects are visible at the affected tank',()=>{
+  const canvas=createCanvas(180,100),ctx=canvas.getContext('2d');
+  const round={width:176,height:96,walls:[],mode:'polar'};
+  const tank=[0,70,60,0,true,0,null,0,1];
+  const frame={tick:80,tanks:[tank],bullets:[],lasers:[],powerups:[]};
+  const draw=(effect=null,hits=[])=>paintBattle(ctx,180,100,round,frame,['冰原'],effect,null,1,false,hits);
+  const barColors=()=>[60,70,79].map(x=>Array.from(ctx.getImageData(x+2,43,1,1).data).slice(0,3));
+  draw();assert.deepEqual(barColors(),[[255,150,123],[71,91,97],[71,91,97]]);
+  tank[8]=3;draw();assert.deepEqual(barColors(),Array(3).fill([139,227,189]));
+  const hull=()=>Buffer.from(ctx.getImageData(40,34,64,64).data);
+  const calm=hull();
+  draw(null,[{type:'hit',tick:80,slot:0}]);assert.ok(!hull().equals(calm));
+  for(const type of ['dodge','kill']){
+    draw({type,event:{type,tick:80,x:70,y:60,slot:0,killer:1,victim:0},impact:type==='kill'});
+    assert.ok(!hull().equals(calm));
+  }
+});

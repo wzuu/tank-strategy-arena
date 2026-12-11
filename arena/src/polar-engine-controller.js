@@ -137,6 +137,7 @@ function polarController(tank,dt) {
   const {command,action,aim,bounce,junction,rule,reason,moveTarget,swapped}=memory.control;
   const enemy=gameState.tanks[aim];
   if(tank.hasMobilityTalents)updatePolarMobility(tank,command,tick);
+  dodgeCapture.movement(tank,command.move,command.turn,tick,gameState.bullets);
   moveTank(tank,command.move,command.turn,dt);
   const body=tank.angle;
   let desired=body;

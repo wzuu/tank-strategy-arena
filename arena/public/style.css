@@ -1,3 +1,4 @@
+@import url('/battle-hud.css');
 @import url('/match-search.css');
 /* Tank Strategy Arena: monochrome game workspace on a light canvas. */
 *,*::before,*::after{box-sizing:border-box}
@@ -789,12 +790,8 @@ body[data-live-battle] #battle{background:#192c31;border-radius:0}
 #battleRows small{grid-column:1/-1;color:#c4d1cf;line-height:1.5;overflow-wrap:anywhere}
 #battleRows li[aria-current]{box-shadow:inset 2px 0 #dab975;padding-left:9px;background:#d4b57415}
 #battleRows li[aria-current] span{color:#ffe5a9}
-.battle-tools{display:flex;justify-content:flex-end;gap:6px;margin:0 auto 6px;width:100%;max-width:calc((100dvh - 210px)*1.57)}
-.battle-times{display:flex;align-items:center;flex-wrap:wrap;gap:2px clamp(8px,2vw,28px);margin-right:auto;color:#becdce;font-size:12px}
-.battle-times strong{display:inline-block;margin-left:4px;color:#f1d59a;font-size:14px;font-variant-numeric:tabular-nums}
-.battle-tools button,.commander-dialog button.dialog-x{width:36px;height:36px;min-height:0;padding:0;border:1px solid #ab9970;border-radius:50%;display:grid;place-items:center;background:#122b34ed;color:#f0e0bc;font:700 13px system-ui;box-shadow:0 2px 6px #0005}
-.battle-tools button:enabled:hover,.commander-dialog button:enabled:hover{background:#334b4d;color:#fff2d1}
-.battle-tools button svg{width:18px;height:18px}
+.commander-dialog button.dialog-x{width:36px;height:36px;min-height:0;padding:0;border:1px solid #ab9970;border-radius:50%;display:grid;place-items:center;background:#122b34ed;color:#f0e0bc;font:700 13px system-ui;box-shadow:0 2px 6px #0005}
+.commander-dialog button:enabled:hover{background:#334b4d;color:#fff2d1}
 .battle-call{position:absolute;z-index:2;bottom:8%;left:50%;transform:translateX(-50%);border-block:1px solid #d5b679;background:#102831ee;color:#ffe2a4;text-align:center;max-width:90%;width:max-content;padding:8px 18px;pointer-events:none}
 .battle-end{position:absolute;inset:0;display:flex;flex-flow:column;align-items:center;justify-content:center;gap:9px;text-align:center;background:radial-gradient(ellipse,#18383ae8,#081920f5);color:#f4e6c3}
 .battle-end>span{letter-spacing:.24em;color:#cdb683;font-size:13px}
@@ -1071,6 +1068,9 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
 .account-cards .settings-card{padding:16px 18px;border:1px solid #6a889555;border-radius:6px;background:#314c5312;margin:0;max-width:none;display:grid;align-content:start;align-items:start;gap:9px}
 .settings-card h3{margin:0}.settings-card small{line-height:1.4}.settings-card a{justify-self:start}.settings-card button{margin-top:3px}
 .account-settings #sessionFeedback:empty{display:none}.account-settings #accountLogout{margin:4px 0 0}
+body:not([data-home-page]) #arenaPage>.arena-announcement,body[data-live-battle] #arenaPage>.arena-announcement,
+#arenaPage:has(#rankWaiting:not([hidden]))>.arena-announcement{display:none}
+@media(min-width:960px){#arenaPage>.arena-announcement{display:none}}
 .arena-announcement{padding:9px 14px;background:#293f43;color:#f4deb1;border-inline-start:3px solid #cead70;white-space:pre-wrap;overflow-wrap:anywhere;max-height:15vh;overflow:auto}
 @media(max-width:670px){.account-cards{grid-template-columns:1fr;gap:10px}.account-cards .settings-card{padding:14px}}
 .account-panel{display:grid;align-content:start;gap:20px;max-width:680px;padding:clamp(16px,3vw,40px)}
@@ -1443,3 +1443,7 @@ body[data-live-battle] #stage .canvas-wrap:has(#battleEnd:not([hidden])){max-wid
 @media(max-width:959px){#arenaPlayer #rankWaiting:has(.match-search){position:relative;min-height:min(420px,65svh)}}
 
 @media(min-width:960px){#arenaPlayer .canvas-wrap:has(#rankWaiting:not([hidden])){aspect-ratio:auto;height:clamp(310px,calc(100dvh - 195px),720px)}}
+
+#rankWaiting:not([hidden]):has(.search-wheel):not(:has([data-phase=intro],[data-phase=archive])){
+  background:radial-gradient(ellipse at center,#142c35e8 6%,#102630c9 45%,#0e2028b5),linear-gradient(0deg,#0d202b,transparent 65%),url('/art-dawn.webp') center/cover;
+}

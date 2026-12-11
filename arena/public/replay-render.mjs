@@ -101,7 +101,7 @@ function paintLaser(ctx,points,color,tick) {
   ctx.restore();
 }
 
-export function paintBattle(ctx,width,height,round,frame,players,effect=null,colors=null,labelScale=1,light=false) {
+export function paintBattle(ctx,width,height,round,frame,players,effect=null,colors=null,labelScale=1,light=false,hits=[]) {
   // The wrapper supplies the rounded, padded frame; the canvas paints the arena inside it.
   ctx.clearRect(0,0,width,height);
   if (!frame) return;
@@ -114,7 +114,7 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
   for(const [x,y,type] of frame.powerups){
     if(round.mode==='polar')paintIcePickup(ctx,x,y,type);else paintWeaponIcon(ctx,x,y,type);
   }
-  for(const [id,x,y,angle,alive,shield,weapon,turretAngle=angle] of frame.tanks) {
+  for(const [id,x,y,angle,alive,shield,weapon,turretAngle=angle,hp] of frame.tanks) {
     if (!alive) continue;
     const [fallback,dark]=tankColors[id];
     const color=colors?.[id]?.tank ?? fallback;
@@ -139,6 +139,14 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
       ctx.beginPath();ctx.arc(x+12,y+11,6,0,2*Math.PI);ctx.fill();ctx.stroke();
       ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.fillStyle='#102630';ctx.fillText(String(id+1),x+12,y+14);
     }
+    if(round.mode==='polar' && Number.isFinite(hp)){
+      const left=Math.max(0,Math.min(round.width-28,x-14)),top=Math.max(17,y-21);
+      ctx.fillStyle='#10242b';ctx.fillRect(left,top,28,6);
+      for(let n=0;n<3;n++){
+        ctx.fillStyle=n>=hp?'#475b61':hp===1?'#ff967b':hp===2?'#f6ce84':'#8be3bd';
+        ctx.fillRect(left+1+n*9,top+1,8,4);
+      }
+    }
     if (!players) continue;
     ctx.font='700 '+Math.round(11*labelScale)+'px system-ui';
     ctx.textAlign='center';
@@ -151,8 +159,8 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
     const limit=140*labelScale;
     const half=Math.min(limit,ctx.measureText(label).width)/2+2;
     const center=Math.max(half,Math.min(round.width-half,x));
-    ctx.strokeText(label,center,Math.max(14*labelScale,y-21),limit);
-    ctx.fillText(label,center,Math.max(14*labelScale,y-21),limit);
+    const labelY=Math.max(round.mode==='polar'?15:14*labelScale,y-(round.mode==='polar'?25:21));
+    ctx.strokeText(label,center,labelY,limit);ctx.fillText(label,center,labelY,limit);
   }
   const index=round.frames?.indexOf(frame)??-1;
   const previous=index>0?round.frames[index-1].bullets:[];
@@ -191,6 +199,20 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
   for(const [index,points] of frame.lasers.entries()) {
     const color=colors?.[frame.laserOwners?.[index]]?.bullet ?? pickupArt.laser.color;
     paintLaser(ctx,points,color,frame.tick??0);
+  }
+  for(const hit of hits){
+    const tank=frame.tanks.find(t=>t[0]===hit.slot);
+    if(!tank)continue;
+    const age=(frame.tick-hit.tick)/18,x=tank[1],y=tank[2];
+    ctx.save();ctx.translate(x,y);ctx.globalAlpha=Math.max(0,1-age);
+    ctx.strokeStyle='#ffdf98';ctx.lineWidth=2.4;ctx.beginPath();
+    ctx.arc(0,0,14+age*11,0,Math.PI*2);ctx.stroke();
+    for(let i=0;i<6;i++){
+      const a=hit.tick+i*Math.PI/3,r=12+age*14;
+      ctx.beginPath();ctx.moveTo(Math.cos(a)*r,Math.sin(a)*r);
+      ctx.lineTo(Math.cos(a)*(r+5),Math.sin(a)*(r+5));ctx.stroke();
+    }
+    ctx.restore();
   }
   paintReplayEffect(ctx,round,frame,effect,players);
   ctx.restore();
@@ -283,17 +305,6 @@ function paintTerrain(ctx,round,light){
       typeof document!=='undefined'?document.createElement('canvas'):new ctx.canvas.constructor(round.width,round.height);
     layer.width=round.width;layer.height=round.height;
     const g=layer.getContext('2d');
-    if(round.mode==='polar'){
-      const sky=g.createLinearGradient(0,0,round.width,round.height);
-      sky.addColorStop(0,'#e0f0f0');sky.addColorStop(.48,'#adcbda');sky.addColorStop(1,'#cbdde3');
-      g.fillStyle=sky;g.fillRect(0,0,round.width,round.height);
-      g.strokeStyle='#83aebe77';g.lineWidth=1;g.beginPath();
-      for(let x=0;x<round.width;x+=23){for(let y=(x%5)*19;y<round.height;y+=96){g.moveTo(x,y);g.lineTo(x+7,y-4);g.lineTo(x+11,y-3);}}g.stroke();
-      g.lineJoin='bevel';g.lineCap='square';g.beginPath();
-      for(const [x,y,xx,yy] of round.walls){g.moveTo(x,y);g.lineTo(xx,yy);}
-      for(const [width,color] of [[10,'#578498'],[7,'#9ccee1'],[2,'#e9faff']]){g.strokeStyle=color;g.lineWidth=width;g.stroke();}
-      terrainCache.set(round,layer);ctx.drawImage(layer,0,0);return;
-    }
     const sky=g.createLinearGradient(0,0,round.width,round.height);
     sky.addColorStop(0,'#334b4e');sky.addColorStop(.55,MAP_BACKGROUND);sky.addColorStop(1,'#2d4140');
     g.fillStyle=sky;g.fillRect(0,0,round.width,round.height);
@@ -353,7 +364,8 @@ function paintIceObjective(ctx,round,frame){
   ctx.save();ctx.beginPath();ctx.arc(goal.x,goal.y,goal.radius,0,Math.PI*2);
   ctx.fillStyle=remaining>0?'#b4e7f055':'#69dcf07f';ctx.fill();ctx.setLineDash([6,3]);
   ctx.strokeStyle='#166480';ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);
-  ctx.textAlign='center';ctx.font='bold 12px system-ui';ctx.fillStyle='#10374e';
+  ctx.textAlign='center';ctx.font='bold 12px system-ui';ctx.fillStyle='#e2f4f5';ctx.strokeStyle='#132a34';ctx.lineWidth=3;
+  ctx.strokeText(label,goal.x,Math.max(12,goal.y-goal.radius-4));
   ctx.fillText(label,goal.x,Math.max(12,goal.y-goal.radius-4));ctx.restore();
 }
 

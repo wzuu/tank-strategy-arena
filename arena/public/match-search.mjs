@@ -1,20 +1,20 @@
 import {paintBattle} from './replay-render.mjs';
 
-const opponents=['倒车入库冠军','把地图拿反的高手','永不松手的手刹','只差一炮的神射手','绕了三圈的指挥官','蹲在墙角的王牌','自带掩体的胖坦克','瞄得准的路痴'];
+const opponents=['星际争霸职业选手','天梯常客','网吧擂主','周末挑战者','卫冕冠军'];
 const lockedName='旗鼓相当的对手';
-const accelerationTime=1.2,topSpeed=9;
+const accelerationTime=2.6,startSpeed=.85,topSpeed=3;
 
 // Distance is measured in reel rows. Integrating speed keeps the reel continuous
 // when the server supplies an opponent halfway through a revolution.
 function distance(seconds){
   const ramp=Math.min(seconds,accelerationTime);
-  return 2*ramp+(topSpeed-2)*ramp*ramp/(2*accelerationTime)+topSpeed*(seconds-ramp);
+  return startSpeed*ramp+(topSpeed-startSpeed)*ramp*ramp/(2*accelerationTime)+topSpeed*(seconds-ramp);
 }
 
 export function matchSearch(since,home,{archive=false}={}){
   const element=document.createElement('div');
   element.className='match-search';element.dataset.phase='search';
-  element.innerHTML='<div class="search-wheel" aria-hidden="true"><div class="search-scope"><i></i></div><div class="search-window"><div class="search-reel"><b></b><b></b><b></b><b></b></div></div></div><strong class="search-contact" role="status"></strong><span class="search-time"></span><button type="button" hidden>返回首页</button>';
+  element.innerHTML='<div class="search-wheel" aria-hidden="true"><div class="search-scope"><i></i></div><div class="search-bezel"><div class="search-window"><div class="search-reel"><b></b><b></b><b></b><b></b></div></div></div></div><strong class="search-contact" role="status"></strong><span class="search-time"></span><button type="button" hidden>返回首页</button>';
   const rotor=element.querySelector('.search-scope i'),reel=element.querySelector('.search-reel'),rows=[...reel.children];
   const contact=element.querySelector('.search-contact'),clock=element.querySelector('.search-time'),leave=element.querySelector('button');
   const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -86,7 +86,7 @@ export function matchSearch(since,home,{archive=false}={}){
     countdown=document.createElement('output');countdown.setAttribute('aria-label','距离开战秒数');
     roster.append(list,countdown);
     brakeAt=Math.max(accelerationTime,(performance.now()-start)/1000);
-    brakeFrom=distance(brakeAt);stopAt=Math.ceil(brakeFrom+4);
+    brakeFrom=distance(brakeAt);stopAt=Math.ceil(brakeFrom+2);
     brakeDuration=2*(stopAt-brakeFrom)/topSpeed;
     entered=new Promise(resolve=>{resolveReady=resolve;});
     return entered;

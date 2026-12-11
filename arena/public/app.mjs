@@ -803,6 +803,7 @@ async function openLiveMatch() {
 }
 function mountRoute(path,queryChanged=false) {
   const address=path;
+  document.body.toggleAttribute('data-home-page',address==='/');
   if(path==='/battle')path='/';
   if(path===route){
     crown.route(address);
@@ -1585,7 +1586,7 @@ function openSetup(){
   dismissSetup().catch(error=>text('setupStatus',error.message));
 }
 $('skipSetup').onclick=()=>dismissSetup().catch(error=>text('setupInviteStatus',error.message));
-const polar=polarDesktop({api,state,navigate,showOffline:summary=>crown.offline(summary)});
+const polar=polarDesktop({api,state,navigate,audio:replayAudio,director,showOffline:summary=>crown.offline(summary)});
 const crown=crownLobby({api,state,navigate,dismissSetup,login:showLogin,startRank:()=>{
   if(!loadoutReady||!challengesKnown){retryArenaRead();return;}
   if(!state.loadout?.version){navigate('/setup');return;}

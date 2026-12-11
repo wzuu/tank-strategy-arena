@@ -1,4 +1,5 @@
 @import url('/match-search.css');
+@import url('/battle-hud.css');
 @import url('/account-progress.css');
 /* Desktop styling from the approved talent configuration prototype. */
 
@@ -203,15 +204,17 @@ svg{width:24px;height:24px;vertical-align:middle}
 
 :host([data-match]),.view-replay,.view-replay .replay{display:flex;flex-direction:column;flex:1;min-height:0}
 .view-replay{background:#122b33;border:1px solid var(--line)}
-.ice-hud{flex:none;position:relative;z-index:1;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:10px 16px;background:#1b353d}
-.ice-hud h2,.ice-result h2,.ice-wait h2{font:600 24px Georgia,SimSun,serif;color:#efd39e}
-.ice-hud h2{margin-right:auto}.ice-hud span{color:var(--dim)}.ice-hud output{margin-left:8px;color:var(--ink);font-variant-numeric:tabular-nums}
-.ice-hud summary{cursor:pointer;padding:6px;color:var(--gold)}
-.ice-settings{position:absolute;right:12px;top:100%;display:flex;gap:10px;padding:10px;background:#203c45;border:1px solid var(--line)}
-.ice-battle{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(170px,18%,240px)}
-.ice-stage{min-height:0;min-width:0;position:relative;display:grid;place-items:center;padding:12px;background:#0b2028}
-.ice-stage canvas{display:block;position:absolute;inset:10px;width:calc(100% - 20px);height:calc(100% - 20px);object-fit:contain}
-.ice-sidebar{padding:15px;overflow:auto;scrollbar-width:thin;border-left:1px solid var(--line)}.ice-sidebar h3{font-size:16px;color:var(--gold)}
+.ice-result h2,.ice-wait h2{font:600 24px Georgia,SimSun,serif;color:#efd39e}
+.ice-battle{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,24%);gap:clamp(10px,1.3vw,22px);padding:clamp(10px,1.3vw,20px)}
+.ice-column{display:flex;flex-direction:column;align-items:center;min-width:0;min-height:0;container-type:size;--field-width:min(100cqw,calc((100cqh - 42px) * 13 / 9))}
+.ice-column>:is(.ice-hud,.ice-stage){width:var(--field-width)}
+.ice-hud{flex:none;max-width:none}
+.ice-stage{min-width:0;min-height:0}
+.ice-field{width:100%;aspect-ratio:13/9;overflow:hidden;background:#142c33;border:1px solid #6d7a70;border-radius:5px;box-shadow:0 8px 30px #07181c44}
+.ice-map{display:block;width:100%;height:100%;object-fit:contain}
+.ice-sidebar{min-height:0;overflow:auto;scrollbar-width:thin;display:flex;flex-direction:column;gap:12px}
+.ice-sidebar>section{margin:0;padding:12px 16px;border:1px solid #526769;background:linear-gradient(150deg,#213e46,#112730);border-radius:4px}
+.ice-sidebar h3{padding-bottom:8px;border-bottom:1px solid #766b50;font-size:16px;color:var(--gold)}
 .ice-roster{list-style:none;padding:0;margin:8px 0 0}
 .ice-roster li{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:center;gap:1px 8px;padding:6px 0;border-bottom:1px solid var(--line)}
 .ice-roster li>span{grid-row:span 2;text-align:center;font:bold 16px Georgia,serif;border-bottom:2px solid var(--accent);color:#e2d0ad}
@@ -238,3 +241,7 @@ svg{width:24px;height:24px;vertical-align:middle}
 .ice-combat-log ol{list-style:none;padding:0;margin:8px 0 0;max-height:8em;overflow:auto;scrollbar-width:thin}
 .ice-combat-log li{display:flex;align-items:baseline;gap:7px;padding:4px 0;font-size:12px;color:#e3e9e1}
 .ice-combat-log time{color:#c5ac7c;font-variant-numeric:tabular-nums}
+
+.ice-wait:has(.search-wheel):not(:has([data-phase=intro],[data-phase=archive])){
+  background:radial-gradient(ellipse at center,#142c35e8 6%,#102630c9 45%,#0e2028b5),linear-gradient(0deg,#0d202b,transparent 65%),url('/art-frost.webp') center/cover;
+}

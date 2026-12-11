@@ -46,7 +46,7 @@ export const markup=`
         <div class="personal-numbers"><div><small>赛季名次</small><strong>—</strong></div><span class="vline"></span><div><small>赛季积分</small><strong>—</strong></div></div>
       </section>
     </aside>
-    <section class="mode-screen" id="modes" hidden><aside class="arena-announcement" data-arena-announcement role="status" hidden></aside>
+    <section class="mode-screen" id="modes" hidden>
       <div class="section-heading"><div class="heading-mark"><i></i></div><h1>选择对战模式</h1><div class="engraved"></div></div>
       <div class="choices frame">
         <div class="mode-grid">

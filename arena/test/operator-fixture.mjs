@@ -128,6 +128,7 @@ export async function testOperator({postgres,request,origin}){
         assert.equal(visitor.url(),origin+'/');await visitor.locator('#pauseMessage').getByRole('button',{name:'知道了'}).click();
         await p.getByRole('button',{name:'取消停赛'}).click();await p.locator('#state').getByText('开放开赛').waitFor();await visitor.reload();
         await start.click();await visitor.waitForURL('**/modes');
+        assert.equal(await visitor.locator('[data-arena-announcement]:visible').count(),0);
         let starts=0;
         visitor.on('request',r=>{if(r.method()==='POST' && /\/api\/(challenges|practice|polar\/matches)/.test(new URL(r.url()).pathname))starts++;});
         await call(root+'intake/pause',{body:{text:'模式页停赛'}});

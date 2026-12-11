@@ -185,6 +185,7 @@ export async function getPolarMatch(db,user,id,expectedMode=null,battleOnly=fals
   if(battleOnly){
     replay.deaths=(replay.events??[]).filter(e=>e.type==='kill' || e.type==='selfDestruct')
       .map(({tick,killer,victim})=>({tick,killer,victim}));
+    replay.effects=(replay.events??[]).filter(e=>['kill','selfDestruct','dodge','hit'].includes(e.type));
     delete replay.events;
   }
   return {...replay,...jobInfo(row),participants,slot:row.slot,standings:row.standings??[],
