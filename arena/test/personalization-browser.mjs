@@ -46,14 +46,15 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     assert.equal(await page.locator('#team0').evaluate(name=>name.parentElement.style.borderColor),'rgb(11, 169, 135)');
     await page.locator('#backToRecords').click();
     await page.locator('#historyStatsTab').click();
-    await page.route('**/api/history/stats?type=ranked',r=>r.fulfill({status:503,json:{error:'统计暂时不可用'}}),{times:1});
+    const statsFor=type=>url=>url.pathname==='/api/history/stats' && url.searchParams.get('type')===type;
+    await page.route(statsFor('ranked'),r=>r.fulfill({status:503,json:{error:'统计暂时不可用'}}),{times:1});
     await page.locator('#historyFilters [data-type=ranked]').click();
     await page.locator('#statsRetry').waitFor();
     assert.equal(await page.locator('#statsData').isVisible(),false);
     await page.locator('#statsRetry').click();
     await totals('排位',ranked.totals);
     assert.deepEqual(await page.locator('#statsMonths tr').first().locator('th,td').allTextContents(),['2020-10','30','10','10','10']);
-    await page.route('**/api/history/stats?type=practice',r=>r.fulfill({json:{totals:{games:0,wins:0,draws:0,losses:0},months:[]}}),{times:1});
+    await page.route(statsFor('practice'),r=>r.fulfill({json:{totals:{games:0,wins:0,draws:0,losses:0},months:[]}}),{times:1});
     await page.locator('#historyFilters [data-type=practice]').click();
     await page.locator('#statsStatus').getByText('当前筛选没有已完成的对战。').waitFor();
     assert.equal(await page.locator('#statsData').isVisible(),false);
