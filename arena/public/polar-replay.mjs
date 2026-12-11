@@ -32,7 +32,7 @@ export function formatPolarAmount(value){
 const time=t=>Math.floor(t/3600)+':'+String(Math.floor(t/60)%60).padStart(2,'0');
 
 function itemGuide(){
-  const guide=el('section');guide.className='ice-guide';guide.hidden=true;
+  const guide=el('section');guide.className='ice-guide';
   guide.setAttribute('aria-label','冰原道具图鉴');
   const items=el('ul');
   for(const [type,name,description] of [
@@ -42,12 +42,40 @@ function itemGuide(){
     ['gatling','加特林','快速连射 7 发，弹道略有散布，每发扣 1 格血。'],
     ['smallHealth','小血包','恢复 1 格血。'],['largeHealth','大血包','恢复 2 格血，最多恢复至 3 格。']
   ]){
-    const row=el('li'),art=el('canvas'),descriptionBox=el('div');
+    const row=el('li'),art=el('canvas'),tip=el('span',description);
+    row.tabIndex=0;tip.id='ice-tip-'+type;tip.setAttribute('role','tooltip');
+    row.setAttribute('aria-describedby',tip.id);
     art.width=art.height=64;art.setAttribute('aria-hidden','true');
     const ctx=art.getContext('2d');ctx.scale(2,2);paintIcePickup(ctx,16,16,type);
-    descriptionBox.append(el('strong',name),el('p',description));row.append(art,descriptionBox);items.append(row);
+    row.append(art,el('strong',name),tip);items.append(row);
   }
-  guide.append(items,el('p','普通炮是坦克的默认武器。'));return guide;
+  guide.append(el('h3','道具图鉴'),items);return guide;
+}
+
+function battleResult(match,actions){
+  const result=el('section'),hero=el('header'),rank=el('h2'),ledger=el('div'),list=el('ol');
+  result.className='ice-result';hero.className='result-hero';ledger.className='result-ledger';
+  result.hidden=true;result.setAttribute('aria-label','大乱斗结算');
+  const ordered=[...match.standings].sort((a,b)=>a.place-b.place||a.slot-b.slot);
+  const mine=ordered.find(row=>row.slot===match.slot);
+  const placeText=row=>(ordered.some(other=>other!==row && other.place===row.place)?'并列第 ':'第 ')+row.place+' 名';
+  rank.textContent=mine?placeText(mine):'已结束';
+  hero.append(el('small','全场结束'),rank,el('p',match.participants[match.slot].name));
+  if(match.mode==='polar-training')hero.append(el('span','试跑不计收益'));
+  else{
+    const rewards=el('dl');
+    for(const [label,value] of [['金币',match.coins],['经验',match.xp]]){
+      const metric=el('div');metric.append(el('dt',label),el('dd','+'+formatPolarAmount(value)));rewards.append(metric);
+    }
+    hero.append(rewards);
+  }
+  for(const row of ordered){
+    const line=el('li'),own=row.slot===match.slot;
+    line.classList.toggle('own',own);line.dataset.place=row.place;
+    const status=row.eliminatedTick!=null?time(row.eliminatedTick)+' 出局':row.lives==null?'':row.lives+' 命 · '+row.hp+'/3 血';
+    line.append(el('b',placeText(row)),el('strong',match.participants[row.slot].name+(own?' · 我':'')),el('small',status));list.append(line);
+  }
+  ledger.append(el('h3','最终排名'),list,actions);result.append(hero,ledger);return result;
 }
 
 export function showPolarReplay(host,match,{historyView,actions}){
@@ -60,31 +88,31 @@ export function showPolarReplay(host,match,{historyView,actions}){
   speed.setAttribute('aria-label','切换对战倍速');seek.type='range';seek.min=0;seek.max=frames.length-1;seek.setAttribute('aria-label','回放进度');
   controls.append(play);if(historyView)controls.append(seek);
   controls.className='ice-settings';settings.append(summary,controls);timeLabel.append(clock);bar.className='ice-hud';bar.append(title,timeLabel,speed,settings);
-  const stage=el('div'),sidebar=el('aside'),roster=el('div'),layout=el('div'),guide=itemGuide(),toggle=el('button','道具图鉴');
+  const stage=el('div'),sidebar=el('aside'),roster=el('ol'),layout=el('div');
   layout.className='ice-battle';stage.className='ice-stage';roster.className='ice-roster';sidebar.className='ice-sidebar';
   const chips=participants.map((p,i)=>{
-    const chip=el('div'),value=el('small');chip.style.setProperty('--accent',slotAccents[i]);
-    chip.append(el('b',p.name+(i===match.slot?' · 我':'')),value);roster.append(chip);return value;
+    const chip=el('li'),value=el('small'),rank=el('span',i+1);chip.style.setProperty('--accent',slotAccents[i]);
+    chip.append(rank,el('b',p.name+(i===match.slot?' · 我':'')),value);roster.append(chip);return {chip,value,rank};
   });
-  toggle.setAttribute('aria-expanded','false');toggle.onclick=()=>{guide.hidden=!guide.hidden;toggle.setAttribute('aria-expanded',String(!guide.hidden));};
-  sidebar.append(el('h3','参赛坦克'),roster,toggle,guide);
-  const result=el('section'),mine=standings.find(r=>r.slot===match.slot);
-  result.className='ice-result';result.hidden=true;
-  const tied=standings.filter(r=>r.place===mine?.place).length>1;
-  result.append(el('small','全场结束'),el('h2',(tied?'并列第 ':'第 ')+(mine?.place??'—')+' 名'),
-    el('p',match.mode==='polar-training'?'训练试跑':formatPolarAmount(match.coins)+' 金币　'+formatPolarAmount(match.xp)+' 经验'));
-  result.append(actions);stage.append(canvas,result);layout.append(stage,sidebar);host.replaceChildren(bar,layout);
+  sidebar.append(el('h3','即时排名'),roster,itemGuide());
+  const result=battleResult(match,actions),outTicks=[];
+  for(const row of standings)outTicks[row.slot]=row.eliminatedTick??0;
+  stage.append(canvas);layout.append(stage,sidebar);host.replaceChildren(bar,layout,result);
   let index=0,anim=0,prior=0,tick=0,rate=1;
   function draw(i){
     index=i;const frame=frames[i];seek.value=String(i);clock.textContent=time(frame.tick);
     paintBattle(canvas.getContext('2d'),canvas.width,canvas.height,round,frame,names,null,colors,1.35);
-    for(const [slot,,,,alive,,,,hp,,respawn,lives] of frame.tanks){
-      const standing=i===frames.length-1?standings.find(r=>r.slot===slot):null;
+    const order=[...frame.tanks].sort((a,b)=>(b[11]??0)-(a[11]??0) || b[8]-a[8] ||
+      (a[11]===0 && b[11]===0?outTicks[b[0]]-outTicks[a[0]]:0) || a[0]-b[0]);
+    order.forEach(([slot,,,,alive,,,,hp,,respawn,lives],position)=>{
+      const {chip,value,rank}=chips[slot];
+      if(roster.children[position]!==chip)roster.insertBefore(chip,roster.children[position]);
+      const number=String(position+1);
+      if(rank.textContent!==number)rank.textContent=number;
       const status=lives===0?'已出局':(lives==null?'':lives+' 命 · ')+(alive?hp+'/3 血':respawn?'等待复活':'已出局');
-      const value=standing?'第 '+standing.place+' 名 · '+(standing.eliminatedTick!=null?time(standing.eliminatedTick)+' 出局':status):status;
-      if(chips[slot].textContent!==value)chips[slot].textContent=value;
-    }
-    result.hidden=i!==frames.length-1;
+      if(value.textContent!==status)value.textContent=status;
+    });
+    layout.hidden=i===frames.length-1;result.hidden=!layout.hidden;
   }
   function stop(){cancelAnimationFrame(anim);anim=0;play.textContent='播放';}
   function step(now){

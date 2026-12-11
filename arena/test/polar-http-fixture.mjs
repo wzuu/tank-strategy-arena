@@ -185,13 +185,27 @@ async function inspectSystemTanks(origin,secret,result,training){
       assert.equal(await arena.getByText('本人开局配置').count(),0);
       assert.equal(await arena.locator('.ice-result').isVisible(),false);
       const box=await arena.locator('.ice-map').boundingBox();assert.ok(box.width>500 && box.height>350 && box.y+box.height<=901);
-      await arena.getByRole('button',{name:'道具图鉴'}).click();
       assert.deepEqual(await arena.locator('.ice-guide strong').allTextContents(),['散弹','激光','导弹','加特林','小血包','大血包']);
+      const laser=arena.locator('.ice-guide li').filter({hasText:'激光'}),tip=laser.getByRole('tooltip');
+      assert.equal(await tip.isVisible(),false);await laser.hover();await tip.waitFor();
       await arena.locator('summary').click();
       await arena.getByRole('button',{name:'暂停',exact:true}).click();
       if(record===result){
-        const seek=arena.getByLabel('回放进度');await seek.evaluate(input=>{input.value=input.max;input.dispatchEvent(new Event('input'));});
+        const seek=arena.getByLabel('回放进度');
+        const jump=value=>seek.evaluate((input,i)=>{input.value=i;input.dispatchEvent(new Event('input'));},String(value));
+        const ranks=arena.locator('.ice-roster li');
+        await jump(0);
+        assert.deepEqual(await ranks.locator('span').allTextContents(),['1','2','3','4','5','6']);
+        const middle=Math.floor(record.frames.length/2),frame=record.frames[middle];
+        await jump(middle);
+        const out=slot=>record.standings.find(r=>r.slot===slot).eliminatedTick??0;
+        const expected=[...frame.tanks].sort((a,b)=>b[11]-a[11]||b[8]-a[8]||(a[11]===0?out(b[0])-out(a[0]):0)||a[0]-b[0]);
+        assert.deepEqual(await ranks.locator('b').allTextContents(),expected.map(([slot])=>participants[slot].name+(slot===record.slot?' · 我':'')));
+        await jump(record.frames.length-1);
         await arena.getByText('全场结束',{exact:true}).waitFor();
+        assert.equal(await arena.locator('.ice-map').isVisible(),false);
+        assert.deepEqual(await arena.locator('.result-ledger li').evaluateAll(rows=>rows.map(r=>Number(r.dataset.place))),record.standings.map(r=>r.place).sort((a,b)=>a-b));
+        await jump(0);await arena.locator('.ice-map').waitFor();
       }else assert.equal(await arena.getByLabel('回放进度').count(),0);
     }
     const {example}=await (await page.request.get(origin+'/api/polar/rules')).json();
@@ -206,6 +220,7 @@ async function inspectSystemTanks(origin,secret,result,training){
     await page.route('**/api/polar/training',r=>r.fulfill({json:{id:training.id}}),{times:1});
     await page.route('**/api/polar/matches/'+training.id+'?view=battle',r=>r.fulfill({json:{id:training.id,status:'queued'}}),{times:1});
     await launch.click();await arena.getByRole('heading',{name:'正在准备战场'}).waitFor();
+    await arena.getByText(/预计 [1-6] 秒/).waitFor();
     await arena.getByLabel('六车冰原战场').waitFor();
     await page.waitForFunction(()=>document.querySelector('#polarApp').shadowRoot.querySelector('output')?.textContent!=='0:00');
     await page.setViewportSize({width:1024,height:650});

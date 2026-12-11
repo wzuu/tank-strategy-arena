@@ -39,7 +39,7 @@ export function polarDesktop({api,state,navigate,showOffline}){
   notice.setAttribute('role','status');root.append(stylesheet(),content,notice);
   const commonShop=()=>location.pathname==='/shop'&&['download-credit','rename-card'].includes(new URLSearchParams(location.search).get('item'));
   let goods={},account=null,tanks=[],rankedTanks=[],owner=null,seq=0,active='config',pageId=1,draft=null;
-  let busy=false,pollTimer=0,stopReplay=null,matchId=null,loadedMatch=null,offlineRead=null;
+  let busy=false,pollTimer=0,stopReplay=null,matchId=null,loadedMatch=null,offlineRead=null,waitingSince=0;
   const page=()=>account?.pages.find(p=>p.id===pageId);
   const dirty=()=>Boolean(draft && (draft.name!==page()?.name || TALENTS.some(n=>(draft.nodes[n.id]??0)!==(page()?.nodes[n.id]??0))));
   const allowLeave=()=>!busy && (!dirty() || confirmAction({title:'放弃本页未保存的配点？',description:'离开后将恢复到最近保存的天赋页。',cancel:'继续配点',accept:'放弃修改',discard:true}));
@@ -51,13 +51,16 @@ export function polarDesktop({api,state,navigate,showOffline}){
     const desktop=withinDesktop(),enabled=desktop||commonShop(),shop=location.pathname==='/shop';
     $('polarApp').hidden=!enabled;$('polarMobile').hidden=enabled;
     if(!owner||!enabled)return;
+    matchId=location.pathname==='/polar'?new URLSearchParams(location.search).get('match'):null;loadedMatch=null;
+    if(matchId){
+      waitingSince=performance.now();active='replay';render();void watch(matchId);return;
+    }
     content.textContent='正在读取出战配置…';
     try{
       const [a,t,inventory,ranked]=await Promise.all([desktop?api('/api/polar/state'):null,desktop&&location.pathname!=='/talents'?api('/api/polar/collection/tanks'):null,shop?api('/api/account/inventory'):null,desktop&&shop?api('/api/collection/tanks'):null]);
       if(!activeVisit(token))return;
       rankedTanks=ranked?.tanks??[];goods=inventory??{};account=a??{coins:goods.coins};tanks=t?.tanks??[];if(a){pageId=Number(a.config.pageId)||a.pages[0].id;draftPage();}
-      matchId=location.pathname==='/polar'?new URLSearchParams(location.search).get('match'):null;loadedMatch=null;
-      active=location.pathname==='/shop'?'shop':location.pathname==='/talents'?'talents':matchId?'replay':'config';render();if(matchId)void watch(matchId);
+      active=location.pathname==='/shop'?'shop':location.pathname==='/talents'?'talents':'config';render();
       if(shop&&commonShop()){const id=new URLSearchParams(location.search).get('item');content.querySelector('[data-product='+id+']')?.focus();}
     }catch(e){if(activeVisit(token)){content.replaceChildren(action('重新读取',open));notice.textContent=e.message;}}
   }
@@ -110,6 +113,7 @@ export function polarDesktop({api,state,navigate,showOffline}){
     const controls=el('div',undefined,'actions');
     const store=action('保存配置',()=>run(async token=>{if(await save(token))notice.textContent='出战配置已保存。';}),'secondary');
     const launch=(training)=>run(async token=>{
+      waitingSince=performance.now();notice.textContent='正在准备出战配置…';
       if((edited() || !account.config.valid) && !await save(token))return;
       await startMatch(token,training);
     });
@@ -139,6 +143,8 @@ export function polarDesktop({api,state,navigate,showOffline}){
     const url=new URL(location.href);url.searchParams.delete('view');url.searchParams.set('match',matchId);history.replaceState(history.state,'',url);render();
   }
   async function startMatch(token,training,referenceId){
+    if(active==='replay')waitingSince=performance.now();
+    notice.textContent='正在创建对局…';
     const mode=training?'training':'matches',key=referenceId?'arena-polar-repeat-'+owner+'-'+referenceId:'arena-polar-'+owner+'-'+(training?'training':'match');
     let requestId=sessionStorage.getItem(key);
     if(!requestId){requestId=crypto.randomUUID();sessionStorage.setItem(key,requestId);}
@@ -151,10 +157,15 @@ export function polarDesktop({api,state,navigate,showOffline}){
     clearTimeout(pollTimer);const token=seq;notice.textContent='';
     try{
       const data=await api('/api/polar/matches/'+encodeURIComponent(id)+'?view=battle');if(!activeVisit(token)||id!==matchId)return;
-      loadedMatch=data;
-      if(active==='replay')render();
+      const previous=loadedMatch?.status;loadedMatch=data;
+      if(active==='replay' && previous!==data.status)render();
       if(['pending','queued','running'].includes(data.status))pollTimer=setTimeout(()=>watch(id),1500);
-    }catch(e){if(activeVisit(token)&&id===matchId)notice.replaceChildren(document.createTextNode(e.message+' '),action('重试',()=>watch(id)));}
+    }catch(e){
+      if(activeVisit(token)&&id===matchId){
+        loadedMatch={id,status:'unavailable'};render();
+        notice.replaceChildren(document.createTextNode(e.message+' '),action('重试',()=>{loadedMatch=null;render();void watch(id);}));
+      }
+    }
   }
   function replayView(wrap){
     const host=el('section',undefined,'replay'),archive=new URLSearchParams(location.search).get('view')==='history';
@@ -168,10 +179,20 @@ export function polarDesktop({api,state,navigate,showOffline}){
       again.setAttribute('data-battle-start','');again.setAttribute('data-check-intake','');actions.append(again);
       stopReplay=showPolarReplay(host,loadedMatch,{historyView:archive,actions});
     }else{
-      const failed=['failed','invalid'].includes(loadedMatch?.status);
+      const status=loadedMatch?.status,failed=['failed','invalid','unavailable'].includes(status);
       const waiting=el('div',undefined,'ice-wait');
-      waiting.append(el('h2',failed?'本场对局未能开始':'正在准备战场'),el('p',failed?'请返回出战配置后重试。':'六辆坦克就位后自动开始。'));
-      waiting.setAttribute('role','status');waiting.append(action(archive?'返回战绩':'返回出战',back));host.append(waiting);
+      const label=el('h2',failed?(status==='unavailable'?'对局暂时无法读取':'本场对局未能开始'):archive?'正在载入回放':'正在准备战场');
+      label.setAttribute('aria-live','polite');waiting.append(label);
+      if(!failed){
+        const counter=el('strong'),detail=el('p');
+        const update=()=>{
+          const elapsed=Math.floor((performance.now()-waitingSince)/1000);
+          counter.textContent=archive || elapsed>=6?'已等待 '+elapsed+' 秒':'预计 '+(6-elapsed)+' 秒';
+        };
+        detail.textContent=archive?'正在读取比赛画面':status==='queued'?'已入队，轮到本场后自动开打':status==='running'?'战场准备中，就绪后自动开打':'正在读取对局状态';
+        waiting.append(counter,detail);update();const timer=setInterval(update,250);stopReplay=()=>clearInterval(timer);
+      }
+      waiting.append(action(archive?'返回战绩':'返回出战',back));host.append(waiting);
     }
     wrap.append(host);
   }
