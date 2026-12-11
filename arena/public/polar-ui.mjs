@@ -69,7 +69,7 @@ export function polarDesktop({api,state,navigate,returnToRecord,archiveDownload,
   function visibility(){document.body.dataset.polarDesktop=String(withinDesktop());}
   visibility();matchMedia('(min-width:960px)').addEventListener('change',()=>{
     visibility();
-    if(isPolarRoute(location.pathname))void open();if(!withinDesktop() && state.historyType==='polar')$('historyFilters').querySelector('[data-type=all]').click();
+    if(isPolarRoute(location.pathname))void open();if(!withinDesktop() && ['polar','frontline'].includes(state.historyType))$('historyFilters').querySelector('[data-type=all]').click();
   });
   async function run(job){
     if(busy || !(withinDesktop()||commonShop()))return;
@@ -208,7 +208,7 @@ export function polarDesktop({api,state,navigate,returnToRecord,archiveDownload,
       stopReplay=showPolarReplay(host,loadedMatch,{actions,atResult,audio,director,archiveNav});
     }else{
       const status=loadedMatch?.status,failed=['failed','invalid','unavailable'].includes(status);
-      const waiting=el('div',undefined,'ice-wait');
+      const waiting=el('div',undefined,'ice-wait match-search-panel');
       const label=el('h2',failed?(status==='unavailable'?'对局暂时无法读取':'本场对局未能开始'):archive?'正在载入对局':'正在准备战场');
       label.setAttribute('aria-live','polite');waiting.append(label);
       if(!failed){

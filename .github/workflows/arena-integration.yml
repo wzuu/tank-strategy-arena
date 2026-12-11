@@ -10,7 +10,7 @@ permissions:
 jobs:
   chromium:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: arena
@@ -27,6 +27,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
+      - run: node --test --test-force-exit test/frontline-*.test.mjs
       # The suite closes its resources. Report the test result before
       # embedded-postgres's process-level exit hook can take over.
       - run: node --test --test-isolation=none --test-force-exit --test-reporter=tap test/integration.test.mjs

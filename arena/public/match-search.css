@@ -1,3 +1,8 @@
+.match-search-panel{position:relative;isolation:isolate;flex:1;display:grid;align-content:center;justify-items:center;gap:14px;text-align:center;background:radial-gradient(ellipse at center,#23434d,#112832 70%)}
+.match-search-panel:has([data-phase=intro])>h2{display:none}
+.match-search-panel:has(.search-wheel):not(:has([data-phase=intro],[data-phase=archive])){
+  background:radial-gradient(ellipse at center,#142c35e8 6%,#102630c9 45%,#0e2028b5),linear-gradient(0deg,#0d202b,transparent 65%),url('/art-frost.webp') center/cover;
+}
 .match-search{display:grid;justify-items:center;align-content:center;gap:12px;width:min(100%,580px);margin:auto;color:#d7e4e1;font:14px/1.45 "Microsoft YaHei",sans-serif}
 .search-wheel{display:grid;grid-template-areas:"dial";place-items:center;width:100%}
 .search-scope,.search-bezel{grid-area:dial}

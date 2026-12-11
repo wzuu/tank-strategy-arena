@@ -1,0 +1,17 @@
+﻿地图,种子,首攻队,主动方,对手,主动方局分,对手局分,整场模拟秒数,金币,经验,逐局胜因
+salt-court,28101,five-shield,shield,shotgun,0,2,147.3,50,72,time/captured
+salt-court,28102,system-side-gate,侧门游骑队,铁帷推进队,2,1,80.55,100,120,captured/captured/captured
+salt-court,28103,system-side-gate,侧门游骑队,棱镜交叉队,2,0,147.95,100,120,captured/time
+salt-court,28104,system-relay-watch,接力守时队,短巷突击队,2,1,136.45,100,120,captured/captured/captured
+forge-lock,28111,five-shield,shield,shotgun,0,2,144.75,50,72,time/captured
+forge-lock,28112,system-iron-curtain,侧门游骑队,铁帷推进队,1,2,76.3,50,72,captured/captured/captured
+forge-lock,28113,system-side-gate,侧门游骑队,棱镜交叉队,2,1,140.9,100,120,captured/captured/captured
+forge-lock,28114,system-relay-watch,接力守时队,短巷突击队,0,2,191.95,50,72,time/captured
+frost-docks,28121,five-shield,shield,shotgun,0,2,182.65,50,72,time/delivered
+frost-docks,28122,system-iron-curtain,侧门游骑队,铁帷推进队,1,2,383.55,50,72,delivered/delivered/delivered
+frost-docks,28123,system-side-gate,侧门游骑队,棱镜交叉队,2,0,274.35,100,120,delivered/time
+frost-docks,28124,system-relay-watch,接力守时队,短巷突击队,0,2,216.5,50,72,overtime-clear/delivered
+tundra-rail,28131,five-shotgun,shield,shotgun,0,2,184.8,50,72,delivered/time
+tundra-rail,28132,system-side-gate,侧门游骑队,铁帷推进队,2,1,320.55,100,120,delivered/delivered/delivered
+tundra-rail,28133,system-side-gate,侧门游骑队,棱镜交叉队,2,0,234.4,100,120,delivered/overtime-clear
+tundra-rail,28134,system-relay-watch,接力守时队,短巷突击队,0,2,211.25,50,72,time/delivered

@@ -67,7 +67,7 @@ async function purchaseItem(db,user,id,item){
     return inventory(c,user);
   });
 }
-const names={nickname:['profiles','nickname'],ranked:['tanks','name'],polar:['polar_tanks','name']};
+const names={nickname:['profiles','nickname'],ranked:['tanks','name'],polar:['polar_tanks','name'],frontline:['frontline_tanks','name']};
 // Call inside the transaction that also applies the rest of the editor fields.
 export async function rename(client,user,target,id,name,requestId){
   if(requestId!==undefined && !uuid(requestId))throw new HttpError(422,'改名请求编号无效。');

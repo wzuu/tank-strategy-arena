@@ -1,0 +1,322 @@
+import {decideFrontline,frontlineRules} from './frontline-rules.mjs';
+import {FRONTLINE_MAPS, distance, routeLength, cartPosition} from './frontline-maps.mjs';
+import {BODY, canStand, clearLine, inRect, waypoint, moveTowards, moveCart} from './frontline-physics.mjs';
+import {HZ, EQUIPMENT, weaponPhysics, attack, advanceShots, finishReload, event, isVisible, towardsAngle} from './frontline-engine-combat.mjs';
+
+export const FRONTLINE_VERSION = 'frontline-v1';
+const DECISION_INTERVAL = 4;
+const FRAME_INTERVAL = 5;
+const seconds = ticks => ticks/HZ;
+const rounded = n => Math.round(n*1000)/1000;
+function random(seed, salt) {
+  // Independent draws ensure the first attacker doesn't depend on the map.
+  let h=2166136261;
+  for (const char of String(seed)+'/'+salt) h=Math.imul(h^char.charCodeAt(0),16777619);
+  h ^= h>>>16; h=Math.imul(h,0x85ebca6b);h ^= h>>>13;
+  return (h>>>0)/2**32;
+}
+function spawnAt(base,slot) {
+  return {x:base.x+2+(slot-1)%3*2.7,y:base.y+2+Math.floor((slot-1)/3)*3.6};
+}
+function statsFor(tank) {
+  return {id:tank.id,teamId:tank.teamId,slot:tank.slot,kills:0,deaths:0,revives:0,objectiveSeconds:0};
+}
+function resetTank(tank,p,rules) {
+  Object.assign(tank,p,{angle:tank.color==='red'?-Math.PI/2:Math.PI/2,turret:0,hp:rules.rounds.hp,
+    ammo:rules.equipment[tank.weapon].size,shield:0,shieldReady:0,shieldBrokenTick:-1,shieldVolleys:[],
+    reloadUntil:0,nextFire:0,respawnTick:0,command:null,laneDone:null,waypoint:null,goal:null});
+}
+function startRound(state) {
+  const number=state.rounds.length+1;
+  const attackerId=number%2===1?state.firstAttack:state.teams.find(t=>t.id!==state.firstAttack).id;
+  const defenderId=state.teams.find(t=>t.id!==attackerId).id, tanks=[];
+  for (const team of state.teams) {
+    const color=team.id===attackerId?'red':'blue';
+    team.slots.forEach((s,i)=>{
+      const tank={id:team.id+'/'+(i+1),teamId:team.id,slot:i+1,name:s.name,weapon:s.weapon,
+        skinId:s.skinId??'dawn',color,effects:s.effects??{},strategy:s.strategy};
+      tank.stats=statsFor(tank);
+      resetTank(tank,spawnAt(state.map.spawns[color],tank.slot),state.rules);tanks.push(tank);
+    });
+  }
+  state.round={number,rules:state.rules,attackerId,defenderId,tick:0,tanks,frames:[],events:[],review:[],memory:{},
+    winnerTeamId:null,reason:null,projectiles:[],volley:0,packs:state.map.packs.map(p=>({...p,readyTick:0})),
+    cart:state.map.route.length?{...state.map.route[0]}:null,course:routeLength(state.map.route),
+    travel:0,capture:0,absent:0,red:0,blue:0,overtime:false,direction:'idle'};
+  recordFrame(state.round,state.map);
+}
+export function createFrontlineMatch({seed,teams,mapId,firstAttack,mapSnapshot,rulesSnapshot=frontlineRules}) {
+  if (!Array.isArray(teams)||teams.length!==2||teams[0].id===teams[1].id ||
+      teams.some(t=>!Array.isArray(t.slots)||t.slots.length!==5 || t.slots.some(s=>!Object.hasOwn(EQUIPMENT,s.weapon))))
+    throw new Error('极地战线需要两支不同的完整五车战队。');
+  const map=mapSnapshot??(mapId?FRONTLINE_MAPS.find(m=>m.id===mapId):FRONTLINE_MAPS[Math.floor(random(seed,'map')*FRONTLINE_MAPS.length)]);
+  if (!map) throw new Error('未知极地战线地图');
+  const first=firstAttack??teams[Math.floor(random(seed,'side')*2)].id;
+  if (!teams.some(team=>team.id===first)) throw new Error('首攻方须为参赛战队');
+  const rules=structuredClone({rounds:rulesSnapshot.rounds,objectives:rulesSnapshot.objectives,
+    equipment:weaponPhysics(rulesSnapshot.equipment)});
+  const state={version:FRONTLINE_VERSION,seed,rules,map:structuredClone(map),teams:structuredClone(teams),
+    firstAttack:first,status:'running',score:Object.fromEntries(teams.map(t=>[t.id,0])),winnerTeamId:null,rounds:[],reviews:[]};
+  startRound(state);
+  return state;
+}
+
+const objectivePos = (round,map) => round.cart??map.target;
+const objectiveRadius = (round,map) => round.cart?map.cartRadius:map.target.r;
+function onObjective(round,map,tank) {
+  return tank.hp>0 && distance(tank,objectivePos(round,map))<=objectiveRadius(round,map)+1e-8;
+}
+function unitView(round,map,t) {
+  return {id:t.id,teamId:t.teamId,slot:t.slot,x:t.x,y:t.y,hp:t.hp,ammo:t.ammo,weapon:t.weapon,
+    shield:t.shield,shieldActive:t.shield>0,onObjective:onObjective(round,map,t),
+    reloadIn:seconds(Math.max(0,t.reloadUntil-round.tick)),respawnIn:seconds(Math.max(0,t.respawnTick-round.tick))};
+}
+function sight(round,map) {
+  const visible={};
+  for (const teamId of [round.attackerId,round.defenderId]) {
+    const observers=round.tanks.filter(t=>t.teamId===teamId && t.hp>0);
+    visible[teamId]=round.tanks.filter(t=>t.teamId!==teamId && t.hp>0 && observers.some(o=>isVisible(map,o,t)));
+  }
+  return visible;
+}
+function publicObjective(round,map) {
+  return {mode:map.mode,pos:{...objectivePos(round,map)},progress:map.mode==='capture'?seconds(round.capture):rounded(round.travel/round.course),
+    direction:round.direction,overtime:round.overtime,red:round.red,blue:round.blue};
+}
+function observation(round,map,tank,visible) {
+  const friends=round.tanks.filter(t=>t.teamId===tank.teamId);
+  const allies=friends.map(t=>({...unitView(round,map,t),intent:t.command?.move??'hold'}));
+  const enemies=visible[tank.teamId].map(t=>unitView(round,map,t));
+  const memory=round.memory[tank.teamId]??={};
+  for (const enemy of enemies) memory[enemy.id]={id:enemy.id,slot:enemy.slot,x:enemy.x,y:enemy.y,t:seconds(round.tick)};
+  const role=tank.color==='red'?'attack':'defend';
+  return {...unitView(round,map,tank),mode:map.mode,role,elapsed:seconds(round.tick),allies,visibleEnemies:enemies,
+    lastKnown:Object.values(memory).map(m=>({...m})),map,objective:publicObjective(round,map),
+    packs:round.packs.map(p=>({id:p.id,x:p.x,y:p.y,heal:p.heal,available:
+      friends.some(f=>f.hp>0 && isVisible(map,f,p))?round.tick>=p.readyTick:null})),
+    hasFiringLine:enemies.some(e=>isVisible(map,tank,e)),
+    intent:tank.command?.move??'hold',allyOnObjective:allies.filter(t=>t.onObjective).length,
+    enemyOnObjective:enemies.filter(t=>t.onObjective).length,
+    objectiveAlarm:role==='defend'?round.red>0:round.blue>0,overtime:round.overtime,
+    threatenedFlank:enemies.some(e=>Object.values(map.lanes).some(lane=>distance(e,lane)<12)),
+    nearbyAlly:allies.some(a=>a.id!==tank.id && a.hp>0 && distance(a,tank)<6),
+    allyShieldActive:allies.some(a=>a.id!==tank.id && a.shieldActive)};
+}
+export function observeFrontline(state,teamId,slot) {
+  const round=state.round;
+  if (!round) return null;
+  const tank=round.tanks.find(t=>t.teamId===teamId && t.slot===slot);
+  return tank?structuredClone(observation(round,state.map,tank,sight(round,state.map))):null;
+}
+function selectEnemy(tank,enemies,selector,pos) {
+  if (!enemies.length) return null;
+  const designated=selector?.startsWith('slot')?enemies.find(e=>e.slot===Number(selector.slice(4))):null;
+  if (designated) return designated;
+  const score=t=>selector==='weakest'?t.hp*100+distance(t,tank):distance(t,selector==='objective'?pos:tank);
+  return enemies.reduce((a,b)=>score(b)<score(a)?b:a);
+}
+function nearbyPosition(map,center,radius,tank) {
+  // Distinct parking positions are inside the same objective ring. The slot
+  // changes spacing only; it never assigns an attack, guard or flank role.
+  const origin=2*Math.PI*(tank.slot-1)/5+(tank.color==='blue'?Math.PI/5:0);
+  for (let i=0;i<12;i++) {
+    const angle=origin+i*Math.PI/6, p={x:center.x+Math.cos(angle)*radius,y:center.y+Math.sin(angle)*radius};
+    if (canStand(map,p)) return p;
+  }
+  return center;
+}
+function destination(round,map,tank,view,cmd,enemy) {
+  const pos=objectivePos(round,map);
+  let goal=nearbyPosition(map,pos,round.cart?map.cartRadius*.72:map.target.r*.64,tank);
+  switch (cmd.move) {
+    case 'hold': return {x:tank.x,y:tank.y};
+    case 'position': goal={x:Math.min(map.width-BODY,Math.max(BODY,cmd.position.x)),y:Math.min(map.height-BODY,Math.max(BODY,cmd.position.y))};break;
+    case 'ally': {const a=view.allies.find(a=>a.slot===cmd.allySlot && a.hp>0);if(a)goal=nearbyPosition(map,a,2.4,tank);break;}
+    case 'health': {
+      const packs=view.packs.filter(p=>p.available!==false);
+      const nearest=packs.reduce((a,b)=>!a||distance(b,tank)<distance(a,tank)?b:a,null);
+      if(nearest)goal=nearest;break;
+    }
+    case 'enemy': {
+      const last=view.lastKnown.toSorted((a,b)=>b.t-a.t)[0];
+      goal=enemy??last??goal;break;
+    }
+    case 'intercept': {
+      if(round.cart)goal=nearbyPosition(map,cartPosition(map.route,Math.min(round.course,round.travel+8)),3,tank);
+      else if(enemy)goal=nearbyPosition(map,goal,2,tank);
+      break;
+    }
+    case 'cover': {
+      const candidates=Object.values(map.lanes).filter(p=>!enemy || !clearLine(map,p,enemy));
+      goal=candidates.sort((a,b)=>distance(a,tank)-distance(b,tank))[0]??goal;break;
+    }
+  }
+  const route=cmd.route!=='direct'?cmd.route:cmd.move==='flank'?'right':null;
+  const lane=route&&map.lanes[route];
+  if (lane && tank.laneDone!==route) {
+    if(distance(tank,lane)>3)return lane;
+    tank.laneDone=route;
+  }
+  return goal;
+}
+function decide(round,map,visible) {
+  // All strategies consume the same previous-step ally intentions.
+  const pending=[];
+  for (const t of round.tanks.filter(t=>t.hp>0)) {
+    const view=observation(round,map,t,visible), cmd=decideFrontline(t.strategy,view);
+    const enemy=selectEnemy(t,view.visibleEnemies,cmd.target,objectivePos(round,map));
+    if (!t.command || t.command.ruleIndex!==cmd.ruleIndex) {
+      const own={t:seconds(round.tick),teamId:t.teamId,slot:t.slot,ruleIndex:cmd.ruleIndex,move:cmd.move,route:cmd.route,
+        hp:t.hp,onObjective:view.onObjective,allyOnObjective:view.allyOnObjective,enemyOnObjective:view.enemyOnObjective,
+        visibleEnemies:view.visibleEnemies.map(e=>({id:e.id,x:rounded(e.x),y:rounded(e.y)}))};
+      round.review.push(own);
+    }
+    const goal=destination(round,map,t,view,cmd,enemy);
+    pending.push([t,cmd,goal,waypoint(map,t,goal)]);
+  }
+  for (const [tank,cmd,goal,wp] of pending) {tank.command=cmd;tank.goal=goal;tank.waypoint=wp;}
+}
+
+function advanceVehicles(round,map) {
+  const before=sight(round,map);
+  if ((round.tick-1)%DECISION_INTERVAL===0 || round.tanks.some(t=>t.hp>0 && !t.command)) decide(round,map,before);
+  for (const t of round.tanks.filter(t=>t.hp>0)) {
+    finishReload(t,round.tick,round.rules.equipment);
+    const wp=t.waypoint;
+    if (!wp || distance(t,wp)<.08) continue;
+    const desired=Math.atan2(wp.y-t.y,wp.x-t.x);
+    const angle=towardsAngle(t.angle,desired,6*(t.effects.turn??1)/HZ);
+    const step=Math.min(distance(t,wp),5.5*(t.effects.speed??1)/HZ);
+    // The chassis can turn in place at obstacles.
+    t.angle=angle;
+    if (Math.cos(angle-desired)<.25) continue;
+    moveTowards(round,map,t,{x:t.x+Math.cos(angle)*step,y:t.y+Math.sin(angle)*step},step);
+  }
+  const visible=sight(round,map);
+  for (const t of round.tanks) {
+    if (t.hp<=0 || !t.command) continue;
+    const enemy=selectEnemy(t,visible[t.teamId].filter(e=>e.hp>0),t.command.target,objectivePos(round,map));
+    attack(round,map,t,t.command,enemy);
+  }
+  advanceShots(round,map,sight(round,map));
+}
+function pickupsAndRespawns(round,map) {
+  for (const t of round.tanks) {
+    if(t.hp===0 && round.tick>=t.respawnTick) {
+      const base=map.spawns[t.color], origin=spawnAt(base,t.slot);
+      const points=[origin,...Array.from({length:15},(_,i)=>({x:base.x+1+i%5*1.9,y:base.y+1+Math.floor(i/5)*2.5}))];
+      const p=points.find(p=>round.tanks.every(o=>o.hp<=0 || distance(p,o)>=2*BODY))??origin;
+      resetTank(t,p,round.rules);t.stats.revives++;
+      event(round,'respawn',{tankId:t.id,x:t.x,y:t.y});
+    }
+  }
+  for (const p of round.packs) {
+    if (round.tick<p.readyTick)continue;
+    // Stable tie break by distance then permanent team ID and slot.
+    const eligible=round.tanks.filter(t=>t.hp>0 && t.hp<round.rules.rounds.hp && distance(t,p)<=1.5*(t.effects.pickup??1))
+      .sort((a,b)=>distance(a,p)-distance(b,p)||a.id.localeCompare(b.id,'en'));
+    const tank=eligible[0];if(!tank)continue;
+    tank.hp=Math.min(round.rules.rounds.hp,tank.hp+p.heal);p.readyTick=round.tick+p.respawn*HZ;
+    event(round,'heal',{tankId:tank.id,packId:p.id,hp:tank.hp,x:p.x,y:p.y});
+  }
+}
+function endRound(round,teamId,reason) {
+  round.winnerTeamId=teamId;round.reason=reason;
+  event(round,'roundEnd',{winnerTeamId:teamId,reason});
+}
+export function updateFrontlineObjective(round,map) {
+  const {objectives,rounds}=round.rules;
+  const captureTicks=objectives.captureSeconds*HZ;
+  const occupants=round.tanks.filter(t=>onObjective(round,map,t));
+  let red=occupants.filter(t=>t.color==='red').length, blue=occupants.length-red;
+  for(const t of occupants)t.stats.objectiveSeconds=rounded(t.stats.objectiveSeconds+1/HZ);
+  round.red=red;round.blue=blue;round.absent=red?0:round.absent+1;
+  const previous=round.direction;
+  if(map.mode==='capture') {
+    round.direction=red?(blue?'contested':'advance'):(round.capture?'reverse':'idle');
+    round.capture=Math.min(captureTicks,Math.max(0,round.capture+(red?(blue?0:1):-objectives.captureDecayPerSecond)));
+    if(round.capture===captureTicks)endRound(round,round.attackerId,'captured');
+  } else {
+    const step=round.course/(objectives.cartTravelSeconds*HZ);
+    const ratio=red?(blue?0:objectives.cartSpeedScale[red-1]):(blue||round.absent>=objectives.emptyCartDelay*HZ?-objectives.cartReverseScale:0);
+    round.direction=red&&blue?'contested':ratio>0?'advance':ratio<0?'reverse':'idle';
+    const travel=Math.min(round.course,Math.max(0,round.travel+step*ratio));
+    if(travel!==round.travel) {
+      if(moveCart(round,map,cartPosition(map.route,travel))) {
+        round.travel=travel;
+        // Motion can leave a tank at the trailing edge outside the new circle.
+        // Recheck contact at the new position before deciding delivery or OT.
+        const after=round.tanks.filter(t=>onObjective(round,map,t));
+        const previouslyRed=red;
+        red=after.filter(t=>t.color==='red').length;blue=after.length-red;
+        round.red=red;round.blue=blue;
+        if(red)round.absent=0;
+        else if(previouslyRed)round.absent=1;
+      } else round.direction='blocked';
+    }
+    if(round.travel>=round.course-1e-8 && red) {
+      const blocked=round.tanks.some(t=>t.color==='blue' && t.hp>0 && distance(t,map.target)<=map.target.r);
+      if(!blocked)endRound(round,round.attackerId,'delivered');
+      else round.direction='blocked';
+    }
+  }
+  if(round.direction!==previous)event(round,'objective',{direction:round.direction,progress:publicObjective(round,map).progress});
+  if(round.winnerTeamId!=null || round.tick<rounds.seconds*HZ)return;
+  if(!round.overtime) {
+    if(!red){endRound(round,round.defenderId,'time');return;}
+    round.overtime=true;event(round,'overtime',{});
+  }
+  if(!red && (map.mode==='escort'||round.absent>=objectives.captureOvertimeGrace*HZ))endRound(round,round.defenderId,'overtime-clear');
+}
+function recordFrame(round,map) {
+  round.frames.push({t:seconds(round.tick),tanks:round.tanks.map(t=>({
+    id:t.id,teamId:t.teamId,slot:t.slot,x:rounded(t.x),y:rounded(t.y),angle:rounded(t.angle),turret:rounded(t.turret),
+    hp:t.hp,weapon:t.weapon,shield:t.shield,ammo:t.ammo,respawnIn:seconds(Math.max(0,t.respawnTick-round.tick)),
+    reloadIn:seconds(Math.max(0,t.reloadUntil-round.tick))})),
+    objective:publicObjective(round,map),packs:round.packs.map(p=>({id:p.id,x:p.x,y:p.y,heal:p.heal,available:round.tick>=p.readyTick})),
+    projectiles:round.projectiles.map(p=>({x:rounded(p.x),y:rounded(p.y),kind:p.kind,angle:rounded(p.angle)}))});
+}
+function roundReplay(round) {
+  return {number:round.number,attackerId:round.attackerId,defenderId:round.defenderId,
+    winnerTeamId:round.winnerTeamId,reason:round.reason,duration:seconds(round.tick),stats:round.tanks.map(t=>t.stats),
+    frames:round.frames,events:round.events};
+}
+export function advanceFrontlineMatch(state,maxTicks=1200) {
+  if (!Number.isSafeInteger(maxTicks)||maxTicks<0)throw new Error('模拟步数无效');
+  for(let i=0;i<maxTicks && state.status==='running';i++) {
+    const r=state.round;r.tick++;
+    advanceVehicles(r,state.map);pickupsAndRespawns(r,state.map);updateFrontlineObjective(r,state.map);
+    if(r.tick%FRAME_INTERVAL===0 || r.winnerTeamId!=null)recordFrame(r,state.map);
+    if(r.winnerTeamId==null)continue;
+    state.rounds.push(roundReplay(r));state.reviews.push(r.review);
+    if(++state.score[r.winnerTeamId]===state.rules.rounds.wins) {
+      state.winnerTeamId=r.winnerTeamId;state.round=null;state.status='completed';
+    } else startRound(state);
+  }
+  return state;
+}
+export function frontlineReplay(state) {
+  return {version:state.version,status:state.status,seed:state.seed,map:state.map,score:state.score,winnerTeamId:state.winnerTeamId,
+    teams:state.teams.map(team=>({id:team.id,name:team.name,slots:team.slots.map((t,i)=>({
+      id:team.id+'/'+(i+1),teamId:team.id,slot:i+1,name:t.name,weapon:t.weapon,skinId:t.skinId??'dawn'}))})),
+    rounds:state.round?[...state.rounds,roundReplay(state.round)]:state.rounds};
+}
+export function frontlineReview(state,teamId) {
+  if (!state.teams.some(t=>t.id===teamId))return [];
+  return [...state.reviews,...(state.round?[state.round.review]:[])].map((log,i)=>({
+    number:i+1,decisions:log.filter(entry=>entry.teamId===teamId)}));
+}
+
+export function drainFrontlineSlice(state) {
+  const rounds=[];
+  for(const round of [...state.rounds,...(state.round?[state.round]:[])]) {
+    if(!round.frames.length && !round.events.length)continue;
+    rounds.push({number:round.number,frames:round.frames,events:round.events});
+    round.frames=[];round.events=[];
+  }
+  const reviews=Object.fromEntries(state.teams.map(team=>[team.id,frontlineReview(state,team.id)
+    .filter(round=>round.decisions.length)]));
+  state.reviews=state.reviews.map(()=>[]);
+  if(state.round)state.round.review=[];
+  return {rounds,reviews};
+}

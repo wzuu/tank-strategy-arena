@@ -26,7 +26,7 @@ async function availablePort() {
   return port;
 }
 
-test('PostgreSQL permissions and online match workflow', {timeout:process.env.ARENA_BROWSER_TEST==='1'?600_000:360_000}, async t=>{
+test('PostgreSQL permissions and online match workflow', {timeout:process.env.ARENA_BROWSER_TEST==='1'?720_000:360_000}, async t=>{
   const dir=await mkdtemp(join(tmpdir(),'tank-arena-'));
   const httpSocket=createServer().listen(0,'127.0.0.1');
   await once(httpSocket,'listening');
@@ -474,6 +474,9 @@ test('PostgreSQL permissions and online match workflow', {timeout:process.env.AR
         });
         await (await import('./live-battle-browser.mjs')).testLiveBattle(browser,origin);
         await (await import('./crown-browser.mjs')).testCrown(browser,origin);
+        await browserTest.test('frontline team garage, matches, round replays and mobile guard',async()=>{
+          await (await import('./frontline-browser.mjs')).testFrontlineAccount(browser,origin,postgres);
+        });
         await browserTest.test('desktop polar talent tree, shop previews and mobile guard',async()=>{
           await (await import('./polar-browser.mjs')).testPolarDesktop(browser,origin,a);
         });

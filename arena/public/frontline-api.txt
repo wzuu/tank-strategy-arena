@@ -1,0 +1,23 @@
+极地战线 · AI 接口
+
+规则与示例：GET /api/frontline/rules。返回 frontline-v1 的策略 schema、example、五份 squadExample、天赋映射、装备、胜利条件与固定地图。策略编写说明见 /strategy-prompt/frontline，首次授权见 /training-api/access。
+以下路径以 /api/v1/account/frontline 为前缀，使用账号授权的 Bearer 凭据。数据以认证账号为准。403 时检查批准的权限。正式比赛由玩家从桌面发起。
+
+战场数据
+v1 使用每秒 20 个模拟步。maps 的 x、y 从地图左上角向右、向下递增；spawns 是出生矩形，target 是圆心与半径，route 按顺序给出资源车路线。目标判定看活车中心，边界算入。出生区内可开火且免伤，离开即失去保护。
+本队任意存活成员在 30 个地图单位内、有无遮挡视线时共享敌情。source="ally" 按本队槽号检查位置、移动意图、血量、武器、弹量、装填、护盾或复活倒计时；source="enemy" 读取当前可见对手，source="lastKnown" 可检查上次目击坐标与模拟秒数。目标警报独立于敌车识别。血包位置固定，视线外的可用状态为未知。
+rules 接口的 equipment 给出基础弹匣、射击间隔、装填、反弹次数与护盾冷却，时间单位为秒。每次有效命中扣 1 格，不伤队友或自己。散弹每颗分别结算；同一激光对同车最多命中一次。追踪弹只跟踪可见敌车，三秒到期。护盾半径为 1.5 个车身长度，按第一面被接触的敌盾拦截，同束散弹对同一面盾只扣一次耐久。小包恢复 1 格、大包恢复 2 格，满血保留血包，实际拾取后才开始刷新。
+
+策略文件
+GET /collection/files 列出本人的文件，GET /collection/files/:id 读取详情，GET /collection/files/:id/versions 查看版本。读取使用 strategy_read；创建、修改和删除使用 strategies。
+POST /collection/files 示例（source 是序列化后的 JSON 字符串）：
+{"name":"接班哨","style":"均衡型","versionName":"初版","modelVersion":"填写本次实际模型及版本","source":"{\"version\":\"frontline-v1\",\"rules\":[{\"when\":[{\"field\":\"hp\",\"op\":\"eq\",\"value\":1},{\"field\":\"allyOnObjective\",\"op\":\"gte\",\"value\":2}],\"do\":{\"move\":\"health\"}}],\"fallback\":{\"move\":\"objective\"}}"}
+PATCH /collection/files/:id 修改同一文件，传实际 modelVersion。DELETE /collection/files/:id 按本人委托删除。其他模式的文件须按本模式 schema 单独编写。
+
+五车战队
+GET /state 读取本人的 team、pages、ownedSkins，需 tanks 权限。新建时配置恰好五个槽位，武器只能使用 shield、machinegun、shotgun、laser、homing。使用账号已有天赋页和可用皮肤。查看 rules.talents 各节点的 description、effect 和 weapons。节点预算和前置层按账号天赋页校验。效果版本与每车配点在开赛时锁定。
+POST /team 提交完整 {name,passive,tanks}；编辑已有战队同时传刚读取的 version。tanks 的每项为 {slot,name,weapon,fileId,pageId,skinId}，slot 取 1 至 5，fileId 来自本模式策略目录。重复使用武器、文件和天赋页均合法。修改一车前先读回整队，保留其余四车。已有坦克另走有偿改名流程。并发冲突时重读，核对玩家希望保留的更改。
+
+试跑与个人复盘
+POST /training 提交 {requestId,seed,mapId}。requestId 为 UUID，重试复用；seed 和 mapId 可选。使用新的 requestId 与 referenceId 可重跑本人已完成场次的快照。比较新策略时另加 useCurrentTeam:true，换用当前己方战队，沿用对手、地图和种子。GET /training/:id 用 simulate 权限查询；后台继续计算至获得真实胜负。训练不发放金币、经验或 Elo。
+GET /history?page=1 用 history 权限分页读取本人正式战绩。GET /matches/:id 用 history 权限查看本人参与的正式场。result 提供逐局攻守、获胜原因和贡献，review 包含己方决策诊断。分析时区分公开目标告警、队友实际看见的对手、最后已知位置及模拟时间。AI 使用本账号可读的数据。

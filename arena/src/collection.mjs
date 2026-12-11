@@ -28,6 +28,8 @@ function targetDescription(strategy){
 }
 const rankedTables={files:'strategy_files',revisions:'file_revisions',tanks:'tanks'};
 const polarTables={files:'polar_files',revisions:'polar_file_revisions',tanks:'polar_tanks'};
+const frontlineTables={files:'frontline_files',revisions:'frontline_file_revisions',tanks:'frontline_tanks'};
+const libraryTables=mode=>mode==='frontline'?frontlineTables:mode?polarTables:rankedTables;
 const filesQuery=tables=>`SELECT f.id,f.name,f.style,f.modified_at,f.editor_kind,f.editor_model,r.name AS version_name,r.digest,r.id AS revision,r.strategy,r.created_at
  FROM ${tables.files} f JOIN ${tables.revisions} r ON r.id=f.revision_id WHERE f.owner_id=$1 AND NOT f.deleted`;
 export async function giveStarterFiles(client,user){
@@ -36,12 +38,23 @@ export async function giveStarterFiles(client,user){
   }
 }
 export async function listLibraryFiles(db,user,polar=false) {
-  const {rows:files}=await db.query(filesQuery(polar?polarTables:rankedTables)+' ORDER BY f.modified_at DESC,f.id',[user]);
+  const {rows:files}=await db.query(filesQuery(libraryTables(polar))+' ORDER BY f.modified_at DESC,f.id',[user]);
   return files.map(f=>{
     let reason=null;
-    try{strategyData(JSON.stringify(f.strategy),{allowPolar:polar});}catch(error){reason=error.message;}
+    try{strategyData(JSON.stringify(f.strategy),{allowPolar:polar===true,frontline:polar==='frontline'});}catch(error){reason=error.message;}
+    if(polar==='frontline'){
+      const labels={objective:'争夺目标',flank:'侧路包抄',intercept:'拦截',health:'取血包',enemy:'接敌',hold:'守位',cover:'掩护',ally:'队友交接',position:'定点机动'};
+      const actions=[...(f.strategy.rules??[]).map(rule=>rule.do),f.strategy.fallback].filter(Boolean);
+      const movements=[...new Set(actions.map(action=>labels[action.move]).filter(Boolean))];
+      const selectors={nearest:'最近的可见敌车',weakest:'低血量的可见敌车',objective:'最靠近目标的可见敌车'};
+      const targeting=[...new Set(actions.map(action=>{
+        const target=action.target??'nearest';
+        return selectors[target]??('可见的敌方 '+target.slice(4)+' 号车（失去视野时选最近敌车）');
+      }))].join('、');
+      return {...f,description:movements.join('、'),targeting,compatible:!reason,reason};
+    }
     let effective=f.strategy;
-    if(polar && !reason){
+    if(polar===true && !reason){
       effective={...f.strategy,rules:f.strategy.rules.filter(r=>!r.when.some(readsPolarZone)).map(r=>({...r,do:polarAction(r.do)})),
         fallback:polarAction(f.strategy.fallback)};
     }
@@ -65,7 +78,7 @@ async function fileRow(client,user,id,tables=rankedTables) {
   return f;
 }
 export async function revisions(db,user,id,polar=false) {
-  const tables=polar?polarTables:rankedTables;
+  const tables=libraryTables(polar);
   await fileRow(db,user,id,tables);
   return (await db.query(`SELECT id,name,strategy,digest,created_at FROM ${tables.revisions} WHERE file_id=$1 ORDER BY created_at DESC,id`,[id])).rows;
 }
@@ -103,7 +116,7 @@ export function validateFileFields(body,requireSource=false,allowPolar=true){
   if(body.versionName!==undefined && !/[\p{Script=Han}]/u.test(body.versionName))throw fieldError('versionName','策略版本名须包含中文以体现打法。');
   if(body.style!==undefined && !styles.includes(body.style))throw fieldError('style','策略类型应为进攻型、防守型或均衡型。');
   if(requireSource||body.source!==undefined){
-    try{return strategyData(body.source,{allowPolar});}catch(error){if(error instanceof HttpError)error.details={field:'source',code:'invalid_field',rule:error.message};throw error;}
+    try{return strategyData(body.source,{allowPolar:allowPolar===true,frontline:allowPolar==='frontline'});}catch(error){if(error instanceof HttpError)error.details={field:'source',code:'invalid_field',rule:error.message};throw error;}
   }
 }
 export function aiEditor(body){
@@ -148,7 +161,7 @@ export async function editInTransaction(client,user,kind,id,method,body,editor={
   return editLibraryFile(client,user,id,method,body,editor);
 }
 export async function editLibraryFile(client,user,id,method,body,editor={kind:'player'},polar=false){
-  const tables=polar?polarTables:rankedTables;
+  const tables=libraryTables(polar);
   const old=id?await fileRow(client,user,id,tables):null;
   if(method==='DELETE'){
     const {rows}=await client.query(`SELECT name FROM ${tables.tanks} WHERE file_id=$1 AND NOT archived ORDER BY name,id`,[id]);

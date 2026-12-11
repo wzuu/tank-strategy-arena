@@ -1,0 +1,65 @@
+import {transaction} from './db.mjs';
+import {HttpError,uuid} from './validation.mjs';
+import {aiEditor,revisions,editLibraryFile,listLibraryFiles} from './collection.mjs';
+import {mobileClient} from './polar-api.mjs';
+import {frontlineRules,frontlineSchema,frontlineExample,frontlineSquadExample} from './frontline-rules.mjs';
+import {FRONTLINE_MAPS} from './frontline-maps.mjs';
+import {getFrontlineState,saveFrontlineTeam,renameFrontlineTank,createFrontlineMatchJob} from './frontline-store.mjs';
+import {getFrontlineHistory,getFrontlineMatch} from './frontline-store-queue.mjs';
+
+const filePath=/^collection\/files(?:\/([^/]+)(\/versions)?)?$/;
+export const frontlineDiscovery=()=>({...frontlineRules,schema:frontlineSchema,example:frontlineExample,squadExample:frontlineSquadExample,
+  maps:Object.values(FRONTLINE_MAPS),guideUrl:'/training-api/frontline',promptUrl:'/strategy-prompt/frontline'});
+export function frontlineScope(tail,method){
+  if(!tail.startsWith('/frontline/'))return;
+  const path=tail.slice('/frontline/'.length);
+  if(filePath.test(path))return method==='GET'?'strategy_read':'strategies';
+  if(path==='state' && method==='GET'||path==='team' && method==='POST')return 'tanks';
+  if(path==='training' && method==='POST'||/^training\/[^/]+$/.test(path)&&method==='GET')return 'simulate';
+  if((path==='history'||/^matches\/[^/]+$/.test(path)) && method==='GET')return 'history';
+  if(path==='matches' && method==='POST')throw new HttpError(403,'正式极地战线由玩家在电脑端发起。');
+}
+export async function frontlineApi({db,user,tool,path,req,params,readBody,throttle}){
+  const method=req.method;
+  if(mobileClient(req.headers))throw new HttpError(403,'该模式暂仅支持电脑版');
+  if(!tool&&req.headers.authorization)throw new HttpError(403,'AI 请使用授权账号接口。');
+  const f=filePath.exec(path);
+  if(f){
+    const [,id,versions]=f;
+    if(id&&!uuid(id))throw new HttpError(404,'找不到极地战线策略。');
+    if(method==='GET'){
+      if(versions)return {versions:await revisions(db,user,id,'frontline')};
+      const files=await listLibraryFiles(db,user,'frontline');
+      if(!id)return {files};
+      const row=files.find(f=>f.id===id);
+      if(!row)throw new HttpError(404,'找不到本人策略。');
+      return row;
+    }
+    if(!versions && (method==='POST'&&!id || ['PATCH','DELETE'].includes(method)&&id)){
+      await throttle('frontline-library:'+user,60);
+      const body=method==='DELETE'?{}:await readBody(req);
+      const editor=tool&&method!=='DELETE'?aiEditor(body):undefined;
+      return transaction(db,async c=>{
+        await c.query('SELECT pg_advisory_xact_lock(812036)');
+        return editLibraryFile(c,user,id,method,body,editor,'frontline');
+      });
+    }
+  }
+  if(method==='GET'){
+    if(path==='state')return getFrontlineState(db,user);
+    if(path==='history')return getFrontlineHistory(db,user,params);
+    const m=/^(matches|training)\/([^/]+)$/.exec(path);
+    if(m&&uuid(m[2]))return getFrontlineMatch(db,user,m[2],m[1]==='training'?'training':'frontline',Boolean(tool));
+  }
+  if(method==='POST'){
+    const body=await readBody(req);
+    if(!tool && (!Number.isInteger(body.desktopWidth)||body.desktopWidth<960))throw new HttpError(403,'该模式暂仅支持电脑版');
+    if(path==='team')return saveFrontlineTeam(db,user,body);
+    if(path==='team/rename'&&!tool)return renameFrontlineTank(db,user,body);
+    if(path==='training'||path==='matches'&&!tool){
+      await throttle('frontline-submit:'+user,30);
+      return createFrontlineMatchJob(db,user,body,path==='training');
+    }
+  }
+  throw new HttpError(404,'找不到极地战线接口。');
+}

@@ -11,7 +11,7 @@ function distance(seconds){
   return startSpeed*ramp+(topSpeed-startSpeed)*ramp*ramp/(2*accelerationTime)+topSpeed*(seconds-ramp);
 }
 
-export function matchSearch(since,home,{archive=false}={}){
+export function matchSearch(since,home,{archive=false,paintPreview}={}){
   const element=document.createElement('div');
   element.className='match-search';element.dataset.phase='search';
   element.innerHTML='<div class="search-wheel" aria-hidden="true"><div class="search-scope"><i></i></div><div class="search-bezel"><div class="search-window"><div class="search-reel"><b></b><b></b><b></b><b></b></div></div></div></div><strong class="search-contact" role="status"></strong><span class="search-time"></span><button type="button" hidden>返回首页</button>';
@@ -74,7 +74,8 @@ export function matchSearch(since,home,{archive=false}={}){
     if(entered)return entered;
     field=document.createElement('canvas');field.className='search-field';field.setAttribute('aria-hidden','true');
     field.width=round.width;field.height=round.height;
-    paintBattle(field.getContext('2d'),field.width,field.height,round,round.frames[0],null,null,colors);
+    if(paintPreview)paintPreview(field,round);
+    else paintBattle(field.getContext('2d'),field.width,field.height,round,round.frames[0],null,null,colors);
     roster=document.createElement('div');roster.className='search-lineup';
     const list=document.createElement('ul');
     for(const [slot,name] of players.entries()){

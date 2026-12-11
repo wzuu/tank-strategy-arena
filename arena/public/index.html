@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/confirm-action.css">
   <link rel="stylesheet" href="/strategy-style.css">
   <script type="module" src="/app.mjs"></script>
+  <link rel="stylesheet" href="/frontline.css">
 </head>
 <body class="signed-out">
 <svg class="sprite" width="0" height="0" aria-hidden="true"><symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
@@ -36,6 +37,7 @@
 <rect x="4" y="5" width="27" height="11" rx="3" fill="currentColor" stroke="#111" stroke-width="1.2"/>
 <rect x="18" y="8.5" width="22" height="4" rx="1.2" fill="#27272a" stroke="#111" stroke-width="1"/>
 <circle cx="17" cy="10.5" r="4.6" fill="currentColor" stroke="#111" stroke-width="1.5"/></symbol></svg>
+  <section id="frontlineGuest" aria-label="极地战线"><p>该模式暂仅支持电脑版</p><a href="/" data-route>返回大厅</a></section>
   <section id="loginPage" class="login-page" data-login-view="start" aria-label="登录">
     <div class="login-inner">
       <div class="login-brand">
@@ -301,6 +303,7 @@
       </div>
       <h1 id="arenaTitle" class="visually-hidden">排位竞技场</h1>
     </section>
+    <section id="frontlinePage" class="route-page" hidden><h1 class="sr-only">极地战线</h1><div id="frontlineApp"></div></section>
     <section id="polarPage" class="route-page" hidden><h1 class="sr-only">极地大乱斗</h1><div id="polarApp"></div><p id="polarMobile" hidden>极地大乱斗目前仅在电脑端开放。<a href="/" data-route>返回大厅</a></p></section>
     <section id="modesPage" class="route-page card" hidden><h1>选择对战模式</h1><a href="/" data-route>返回大厅</a></section>
     <section id="setupPage" class="route-page page-flow room-page" hidden>
@@ -397,7 +400,7 @@
           <div class="report-toolbar"><h2 id="historyAreaTitle">全部战绩</h2><div class="report-filters">
             <select id="polarHistoryRole" aria-label="大乱斗参赛身份" hidden><option value="all">全部身份</option><option value="active">主动</option><option value="passive">离线参赛</option></select>
             <div id="historyFilters" class="board-tabs" aria-label="记录类型">
-            <button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="ranked" aria-pressed="false">排位</button><button type="button" data-type="practice" aria-pressed="false">练习</button><button type="button" data-type="polar" aria-pressed="false">大乱斗</button>
+            <button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="ranked" aria-pressed="false">排位</button><button type="button" data-type="practice" aria-pressed="false">练习</button><button type="button" data-type="polar" aria-pressed="false">大乱斗</button><button type="button" data-type="frontline" aria-pressed="false">极地战线</button>
           </div></div></div>
           <section id="historyListPanel" role="tabpanel" aria-labelledby="historyListTab"><div class="report-list-pane">
             <div id="history" class="history-list"></div>

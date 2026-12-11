@@ -52,12 +52,16 @@ async function modify(db,id,body){
       case 'page':
         if(!Number.isInteger(action.id)||action.id<=polarRules.freePages||action.id>polarRules.pageLimit)throw new HttpError(422,'只能移除额外购买的天赋页。');
         await lockAccount(client,id);
+        if((await client.query('UPDATE frontline_tanks SET page_id=1 WHERE owner_id=$1 AND page_id=$2',[id,action.id])).rowCount)
+          await client.query('UPDATE frontline_teams SET version=version+1 WHERE owner_id=$1',[id]);
         if(!(await client.query('DELETE FROM polar_pages WHERE user_id=$1 AND id=$2',[id,action.id])).rowCount)throw new HttpError(404,'账号未持有该页。');
         await client.query('UPDATE polar_accounts SET page_id=1 WHERE user_id=$1 AND page_id=$2',[id,action.id]);
         break;
       case 'skin':
         if(!POLAR_SKINS.some(s=>s.id===action.id))throw new HttpError(422,'只能移除商城外观。');
         await lockAccount(client,id);
+        if((await client.query("UPDATE frontline_tanks SET skin='dawn' WHERE owner_id=$1 AND skin=$2",[id,action.id])).rowCount)
+          await client.query('UPDATE frontline_teams SET version=version+1 WHERE owner_id=$1',[id]);
         await client.query("UPDATE tanks SET skin='dawn' WHERE owner_id=$1 AND skin=$2",[id,action.id]);
         await client.query('UPDATE polar_tanks SET skin=NULL WHERE owner_id=$1 AND skin=$2',[id,action.id]);
         await client.query('DELETE FROM polar_tank_skins WHERE user_id=$1 AND skin_id=$2',[id,action.id]);
@@ -73,6 +77,7 @@ async function modify(db,id,body){
 async function overview(db){
   return (await db.query(`SELECT NOT sc.paused AS open,s.ranked_enabled AS operational,s.announcement,s.notice_start,s.notice_end,sc.notice,s.pause_start,s.pause_end,s.pause_reason,NOT s.battle_open AS pause_set,
     (SELECT count(*)::int FROM matches WHERE status IN ('queued','running')) AS ranked,
+    (SELECT count(*)::int FROM frontline_matches WHERE status IN ('queued','running')) AS frontline,
     (SELECT count(*)::int FROM polar_matches WHERE status IN ('queued','running')) AS polar,
     (SELECT count(*)::int FROM simulations WHERE status IN ('queued','running')) AS simulations,
     (SELECT count(*)::int FROM pg_locks WHERE database=(SELECT oid FROM pg_database WHERE datname=current_database())

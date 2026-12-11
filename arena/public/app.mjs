@@ -12,6 +12,7 @@ import {EXAMPLE} from './generated/strategy-spec.mjs';
 import {viewerOrder,trioResult,displayScore} from './trio-score.mjs';
 import {initScoreboard,clockTime,recordButton,recordReport,rankedLabel,rankedReward,rankingChange,roundLines} from './match-view.mjs';
 import {copyConnectionPrompt,initAiWorkflow,openPromptTask} from './ai-workflow.mjs';
+import {frontlineDesktop} from './frontline-ui.mjs';
 import {polarDesktop,isPolarRoute} from './polar-ui.mjs';
 import {initHistoryStats} from './history-stats.mjs';
 import {createReplayTimeline,replayEffectLabel} from './replay-effects.mjs';
@@ -537,6 +538,7 @@ async function refreshChallenge() {
   }
 }
 async function playMatch(item) {
+  if(item.kind==='frontline')return navigate('/frontline?'+new URLSearchParams({match:item.id,view:'history',round:String(item.selectedRound??1)}));
   if(item.kind==='polar')return navigate('/polar?match='+encodeURIComponent(item.id)+'&view=history');
   text('battleStatus','');
   const host=$('historyPlayer'),loading=$('historyReplayLoading');
@@ -571,11 +573,11 @@ function selectRecord(id,open=false){
   $('recordReport').replaceChildren(...(item?[recordReport(item,{when,result:matchResult(item),change:rankingChange(item),play})]:[]));
   if(open && phoneScreen.matches)$('backToList').focus();
 }
-function returnToRecord(id){
+function returnToRecord(id,type='polar'){
   navigate('/history');
   if(records.some(r=>r.id===id)){selectRecord(id,true);return;}
   // A freshly opened replay may belong to an older page. Start the archive at that match.
-  changeHistoryFilter('polar',{at:id}).then(()=>{if(route==='/history' && records.some(r=>r.id===id))selectRecord(id,true);})
+  changeHistoryFilter(type,{at:id}).then(()=>{if(route==='/history' && records.some(r=>r.id===id))selectRecord(id,true);})
     .catch(error=>text('historyStatus',error.message));
 }
 function pageControls(){
@@ -594,7 +596,7 @@ function closeHistoryReplay(){
 async function refreshHistory(page=historyPage){
   if(!state.user || (historyBusy && page===historyPage))return false;
   const type=state.historyType,read=++historyRead,cursor=historyCursors[page];
-  const query=new URLSearchParams({type,limit:'10',polar:String(document.body.dataset.polarDesktop==='true'),role:$('polarHistoryRole').value});
+  const query=new URLSearchParams({type,limit:'10',frontline:String(document.body.dataset.polarDesktop==='true'),polar:String(document.body.dataset.polarDesktop==='true'),role:$('polarHistoryRole').value});
   if(cursor?.at)query.set('startingAt',cursor.at);
   else if(cursor){
     query.set('before',cursor.id);
@@ -631,12 +633,12 @@ async function refreshHistory(page=historyPage){
 function emptyHistory(type){
   if(type==='polar' && $('polarHistoryRole').value==='passive')return '暂无离线参赛战绩';
   if(type==='polar' && $('polarHistoryRole').value==='active')return '暂无主动参赛战绩';
-  return {polar:'暂无大乱斗战绩',all:'还没有对战记录。',ranked:'还没有排位记录。',practice:'还没有练习记录。'}[type];
+  return {frontline:'暂无极地战线战绩',polar:'暂无大乱斗战绩',all:'还没有对战记录。',ranked:'还没有排位记录。',practice:'还没有练习记录。'}[type];
 }
 function historyTab(statistics){
   $('polarHistoryRole').hidden=statistics || state.historyType!=='polar';
   selectRoomTab($(statistics?'historyStatsTab':'historyListTab'));
-  text('historyAreaTitle',statistics?'战绩统计':({all:'全部战绩',polar:'大乱斗战绩',practice:'练习战绩',ranked:'排位战绩'})[state.historyType]);
+  text('historyAreaTitle',statistics?'战绩统计':({all:'全部战绩',frontline:'极地战线战绩',polar:'大乱斗战绩',practice:'练习战绩',ranked:'排位战绩'})[state.historyType]);
   if(statistics){closeHistoryReplay();void stats.refresh();}
 }
 function renderNickname(user){
@@ -676,6 +678,7 @@ async function initAccount() {
   if(user)text('accountFeedback','');
   if (user) {
     if(isPolarRoute(route))void polar.open();
+    if(route==='/frontline')void frontline.open();
     if(route==='/')void polar.offline();
     if(route==='/setup')openSetup();
     if(route==='/account')await accountSettings.open();
@@ -713,7 +716,7 @@ const director=liveBattle({audio:replayAudio,next:playBatchRound,finished:()=>{i
 function dismissed(match){return Boolean(match?.id && readStored('dismissed')===match.id);}
 const pages=new Map([
   ['/',{id:'arenaPage',host:'arenaPlayer'}],
-  ['/polar',{id:'polarPage',title:'极地大乱斗'}],['/talents',{id:'polarPage',title:'天赋页'}],['/shop',{id:'polarPage',title:'冰原商城'}],['/setup',{id:'setupPage'}],['/simulation',{id:'simulationPage',host:'simulationPlayer'}],['/modes',{id:'modesPage'}],['/tanks',{id:'tankPage'}],
+  ['/frontline',{id:'frontlinePage',title:'极地战线'}],['/polar',{id:'polarPage',title:'极地大乱斗'}],['/talents',{id:'polarPage',title:'天赋页'}],['/shop',{id:'polarPage',title:'冰原商城'}],['/setup',{id:'setupPage'}],['/simulation',{id:'simulationPage',host:'simulationPlayer'}],['/modes',{id:'modesPage'}],['/tanks',{id:'tankPage'}],
   ['/account',{id:'accountPage'}],['/workbench',{id:'workbenchPage'}],
   ['/leaderboard',{id:'leaderboardPage'}],
   ['/history',{id:'historyPanel',host:'historyPlayer'}]
@@ -826,10 +829,12 @@ async function openLiveMatch() {
 function mountRoute(path,queryChanged=false) {
   const address=path;
   document.body.toggleAttribute('data-home-page',address==='/');
+  document.body.toggleAttribute('data-frontline-link',address==='/frontline' || (['/workbench','/tanks'].includes(address) && new URLSearchParams(location.search).get('mode')==='frontline'));
   if(path==='/battle')path='/';
   if(path===route){
     crown.route(address);
     if(queryChanged && ['/tanks','/workbench'].includes(path))refreshLibrary();
+    if(queryChanged && path==='/frontline')void frontline.open();
     if(queryChanged && path==='/polar')void polar.open();
     if(path==='/'){
       if(desktopLobby()){savePosition();clearPlayer();}
@@ -841,6 +846,7 @@ function mountRoute(path,queryChanged=false) {
   if (!page || path===route) return;
   if (route) {
     if(isPolarRoute(route))polar.close();
+    if(route==='/frontline')frontline.close();
     collectionUi.leave();
     if(route==='/simulation'){
       simulationVisit++;
@@ -894,6 +900,7 @@ function mountRoute(path,queryChanged=false) {
     if (previous && !(path==='/' && (desktopLobby() || dismissed(state.challenge) || previous.match?.id!==state.challenge?.id))) loadClip(previous.clip,previous.label,previous.status,previous.source,previous.batch,previous.position,previous.match);
   }
   if(isPolarRoute(path))void polar.open();
+  if(path==='/frontline')void frontline.open();
   if(path==='/' && state.user)void polar.offline();
   if(path==='/setup')openSetup();
   if(path==='/account' && state.user)void accountSettings.open().catch(e=>text('sessionFeedback',e.message));
@@ -937,7 +944,7 @@ document.addEventListener('click',event=>{
 });
 window.addEventListener('popstate',async()=>{
   const path=location.pathname,index=history.state?.arenaIndex;
-  const checkMode=path===route && ['/tanks','/workbench'].includes(path);
+  const checkMode=path===route && ['/frontline','/tanks','/workbench'].includes(path);
   const moved=await guardedNavigation(path,()=>{historyIndex=index??historyIndex;mountRoute(path,checkMode);return true;},checkMode);
   if(!moved && location.pathname===path){
     if(Number.isInteger(index) && index!==historyIndex)history.go(historyIndex-index);
@@ -1618,6 +1625,7 @@ function openSetup(){
 }
 $('skipSetup').onclick=()=>dismissSetup().catch(error=>text('setupInviteStatus',error.message));
 const polar=polarDesktop({api,state,navigate,returnToRecord,archiveDownload:choice=>{videoDownload.select(choice);videoDownload.open();},audio:replayAudio,director,showOffline:summary=>crown.offline(summary)});
+const frontline=frontlineDesktop({api,state,navigate,returnToRecord,audio:replayAudio,director});
 const crown=crownLobby({api,state,navigate,dismissSetup,login:showLogin,startRank:()=>{
   if(!loadoutReady||!challengesKnown){retryArenaRead();return;}
   if(!state.loadout?.version){navigate('/setup');return;}
@@ -1719,6 +1727,7 @@ async function mountMobileControls(){
 mobileLayout.addEventListener('change',()=>{
   if(mobileLayout.matches)void mountMobileControls();
   positionRankAction();renderMobileControls();
+  if(['/workbench','/tanks'].includes(route) && new URLSearchParams(location.search).get('mode')==='frontline')refreshLibrary();
 });
 mountRoute(location.pathname);
 positionRankAction();

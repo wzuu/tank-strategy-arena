@@ -8,6 +8,7 @@ import validatePolar from './generated/validate-polar.mjs';
 import {strategyError} from './strategy-error.mjs';
 import {confirmAction} from './confirm-action.mjs';
 import {defaultTankSkin,skinNames} from './skins.mjs';
+import {frontlineGarage,mobileFrontlineMessage} from './frontline-garage.mjs';
 import {polarExample} from './polar-rules.mjs';
 
 function node(tag,text){
@@ -15,10 +16,15 @@ function node(tag,text){
   if(text!==undefined)el.textContent=text;
   return el;
 }
-function checkSource(source,polar){
+function checkSource(source,polar,frontline){
   if(new TextEncoder().encode(source).length>LIMITS.bytes)throw Error('策略文件最大为 32 KiB。');
   let data;
   try{data=JSON.parse(source);}catch{throw Error('策略必须是有效的 JSON。');}
+  if(frontline){
+    if(data?.version!=='frontline-v1')throw Error('模式不符。极地战线需要 frontline-v1 策略。');
+    return;
+  }
+  if(data?.version==='frontline-v1')throw Error('模式不符。五车战队策略请保存到极地战线。');
   if(!polar && data?.version==='polar-v1')throw Error('六人策略请保存到大乱斗策略库。');
   const validator=data?.version==='polar-v1'?validatePolar:validate;
   if(!validator(data))throw Error(strategyError(validator.errors));
@@ -46,21 +52,24 @@ export function library({state,api,reload}){
     const desktop=document.body.dataset.polarDesktop==='true';
     const requested=mode??new URLSearchParams(location.search).get('mode');
     const polar=desktop && requested==='polar';
-    const apiRoot=polar?'/api/polar/collection/':'/api/collection/';
+    const frontline=desktop && requested==='frontline';
+    const activeMode=frontline?'frontline':polar?'polar':'ranked';
+    const apiRoot=frontline?'/api/frontline/collection/':polar?'/api/polar/collection/':'/api/collection/';
     const fileMode=path==='/workbench',kind=fileMode?'files':'tanks';
     const area=document.getElementById(fileMode?'fileLibrary':'tankLibrary');
     const seq=++sequence,owner=state.user?.id;
+    if(requested==='frontline' && !desktop){guard=null;area.inert=false;area.replaceChildren(mobileFrontlineMessage());return;}
     const prior=area.dataset.owner===owner && area.querySelector('.collection-feedback');
     if(!owner){guard=null;area.removeAttribute('data-owner');area.inert=false;area.textContent='登录后管理自己的策略与坦克。';return;}
     area.dataset.owner=owner;
     if(!prior){guard=null;area.textContent='正在读取…';}
     area.inert=true;
-    let files,tanks,wallet;
+    let files,tanks,wallet,frontlineRules;
     try{
-      const [fileList,tankList,inventory]=await Promise.all([
-        api(apiRoot+'files'),api(apiRoot+'tanks'),fileMode?null:api('/api/account/inventory')
+      const [fileList,tankList,inventory,rules]=await Promise.all([
+        api(apiRoot+'files'),frontline?null:api(apiRoot+'tanks'),fileMode?null:api(frontline?'/api/frontline/state':'/api/account/inventory'),frontline?api('/api/frontline/rules'):null
       ]);
-      files=fileList.files;tanks=tankList.tanks;wallet=inventory;
+      files=fileList.files;tanks=tankList?.tanks??[];wallet=inventory;frontlineRules=rules;
     }
     catch(e){
       if(seq===sequence && location.pathname===path && state.user?.id===owner){
@@ -72,7 +81,7 @@ export function library({state,api,reload}){
     area.inert=false;
     if(mode){
       const url=new URL(location.href);
-      if(polar)url.searchParams.set('mode','polar');else url.searchParams.delete('mode');
+      if(activeMode!=='ranked')url.searchParams.set('mode',activeMode);else url.searchParams.delete('mode');
       history.replaceState(history.state,'',url);
     }
     const scroll=mode?0:area.querySelector('.collection-items')?.scrollTop??0;
@@ -92,14 +101,19 @@ export function library({state,api,reload}){
     if(desktop){
       const modes=node('div');modes.className='collection-modes';modes.setAttribute('role','group');
       modes.setAttribute('aria-label',fileMode?'策略模式':'坦克模式');
-      for(const [key,label] of [['ranked','排位'],['polar','大乱斗']]){
+      for(const [key,label] of [['ranked','排位'],['polar','大乱斗'],['frontline','极地战线']]){
         const toggle=button(label,async()=>{
-          if((key==='polar')!==polar && await allowChange())await render(path,undefined,key);
+          if(key!==activeMode && await allowLeave())await render(path,undefined,key);
         });
-        toggle.setAttribute('aria-pressed',String((key==='polar')===polar));modes.append(toggle);
+        toggle.dataset.mode=key;toggle.setAttribute('aria-pressed',String(key===activeMode));modes.append(toggle);
       }
       toolbar.append(modes);
     }else toolbar.append(node('strong',fileMode?'我的策略':'我的坦克'));
+    if(frontline && !fileMode){
+      guard=frontlineGarage({area,toolbar,account:wallet,rules:frontlineRules,files,api,owner,
+        reload:()=>render(path),current:()=>seq===sequence && state.user?.id===owner});
+      return true;
+    }
     toolbar.append(node('span',items.length+' / '+limit+' '+unit),actions);
     const panes=node('div');panes.className='collection-panes';
     rail.setAttribute('aria-label',fileMode?'策略列表':'坦克列表');rail.append(list);panes.append(rail,editor);
@@ -149,7 +163,7 @@ export function library({state,api,reload}){
       const error=node('p');error.className='editor-error';error.setAttribute('role','alert');
       if(fileMode){
         const style=select(['进攻型','防守型','均衡型'].map(x=>[x,x]),item?.style??'均衡型');
-        const source=node('textarea'),initial=JSON.stringify(item?.strategy??(polar?polarExample:EXAMPLE),null,2);
+        const source=node('textarea'),initial=JSON.stringify(item?.strategy??(frontline?frontlineRules.example:polar?polarExample:EXAMPLE),null,2);
         source.value=initial;source.required=true;source.spellcheck=false;
         const upload=node('input');upload.type='file';upload.accept='.json,application/json';
         const picker=node('label','选择 JSON 文件'),filename=node('span','尚未选择文件'),fileRow=node('div');
@@ -166,7 +180,7 @@ export function library({state,api,reload}){
             if(file.size>LIMITS.bytes)throw Error('策略文件最大为 32 KiB。');
             const content=await file.text();if(id!==readId)return;
             source.value=content;dirty=true;
-            checkSource(content,polar);
+            checkSource(content,polar,frontline);
             error.textContent='';
           }catch(e){error.textContent=e.message;}
           finally{if(id===readId)save.disabled=false;}
@@ -263,11 +277,11 @@ export function library({state,api,reload}){
         for(const b of controls.children)b.disabled=true;
         try{
           const body=method==='DELETE'?undefined:payload();
-          if(body?.source!==undefined)checkSource(body.source,polar);
+          if(body?.source!==undefined)checkSource(body.source,polar,frontline);
           const result=await api(url,method,body);
           if(state.user?.id!==owner||location.pathname!==path||!form.isConnected)return;
           dirty=false;
-          const [,updated]=await Promise.all([polar?null:reload(),render(path,method==='DELETE'?null:result.id)]);
+          const [,updated]=await Promise.all([polar||frontline?null:reload(),render(path,method==='DELETE'?null:result.id)]);
           if(updated && location.pathname===path)area.querySelector('[role=status]').textContent=method==='DELETE'?'已删除。':'已保存。';
         }catch(e){(form.isConnected?error:area.querySelector('[role=status]')??notice).textContent=e.message;}
         finally{pending=false;for(const b of controls.children)b.disabled=false;}

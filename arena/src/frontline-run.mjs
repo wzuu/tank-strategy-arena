@@ -1,0 +1,21 @@
+import {HZ} from './frontline-engine-combat.mjs';
+import {parentPort,workerData} from 'node:worker_threads';
+import {gzipSync,gunzipSync} from 'node:zlib';
+import {createFrontlineMatch,advanceFrontlineMatch,frontlineReplay,drainFrontlineSlice} from './frontline-engine.mjs';
+
+const {checkpoint,teams,seed,mapId,mapSnapshot,rulesSnapshot}=workerData;
+const pack=value=>gzipSync(JSON.stringify(value),{level:1});
+const state=checkpoint?JSON.parse(gunzipSync(checkpoint)):createFrontlineMatch({teams,seed:Number(seed),mapId,mapSnapshot,rulesSnapshot});
+advanceFrontlineMatch(state,1200);
+const {rounds:frames,reviews}=drainFrontlineSlice(state);
+const chunk={frames:pack(frames),reviews:teams.map(t=>t.userId?pack(reviews[t.id]):null)};
+if(state.status==='completed'){
+  const replay=frontlineReplay(state);
+  const {version,score,winnerTeamId,map}=replay;
+  const rounds=replay.rounds.map(({number,attackerId,defenderId,winnerTeamId,reason,duration,stats})=>({number,attackerId,defenderId,winnerTeamId,reason,duration,stats}));
+  parentPort.postMessage({replay:pack(replay),summary:{version,score,winnerTeamId,mapId:map.id,rounds},
+    chunk});
+}else{
+  const {number,tick,overtime}=state.round;
+  parentPort.postMessage({checkpoint:pack(state),chunk,progress:{round:number,seconds:tick/HZ,overtime:Boolean(overtime),score:state.score}});
+}

@@ -18,12 +18,13 @@ export function crownLobby({api,state,navigate,startRank,startSim,login,dismissS
   const slides=[['dawn','熔金曙光'],['frost','霜境前哨'],['forge','赤炉之心']];
   let i=0,mode='rank',page='',battle=false;
   function slide(n){i=(n+3)%3;q('#art').src='/art-'+slides[i][0]+'.webp';q('#art').alt=q('#artname').textContent=slides[i][1];qa('[data-slide]').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));}
-  function select(value){mode=value;qa('[data-choice]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.choice===mode));q('#confirm b').textContent=mode==='rank'?'开始排位':mode==='polar'?'进入极地大乱斗':'开始模拟对战';}
+  function select(value){mode=value;qa('[data-choice]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.choice===mode));q('#confirm b').textContent=mode==='rank'?'开始排位':mode==='frontline'?'进入极地战线':mode==='polar'?'进入极地大乱斗':'开始模拟对战';}
   function syncManagementLinks(){
     const path=location.pathname;
     const polar=['/polar','/shop','/talents'].includes(path) ||
       (['/tanks','/workbench'].includes(path) && new URLSearchParams(location.search).get('mode')==='polar');
-    for(const link of qa('[data-nav=strategy],[data-nav=tanks]'))link.search=polar?'?mode=polar':'';
+    const frontline=path==='/frontline' || (['/tanks','/workbench'].includes(path) && new URLSearchParams(location.search).get('mode')==='frontline');
+    for(const link of qa('[data-nav=strategy],[data-nav=tanks]'))link.search=frontline?'?mode=frontline':polar?'?mode=polar':'';
   }
   const progressSlot=q('.profile-progress'),desktop=matchMedia('(min-width:960px)');
   let progressOwner=null,progressRead=0;
@@ -45,7 +46,8 @@ export function crownLobby({api,state,navigate,startRank,startSim,login,dismissS
     syncManagementLinks();
     const polarOption=q('[data-choice=polar]');polarOption.hidden=document.body.dataset.polarDesktop==='false';
     for(const link of qa('[data-polar-nav]'))link.hidden=polarOption.hidden;
-    if(polarOption.hidden && mode==='polar')select('rank');
+    q('[data-choice=frontline]').hidden=polarOption.hidden;
+    if(polarOption.hidden && ['polar','frontline'].includes(mode))select('rank');
     page=path;invite.hidden=!state.onboarding;
     const home=page==='/'&&!battle,modes=page==='/modes';
     syncProgress(home||modes);
@@ -105,7 +107,7 @@ export function crownLobby({api,state,navigate,startRank,startSim,login,dismissS
   q('#prev').onclick=()=>slide(i-1);q('#next').onclick=()=>slide(i+1);
   qa('[data-slide]').forEach(b=>b.onclick=()=>slide(+b.dataset.slide));
   qa('[data-choice]').forEach(b=>b.onclick=()=>select(b.dataset.choice));
-  q('#confirm').onclick=()=>{if(mode==='polar'){go('/polar');return;}if(mode==='sim'){go('/simulation');startSim();return;}navigate('/battle');battle=true;render('/');if(!state.user){login();return;}startRank();};
+  q('#confirm').onclick=()=>{if(['frontline','polar'].includes(mode)){go('/'+mode);return;}if(mode==='sim'){go('/simulation');startSim();return;}navigate('/battle');battle=true;render('/');if(!state.user){login();return;}startRank();};
   const btn=q('#profileButton');btn.onclick=()=>document.getElementById('sessionLink').click();
   const copy=document.createElement('button');copy.textContent='复制 AI 提示词';copy.className='gear-link';
   copy.onclick=()=>openPromptTask();

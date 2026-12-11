@@ -74,6 +74,7 @@ function placeLabel(participant,participants){
 function recordPlace(item){
   const own=item.participants?.find(p=>p.slot===item.slot);
   if(item.status!=='completed')return item.status==='invalid'?'已作废':'待结算';
+  if(item.kind==='frontline')return item.winner_slot===item.slot?'胜':'负';
   if(own)return placeLabel(own,item.participants);
   return item.winner_slot==null?'平局':item.winner_slot===item.slot?'胜':'负';
 }
@@ -87,7 +88,7 @@ export function recordButton(item,select){
   if(place)badge.dataset.place=String(place);
   const info=node('span',null,'record-who');
   info.append(node('strong',item.tank_name+(standing.startsWith('并列')?' · 并列':'')),node('time',time?recordTime(time):'时间未知'));
-  const type=item.kind==='polar'?'大乱斗':item.kind==='practice'?'练习':'排位';
+  const type=item.kind==='frontline'?'极地战线':item.kind==='polar'?'大乱斗':item.kind==='practice'?'练习':'排位';
   button.setAttribute('aria-label',[item.tank_name,standing,type,time?recordTime(time):''].join(' '));
   button.append(badge,info,node('small',type,'type-tag'));
   button.onclick=()=>select(item.id,true);
@@ -96,13 +97,37 @@ export function recordButton(item,select){
 
 export function recordReport(item,{when,result,change,play}){
   const body=node('div',null,'record-detail'),header=node('header',null,'report-hero');
-  const type=item.kind==='polar'?'大乱斗':item.kind==='practice'?'练习':rankedLabel(item);
+  const type=item.kind==='frontline'?'极地战线':item.kind==='polar'?'大乱斗':item.kind==='practice'?'练习':rankedLabel(item);
   const top=node('div',null,'report-stamp');
   const time=item.completed_at??item.queued_at;
   top.append(node('span',type,'record-type'),node('time',time?when(time):'时间未知'));
   header.append(top,node('strong',recordPlace(item),'report-place'),node('h2',item.tank_name+' 对 '+(item.opponent??'待定')));
-  if(item.kind==='polar')header.append(node('p',item.ranked_role==='active'?'主动参赛':'离线参赛'));
+  if(['polar','frontline'].includes(item.kind))header.append(node('p',item.ranked_role==='active'?'主动参赛':'离线参赛'));
   body.append(header,node('h3','整场结算'));
+  if(item.kind==='frontline'){
+    const teams=item.participants,rounds=item.rounds??[];
+    const score=teams.map(t=>rounds.filter(r=>r.winnerTeamId===t.id).length);
+    body.append(node('p',score.join(' : ')+' · 本场获得 '+item.ranked_coins+' 金币、'+item.xp+' 经验'));
+    const list=node('ol',null,'report-rounds');
+    for(const r of rounds){
+      const cell=node('li'),winner=teams.find(t=>t.id===r.winnerTeamId),attack=teams.find(t=>t.id===r.attackerId);
+      const watch=node('button','观看第 '+r.number+' 局','watch-record');watch.type='button';watch.onclick=()=>play({...item,selectedRound:r.number});
+      cell.append(node('strong','第 '+r.number+' 局'),node('span',(attack?.name??'红方')+'进攻'),node('small',(winner?.name??'胜方')+'获胜'),watch);list.append(cell);
+    }
+    body.append(node('h3','逐局结果'),list);
+    for(const team of teams){
+      const table=node('table',null,'report-table'),head=table.createTHead().insertRow(),rows=table.createTBody();
+      for(const name of ['坦克','击毁','复活','目标内时间'])head.append(node('th',name));
+      for(const t of team.tanks??[]){
+        const stats=rounds.flatMap(r=>(r.stats??[]).filter(s=>s.teamId===team.id && s.slot===t.slot));
+        const total=key=>stats.reduce((v,s)=>v+s[key],0);
+        const row=rows.insertRow();
+        for(const v of [t.name,total('kills'),total('revives'),total('objectiveSeconds').toFixed(1)+' 秒'])row.append(node('td',v));
+      }
+      if(rows.rows.length)body.append(node('h3',team.name),table);
+    }
+    return body;
+  }
   const practice=item.kind==='practice';
   if(item.kind==='polar'){
     const table=node('table',null,'report-table'),head=table.createTHead().insertRow(),rows=table.createTBody();

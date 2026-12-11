@@ -4,6 +4,16 @@ function polarLibraryOpen(){
   return document.body.dataset.polarDesktop==='true' && (['/polar','/talents'].includes(location.pathname) ||
     (['/workbench','/tanks'].includes(location.pathname) && new URLSearchParams(location.search).get('mode')==='polar'));
 }
+function frontlineLibraryOpen(){
+  return document.body.dataset.polarDesktop==='true' && (location.pathname==='/frontline' ||
+    (['/workbench','/tanks'].includes(location.pathname) && new URLSearchParams(location.search).get('mode')==='frontline'));
+}
+const frontlineTasks={
+  create:['用五个固定槽位写一份极地战线策略，安排前排护送、残血交接和侧路偷点。','按 /api/frontline/rules 的示例与 schema 保存 frontline-v1 策略。'],
+  optimize:['根据我的极地战线复盘优化当前战队策略。','读取本人使用的策略版本和可见决策，再按委托保存。'],
+  review:['复盘我最近一场极地战线，每局说明占点或护车的关键时刻。','只分析我方可见信息与本人战绩。'],
+  simulate:['用我的五车战队固定种子试跑极地战线，报告逐局比分和五车贡献。','用本模式试跑接口，报告种子和每局攻守。']
+};
 const tasks={
   polar:['为我生成一份大乱斗生存策略，把第 2 页天赋配成适合这套策略的生存流，保留其他页。',polarAssets+' 根据委托生成 polar-v1 策略并为指定页分配天赋。配点后报告节点变化和剩余点数。仅在受托试跑或复盘时读取对应对局。正式大乱斗由玩家在电脑端手动开局。'],
   create:['帮我生成一份进攻型策略，叫「突袭」，保存到我的策略列表。','按我的要求命名、标注风格并保存策略，告诉我保存的名称。'],
@@ -66,10 +76,12 @@ export function openPromptTask(intent='',defaultTask=''){
   existing.checked=false;review.hidden=true;manual.hidden=true;manual.value='';
   dialog.addEventListener('close',()=>{closed=true;manual.value='';manual.hidden=true;},{once:true});
   const inPolarLibrary=polarLibraryOpen();
-  const taskText=key=>(inPolarLibrary && polarLibraryTasks[key])||tasks[key];
+  const inFrontline=frontlineLibraryOpen();
+  const taskText=key=>(inFrontline && frontlineTasks[key])||(inPolarLibrary && polarLibraryTasks[key])||tasks[key];
   let selected=null;
   feedback.textContent='';cancel.textContent='取消';needs.value='';needs.disabled=true;submit.disabled=true;
   for(const choice of choices){
+    choice.hidden=inFrontline && !frontlineTasks[choice.dataset.task];
     choice.setAttribute('aria-pressed','false');
     choice.onclick=()=>{
       if(selected)edits.set(selected,needs.value);
@@ -88,7 +100,7 @@ export function openPromptTask(intent='',defaultTask=''){
     if(copying)return;
     copying=true;submit.disabled=true;
     const origin=location.origin,task=selected,hasAccess=existing.checked;
-    const mode=task==='polar'||(inPolarLibrary && polarLibraryTasks[task])?'polar':'ranked';
+    const mode=inFrontline?'frontline':task==='polar'||(inPolarLibrary && polarLibraryTasks[task])?'polar':'ranked';
     const prompt=Promise.resolve().then(async()=>[
       '请帮我管理坦克策略竞技场。','','我想做的事：'+request,
       hasAccess?'使用你已保存的工具凭据。':(await pairingText(task))+' 首次接入说明 '+origin+'/training-api/access。','',
@@ -192,7 +204,7 @@ export function initAiWorkflow(api,{getUser,onConnections}) {
     $('aiFeedback').textContent='已复制我的 API 密钥。';
   }
   async function refresh(){
-    $('modeGuide').href='/strategy-prompt/'+(polarLibraryOpen()?'polar':'ranked');
+    $('modeGuide').href='/strategy-prompt/'+(frontlineLibraryOpen()?'frontline':polarLibraryOpen()?'polar':'ranked');
     if(!getUser()||!root.getClientRects().length)return;
     void refreshConnections();
     const ticket=++serial;
@@ -228,7 +240,7 @@ export function initAiWorkflow(api,{getUser,onConnections}) {
     finally{await refresh();}
   };
   $('copyAiPrompt').onclick=()=>openPromptTask(root.closest('#setupAccess')?document.getElementById('setupIntent').value:'',
-    polarLibraryOpen()?'polar':'');
+    frontlineLibraryOpen()?'create':polarLibraryOpen()?'polar':'');
   $('refreshTools').onclick=refresh;
   return {reset,refresh,refreshConnections};
 }

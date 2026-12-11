@@ -2,6 +2,7 @@ import {inventory,purchaseDownload,purchaseRenameCard,redeem,rename} from './acc
 import {editInTransaction,collection,editCollection,revisions,validateFileFields,aiEditor} from './collection.mjs';
 import {practiceOpponents} from './training-opponents.mjs';
 import {createServer} from 'node:http';
+import {frontlineApi,frontlineScope,frontlineDiscovery} from './frontline-api.mjs';
 import {polarApi,polarToolScope} from './polar-api.mjs';
 import {polarSchema,polarExample} from './polar-strategy.mjs';
 import {polarRules} from '../public/polar-rules.mjs';
@@ -38,6 +39,8 @@ import {allowBattle,battleNotice} from './battle-intake.mjs';
 const assets = new Map([
   ...polarRules.skins.map(({id})=>['/art-'+id+'.webp','generated/art-'+id+'.webp']),
   ['/management','management.html'],['/manage-schedule.mjs','manage-schedule.mjs'],['/manage-cdks.mjs','manage-cdks.mjs'],['/management.mjs','management.mjs'],['/management.css','management.css'],['/notice.mjs','notice.mjs'],
+  ['/frontline','index.html'],['/strategy-prompt/frontline','frontline-prompt.txt'],['/training-api/frontline','frontline-api.txt'],
+  ...['frontline-ui.mjs','frontline-replay.mjs','frontline-garage.mjs','frontline.css'].map(name=>['/'+name,name]),
   ['/polar','index.html'],['/talents','index.html'],['/shop','index.html'], ...['polar-ui.mjs','polar-replay.mjs','polar.css','polar-rules.mjs','generated/validate-polar.mjs','generated/validate-polar-schema.mjs'].map(name=>['/'+name,name]),
   ...['/','/workbench','/tanks','/account','/modes','/setup','/simulation','/battle','/leaderboard','/history'].map(path=>[path,'index.html']),
   ...['room-tabs.mjs','account.mjs','crown.mjs','crown-view.mjs','account-progress.css','account-progress.mjs','battle-hud.css','match-search.css','match-search.mjs','setup.mjs','crown.css','library.mjs','skins.mjs','skin-picker.mjs','strategy-label.mjs','art-dawn.webp','art-frost.webp','art-forge.webp'].map(name=>['/'+name,name]),
@@ -147,6 +150,7 @@ async function route(req,res) {
   if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,engineVersion:ENGINE_VERSION,scoringVersion:PODIUM,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,text:RULE_TEXT,prompt:rankedAiPrompt,guideUrl:'/training-api/ranked',example:EXAMPLE,schema:publishedSchema,
     polar:{version:polarRules.version,rules:'/api/polar/rules',players:6,rounds:1}});
   if(method==='GET' && path==='/api/announcement')return json(res,await battleNotice(pool));
+  if(method==='GET' && path==='/api/frontline/rules')return json(res,frontlineDiscovery());
   if(method==='GET' && path==='/api/polar/rules')return json(res,{...polarRules,schema:polarSchema,example:polarExample,guideUrl:'/training-api/polar',promptUrl:'/strategy-prompt/polar'});
   if(method==='GET' && (path==='/strategy-prompt'||path==='/strategy-prompt/ranked')){
     const prompt=path==='/strategy-prompt/ranked'?rankedAiPrompt:publicAiPrompt;
@@ -172,7 +176,7 @@ async function route(req,res) {
     const tail=path.slice('/api/v1/account'.length);
     const scope=/^\/collection\/(files|tanks)(?:\/[^/]+(?:\/versions)?)?$/.exec(tail);
     const needed=scope?(scope[1]==='files'?(method==='GET'?'strategy_read':'strategies'):'tanks'):(/^\/challenges\/[^/]+$/.test(tail)?'ranked':({'/leaderboard':'history','/practice/batches':'practice','/challenges':'ranked','/loadout':'tanks','/me':'tanks','/history':'history','/history/stats':'history','/historical-strategies':'strategies'})[tail]);
-    const permission=needed??polarToolScope(tail,method);
+    const permission=needed??frontlineScope(tail,method)??polarToolScope(tail,method);
     if(!permission)throw new HttpError(404,'找不到账号接口。');
     toolUser=await identifyKey(pool,req.headers.authorization,permission);
     if(!toolUser)throw new HttpError(401,'需要有效的 AI 接入凭据。',{code:'invalid_key',settings:'/workbench',missingScopes:[permission]});
@@ -317,6 +321,11 @@ async function route(req,res) {
     return json(res,{user:user?profile:null,dev:config.dev,...(onboarding_pending?{onboarding:true}:{})});
   }
   if (!user) throw new HttpError(401,'请先登录。');
+  if(path.startsWith('/api/frontline/')){
+    const resource=path.slice('/api/frontline/'.length);
+    return json(res,await frontlineApi({db:pool,user:user.id,tool:toolUser,path:resource,req,params:url.searchParams,readBody:requestJson,throttle}),
+      method==='POST' && ['matches','training'].includes(resource)?202:200);
+  }
   if(path.startsWith('/api/polar/')){
     const resource=path.slice('/api/polar/'.length);
     return json(res,await polarApi({db:pool,user:user.id,tool:toolUser,path:resource,req,params:url.searchParams,readBody:requestJson,throttle}),
@@ -545,7 +554,7 @@ export const server=createServer({requestTimeout:12000,headersTimeout:8000},(req
   route(req,res).catch(error=>{
     if (res.headersSent) return res.destroy();
     if(error.code==='23505'){
-      const conflict={profiles_nickname_unique:'昵称已被使用。',tanks_live_name_unique:'坦克名称已被使用。',polar_tank_names:'大乱斗坦克名称已被使用。',tanks_reserved_name:'该名称为系统坦克保留。'}[error.constraint];
+      const conflict={profiles_nickname_unique:'昵称已被使用。',tanks_live_name_unique:'坦克名称已被使用。',polar_tank_names:'大乱斗坦克名称已被使用。',frontline_tank_names:'极地战线坦克名称已被使用。',tanks_reserved_name:'该名称为系统坦克保留。'}[error.constraint];
       if(conflict)return json(res,{error:conflict},409);
     }
     if (error instanceof HttpError) return json(res,{error:error.message,...(error.status===401?{code:'unauthorized',settings:'/workbench'}:{}),...error.details},error.status);

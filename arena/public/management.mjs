@@ -20,7 +20,7 @@ function activity(s){
   schedules.status(s);
   $('state').textContent=!s.operational?'发布维护中':s.open?'开放开赛':'暂停开赛';
   let total=0;$('jobs').replaceChildren();
-  for(const [k,label] of [['ranked','正式排位'],['polar','极地正式场与试跑'],['practice','即时练习'],['simulations','后台模拟'],['debug','策略调试']]){
+  for(const [k,label] of [['ranked','正式排位'],['polar','极地正式场与试跑'],['frontline','极地战线正式场与试跑'],['practice','即时练习'],['simulations','后台模拟'],['debug','策略调试']]){
     total+=s[k];const row=node('div',undefined,'line');row.append(node('span',label),node('b',s[k]));$('jobs').append(row);
   }
   $('total').textContent=total;$('drain').textContent=s.open&&s.operational?'当前接受新比赛。':total?'已停止开赛，已有对局正在完成。':'已停止开赛，现有对局均已完成。';
