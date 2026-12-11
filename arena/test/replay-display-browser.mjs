@@ -118,10 +118,10 @@ export async function testReplayDisplay(page) {
     assert.doesNotMatch(await page.locator('#clipEvents').textContent(),/超时|击毁|占领/);
     // Leave the old recording before polling can replace it with the pagination fixture.
     await recordsList(page);
-    paginated=true;
     for(const width of [390,1280]){
       await page.setViewportSize({width,height:800});
       await recordsList(page);
+      paginated=true;
       await page.locator('#historyFilters [data-type=practice]').click();
       await page.locator('#historyFilters [data-type=ranked]').click();
       const ids=()=>page.locator('#history .record-choice').evaluateAll(rows=>rows.map(el=>el.dataset.matchId));
