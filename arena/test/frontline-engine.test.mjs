@@ -308,3 +308,23 @@ test('base corner reflections stay inside the geometry and all cart segments hav
     }
   }
 });
+
+test('both spawn exits pass a five-tank squad with the other gate occupied',()=>{
+  const destinations=[{x:65.5,y:16},{x:84.6,y:34}],gates=[{x:78,y:1.8},{x:98.2,y:17}];
+  for(const map of FRONTLINE_MAPS)for(const side of ['red','blue'])for(const blocked of [0,1,null]){
+    const s=match(map.id),r=s.round;
+    const at=p=>side==='blue'?p:{x:100-p.x,y:64-p.y};
+    const allies=r.tanks.filter(t=>t.color===side),enemy=r.tanks.find(t=>t.color!==side);
+    if(blocked!==null)Object.assign(enemy,at(gates[blocked]));
+    for(const [i,t] of allies.entries()){
+      const position=at(destinations[blocked===null?i%2:1-blocked]);
+      t.strategy={version:'frontline-v1',rules:[],fallback:{move:'position',position,fire:false}};
+    }
+    const reached=new Set();
+    for(let i=0;i<24*HZ && reached.size<5;i++){
+      advanceFrontlineMatch(s,1);
+      for(const t of allies)if(distance(t,t.strategy.fallback.position)<4)reached.add(t.id);
+    }
+    assert.equal(reached.size,5,map.id+' '+side+' blocked gate '+blocked);
+  }
+});

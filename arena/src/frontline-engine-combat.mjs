@@ -116,10 +116,11 @@ export function attack(round,map,tank,command,enemy) {
   tank.ammo--;
   tank.nextFire=round.tick+config.interval*HZ;
   const offsets=tank.weapon==='shotgun'?Array.from({length:config.pellets},(_,i)=>(i-(config.pellets-1)/2)*.095):[0];
-  for (const offset of offsets) {
+  for (const [pellet,offset] of offsets.entries()) {
     const shot={kind:tank.weapon,owner:tank.id,teamId:tank.teamId,x:tank.x,y:tank.y,
       angle:tank.turret+offset,speed:(config.speed??0)*(tank.effects.projectileSpeed??1),volley,
       born:round.tick,bounces:config.bounces,targetId:enemy.id};
+    if(map.version==='frontline-map-v2')shot.id=volley+'/'+pellet;
     if (tank.weapon==='laser') trace(round,map,shot,(map.width+map.height)*4);
     else round.projectiles.push(shot);
   }

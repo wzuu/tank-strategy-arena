@@ -55,9 +55,10 @@ body[data-route="/frontline"] #frontlinePage[hidden],
 .frontline-score{display:flex;align-items:center;justify-content:center;gap:clamp(12px,2vw,40px);font-size:clamp(13px,1.5vw,23px);padding:5px}
 .frontline-score b{text-align:center;overflow-wrap:anywhere}
 .frontline-score strong{color:#efd29b;white-space:nowrap}
-.frontline-tools.battle-tools{position:static;display:flex;align-items:center;width:100%;height:auto;min-height:36px;gap:6px;padding:3px 0;background:transparent;box-shadow:none;transform:none}
+.frontline-tools.battle-tools{position:static;display:flex;align-items:center;flex-wrap:wrap;width:100%;max-width:none;height:auto;min-height:36px;gap:6px;padding:3px 0;background:transparent;box-shadow:none;transform:none}
 .frontline-tools .battle-times{margin-inline-start:auto}
 #frontlineApp .frontline-tools button{padding:4px 7px;white-space:nowrap}
+#frontlineApp .frontline-tools .frontline-details{width:auto;flex:none;padding-inline:10px}
 .frontline-round-label{color:#d7e4de;font-size:13px}
 .frontline-canvas{position:relative;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;border:1px solid #5b7070;background:#11252a}
 .frontline-canvas canvas{width:100%;height:100%;object-fit:contain}
@@ -65,7 +66,11 @@ body[data-route="/frontline"] #frontlinePage[hidden],
 .frontline-sidebar{overflow:auto;display:grid;align-content:start;gap:9px;min-height:0;padding:0 5px 0 0;scrollbar-width:thin}
 .frontline-sidebar h3{font-size:14px;margin:0 0 4px!important}
 .frontline-roster{padding:0;list-style:none;font-size:13px}
-.frontline-roster b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.frontline-sidebar .frontline-roster li>span{color:white;font-weight:700;text-align:center;line-height:1.35}
+.frontline-sidebar h3.red+.frontline-roster li>span{background:#9d3325;clip-path:polygon(0 0,78% 0,100% 50%,78% 100%,0 100%)}
+.frontline-sidebar h3.blue+.frontline-roster li>span{background:#155383;border-radius:.4em}
+#frontlineApp .frontline-identify{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-weight:700;padding:0 2px;background:transparent;border:1px solid transparent}
+#frontlineApp .frontline-identify:is(:hover,:focus-visible,[aria-pressed=true]){border-color:#edc974;color:#ffe798}
 .frontline-roster .dead{opacity:.65}
 .frontline-guide+h3{margin-top:8px!important}
 .frontline-guide canvas{width:19px;height:19px}

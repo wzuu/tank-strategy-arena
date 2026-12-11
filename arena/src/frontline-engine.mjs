@@ -178,8 +178,7 @@ function decide(round,map,visible) {
 }
 
 function advanceVehicles(round,map) {
-  const before=sight(round,map);
-  if ((round.tick-1)%DECISION_INTERVAL===0 || round.tanks.some(t=>t.hp>0 && !t.command)) decide(round,map,before);
+  if ((round.tick-1)%DECISION_INTERVAL===0 || round.tanks.some(t=>t.hp>0 && !t.command)) decide(round,map,sight(round,map));
   for (const t of round.tanks.filter(t=>t.hp>0)) {
     finishReload(t,round.tick,round.rules.equipment);
     const wp=t.waypoint;
@@ -274,7 +273,8 @@ function recordFrame(round,map) {
     hp:t.hp,weapon:t.weapon,shield:t.shield,ammo:t.ammo,respawnIn:seconds(Math.max(0,t.respawnTick-round.tick)),
     reloadIn:seconds(Math.max(0,t.reloadUntil-round.tick))})),
     objective:publicObjective(round,map),packs:round.packs.map(p=>({id:p.id,x:p.x,y:p.y,heal:p.heal,available:round.tick>=p.readyTick})),
-    projectiles:round.projectiles.map(p=>({x:rounded(p.x),y:rounded(p.y),kind:p.kind,angle:rounded(p.angle)}))});
+    projectiles:round.projectiles.map(p=>({x:rounded(p.x),y:rounded(p.y),kind:p.kind,angle:rounded(p.angle),
+      ...(p.id==null?{}:{id:p.id,bounces:p.bounces})}))});
 }
 function roundReplay(round) {
   return {number:round.number,attackerId:round.attackerId,defenderId:round.defenderId,

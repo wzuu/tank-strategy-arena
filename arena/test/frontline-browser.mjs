@@ -74,6 +74,9 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       await app.locator('.frontline-battle').waitFor({timeout:90000});
       await app.getByText(/第 1 局 · /).first().waitFor();
       assert.equal(await app.locator('.frontline-roster li').count(),10);
+      const identify=app.locator('.frontline-roster button').first();
+      await identify.click();assert.equal(await identify.getAttribute('aria-pressed'),'true');
+      await identify.click();assert.equal(await identify.getAttribute('aria-pressed'),'false');
       const field=await app.locator('.frontline-canvas').boundingBox();
       assert.ok(field.height>180 && field.width>300 && field.y>=0 && field.y+field.height<=viewport.height+1,JSON.stringify(field));
       const guide=app.getByRole('button',{name:/范围护盾/});await guide.focus();await guide.getByRole('tooltip').waitFor();
@@ -101,7 +104,19 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       await page.locator('#historyFilters [data-type=frontline]').click();
       await page.locator('#history button[data-match-id="'+id+'"]').click();await snapshot('history');
       await page.getByRole('button',{name:'观看第 2 局'}).click();
-      await app.getByText(/第 2 局 · /).first().waitFor();await app.getByRole('button',{name:'本场详情'}).click();
+      const label=app.locator('.frontline-round-label'),details=app.getByRole('button',{name:'本场详情'});
+      await label.filter({hasText:/第 2 局 · /}).waitFor();
+      for(const width of [viewport.width,1920,960]){
+        await page.setViewportSize({width,height:viewport.height});
+        const a=await label.boundingBox(),b=await details.boundingBox();
+        assert.ok(a.x+a.width<=b.x || a.y+a.height<=b.y,'round label overlaps history button');
+        assert.ok(await details.evaluate(button=>{
+          const text=document.createRange();text.selectNodeContents(button);
+          const box=button.getBoundingClientRect(),ink=text.getBoundingClientRect();
+          return ink.left>=box.left && ink.right<=box.right;
+        }),'history button must contain its label');
+      }
+      await details.click();
       await page.waitForURL('**/history');
     }
     assert.deepEqual(errors,[]);

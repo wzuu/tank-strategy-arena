@@ -50,6 +50,9 @@ export function rayCircle(p, d, center, radius, limit) {
 }
 export function nearestWall(map, p, d, limit) {
   let hit = null;
+  const endX=p.x+d.x*limit,endY=p.y+d.y*limit;
+  const left=Math.min(p.x,endX)-EPS,right=Math.max(p.x,endX)+EPS;
+  const top=Math.min(p.y,endY)-EPS,bottom=Math.max(p.y,endY)+EPS;
   const consider = edge => {
     if (!edge) return;
     if (!hit || edge.t < hit.t-EPS) {hit=edge; return;}
@@ -57,6 +60,7 @@ export function nearestWall(map, p, d, limit) {
       hit={t:Math.min(edge.t,hit.t),nx:-d.x,ny:-d.y,kind:'wall'};
   };
   for (const w of map.walls) {
+    if(w.x>right || w.y>bottom || w.x+w.w<left || w.y+w.h<top)continue;
     consider(rayBox(p, d, w, hit ? hit.t+EPS : limit));
   }
   for (const [axis, upper] of [['x', map.width], ['y', map.height]]) {
@@ -70,7 +74,9 @@ export function clearLine(map, a, b, padding = 0) {
   const len = distance(a, b);
   if (len < EPS) return true;
   const d = {x: (b.x-a.x)/len, y: (b.y-a.y)/len};
-  return !map.walls.some(w => rayBox(a, d, w, len, padding));
+  const left=Math.min(a.x,b.x)-padding-EPS,right=Math.max(a.x,b.x)+padding+EPS;
+  const top=Math.min(a.y,b.y)-padding-EPS,bottom=Math.max(a.y,b.y)+padding+EPS;
+  return !map.walls.some(w => w.x<=right && w.y<=bottom && w.x+w.w>=left && w.y+w.h>=top && rayBox(a,d,w,len,padding));
 }
 
 // Static flow fields are derived exclusively from the map geometry. Their
