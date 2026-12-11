@@ -1,5 +1,5 @@
 import {createReplayEventCapture} from '../../src/replay-event-capture.js';
-import {collectHealthPack,polarDamage,acceptProjectile,volleyActive,equipPolarItem,swapPolarItem} from '../../src/polar-engine-combat.mjs';
+import {collectHealthPack,polarDamage,acceptProjectile,volleyActive,canEquipPolarWeapon,equipPolarItem,swapPolarItem} from '../../src/polar-engine-combat.mjs';
 import {createPolarMap} from '../../src/polar-engine-map.mjs';
 import {polarOutcome,polarStandings} from '../../src/polar-engine-rules.mjs';
 import {TALENTS,POLAR_VERSION,BASE,polarExample} from '../polar-rules.mjs';

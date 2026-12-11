@@ -46,3 +46,24 @@ test('six-slot strategy declarations cannot widen ranked or access out-of-range 
   source.mobility={forward:115,reverse:115,turn:115};
   assert.throws(parse,{status:422});
 });
+
+test('aliveEnemyCount accepts zero through five without a target only in polar strategies',()=>{
+  const condition={field:'aliveEnemyCount',op:'eq',value:0};
+  const pickup={move:'collect',shoot:'never'};
+  const source={version:'polar-v1',rules:[{when:[condition],do:pickup}],fallback:{move:'hold',shoot:'never'}};
+  const parse=()=>parseStrategy(JSON.stringify(source),{allowPolar:true});
+  for(const value of [0,5]){
+    condition.value=value;
+    assert.deepEqual(parse(),source);
+  }
+  for(const value of [-1,1.5,6]){
+    condition.value=value;
+    assert.throws(parse,{status:422});
+  }
+  condition.value=0;
+  condition.target='nearest';
+  assert.throws(parse,{status:422});
+  delete condition.target;
+  source.version='tank-ranked-v2';
+  assert.throws(parse,{status:422});
+});

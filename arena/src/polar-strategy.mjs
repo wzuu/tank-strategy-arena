@@ -21,7 +21,7 @@ for(const action of [spec.fallback,rule.do]){
 const conditions=rule.when.items.oneOf;
 const selectors=new Set(['enemyHp','enemyLives','enemyResourceScore']);
 const additions={
-  hp:3,enemyHp:3,lives:10,enemyLives:10,reserveAmmo:64,resourceScore:30,enemyResourceScore:30,
+  hp:3,enemyHp:3,lives:10,enemyLives:10,aliveEnemyCount:5,reserveAmmo:64,resourceScore:30,enemyResourceScore:30,
   switchCooldownMs:240000,reviveMs:5000,objectiveCountdownMs:120000,
   reserveWeapon:['none','shotgun','laser','missile','gatling']
 };

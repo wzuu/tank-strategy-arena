@@ -1,4 +1,5 @@
 import {rangeChange} from '../src/polar-engine-motion.mjs';
+import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createArenaGrid} from '../public/generated/engine.mjs';
@@ -40,6 +41,113 @@ test('health packs go to nearest living damaged tank and never exceed three HP',
   Object.assign(p[0],{hp:0,alive:false});p[1].hp=p[2].hp=2;p[2].x=p[1].x;
   assert.equal(collectHealthPack(pack,[...p].reverse(),radius),p[1]);assert.equal(p[1].hp,3);
   p[2].hp=1;pack.type='smallHealth';assert.equal(collectHealthPack(pack,p,radius),p[2]);assert.equal(p[2].hp,2);
+});
+
+// Initialize a controlled opening frame in a private copy of the built engine.
+// runPolarMatch still executes all controller, movement, pickup and respawn ticks.
+const polarRelease=new URL('../public/generated/polar-engine.mjs',import.meta.url);
+const polarSource=(await readFile(polarRelease,'utf8')).replace(/from\s+(['"])(\.{1,2}\/[^'"]+)\1/g,
+  (_,quote,path)=>'from '+JSON.stringify(new URL(path,polarRelease).href));
+const scenarioHook=`
+  export function runScenario(options,setup){
+    const snapshot=snapshotPolar;
+    snapshotPolar=()=>{
+      snapshotPolar=snapshot;
+      setup(gameState,roundGrid);
+      return snapshot();
+    };
+    try{return runPolarMatch(options);}finally{snapshotPolar=snapshot;}
+  }`;
+const {runScenario}=await import('data:text/javascript;base64,'+Buffer.from(polarSource+scenarioHook).toString('base64'));
+
+for(const scenario of [
+  {name:'wounded tank skips an expiring pack and collects the reachable pack of the same type',hp:2,weapon:'shotgun',item:'smallHealth'},
+  {name:'healthy tank passes a health pack to equip a weapon',hp:3,weapon:null,item:'laser'},
+  {name:'armed healthy tank can collect a reserve weapon',hp:3,weapon:'shotgun',reserve:true,item:'laser'}
+]){
+  test('while opponents await respawn, '+scenario.name,()=>{
+    const {hp,weapon,item,reserve}=scenario;
+    const alone={field:'aliveEnemyCount',op:'eq',value:0};
+    const strategy={...hold,rules:[
+      {when:[alone,{field:'enemyHp',op:'gte',value:0}],do:hold.fallback},
+      {when:[{field:'aliveEnemyCount',op:'eq',value:1},{field:'enemyHp',op:'eq',value:3}],
+        do:{move:'hold',aim:'enemy',aimTarget:'other1',shoot:'never'}},
+      {when:[alone,{field:'hp',op:'eq',value:hp},hp<3
+        ?{field:'powerupExpiresMs',powerup:item,op:'gte',value:1000}
+        :{field:'tankAlive',slot:1,op:'eq',value:false},
+        {field:'powerupEtaMs',powerup:item,op:'lte',value:5000}],
+        do:{move:'collect',...(hp<3?{powerup:item}:{}),aim:'enemy',shoot:'safe'}},
+      {when:[alone,{field:'physicsTick',op:'gte',value:180}],
+        do:{move:'hold',shoot:'safe',minDurationMs:5000}}
+    ]};
+    const participants=Array.from({length:6},()=>({strategy:hold}));
+    participants[0]={strategy,talents:reserve?{tactic13:1}:{}};
+    const respawnTick=300;
+    let packCell;
+    const replay=runScenario({seed:224,participants},(state,grid)=>{
+      const [actor,...opponents]=state.tanks;
+      Object.assign(actor,{hp,weapon,weaponAmmo:weapon?1:0,shieldUntil:0,shieldTimer:0,fireReady:0,fireTimer:0});
+      for(const opponent of opponents)Object.assign(opponent,{
+        alive:false,hp:0,lives:opponent.id===1?1:0,
+        respawnTick:opponent.id===1?respawnTick:null,eliminatedTick:opponent.id===1?null:0
+      });
+      const start=grid.tile(actor),next=grid.adjacent[start][0];
+      const pickup=(cell,type)=>({...grid.center(cell),r:Math.floor(cell/13),c:cell%13,type,expiresAt:respawnTick});
+      if(hp<3){
+        packCell=grid.distance[start].findIndex(steps=>steps===2);
+        state.powerups=[{...pickup(next,item),expiresAt:10},pickup(packCell,item)];
+      }else state.powerups=[pickup(start,'smallHealth'),pickup(next,item)];
+    });
+    const solo=replay.decisions[0].filter(d=>d.tick<respawnTick);
+    assert.ok(solo.some(d=>d.rule===2 && d.observations.moveGoal?.item===item));
+    assert.ok(solo.some(d=>d.rule===3),'the solo rule must be locked across the scheduled respawn');
+    assert.ok(solo.every(d=>d.rule!==0 && d.fireReason==='disabled' && d.moveTarget==null && d.aimTarget==null &&
+      d.observations.targetHp==null && d.observations.targetLives==null));
+    assert.ok(!replay.events.some(e=>e.tick<respawnTick && e.slot===0 && e.type==='fire'));
+    const collected=replay.events.find(e=>e.tick<respawnTick && e.slot===0 &&
+      (hp<3?e.type==='heal' && e.typeId===item:e.type==='pickup' && e.weapon===item));
+    assert.ok(collected,'pickup must occur before the opponent respawns');
+    const opening=replay.frames[0].tanks[0];
+    const after=replay.frames.find(f=>f.tick>=collected.tick).tanks[0];
+    assert.ok(Math.hypot(opening[1]-after[1],opening[2]-after[2])>20);
+    if(hp<3){
+      const {tick,observations}=solo[0];
+      assert.equal(tick,1);
+      assert.equal(observations.inputs.find(i=>i.field==='powerupExpiresMs').value,Math.round((respawnTick-tick)*1000/60));
+      assert.equal(observations.moveGoal.cell,packCell);
+      assert.ok(Math.hypot(after[1]-observations.moveGoal.x,after[2]-observations.moveGoal.y)<26);
+    }
+    assert.equal(after[8],3);
+    assert.equal(after[6],hp<3 || reserve?weapon:item);
+    assert.equal(after[9],reserve?item:null);
+    assert.ok(replay.events.some(e=>e.tick===respawnTick && e.type==='respawn' && e.slot===1));
+    const resumed=replay.decisions[0].find(d=>d.tick>=respawnTick);
+    assert.equal(resumed?.rule,1);
+    assert.ok(resumed.tick<respawnTick+4);
+    assert.equal(resumed.aimTarget,1);
+    assert.deepEqual(resumed.observations.inputs.map(input=>input.value),[1,3]);
+  });
+}
+
+test('the last live opponent dying interrupts an ongoing combat rule',()=>{
+  const strategy={...hold,rules:[
+    {when:[{field:'aliveEnemyCount',op:'eq',value:1}],do:{move:'hold',aim:'enemy',shoot:'never',minDurationMs:5000}},
+    {when:[{field:'aliveEnemyCount',op:'eq',value:0}],do:{move:'collect',shoot:'safe'}}
+  ]};
+  const participants=[{strategy},...Array.from({length:5},()=>({strategy:hold}))];
+  const replay=runScenario({seed:224,participants},(state,grid)=>{
+    const [actor,opponent,...eliminated]=state.tanks;
+    for(const t of eliminated)Object.assign(t,{alive:false,hp:0,lives:0,eliminatedTick:0});
+    Object.assign(opponent,{hp:1,lives:2,shieldUntil:0,shieldTimer:0});
+    state.bullets=[{x:opponent.x,y:opponent.y,vx:100,vy:0,radius:3.2,type:'normal',ownerId:actor.id,age:0,life:1}];
+    const cell=grid.adjacent[grid.tile(actor)][0];
+    state.powerups=[{...grid.center(cell),r:Math.floor(cell/13),c:cell%13,type:'laser',expiresAt:300}];
+  });
+  assert.ok(replay.events.some(e=>e.tick===1 && e.type==='kill' && e.victim===1 && e.respawnTick===301));
+  const first=replay.decisions[0][0];
+  assert.equal(first.rule,0);assert.equal(first.aimTarget,1);
+  const collection=replay.events.find(e=>e.type==='pickup' && e.slot===0 && e.weapon==='laser');
+  assert.ok(collection && collection.tick<301,'pickup must precede the end of the 5000 ms combat lock');
 });
 
 test('paired rounds hit each victim once, expire and cannot chain; lethal guard survives once per match',()=>{

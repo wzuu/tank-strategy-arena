@@ -32,13 +32,16 @@ export function polarDamage(victim,attacker,weapon,volley,tick) {
 }
 export const volleyActive=(tank,tick)=>tank.volleyUntil>tick;
 
+export function canEquipPolarWeapon(tank){
+  return !tank.weapon || Boolean(tank.talents?.tactic13 && !tank.reserve);
+}
 export function equipPolarItem(tank,type){
+  if(!canEquipPolarWeapon(tank))return;
   const pickup={type,ammo:type==='gatling'?7:1};
   if(!tank.weapon){
     tank.weapon=pickup.type;tank.weaponAmmo=pickup.ammo;
     return 'equipped';
   }
-  if(!tank.talents?.tactic13 || tank.reserve)return;
   tank.reserve=pickup;
   return 'reserved';
 }
