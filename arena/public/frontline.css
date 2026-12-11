@@ -69,7 +69,7 @@ body[data-route="/frontline"] #frontlinePage[hidden],
 .frontline-sidebar .frontline-roster li>span{color:white;font-weight:700;text-align:center;line-height:1.35}
 .frontline-sidebar h3.red+.frontline-roster li>span{background:#9d3325;clip-path:polygon(0 0,78% 0,100% 50%,78% 100%,0 100%)}
 .frontline-sidebar h3.blue+.frontline-roster li>span{background:#155383;border-radius:.4em}
-#frontlineApp .frontline-identify{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-weight:700;padding:0 2px;background:transparent;border:1px solid transparent}
+#frontlineApp .frontline-identify{display:block;min-width:0;min-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-weight:700;padding:0 2px;background:transparent;border:1px solid transparent}
 #frontlineApp .frontline-identify:is(:hover,:focus-visible,[aria-pressed=true]){border-color:#edc974;color:#ffe798}
 .frontline-roster .dead{opacity:.65}
 .frontline-guide+h3{margin-top:8px!important}
