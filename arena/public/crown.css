@@ -181,7 +181,7 @@ body{width:100%;height:auto;min-height:100vh;overflow-x:hidden;overflow-y:auto}
 .play-tab.returning .play-insignia svg{width:15px;height:15px}
 .gear-link{font-size:14px}
 .mode-option:hover{border-color:#d8c18c}
-.gallery-controls>button:hover{background:#40514ce8}
+.gallery-controls>button:hover{border-color:#d8c18c;color:#ffedc4}
 #pips{gap:0}
 #pips button{width:16px;height:28px;display:grid;place-items:center;border:0;background:transparent}
 #pips button[aria-pressed=true] i,#pips button:hover i{background:#eed594}

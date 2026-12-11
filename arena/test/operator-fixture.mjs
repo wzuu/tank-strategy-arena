@@ -113,12 +113,12 @@ export async function testOperator({postgres,request,origin}){
         await nameInput.fill(username);
         await p.getByLabel('密码',{exact:true}).fill(password);
         await p.getByRole('button',{name:'登录后台'}).click();await p.locator('#state').getByText('开放开赛').waitFor();
-        p.on('dialog',d=>d.accept());
+        const approve=label=>p.getByRole('dialog').getByRole('button',{name:label,exact:true}).click();
         await p.getByRole('button',{name:'撤下公告'}).click();await p.locator('#noticeStatus').getByText('暂无公告').waitFor();
         await p.getByLabel('公告内容').fill('测试预告');await p.getByRole('button',{name:'发布公告'}).click();
         await p.locator('#noticeStatus').getByText(/显示中/).waitFor();
         await p.getByLabel('停赛原因').fill('维护验收');await p.getByLabel('停赛时长').selectOption('hour');
-        await p.getByRole('button',{name:'保存停赛安排'}).click();await p.locator('#state').getByText('暂停开赛').waitFor();
+        await p.getByRole('button',{name:'保存停赛安排'}).click();await approve('确认停赛安排');await p.locator('#state').getByText('暂停开赛').waitFor();
         const live=await call('/api/announcement');assert.ok(Math.abs(Date.parse(live.resumeAt)-Date.now()-3600000)<8000);
         const visitor=await ctx.newPage();await visitor.goto(origin+'/');await visitor.getByText('公告　测试预告',{exact:true}).filter({visible:true}).first().waitFor();
         const start=visitor.getByRole('button',{name:'开始游戏'});assert.match(await start.evaluate(el=>getComputedStyle(el).filter),/grayscale/);
@@ -152,10 +152,10 @@ export async function testOperator({postgres,request,origin}){
         await p.getByRole('button',{name:'账号管理',exact:true}).click();await p.getByPlaceholder('昵称、登录用户名或账号 ID').fill(user);
         await p.getByRole('button',{name:'查询',exact:true}).click();await p.locator('#list .player').filter({hasText:'后台'+user.slice(0,5)}).click();
         await p.locator('#detail').getByRole('heading',{name:'金币'}).waitFor();
-        await p.getByLabel('发放金币数量').fill('5');await p.getByRole('button',{name:'发放金币',exact:true}).click();
+        await p.getByLabel('发放金币数量').fill('5');await p.getByRole('button',{name:'发放金币',exact:true}).click();await approve('确认操作');
         await p.locator('#feedback').getByText(/已更新/).waitFor();
-        await p.getByRole('button',{name:'冻结',exact:true}).click();await p.locator('#detail').getByText(/冻结至/).waitFor();
-        await p.getByRole('button',{name:'解除限制'}).click();await p.locator('#detail').getByText('正常',{exact:true}).waitFor();
+        await p.getByRole('button',{name:'冻结',exact:true}).click();await approve('确认操作');await p.locator('#detail').getByText(/冻结至/).waitFor();
+        await p.getByRole('button',{name:'解除限制'}).click();await approve('确认操作');await p.locator('#detail').getByText('正常',{exact:true}).waitFor();
         await p.screenshot({path:join(tmpdir(),'operator-accounts.png')});
         const hundred=await call(root+'cdks',{body:{requestId:randomUUID(),kind:'single_use',coins:648,quantity:100}});
         await call('/api/account/redeem',{cookie:player,body:{code:hundred.codes[0].code}});

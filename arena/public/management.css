@@ -28,7 +28,7 @@
 .cdk-sheet-head {justify-content:space-between;flex-wrap:wrap;padding:20px 20px 16px}
 #batchDate {margin-top:3px;color:#a9bfc5;font-size:13px;font-variant-numeric:tabular-nums}
 .cdk-exports button,.cdk-pager button {background:transparent;color:#d5e2e5;border-color:#48616a;padding:5px 10px;font-size:13px}
-.cdk-exports button:hover,.cdk-pager button:enabled:hover {background:#29434c}
+.cdk-exports button:enabled:hover,.cdk-pager button:enabled:hover {background:#29434c}
 .cdk-pager button:disabled {opacity:.45}
 .cdk-stats {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 20px 17px;border:1px solid #344e57;border-radius:6px;background:#19333c}
 .cdk-stats div {padding:11px 15px}
@@ -219,6 +219,10 @@ button {
   border-radius:4px;
   padding:6px 13px;
   justify-self:start;
+}
+@media(hover:hover){
+  button:enabled:hover {border-color:#c3a66e}
+  #desk>nav button:enabled:hover {color:#f1dbac}
 }
 button:disabled {
   opacity:.5;

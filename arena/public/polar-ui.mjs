@@ -44,7 +44,7 @@ export function polarDesktop({api,state,navigate,showOffline,chooseRanked}){
   let historySeq=0,hfilter='all',hpage=1,hactive=false;
   const page=()=>account?.pages.find(p=>p.id===pageId);
   const dirty=()=>Boolean(draft && (draft.name!==page()?.name || TALENTS.some(n=>(draft.nodes[n.id]??0)!==(page()?.nodes[n.id]??0))));
-  const allowLeave=()=>!busy && (!dirty() || ask('放弃本页未保存的配点？','离开后将恢复到最近保存的天赋页。','放弃修改'));
+  const allowLeave=()=>!busy && (!dirty() || confirmAction({title:'放弃本页未保存的配点？',description:'离开后将恢复到最近保存的天赋页。',cancel:'继续配点',accept:'放弃修改',discard:true}));
   function close(){seq++;clearTimeout(pollTimer);stopReplay?.();stopReplay=null;draft=null;account=null;busy=false;content.inert=false;notice.textContent='';}
   function activeVisit(token){return token===seq && state.user?.id===owner && isPolarRoute(location.pathname) && (withinDesktop() || commonShop());}
   function draftPage(){draft={name:page().name,nodes:{...page().nodes},version:page().version};}

@@ -210,7 +210,15 @@ export async function testCrown(browser,origin){
       await form.getByRole('button',{name:'保存'}).click();
       await form.getByRole('alert').getByText(/有效的 JSON/).waitFor();
       await name.fill('临时名称');await navigateToSection('tanks');
-      await confirm.getByText('继续编辑').click();assert.equal(await name.inputValue(),'临时名称');
+      const keep=confirm.getByRole('button',{name:'继续编辑'}),discard=confirm.getByRole('button',{name:'放弃修改并离开'});
+      assert.ok(await keep.evaluate(el=>el===document.activeElement));
+      const fill=el=>getComputedStyle(el).backgroundColor;
+      const before=await discard.evaluate(fill);
+      await discard.hover();
+      await discard.evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished));});
+      assert.equal(await discard.evaluate(fill),before);
+      assert.notEqual(await keep.evaluate(fill),before);
+      await keep.click();assert.equal(await name.inputValue(),'临时名称');
       if(width<=959)await page.keyboard.press('Escape');
       await navigateToSection('tanks');await confirm.getByText('放弃修改并离开').click();
       await page.locator('.tank-editor').waitFor();item.name='其他会话更新 '+width;

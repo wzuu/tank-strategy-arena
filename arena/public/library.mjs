@@ -80,7 +80,7 @@ export function library({state,api,reload}){
     editor.className='collection-editor';editor.setAttribute('aria-label',fileMode?'策略编辑':'坦克编辑');
     notice.className='collection-feedback';notice.setAttribute('role','status');
     const buttons=new Map();let dirty=false,pending=false,selected=null;
-    const allowChange=()=>!pending && (!dirty || confirmAction({title:'放弃尚未保存的修改？',description:'离开后，尚未保存的编辑内容将丢失。',cancel:'继续编辑',accept:'放弃修改并离开'}));
+    const allowChange=()=>!pending && (!dirty || confirmAction({title:'放弃尚未保存的修改？',description:'离开后，尚未保存的编辑内容将丢失。',cancel:'继续编辑',accept:'放弃修改并离开',discard:true}));
     guard=allowChange;
     const add=button(fileMode?'新建策略':'创建坦克',async()=>{if(await allowChange())edit(null,true);});
     add.disabled=items.length>=limit;

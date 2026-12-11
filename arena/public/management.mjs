@@ -1,3 +1,4 @@
+import {confirmAction} from './confirm-action.mjs';
 import {schedulePanel} from './manage-schedule.mjs';
 import {cdkPanel} from './manage-cdks.mjs';
 const $=id=>document.getElementById(id),feedback=s=>{$('feedback').textContent=s;};
@@ -50,7 +51,10 @@ function render(u){
   const detail=$('detail'),section=(title)=>{const g=node('section',undefined,'group');g.append(node('h3',title));detail.append(g);return g;};
   detail.replaceChildren(node('h2',u.nickname),node('small',(u.username?u.username+' · ':'')+u.id,'sub'));
   async function change(action,prompt){
-    if(loading||current?.id!==u.id||!confirm(u.nickname+'：'+prompt+'？'))return;
+    if(loading||current?.id!==u.id)return;
+    const approved=await confirmAction({title:prompt+'？',description:'操作账号：'+u.nickname,accept:'确认操作',
+      danger:['ban','freeze','page','skin'].includes(action.type)});
+    if(!approved||loading||current?.id!==u.id)return;
     const key=JSON.stringify([u.id,action]);if(pendingAction?.key!==key)pendingAction={key,id:crypto.randomUUID()};
     loading=true;const version=detailVersion;
     try{const result=await api('players/'+u.id,{...action,requestId:pendingAction.id});pendingAction=null;

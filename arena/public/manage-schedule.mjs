@@ -1,3 +1,4 @@
+import {confirmAction} from './confirm-action.mjs';
 const $=id=>document.getElementById(id);
 function localInput(value){
   if(!value)return '';
@@ -34,7 +35,7 @@ export function schedulePanel({api,safe,activity,feedback}){
         const end=mode==='hour'?new Date((start?Date.parse(start):Date.now())+3600000).toISOString():
           mode!=='manual'&&f.end.value?new Date(f.end.value).toISOString():null;
         payload={text:f.text.value,start,end};
-        if(kind==='pause'&&!confirm('保存停赛安排？进行中的对局可继续完成。'))return;
+        if(kind==='pause'&&!await confirmAction({title:'保存停赛安排？',description:'进行中的对局可继续完成。',accept:'确认停赛安排'}))return;
       }
       const s=await api('intake/'+kind,payload);activity(s);
       // Refresh only the submitted form. Keep any draft in the other form.
