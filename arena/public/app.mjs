@@ -1582,7 +1582,7 @@ function openSetup(){
 }
 $('skipSetup').onclick=()=>dismissSetup().catch(error=>text('setupInviteStatus',error.message));
 const polar=polarDesktop({api,state,navigate,showOffline:summary=>crown.offline(summary)});
-const crown=crownLobby({state,navigate,dismissSetup,login:showLogin,startRank:()=>{
+const crown=crownLobby({api,state,navigate,dismissSetup,login:showLogin,startRank:()=>{
   if(!loadoutReady||!challengesKnown){retryArenaRead();return;}
   if(!state.loadout?.version){navigate('/setup');return;}
   if(!unfinished(state.challenge))void submitChallenge();

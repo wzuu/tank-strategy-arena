@@ -1,3 +1,4 @@
+@import url('/account-progress.css');
 @font-face{font-family:Crown Song;src:local("Noto Serif SC"),local("Source Han Serif SC");font-weight:100 900}
 *{box-sizing:border-box}
 :host{--ui:"Microsoft YaHei",system-ui,sans-serif;--title:"Crown Song","Songti SC","STSong","SimSun",serif;--champ:#e6d6ac;--gold:#b19866;--cream:#edf2ea;--quiet:#a4b5b3;--panel:#12343e;--outer:#06141b;--edge:#536260;--metal:linear-gradient(132deg,#64553e,#c8aa73 26%,#f8e6b2 43%,#8a724e 64%,#d0b480)}
@@ -46,10 +47,7 @@ button:focus-visible,a:focus-visible{outline:2px solid #f2dca0;outline-offset:3p
 .rivet{position:absolute;inset-inline:8px;height:5px;pointer-events:none;display:flex;justify-content:space-between}.rivet.n{top:9px}.rivet.s{bottom:9px}
 .rivet:before,.rivet:after{content:"";width:4px;height:4px;border-radius:50%;background:linear-gradient(130deg,#d2c491,#514f3f);box-shadow:0 1px 2px #07161b}
 .profile{position:relative;border-bottom:1px solid #7e8a7270;padding:10px 0 19px;text-align:center;background:radial-gradient(ellipse at 50% 38%,#71847732 0,transparent 66%)}
-.crest-stand{width:152px;height:133px;margin:0 auto;position:relative;display:grid;place-items:center}
-.crest-rays{position:absolute;width:112px;height:112px;border:1px solid #8eb2ab26;border-radius:50%;background:repeating-conic-gradient(from 0deg,transparent 0 14deg,#b4bc982b 14.3deg 14.9deg,transparent 15deg 29deg);mask-image:radial-gradient(circle,#0000 49%,#000 51%,#000 67%,#0000 69%)}
-.crest-stand:before,.crest-stand:after{content:"";position:absolute;top:64px;width:29px;height:2px;background:linear-gradient(90deg,transparent,#a8a582)}.crest-stand:before{left:0}.crest-stand:after{right:0;transform:rotate(180deg)}
-.avatar{width:110px;height:123px;filter:drop-shadow(0 5px 5px #04131cd9)}
+.profile-progress{display:grid;place-items:center;min-height:133px}
 .profile h2{font:500 25px/1 Georgia,serif;letter-spacing:3px;color:#f1e3be;margin-top:5px}
 .armory{padding:20px 8px 2px;flex:1;display:flex;flex-direction:column}
 .small-title,.module-head{display:flex;align-items:center;justify-content:space-between}
@@ -94,7 +92,7 @@ button:focus-visible,a:focus-visible{outline:2px solid #f2dca0;outline-offset:3p
 .module-head{gap:14px}
 .module-head h2{font:600 23px/1.3 var(--title);letter-spacing:2px;color:#e5d8b9}
 .short-engraving{height:1px;flex:1;background:linear-gradient(90deg,#b3a37370,transparent)}
-.standings{display:grid;min-height:0;grid-template-rows:minmax(0,1fr) clamp(116px,16vh,165px);gap:15px}
+.standings{display:grid;min-width:0;min-height:0;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) clamp(116px,16vh,165px);gap:15px}
 .ladder{min-height:0;padding:22px 18px 17px;display:flex;flex-direction:column;background:linear-gradient(135deg,#23444c,#183944 36%,#102d37)}
 .ladder>.module-head{margin:0 4px 20px;border-bottom:1px solid #91a18b52;padding-bottom:15px}
 .season-chip{border:1px solid #8f835e;background:#17343d;color:#f0ddb0;padding:5px 9px;font-size:12px;letter-spacing:1px;cursor:pointer}
@@ -108,7 +106,7 @@ button:focus-visible,a:focus-visible{outline:2px solid #f2dca0;outline-offset:3p
 .top-crest svg{width:56px;height:62px;filter:drop-shadow(0 2px 3px #1f2521)}
 .champion small{font:11px var(--ui);color:#ceb67c;display:block;letter-spacing:1px}.champion strong{font:600 20px/1.4 var(--title);letter-spacing:2px;color:#f5e9ca}
 .champion b,.board b{margin-left:auto;font:25px Georgia,serif;color:#f1d69c;font-variant-numeric:tabular-nums}
-.board{list-style:none;padding:0 4px;display:grid;grid-auto-rows:max(30px,calc(100% / 6));align-content:start;min-height:0;flex:1;margin:3px 0 0}
+.board{list-style:none;padding:0 4px;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max(30px,calc(100% / 6));align-content:start;min-height:0;flex:1;margin:3px 0 0}
 .board li{display:flex;align-items:center;gap:13px;border-bottom:1px solid #84928a42}
 .board li:last-child{border-bottom:0}
 .board em{font:italic 18px Georgia,serif;border:1px solid #a98b6666;width:26px;height:25px;display:grid;place-items:center;background:linear-gradient(155deg,#78664b5e,#30424a17);color:#d9b99b}
@@ -257,7 +255,7 @@ body{width:100%;height:auto;min-height:100vh;overflow-x:hidden;overflow-y:auto}
 @media (max-height:825px){
   .command-nav{height:80px}.play-tab{height:55px}.play-tab b{font-size:23px}
   .client:before{top:80px}.client:after{top:87px}.workspace{margin-top:17px;height:clamp(470px,calc(100vh - 122px),705px)}.endcap{height:24px}
-  .loadout{padding-top:6px;padding-bottom:9px}.profile{padding:1px 0 10px}.crest-stand{height:93px}.avatar{height:88px;width:81px}.crest-rays{width:85px;height:85px}.crest-stand:before,.crest-stand:after{top:48px}
+  .loadout{padding-top:6px;padding-bottom:9px}.profile{padding:1px 0 10px}.profile-progress{min-height:93px}.profile-progress .account-progress{--dial-width:122px}
   .profile h2{margin-top:1px;font-size:22px}.armory{padding:13px 5px 0}.veh-case{height:95px;margin:11px -3px 4px}.vehicle{height:87px}
   .load-field{padding:5px 2px}.load-field>strong{font-size:22px}.load-rule{margin:6px 2px 3px}.gear-link{margin-top:8px;min-height:32px;height:32px}
   .mode-screen,.management{grid-template-rows:43px minmax(0,1fr);gap:10px}.section-heading h1{font-size:30px}

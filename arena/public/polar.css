@@ -1,3 +1,4 @@
+@import url('/account-progress.css');
 /* Desktop styling from the approved talent configuration prototype. */
 
 :host{color-scheme:dark;--gold:#e4c48b;--ink:#e5ece9;--dim:#a6b8ba;--line:#34515a;--base:#101f27}
@@ -106,7 +107,6 @@ svg{width:24px;height:24px;vertical-align:middle}
 .tabs,.actions,.replay-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .tabs{margin:12px 0;border-bottom:1px solid var(--line);padding-bottom:8px}
 .tabs button[aria-pressed=true]{color:var(--gold);border-color:#b09865;background:#303e3d}
-.wallet{margin-left:auto;color:#dfcfab;font-size:13px}
 .sheet,.product{background:#162e38;border:1px solid #405c65;padding:18px}
 
 .sheet h2,.product h3{font-family:Georgia,SimSun,serif;color:#f0e2c5}
@@ -131,11 +131,12 @@ svg{width:24px;height:24px;vertical-align:middle}
 .ice-guide [role=tooltip]{display:none;position:absolute;bottom:100%;inset-inline:0;margin-bottom:4px;padding:9px 11px;z-index:2;color:#f2e8cc;background:#152c35;border:1px solid #9c885e;box-shadow:0 4px 12px #0004}
 .ice-guide li:is(:hover,:focus-visible) [role=tooltip]{display:block}
 .archive{padding:8px 12px}.archive .actions{justify-content:flex-end;margin-top:12px}
-@media(max-width:1150px){.workspace{padding:0 8px 8px}.side{gap:7px}.hero .wrap{height:86px}.wallet{font-size:12px}.node .nk{white-space:normal}}
+@media(max-width:1150px){.workspace{padding:0 8px 8px}.side{gap:7px}.hero .wrap{height:86px}.node .nk{white-space:normal}}
 .view{background:#10232d}
 .view>.workspace{width:100%;margin:0;padding:18px}
 .view .hero{border-top:2px solid #aa946a}
-.view .hero .wallet{max-width:45%;padding:7px 12px;background:#142631d9;color:#f0e0b9;border-block:1px solid #85908b77}
+.view .hero .account-progress{margin-inline-start:auto;flex:none}
+.view .hero:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,transparent 52%,#102935ed 100%);pointer-events:none}
 .view .hero h2{font-family:Georgia,SimSun,serif}
 .view-config>.workspace{padding:0}
 .view-config .hero{border-bottom:1px solid #53656b}
@@ -191,6 +192,10 @@ svg{width:24px;height:24px;vertical-align:middle}
 .view-talents .hero .unit{width:38px;height:38px}
 .view-talents .hero .unit svg{width:28px;height:28px}
 .view-talents .hero h2{font-size:28px}
+@media(max-height:700px){
+  .view-talents .top,.view-talents .talent-actions{padding-block:6px}
+  .view-talents .tier{padding-block:2px}
+}
 
 @media(max-width:959px){.view-shop{overflow:visible}.view-shop .hero .wrap{height:78px}.view-shop .unit{display:none}.view-shop .hero h2{font-size:25px}.view-shop .workspace{display:block;overflow:visible}.shop-grid{overflow:visible;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));padding:0}}
 :host([data-battle-paused]) [data-battle-start]{filter:grayscale(1) brightness(.7)!important;cursor:help}

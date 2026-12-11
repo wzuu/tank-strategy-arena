@@ -25,6 +25,7 @@ export async function testPolarDesktop(browser,origin,cookie){
     await app.getByRole('combobox',{name:'天赋页',exact:true}).selectOption('2');await app.getByRole('button',{name:'保存配置'}).click();
     await app.getByText('出战配置已保存。').waitFor();assert.deepEqual(selection,{tankId:'fixture',pageId:2,passive:true,desktopWidth:1440});
     await nav.getByRole('link',{name:'天赋',exact:true}).click();await app.getByRole('button',{name:'01',exact:true}).click();
+    await app.getByRole('img',{name:'等级 1，累计 0 经验，本级 0 / 80 经验，0 金币'}).waitFor();
     assert.equal(await app.locator('.node').count(),39);
     await app.getByRole('button',{name:'普通弹速 0/3'}).click();
     const speed=app.locator('[data-node=fire1]');
@@ -61,9 +62,11 @@ export async function testPolarDesktop(browser,origin,cookie){
     });
     await page.reload();const last=app.locator('.product').last(),item=await last.getAttribute('data-product');
     const purchase=last.getByRole('button',{name:/购买/});await purchase.focus();await purchase.scrollIntoViewIfNeeded();
+    assert.equal(await app.locator('.progress-coins strong').innerText(),'6,300');
     const oldTop=await app.locator('.shop-grid').evaluate(e=>e.scrollTop);
     await purchase.click();await page.getByRole('dialog').getByRole('button',{name:'确认购买'}).click();
     await app.getByText('购买成功，余额 0 金币。').waitFor();
+    assert.equal(await app.locator('.progress-coins strong').innerText(),'0');
     const position=await app.locator('.shop-grid').evaluate(e=>[e.scrollTop,e.getRootNode().activeElement.closest('[data-product]')?.dataset.product]);
     assert.deepEqual(position,[oldTop,item]);
     await nav.getByRole('link',{name:'策略',exact:true}).click();await page.waitForURL('**/workbench?mode=polar');
@@ -74,6 +77,9 @@ export async function testPolarDesktop(browser,origin,cookie){
     }
     pages.push(...Array.from({length:7},(_,i)=>({id:i+4,name:'前线编组 '+(i+4),nodes:{},version:1})));
     await nav.getByRole('link',{name:'天赋',exact:true}).click();await app.getByRole('button',{name:'01',exact:true}).click();
+    const full=app.locator('.account-progress');
+    assert.match(await full.getAttribute('aria-label'),/等级 30.*已满级/);
+    assert.equal(await full.locator('.dial-fill').getAttribute('stroke-dasharray'),'100 100');
     assert.deepEqual(await app.locator('.tcount').allTextContents(),['21','9','0']);
     assert.deepEqual(await app.locator('.pages button').allTextContents(),Array.from({length:10},(_,i)=>String(i+1).padStart(2,'0')));
     for(const [width,height] of [[1366,768],[1920,1080]]){

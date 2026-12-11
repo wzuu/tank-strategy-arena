@@ -2,7 +2,8 @@ import {skinNames} from './skins.mjs';
 import {strategyIdentity} from './strategy-label.mjs';
 import {openPromptTask} from './ai-workflow.mjs';
 import {markup,symbols} from './crown-view.mjs';
-export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup}){
+import {accountProgress} from './account-progress.mjs';
+export function crownLobby({api,state,navigate,startRank,startSim,login,dismissSetup}){
   const host=document.getElementById('crown'),root=host.attachShadow({mode:'open'});
   root.innerHTML='<link rel="stylesheet" href="/crown.css"><link rel="stylesheet" href="/strategy-style.css">'+symbols+markup;
   const q=s=>root.querySelector(s),qa=s=>root.querySelectorAll(s);
@@ -24,6 +25,22 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
       (['/tanks','/workbench'].includes(path) && new URLSearchParams(location.search).get('mode')==='polar');
     for(const link of qa('[data-nav=strategy],[data-nav=tanks]'))link.search=polar?'?mode=polar':'';
   }
+  const progressSlot=q('.profile-progress'),desktop=matchMedia('(min-width:960px)');
+  let progressOwner=null,progressRead=0;
+  function syncProgress(home,refresh=false){
+    const user=home && desktop.matches?state.user?.id:null;
+    if(user===progressOwner && !refresh)return;
+    const read=++progressRead,changed=user!==progressOwner;
+    progressOwner=user;
+    if(changed)progressSlot.replaceChildren(accountProgress(null));
+    if(!user)return;
+    api('/api/account/inventory','GET',undefined,AbortSignal.timeout(12000)).then(account=>{
+      if(read===progressRead && state.user?.id===user)progressSlot.replaceChildren(accountProgress(account));
+    }).catch(()=>{/* The next visit or visible tab refresh retries the balance. */});
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden && page==='/' && !battle)syncProgress(true,true);
+  });
   function render(path=page){
     syncManagementLinks();
     const polarOption=q('[data-choice=polar]');polarOption.hidden=document.body.dataset.polarDesktop==='false';
@@ -31,6 +48,7 @@ export function crownLobby({state,navigate,startRank,startSim,login,dismissSetup
     if(polarOption.hidden && mode==='polar')select('rank');
     page=path;invite.hidden=!state.onboarding;
     const home=page==='/'&&!battle,modes=page==='/modes';
+    syncProgress(home);
     host.toggleAttribute('compact',!home&&!modes);
     document.body.classList.toggle('crown-home',home||modes);
     q('#home').hidden=!home;q('#standings').hidden=!home;q('#modes').hidden=!modes;

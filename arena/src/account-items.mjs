@@ -22,9 +22,9 @@ export async function requireTankSkin(db,user,id){
     throw new HttpError(422,'请先拥有要装备的商城皮肤。');
 }
 export async function inventory(db,user){
-  const {rows:[r]}=await db.query('SELECT coin_units,rename_cards,download_credits FROM polar_accounts WHERE user_id=$1',[user]);
+  const {rows:[r]}=await db.query('SELECT coin_units,xp_units,rename_cards,download_credits FROM polar_accounts WHERE user_id=$1',[user]);
   const {rows:skins}=await db.query('SELECT skin_id FROM polar_skins WHERE user_id=$1 ORDER BY skin_id',[user]);
-  return {ownedSkins:skins.map(s=>s.skin_id),coins:Number(r?.coin_units??0)/120,renameCards:r?.rename_cards??0,renamePrice:RENAME_PRICE,
+  return {xp:Number(r?.xp_units??0)/120,ownedSkins:skins.map(s=>s.skin_id),coins:Number(r?.coin_units??0)/120,renameCards:r?.rename_cards??0,renamePrice:RENAME_PRICE,
     downloadCredits:r?.download_credits??0,downloadPrice:DOWNLOAD_PRICE};
 }
 async function wallet(client,user){

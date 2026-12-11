@@ -1,7 +1,8 @@
 import {TALENTS,POLAR_SKINS,polarRules,validateTalents} from './polar-rules.mjs';
 import {confirmAction} from './confirm-action.mjs';
 import {openPromptTask} from './ai-workflow.mjs';
-import {showPolarReplay,paintPolarPreview,formatPolarAmount as amount} from './polar-replay.mjs';
+import {showPolarReplay,paintPolarPreview} from './polar-replay.mjs';
+import {accountProgress,formatPolarAmount as amount} from './account-progress.mjs';
 
 // Path artwork from the approved desktop talent tree.
 const paths=[
@@ -59,7 +60,7 @@ export function polarDesktop({api,state,navigate,showOffline}){
     try{
       const [a,t,inventory,ranked]=await Promise.all([desktop?api('/api/polar/state'):null,desktop&&location.pathname!=='/talents'?api('/api/polar/collection/tanks'):null,shop?api('/api/account/inventory'):null,desktop&&shop?api('/api/collection/tanks'):null]);
       if(!activeVisit(token))return;
-      rankedTanks=ranked?.tanks??[];goods=inventory??{};account=a??{coins:goods.coins};tanks=t?.tanks??[];if(a){pageId=Number(a.config.pageId)||a.pages[0].id;draftPage();}
+      rankedTanks=ranked?.tanks??[];goods=inventory??{};account=a??goods;tanks=t?.tanks??[];if(a){pageId=Number(a.config.pageId)||a.pages[0].id;draftPage();}
       active=location.pathname==='/shop'?'shop':location.pathname==='/talents'?'talents':'config';render();
       if(shop&&commonShop()){const id=new URLSearchParams(location.search).get('item');content.querySelector('[data-product='+id+']')?.focus();}
     }catch(e){if(activeVisit(token)){content.replaceChildren(action('重新读取',open));notice.textContent=e.message;}}
@@ -81,8 +82,7 @@ export function polarDesktop({api,state,navigate,showOffline}){
     if(active==='replay'){content.replaceChildren();replayView(content);return;}
     const hero=el('header',undefined,'hero'),inner=el('div',undefined,'wrap'),unit=el('div',undefined,'unit');
     unit.append(icon(null));const title=el('div');title.append(el('small','极地大乱斗'),el('h2',{config:'冰原出战',talents:'天赋',shop:'冰原商城'}[active]));
-    const wallet=el('span',(account.level?'等级 '+account.level+' · '+amount(account.xp)+' 经验 · ':'')+amount(account.coins)+' 金币','wallet');
-    inner.append(unit,title,wallet);hero.append(inner);
+    inner.append(unit,title,accountProgress(account,true));hero.append(inner);
     const wrap=el('div',undefined,'wrap workspace');content.replaceChildren(hero,wrap);
     if(active==='talents')talentView(wrap);
     else if(active==='shop')shopView(wrap);

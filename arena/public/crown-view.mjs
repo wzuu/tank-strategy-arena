@@ -10,7 +10,7 @@ export const markup=`
     <aside class="loadout frame">
       <div class="rivet n"></div><div class="rivet s"></div>
       <div class="profile">
-        <div class="crest-stand"><div class="crest-rays"></div><svg class="avatar"><use href="#sigil-falcon"/></svg></div>
+        <div class="profile-progress"></div>
         <h2>…</h2>
       </div>
       <section class="armory">

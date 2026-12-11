@@ -1,3 +1,4 @@
+import {formatPolarAmount} from './account-progress.mjs';
 import {paintBattle,paintIcePickup,paintVehicle,slotAccents} from './replay-render.mjs';
 import {skinColors} from './skins.mjs';
 
@@ -19,16 +20,6 @@ export function paintPolarPreview(canvas,id){
 }
 
 function el(tag,label){const n=document.createElement(tag);if(label!==undefined)n.textContent=label;return n;}
-// All rewards accumulate in 1/120 units. Use a reduced fraction when a
-// repeating decimal would make the displayed ledger impossible to add exactly.
-export function formatPolarAmount(value){
-  const units=Math.round(Number(value)*120),remainder=units%120;
-  if(remainder%3===0)return (units/120).toLocaleString('zh-CN',{maximumFractionDigits:3});
-  let a=120,b=remainder;
-  while(b){[a,b]=[b,a%b];}
-  const whole=Math.floor(units/120),fraction=(remainder/a)+'/'+(120/a);
-  return whole?whole.toLocaleString('zh-CN')+' 又 '+fraction:fraction;
-}
 const time=t=>Math.floor(t/3600)+':'+String(Math.floor(t/60)%60).padStart(2,'0');
 
 function itemGuide(){

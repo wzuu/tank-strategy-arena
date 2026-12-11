@@ -31,7 +31,7 @@ export async function testCrown(browser,origin){
     }
     const fixtures={
       '/api/me':{user:{id:'crown-test',nickname}},'/api/collection/files':{files},
-      '/api/account/inventory':{coins:0,renameCards:0,downloadCredits:0},
+      '/api/account/inventory':{xp:152,coins:7058,renameCards:0,downloadCredits:0},
       '/api/collection/tanks':{tanks},'/api/historical-strategies':{items:[]},
       '/api/account/settings':{nickname,google:true},'/api/loadout':loadout,'/api/challenges':{match:null},
       '/api/leaderboard':{rows,rankingMode:'trio',rankedRounds:3},'/api/history':{matches:[]},'/api/strategy-drafts':{drafts:[]}
@@ -56,6 +56,10 @@ export async function testCrown(browser,origin){
   try{
     await page.goto(origin);
     await page.locator('body.signed-in').waitFor();
+    const gauge=page.locator('#crown').getByRole('img',{name:'等级 2，累计 152 经验，本级 72 / 92 经验，7,058 金币'});
+    await gauge.waitFor();
+    const fill=parseFloat(await gauge.locator('.dial-fill').getAttribute('stroke-dasharray'));
+    assert.ok(Math.abs(fill-100*72/92)<0.001);
     const current=page.locator('#crown .load-strategy');
     await current.locator('strong').waitFor();
     assert.equal(await current.locator('strong').innerText(),'苟道流');
