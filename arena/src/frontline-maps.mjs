@@ -17,7 +17,7 @@ const blueBase = [
 ];
 const bases = [...blueBase, ...blueBase.map(b => wall(100-b.x-b.w,64-b.y-b.h,b.w,b.h))];
 function field(id, name, mode, palette, obstacles, target, route, packs, lanes) {
-  return {id, name, mode, version: 'frontline-map-v2', palette, width: 100, height: 64,
+  return {id, name, mode, version: 'frontline-map-v3', palette, width: 100, height: 64,
     spawns: {red: spawn(2, 54), blue: spawn(88, 2)}, walls: [...bases, ...obstacles],
     target: {...target, r: mode === 'capture' ? 7 : 5}, route, cartRadius: 5.8,
     cartBodyRadius: 1.65, packs, lanes};
@@ -29,38 +29,45 @@ export const FRONTLINE_MAPS = [
     wall(67, 49, 13, 2), wall(74, 24, 1.8, 1.8),
     wall(9, 20, 3, 9), wall(18, 30, 7, 3), wall(33, 54, 6, 3),
     wall(37, 57, 9, 3), wall(49, 27, 4, 5), wall(54, 4, 8, 3),
-    wall(66, 35, 4, 6), wall(81, 34, 3, 6), wall(88, 54, 4, 6)
-  ], point(71, 27.5), [], [pack('well', 56, 33, 1), pack('salt', 78, 28, 1), pack('cistern', 48, 55, 2)],
-  {left: point(36, 12), right: point(63, 53)}),
+    wall(66, 35, 4, 6), wall(81, 34, 3, 6), wall(88, 54, 4, 6),
+    wall(7, 9, 9, 2), wall(18, 15, 3, 6), wall(77, 56, 7, 2)
+  ], point(71, 27.5), [], [pack('well', 21, 12, 1), pack('salt', 78, 28, 1), pack('cistern', 78, 53, 2)],
+  {left: point(22, 14), right: point(82, 52)}),
   field('forge-lock', '铸炉水闸', 'capture', 'forge', [
     wall(26, 34, 14, 2), wall(30, 9, 2, 15), wall(44, 21, 13, 2),
     wall(46, 38, 2, 13), wall(57, 30, 5, 2), wall(60, 6, 2, 11),
     wall(75, 42, 2, 10), wall(68, 24, 1.8, 1.8), wall(75, 28, 1.8, 1.8),
     wall(10, 15, 6, 4), wall(18, 26, 3, 7), wall(34, 54, 5, 3),
     wall(39, 55, 8, 3), wall(49, 7, 3, 6), wall(50, 28, 3, 5),
-    wall(63, 40, 3, 7), wall(81, 36, 5, 3), wall(87, 54, 6, 3)
-  ], point(71.5, 27.5), [], [pack('gate', 63, 24, 1), pack('valve', 86.5, 34, 1), pack('kiln', 34, 48, 2)],
-  {left: point(46, 12), right: point(58, 46)}),
+    wall(63, 40, 3, 7), wall(81, 36, 5, 3), wall(87, 54, 6, 3),
+    wall(7, 8, 7, 2), wall(22, 13, 3, 6), wall(76, 54, 6, 2)
+  ], point(71.5, 27.5), [], [pack('gate', 63, 24, 1), pack('valve', 82, 50, 1), pack('kiln', 17, 12, 2)],
+  {left: point(19, 14), right: point(82, 48)}),
   field('frost-docks', '冻港货线', 'escort', 'harbor', [
     wall(30, 32, 2, 10), wall(21, 18, 15, 2), wall(39, 38, 2, 15),
     wall(48, 12, 2, 10), wall(51, 38, 12, 2), wall(62, 10, 2, 10),
-    wall(74, 42, 2, 10), wall(82, 44, 10, 2),
+    wall(72, 42, 2, 9), wall(84, 44, 8, 2),
     wall(10, 18, 4, 9), wall(19, 33, 4, 3), wall(32, 55, 7, 3),
     wall(40, 7, 5, 3), wall(40, 20, 3, 4), wall(47, 33, 5, 2),
-    wall(64, 36, 5, 3), wall(77, 31, 6, 3), wall(61, 54, 7, 3)
-  ], point(74, 26), [point(23, 38.5), point(26, 38.5), point(26, 28), point(41, 28), point(54, 30), point(54, 25), point(70, 25), point(74, 26)],
-  [pack('wharf', 43, 27, 1), pack('pier', 68, 31, 1), pack('crane', 54, 50, 2)],
-  {left: point(42, 15), right: point(66, 46)}),
+    wall(63, 35, 4, 3), wall(77, 31, 6, 3), wall(61, 54, 7, 3),
+    wall(14, 8, 8, 2), wall(77, 56, 7, 2), wall(89, 53, 2, 6)
+  ], point(21, 14), [point(77, 51), point(80, 47.5), point(79, 40), point(70, 39), point(70, 27),
+    point(55, 27), point(44, 30), point(37, 26), point(39, 16), point(29, 14), point(21, 14)],
+  [pack('wharf', 21, 23, 1), pack('pier', 69, 31, 1), pack('crane', 82, 53, 2)],
+  {left: point(18, 16), right: point(83, 49)}),
   field('tundra-rail', '苔原矿轨', 'escort', 'mine', [
-    wall(23, 8, 2, 11), wall(34, 12, 12, 2), wall(32, 41, 14, 2),
-    wall(46, 25, 2, 8), wall(55, 44, 2, 12), wall(61, 11, 7, 2),
-    wall(64, 32, 2, 11), wall(77, 49, 10, 2),
+    wall(23, 16, 2, 7), wall(34, 12, 12, 2), wall(32, 41, 14, 2),
+    wall(45, 26, 2, 7), wall(54, 47, 2, 9), wall(61, 11, 7, 2),
+    wall(64, 32, 2, 9), wall(76, 49, 5, 2),
     wall(9, 20, 4, 7), wall(19, 31, 5, 3), wall(32, 55, 6, 3),
     wall(35, 25, 6, 3), wall(43, 48, 3, 6), wall(53, 8, 3, 6),
-    wall(58, 31, 3, 5), wall(76, 35, 6, 3), wall(89, 51, 4, 7)
-  ], point(75, 26), [point(25, 38.5), point(29, 36), point(49, 36), point(55, 25), point(67, 25), point(73, 28), point(75, 26)],
-  [pack('crossing', 52, 38, 1), pack('siding', 63, 26, 1), pack('depot', 39, 52, 2)],
-  {left: point(46, 17), right: point(61, 51)})
+    wall(58, 31, 3, 5), wall(76, 35, 6, 3), wall(89, 51, 4, 7),
+    wall(7, 8, 7, 2), wall(19, 6, 6, 2), wall(72, 58, 8, 2)
+  ], point(83, 45), [point(17, 20), point(16, 17), point(19, 12), point(28, 12), point(30, 21),
+    point(43, 21), point(50, 26), point(51, 36), point(61, 45), point(69, 45),
+    point(72, 53), point(78, 55), point(84, 54), point(83, 45)],
+  [pack('crossing', 52, 38, 1), pack('siding', 19, 15, 1), pack('depot', 85, 53, 2)],
+  {left: point(18, 16), right: point(82, 52)})
 ];
 
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);

@@ -174,11 +174,12 @@ test('fixed seed, attacker draw, four distinct maps, alternating sides and two-t
   for(let seed=0;seed<8;seed++)attackers.add(createFrontlineMatch({teams,seed}).firstAttack);
   assert.equal(attackers.size,2);
   for(const map of FRONTLINE_MAPS) {
-    const s=createFrontlineMatch({seed:81,teams,mapId:map.id});
+    const participants=map.id==='forge-lock'?[drawFrontlineBot(4),drawFrontlineBot(3)]:teams;
+    const s=createFrontlineMatch({seed:81,teams:participants,mapId:map.id});
     advanceFrontlineMatch(s,20000);assert.equal(s.status,'completed');
     assert.equal(s.score[s.winnerTeamId],2);sizes.add(s.rounds.length);
     s.rounds.forEach((r,i)=>{
-      assert.equal(r.attackerId,i%2===0?s.firstAttack:teams.find(t=>t.id!==s.firstAttack).id);
+      assert.equal(r.attackerId,i%2===0?s.firstAttack:participants.find(t=>t.id!==s.firstAttack).id);
       assert.equal(r.frames[0].t,0);assert.equal(r.frames[0].tanks.length,10);
       assert.equal(r.frames[0].objective.progress,0);
       assert.ok(r.frames.some(f=>f.objective.red>0),'red must reach '+map.id);
@@ -250,7 +251,7 @@ test('four tanks engage in the courtyard while slot five reaches the point unsee
     if(t.color==='blue')Object.assign(t,{x:38+t.slot%2*2.5,y:27+t.slot*1.86});
     else if(t!==flanker)Object.assign(t,{x:32,y:27+t.slot*1.86});
   }
-  Object.assign(flanker,{x:50,y:48});
+  Object.assign(flanker,{x:68,y:55});
   assert.ok(r.tanks.every(t=>canStand(s.map,t)));
   let stealthTick=null;
   while(s.round===r && r.tick<20*HZ){
@@ -327,4 +328,19 @@ test('both spawn exits pass a five-tank squad with the other gate occupied',()=>
     }
     assert.equal(reached.size,5,map.id+' '+side+' blocked gate '+blocked);
   }
+});
+
+test('mine escort contests the northwest bend and permits a southeast resupply and cut ahead',()=>{
+  const teams=[drawFrontlineBot(2),drawFrontlineBot(0)];
+  const s=createFrontlineMatch({seed:81,mapId:'tundra-rail',teams});
+  advanceFrontlineMatch(s,50*HZ);
+  const frames=s.round.frames;
+  assert.ok(frames.some(({objective:o})=>o.pos.x<28 && o.pos.y<26 && o.red && o.blue));
+  const tank=f=>f.tanks.find(t=>t.id===teams[1].id+'/4');
+  const supply=frames.findIndex(f=>tank(f).hp===1 && distance(tank(f),{x:85,y:53})<4);
+  assert.ok(supply>=0);
+  const junction=frames.findIndex((f,i)=>i>supply && tank(f).hp===3 &&
+    distance(tank(f),{x:69,y:45})<3.2 && f.objective.progress<.68);
+  assert.ok(junction>supply);
+  assert.ok(frames.slice(supply,junction+1).every(f=>tank(f).hp>0));
 });

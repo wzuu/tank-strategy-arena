@@ -30,8 +30,15 @@ function terrainLayer(map){
   for(const [side,base] of Object.entries(map.spawns)){
     ctx.fillStyle=colors[side]+'24';ctx.fillRect(base.x,base.y,base.w,base.h);ctx.lineWidth=.16;ctx.strokeStyle=colors[side];ctx.strokeRect(base.x,base.y,base.w,base.h);
   }
-  if(map.route?.length){ctx.strokeStyle='#7b7864';ctx.lineWidth=.5;ctx.setLineDash([1,.45]);ctx.beginPath();
-    map.route.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();ctx.setLineDash([]);}
+  if(map.route?.length){
+    ctx.save();ctx.beginPath();
+    map.route.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+    if(map.version==='frontline-map-v3'){
+      ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle='#a79a71';ctx.lineWidth=1.9;ctx.stroke();
+      ctx.strokeStyle='#e2d9bf';ctx.lineWidth=1.55;ctx.stroke();
+    }
+    ctx.strokeStyle='#786c50';ctx.lineWidth=.35;ctx.setLineDash([1,.65]);ctx.stroke();ctx.restore();
+  }
   ctx.lineWidth=.25;circle(ctx,map.target.x,map.target.y,map.target.r,'#d8bc4b40','#916d19');
   for(const w of map.walls){ctx.fillStyle=wall;ctx.fillRect(w.x,w.y,w.w,w.h);ctx.fillStyle='#ffffff30';ctx.fillRect(w.x,w.y,w.w,Math.min(.18,w.h));}
   return cache;
