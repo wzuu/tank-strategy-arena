@@ -76,6 +76,38 @@ export function waypoint(map, from, to) {
   return best;
 }
 
+// Flow fields contain walls only. A squad holding its spawn can also block
+// the straight segment to the first waypoint. Route around stationary allies
+// while the moving tank is still choosing an exit.
+export function spawnWaypoint(map,tank,next,tanks) {
+  if(!map.approaches || !inRect(tank,map.spawns[tank.color]))return next;
+  const allies=tanks.filter(t=>t!==tank && t.color===tank.color && t.hp>0 && t.command?.move==='hold');
+  const passable=(a,b)=>allies.every(t=>{
+    const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;
+    const f=len?clamp(((t.x-a.x)*dx+(t.y-a.y)*dy)/len,0,1):0;
+    return Math.hypot(t.x-a.x-f*dx,t.y-a.y-f*dy)>=2*BODY;
+  });
+  if(passable(tank,next))return next;
+  const nodes=[tank,next];
+  for(const t of allies)for(let i=0;i<8;i++){
+    const a=i*Math.PI/4,p={x:t.x+2.15*Math.cos(a),y:t.y+2.15*Math.sin(a)};
+    if(canStand(map,p) && passable(p,p))nodes.push(p);
+  }
+  const cost=nodes.map(()=>Infinity),first=[],visited=new Set();cost[0]=0;
+  while(true){
+    let i=-1;
+    for(let j=0;j<nodes.length;j++)if(!visited.has(j) && cost[j]<(cost[i]??Infinity))i=j;
+    if(i<0)return next;
+    if(i===1)return nodes[first[1]];
+    visited.add(i);
+    for(let j=1;j<nodes.length;j++){
+      const a=nodes[i],b=nodes[j],n=cost[i]+distance(a,b);
+      if(n>=cost[j] || !clearLine(map,a,b,BODY+.02) || !passable(a,b))continue;
+      cost[j]=n;first[j]=i===0?j:first[i];
+    }
+  }
+}
+
 export function moveTowards(round, map, tank, goal, amount) {
   const remaining = distance(tank,goal);
   if (remaining < .04) return;

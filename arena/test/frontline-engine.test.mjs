@@ -276,6 +276,61 @@ test('hidden flank does not leak through objective alarm, last contact or unknow
   assert.ok(!lost.visibleEnemies.some(e=>e.id===red.id));
 });
 
+test('capture approaches carry the same vehicle through three different gates past a stationary spawn squad',()=>{
+  for(const map of FRONTLINE_MAPS.filter(m=>m.approaches)){
+    for(const [route,path] of Object.entries(map.approaches)){
+      const red=team('A');
+      red.slots[4].strategy={...hold,fallback:{move:'objective',route,fire:false}};
+      const s=match(map.id,[red,team('B')]),r=s.round,t=r.tanks[4];
+      let seen=0;
+      while(!r.red && r.tick<35*HZ){
+        advanceFrontlineMatch(s,1);
+        if(seen<path.length && distance(t,path[seen])<=2.35)seen++;
+      }
+      assert.equal(r.red,1,map.id+' '+route);
+      assert.equal(seen,path.length,map.id+' '+route+' missed checkpoint');
+      assert.ok(distance(t,path.at(-1))<3);
+    }
+  }
+});
+
+test('a strategy switches lanes after departure and a defender can redeploy from the point to cover a gate',()=>{
+  for(const map of FRONTLINE_MAPS.filter(m=>m.approaches)){
+    const red=team('A'),blue=team('B');
+    red.slots[0].strategy={version:'frontline-v1',rules:[
+      {when:[{field:'elapsed',op:'gte',value:4}],do:{move:'objective',route:'right',fire:false}}
+    ],fallback:{move:'objective',route:'left',fire:false}};
+    blue.slots[0].strategy={...hold,fallback:{move:'cover',route:'left',fire:false}};
+    const s=match(map.id,[red,blue]),r=s.round,t=r.tanks[0],guard=r.tanks[5];
+    Object.assign(guard,map.target);
+    advanceFrontlineMatch(s,HZ);
+    assert.equal(t.approach.route,'left');
+    let visited=false;
+    while(r.tick<35*HZ && !r.red){
+      advanceFrontlineMatch(s,1);
+      if(distance(t,map.approaches.right[0])<2.35)visited=true;
+    }
+    assert.ok(visited);assert.equal(r.red,1);assert.equal(t.approach.route,'right');
+    assert.ok(distance(guard,map.approaches.left.at(-1))<2.5);
+  }
+});
+
+test('shotgun volleys keep their two-shot rhythm and apply only the accepted capture reload',()=>{
+  const archived=structuredClone(frontlineRules);delete archived.captureEquipment;
+  for(const [mapId,settings,expected] of [
+    ['salt-court',frontlineRules,[1,21,51,71]],['frost-docks',frontlineRules,[1,21,41,61]],
+    ['salt-court',archived,[1,21,41,61]]]){
+    const {round:r,map}=createFrontlineMatch({seed:81,mapId,teams:[team('A'),team('B')],rulesSnapshot:settings});
+    const a=r.tanks[0],b=r.tanks[5];Object.assign(a,{x:10,y:30,weapon:'shotgun',ammo:2,turret:0});
+    Object.assign(b,{x:12,y:30});const ticks=[];
+    for(r.tick=1;ticks.length<4 && r.tick<=100;r.tick++){
+      const volley=r.volley;shoot(r,map,a,b);
+      if(r.volley!==volley)ticks.push(r.tick);
+    }
+    assert.deepEqual(ticks,expected);
+  }
+});
+
 test('four tanks engage in the courtyard while slot five reaches the point unseen via the side lane',()=>{
   const red=drawFrontlineBot(1),blue=drawFrontlineBot(0);
   const engage={version:'frontline-v1',rules:[],fallback:{move:'hold',fire:true}};
@@ -288,7 +343,7 @@ test('four tanks engage in the courtyard while slot five reaches the point unsee
   Object.assign(flanker,{x:68,y:55});
   assert.ok(r.tanks.every(t=>canStand(s.map,t)));
   let stealthTick=null;
-  while(s.round===r && r.tick<20*HZ){
+  while(s.round===r && r.tick<50*HZ){
     advanceFrontlineMatch(s,1);
     if(r.red!==1 || flanker.hp<=0 || distance(flanker,s.map.target)>s.map.target.r || s.round!==r)continue;
     const defenders=observeFrontline(s,blue.id,1);

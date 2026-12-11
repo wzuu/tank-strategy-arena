@@ -22,27 +22,42 @@ function field(id, name, mode, palette, obstacles, target, route, packs, lanes) 
     target: {...target, r: mode === 'capture' ? 7 : 5}, route, cartRadius: 5.8,
     cartBodyRadius: 1.65, packs, lanes};
 }
+function court(id,name,palette,walls,target,packs,approaches){
+  const lanes={left:approaches.left[0],right:approaches.right[0]};
+  return {...field(id,name,'capture',palette,walls,target,[],packs,lanes),version:'frontline-map-v4',approaches};
+}
 export const FRONTLINE_MAPS = [
-  field('salt-court', '盐晶中庭', 'capture', 'salt', [
-    wall(25, 20, 19, 2), wall(35, 35, 2, 11), wall(47, 7, 2, 13),
-    wall(49, 38, 12, 2), wall(59, 20, 2, 9), wall(76, 48, 10, 2),
-    wall(67, 49, 13, 2), wall(74, 24, 1.8, 1.8),
-    wall(9, 20, 3, 9), wall(18, 30, 7, 3), wall(33, 54, 6, 3),
-    wall(37, 57, 9, 3), wall(49, 27, 4, 5), wall(54, 4, 8, 3),
-    wall(66, 35, 4, 6), wall(81, 34, 3, 6), wall(88, 54, 4, 6),
-    wall(7, 9, 9, 2), wall(18, 15, 3, 6), wall(77, 56, 7, 2)
-  ], point(71, 27.5), [], [pack('well', 21, 12, 1), pack('salt', 78, 28, 1), pack('cistern', 78, 53, 2)],
-  {left: point(22, 14), right: point(82, 52)}),
-  field('forge-lock', '铸炉水闸', 'capture', 'forge', [
-    wall(26, 34, 14, 2), wall(30, 9, 2, 15), wall(44, 21, 13, 2),
-    wall(46, 38, 2, 13), wall(57, 30, 5, 2), wall(60, 6, 2, 11),
-    wall(75, 42, 2, 10), wall(68, 24, 1.8, 1.8), wall(75, 28, 1.8, 1.8),
-    wall(10, 15, 6, 4), wall(18, 26, 3, 7), wall(34, 54, 5, 3),
-    wall(39, 55, 8, 3), wall(49, 7, 3, 6), wall(50, 28, 3, 5),
-    wall(63, 40, 3, 7), wall(81, 36, 5, 3), wall(87, 54, 6, 3),
-    wall(7, 8, 7, 2), wall(22, 13, 3, 6), wall(76, 54, 6, 2)
-  ], point(71.5, 27.5), [], [pack('gate', 63, 24, 1), pack('valve', 82, 50, 1), pack('kiln', 17, 12, 2)],
-  {left: point(19, 14), right: point(82, 48)}),
+  court('salt-court','盐晶中庭','salt',[
+    // The west gate opens onto a staggered court. The salt sheds separate
+    // the northern loading road and the southern cistern from the gun line.
+    wall(55,21,6,2), wall(68,21,10,2), wall(76,23,2,18),
+    wall(55,23,2,5), wall(55,35,2,6), wall(55,40,12,2), wall(74,40,4,2),
+    wall(9,8,10,3),wall(14,17,3,7),wall(22,20,16,3),wall(40,9,3,8),
+    wall(43,17,9,2),wall(54,6,3,7),wall(32,3,6,3),
+    wall(9,25,4,4),wall(23,29,4,7),wall(33,23,3,8),wall(44,32,3,9),wall(49,24,3,4),
+    wall(33,40,8,2),wall(45,45,13,3),wall(55,51,3,7),wall(63,48,8,3),
+    wall(75,54,3,6),wall(84,42,3,8),wall(89,57,7,2),wall(38,56,8,3)
+  ],point(66,31),[pack('well',22,13,1),pack('salt',73,35,1),pack('cistern',80,52,2)],{
+    direct:[point(38,34),point(42,29.5),point(51,31),point(59,31)],
+    left:[point(20,14),point(28,8),point(37,7.5),point(45,6.5),point(48,12),point(55,15.5),point(62,16),point(64,25)],
+    right:[point(79,51),point(72,46),point(70,37)]
+  }),
+  court('forge-lock','铸炉水闸','forge',[
+    // Raised channels leave three breaks in the quay: north, west, southeast.
+    wall(57,23,8,2),wall(72,23,7,2),wall(77,25,2,10),
+    wall(57,25,2,6),wall(57,37,2,7),wall(59,42,20,2),
+    wall(8,9,9,3),wall(19,17,3,8),wall(25,19,13,3),wall(32,6,3,8),
+    wall(43,5,6,3),wall(47,13,3,10),wall(54,16,7,2),
+    wall(8,25,4,4),wall(25,29,7,2),wall(30,33,3,7),wall(39,23,3,8),
+    wall(46,37,3,7),wall(51,29,2,7),wall(37,44,7,3),
+    wall(69,28,4,2),wall(72,26,2,2),wall(62,37,2,3),
+    wall(45,53,9,3),wall(57,44,2,8),wall(57,51,16,2),wall(74,56,6,3),
+    wall(83,56,7,3),wall(87,41,3,6),wall(35,58,7,3)
+  ],point(68,33),[pack('gate',75,37,1),pack('valve',82,47,1),pack('kiln',23,12,2)],{
+    direct:[point(36,36),point(42,33.5),point(49,26),point(55,26.5),point(55,33.5),point(61,34)],
+    left:[point(22,13),point(27,16),point(39,16),point(44.5,10.8),point(54,11),point(63,14),point(63,21.5),point(68,21.5),point(68,27)],
+    right:[point(81,54),point(83,46),point(81,38),point(74,38)]
+  }),
   field('frost-docks', '冻港货线', 'escort', 'harbor', [
     wall(30, 32, 2, 10), wall(21, 18, 15, 2), wall(39, 38, 2, 15),
     wall(48, 12, 2, 10), wall(51, 38, 12, 2), wall(62, 10, 2, 10),

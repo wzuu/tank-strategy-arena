@@ -9,5 +9,5 @@ export const frontlineVersions={
 export function frontlineSettings(version){
   const {rules}=frontlineVersions[version];
   const {rounds,objectives,equipment,healing,rewards,elo,talentVersion}=rules;
-  return {version,rounds,objectives,equipment,healing,rewards,elo,talentVersion,projectilePaths:rules.projectilePaths};
+  return {version,rounds,objectives,equipment,captureEquipment:rules.captureEquipment,healing,rewards,elo,talentVersion,projectilePaths:rules.projectilePaths};
 }

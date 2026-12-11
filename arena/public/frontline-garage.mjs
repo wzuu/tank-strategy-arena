@@ -96,9 +96,13 @@ export function frontlineGarage({area,toolbar,account,rules,files,api,owner,relo
     const page=select(account.pages.map(p=>[p.id,p.name]),tank.pageId,value=>{tank.pageId=Number(value);dirty=true;preview();});
     fields.append(field('武器',weapon),field('绑定策略',file),field('天赋页',page));
     form.append(fields);
+    const timing=el('small');form.append(timing);
     if(!files.length)form.append(link('创建极地战线策略','/workbench?mode=frontline'));
     const details=el('details',null,'frontline-talents'),summary=el('summary','查看本车天赋效果'),effects=el('ul');
     function preview(){
+      const base=rules.equipment[tank.weapon],capture=rules.captureEquipment?.[tank.weapon];
+      timing.hidden=!capture;
+      timing.textContent=capture?'基础装填：攻点 '+(capture.reload??base.reload)+' 秒，护送 '+base.reload+' 秒。两发间隔 '+base.interval+' 秒。':'';
       const nodes=account.pages.find(p=>String(p.id)===String(tank.pageId))?.nodes??{};
       const talents=rules.talents.filter(t=>nodes[t.id]>0);
       effects.replaceChildren(...talents.map(t=>{

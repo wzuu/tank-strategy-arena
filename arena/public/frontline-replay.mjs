@@ -28,6 +28,19 @@ function terrainLayer(map){
   for(let x=0;x<=map.width;x+=2){ctx.moveTo(x,0);ctx.lineTo(x,map.height);}
   for(let y=0;y<=map.height;y+=2){ctx.moveTo(0,y);ctx.lineTo(map.width,y);}
   ctx.stroke();
+  if(map.approaches){
+    ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+    for(const road of Object.values(map.approaches)){
+      ctx.beginPath();road.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+      ctx.strokeStyle='#998763';ctx.lineWidth=3.65;ctx.stroke();
+      ctx.strokeStyle='#d5cbb4';ctx.lineWidth=3.35;ctx.stroke();
+      const end=road.at(-1),before=road.at(-2);
+      ctx.save();ctx.translate(end.x,end.y);ctx.rotate(Math.atan2(end.y-before.y,end.x-before.x));
+      ctx.beginPath();ctx.moveTo(-.7,-.7);ctx.lineTo(.2,0);ctx.lineTo(-.7,.7);
+      ctx.strokeStyle='#796b51';ctx.lineWidth=.32;ctx.stroke();ctx.restore();
+    }
+    ctx.restore();
+  }
   for(const [side,base] of Object.entries(map.spawns)){
     ctx.fillStyle=colors[side]+'24';ctx.fillRect(base.x,base.y,base.w,base.h);ctx.lineWidth=.16;ctx.strokeStyle=colors[side];ctx.strokeRect(base.x,base.y,base.w,base.h);
   }
@@ -170,7 +183,7 @@ function objectiveText(o){
   const status={advance:'推进',reverse:o.mode==='escort'?'倒退':'衰减',contested:'争夺冻结',idle:'无人推进',blocked:o.progress>=1?'终点待清场':'车道受阻'};
   return label+' · '+(status[o.direction]??'');
 }
-function guide(){
+function guide(tuning){
   const section=el('section'),weapons=el('div',null,'frontline-guide'),health=el('div',null,'frontline-guide');
   const icons={machinegun:'gatling',shotgun:'shotgun',laser:'laser',homing:'missile',small:'smallHealth',large:'largeHealth'};
   for(const [key,description] of Object.entries(gear)){
@@ -180,7 +193,8 @@ function guide(){
     if(key==='shield'){ctx.lineWidth=2;circle(ctx,16,16,11,'#7ad0cc33','#b5ece4');}
     else paintIcePickup(ctx,16,16,icons[key]);
     chip.append(art,el('b',title));
-    const help=el('span',description);help.id='frontline-guide-'+key;help.setAttribute('role','tooltip');chip.setAttribute('aria-describedby',help.id);chip.append(help);(equipment[key]?weapons:health).append(chip);
+    const timing=key==='shotgun' && tuning?.shotgun?' 本场射击间隔 '+tuning.shotgun.interval+' 秒，基础装填 '+tuning.shotgun.reload+' 秒。':'';
+    const help=el('span',description+timing);help.id='frontline-guide-'+key;help.setAttribute('role','tooltip');chip.setAttribute('aria-describedby',help.id);chip.append(help);(equipment[key]?weapons:health).append(chip);
   }
   section.append(el('h3','可选装备'),weapons,el('h3','地图血包'),health);return section;
 }
@@ -219,7 +233,7 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
     }
     panel.append(title,list);sidebar.append(panel);
   }
-  sidebar.append(guide());
+  sidebar.append(guide(replay.equipment));
   field.append(heading,bar,frameBox);layout.append(field,sidebar);host.replaceChildren(layout);
   const resize=new ResizeObserver(([entry])=>{
     const {width,height}=entry.contentRect;

@@ -54,6 +54,8 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       assert.ok(await garage.getByText('巡线4',{exact:true}).isVisible());
       assert.equal(await garage.locator('[data-skin]').count()>=3,true);
       await snapshot('garage');
+      await garage.getByLabel('武器',{exact:true}).selectOption('shotgun');
+      await garage.getByText(/攻点 1.5 秒，护送 1 秒/).waitFor();
       await garage.getByLabel('武器',{exact:true}).selectOption(viewport.width===1440?'laser':'homing');
       await garage.getByRole('button',{name:'排位',exact:true}).click();
       const discard=page.getByRole('dialog',{name:'放弃尚未保存的战队配置？'});

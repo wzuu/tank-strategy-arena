@@ -14,6 +14,7 @@ export const frontlineRules={
   objectives:{captureSeconds:10,captureDecayPerSecond:1,captureOvertimeGrace:2,
     cartTravelSeconds:70,cartSpeedScale:[1,1.1,1.2,1.3,1.4],cartReverseScale:0.3,emptyCartDelay:5},
   rounds:{wins:2,seconds:120,hp:3,respawnSeconds:10},
+  captureEquipment:{shotgun:{reload:1.5}},
   equipment:{
     shotgun:{capacity:2,interval:1,reload:1,pellets:5,bounces:3},
     laser:{capacity:1,interval:0,reload:1.5,bounces:2},

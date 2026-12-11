@@ -1,6 +1,6 @@
 import {decideFrontline,frontlineRules} from './frontline-rules.mjs';
 import {FRONTLINE_MAPS, distance, routeLength, cartPosition} from './frontline-maps.mjs';
-import {BODY, canStand, clearLine, inRect, waypoint, moveTowards, moveCart} from './frontline-physics.mjs';
+import {BODY, canStand, clearLine, inRect, waypoint, spawnWaypoint, moveTowards, moveCart} from './frontline-physics.mjs';
 import {HZ, EQUIPMENT, weaponPhysics, attack, advanceShots, finishReload, event, isVisible, towardsAngle} from './frontline-engine-combat.mjs';
 
 export const FRONTLINE_VERSION = 'frontline-v1';
@@ -22,6 +22,7 @@ function statsFor(tank) {
   return {id:tank.id,teamId:tank.teamId,slot:tank.slot,kills:0,deaths:0,revives:0,objectiveSeconds:0};
 }
 function resetTank(tank,p,rules) {
+  delete tank.approach;
   Object.assign(tank,p,{angle:tank.color==='red'?-Math.PI/2:Math.PI/2,turret:0,hp:rules.rounds.hp,
     ammo:rules.equipment[tank.weapon].size,shield:0,shieldReady:0,shieldBrokenTick:-1,shieldVolleys:[],
     reloadUntil:0,nextFire:0,respawnTick:0,command:null,laneDone:null,waypoint:null,goal:null});
@@ -56,6 +57,9 @@ export function createFrontlineMatch({seed,teams,mapId,firstAttack,mapSnapshot,r
   if (!teams.some(team=>team.id===first)) throw new Error('首攻方须为参赛战队');
   const rules=structuredClone({rounds:rulesSnapshot.rounds,objectives:rulesSnapshot.objectives,
     equipment:weaponPhysics(rulesSnapshot.equipment),projectilePaths:rulesSnapshot.projectilePaths});
+  if(map.mode==='capture'){
+    for(const [weapon,values] of Object.entries(rulesSnapshot.captureEquipment??{}))Object.assign(rules.equipment[weapon],values);
+  }
   const state={version:FRONTLINE_VERSION,seed,rules,map:structuredClone(map),teams:structuredClone(teams),
     firstAttack:first,status:'running',score:Object.fromEntries(teams.map(t=>[t.id,0])),winnerTeamId:null,rounds:[],reviews:[]};
   startRound(state);
@@ -126,6 +130,26 @@ function nearbyPosition(map,center,radius,tank) {
   }
   return center;
 }
+function captureApproach(map,tank,cmd,goal){
+  const action=cmd.ruleIndex<0?tank.strategy.fallback:tank.strategy.rules[cmd.ruleIndex].do;
+  const route=action.route;
+  if(!route){tank.approach=null;return goal;}
+  const points=map.approaches[route],gate=points.at(-1);
+  // Defenders covering an entrance reach it from their side of the court.
+  if(tank.color==='blue' && cmd.move==='cover'){
+    tank.approach=null;
+    return nearbyPosition(map,gate,2,tank);
+  }
+  if(tank.approach?.route!==route){
+    // A tank already occupying the point can redeploy to a gate from inside.
+    const inside=distance(tank,map.target)<=map.target.r || distance(tank,gate)<=2.35;
+    tank.approach={route,next:inside?points.length:0};
+  }
+  const path=tank.approach;
+  while(path.next<points.length && distance(tank,points[path.next])<=2.35)path.next++;
+  if(path.next<points.length)return points[path.next];
+  return cmd.move==='cover'?nearbyPosition(map,gate,2,tank):goal;
+}
 function destination(round,map,tank,view,cmd,enemy) {
   const pos=objectivePos(round,map);
   let goal=nearbyPosition(map,pos,round.cart?map.cartRadius*.72:map.target.r*.64,tank);
@@ -148,10 +172,12 @@ function destination(round,map,tank,view,cmd,enemy) {
       break;
     }
     case 'cover': {
-      const candidates=Object.values(map.lanes).filter(p=>!enemy || !clearLine(map,p,enemy));
+      const cover=map.approaches?Object.values(map.approaches).map(path=>path.at(-1)):Object.values(map.lanes);
+      const candidates=cover.filter(p=>!enemy || !clearLine(map,p,enemy));
       goal=candidates.sort((a,b)=>distance(a,tank)-distance(b,tank))[0]??goal;break;
     }
   }
+  if(map.approaches && ['objective','flank','intercept','cover'].includes(cmd.move))return captureApproach(map,tank,cmd,goal);
   const route=cmd.route!=='direct'?cmd.route:cmd.move==='flank'?'right':null;
   const lane=route&&map.lanes[route];
   if (lane && tank.laneDone!==route) {
@@ -173,7 +199,7 @@ function decide(round,map,visible) {
       round.review.push(own);
     }
     const goal=destination(round,map,t,view,cmd,enemy);
-    pending.push([t,cmd,goal,waypoint(map,t,goal)]);
+    pending.push([t,cmd,goal,spawnWaypoint(map,t,waypoint(map,t,goal),round.tanks)]);
   }
   for (const [tank,cmd,goal,wp] of pending) {tank.command=cmd;tank.goal=goal;tank.waypoint=wp;}
 }
@@ -299,6 +325,7 @@ export function advanceFrontlineMatch(state,maxTicks=1200) {
 }
 export function frontlineReplay(state) {
   return {version:state.version,status:state.status,seed:state.seed,map:state.map,score:state.score,winnerTeamId:state.winnerTeamId,
+    ...(state.map.approaches?{equipment:state.rules.equipment}:{}),
     teams:state.teams.map(team=>({id:team.id,name:team.name,slots:team.slots.map((t,i)=>({
       id:team.id+'/'+(i+1),teamId:team.id,slot:i+1,name:t.name,weapon:t.weapon,skinId:t.skinId??'dawn'}))})),
     rounds:state.round?[...state.rounds,roundReplay(state.round)]:state.rounds};
