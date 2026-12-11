@@ -1,3 +1,5 @@
+// A null player-tank skin inherits the first starter when preparing a new polar match.
+export const defaultTankSkin='dawn';
 export const starterSkinNames={dawn:'熔金曙光',frost:'霜境前哨',forge:'赤炉之心'};
 export const shopSkins=[
   ['white-patrol','白夜巡哨','雪白窄炮塔、橙色识别带，暖白弹芯','#eee9dc','#fff2cd'],

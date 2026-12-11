@@ -63,8 +63,8 @@ export async function testPolarCollectionBrowser(browser,origin,db) {
     assert.deepEqual(await binding.locator('option').evaluateAll(opts=>opts.map(o=>o.value)),['',file.id]);
     await binding.selectOption(file.id);
     const skins=tanks.getByRole('group',{name:'坦克皮肤'});
-    await skins.getByRole('button',{name:'默认外观',pressed:true}).waitFor();
-    assert.equal(await skins.getByRole('button').count(),4);
+    await skins.getByRole('button',{name:'熔金曙光',pressed:true}).waitFor();
+    assert.deepEqual(await skins.getByRole('button').evaluateAll(cards=>cards.map(c=>c.dataset.skin)),['dawn','frost','forge']);
     const tank=await save(tanks,'POST','tanks');
     await tanks.getByLabel('名称',{exact:true}).fill(renamed);
     await tanks.getByRole('link',{name:'前往商城购买改名卡'}).click();

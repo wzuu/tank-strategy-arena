@@ -26,6 +26,7 @@ export async function testPolarHttp({postgres,request,origin}){
   const rankedTanks=await expect(web('/api/collection/tanks'));
   assert.ok(!rankedFiles.files.some(f=>f.id===file.id)&&!rankedTanks.tanks.some(t=>t.id===tank.id));
   await expect(web('/api/collection/tanks/'+rankedTank.id,'PATCH',{fileId:file.id}),404);
+  await expect(web(garage+'tanks/'+tank.id,'PATCH',{skin:null}));
   const listed=await expect(web(garage+'tanks'));
   assert.deepEqual(listed.tanks.map(t=>[t.id,t.file_id,t.valid]),[[tank.id,file.id,true]]);
   assert.equal(listed.tanks[0].skin,'dawn');
@@ -134,14 +135,14 @@ async function inspectSystemTanks(origin,secret,result,training){
     const library=page.locator('#tankLibrary'),outfit=library.getByRole('group',{name:'坦克皮肤'});
     for(const title of ['熔金曙光','霜境前哨','赤炉之心']){
       await library.getByRole('button',{name:'创建坦克',exact:true}).click();
-      await outfit.getByRole('button',{name:'默认外观',pressed:true}).waitFor();
+      await outfit.getByRole('button',{name:'熔金曙光',pressed:true}).waitFor();
       await library.getByLabel('名称',{exact:true}).fill('初始'+title);
       await outfit.getByRole('button',{name:title,exact:true}).click();
       await library.getByRole('button',{name:'保存',exact:true}).click();
       await library.getByText('已保存。',{exact:true}).waitFor();
       await outfit.getByRole('button',{name:title,pressed:true}).waitFor();
     }
-    for(const title of ['极光织幕','默认外观']){
+    for(const title of ['极光织幕','熔金曙光']){
       await outfit.getByRole('button',{name:title}).click();
       await library.getByRole('button',{name:'保存',exact:true}).click();
       await library.getByText('已保存。',{exact:true}).waitFor();

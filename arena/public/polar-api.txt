@@ -13,7 +13,7 @@ GET /api/polar/rules 公开地图和武器基准、每级经验、天赋效果�
 桌面「策略 → 大乱斗」对应 /workbench?mode=polar，「坦克 → 大乱斗」对应 /tanks?mode=polar。大乱斗每账号有 10 份策略和 5 辆坦克的额度。按目标模式查找 ID；旧版迁入的副本可保留原 ID，后续修改各自独立。
 1. GET /api/v1/account/polar/collection/files 和 GET /api/v1/account/polar/collection/tanks 分别返回 files 和 tanks 列表。读取文件可使用 strategy_read 或 strategies，修改文件需要 strategies，读写坦克需要 tanks。空列表时按玩家委托创建专用资产。
 2. POST /api/v1/account/polar/collection/files 保存策略。可提交 {"name":"冰原先锋","style":"进攻型","source":"<JSON.stringify(策略对象)>","modelVersion":"<本次实际模型名称和版本>"}。返回的 id 是文件 ID，后续以 PATCH /api/v1/account/polar/collection/files/{id} 修改同一文件，GET /api/v1/account/polar/collection/files/{id}/versions 查看版本。创建、改名或修改策略都须报告本次实际 modelVersion。
-3. POST /api/v1/account/polar/collection/tanks 创建专用坦克，例如 {"name":"冰原一号","fileId":"<刚保存的大乱斗文件 id>"}。用 PATCH /api/v1/account/polar/collection/tanks/{id} 更新名称或绑定，fileId 为 null 时解除绑定。skin 可选免费初始外观 dawn、frost、forge 或本账号已购的商城皮肤 id，与排位通用，null 表示默认外观。已明确委托删除时，使用对应目录的 DELETE /{id}。
+3. POST /api/v1/account/polar/collection/tanks 创建专用坦克，例如 {"name":"冰原一号","fileId":"<刚保存的大乱斗文件 id>"}。用 PATCH /api/v1/account/polar/collection/tanks/{id} 更新名称或绑定，fileId 为 null 时解除绑定。skin 可选免费初始外观 dawn、frost、forge 或本账号已购的商城皮肤 id，与排位通用，未指定或传 null 时使用「熔金曙光」（dawn）。已明确委托删除时，使用对应目录的 DELETE /{id}。
 4. 玩家在桌面大乱斗界面选择已绑定策略的专用坦克及天赋页，保存配置后即可参赛。版本、皮肤和天赋于开赛时锁定。
 
 真人席位不足时，从 12 辆专用系统坦克中等概率抽取并补齐六车，同场各不重复。每辆系统车固定 30 级、已投入 30 点天赋。历史的 systemTanks 按参赛槽位列出当场系统车名，回放的 participants 中可按 role=system 识别。新系统车带有 botId；复用旧局时沿用当场身份、策略与天赋快照。

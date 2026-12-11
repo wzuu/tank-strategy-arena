@@ -1,3 +1,4 @@
+import {defaultTankSkin} from '../public/skins.mjs';
 import {allowBattle,requireActiveAccount} from './battle-intake.mjs';
 import {randomInt,randomUUID} from 'node:crypto';
 import {promisify} from 'node:util';
@@ -17,7 +18,7 @@ const participantQuery=`SELECT a.user_id AS "userId",a.elo,a.xp_units,t.id AS "t
   JOIN polar_files f ON f.owner_id=a.user_id AND f.id=t.file_id AND NOT f.deleted
   JOIN polar_file_revisions r ON r.id=f.revision_id JOIN polar_pages p ON p.user_id=a.user_id AND p.id=a.page_id`;
 function asParticipant({xp_units,...row},role){
-  return {...row,role,level:levelForXp(Number(xp_units)/UNITS)};
+  return {...row,skinId:row.skinId??defaultTankSkin,role,level:levelForXp(Number(xp_units)/UNITS)};
 }
 // Stored files may become unavailable or incompatible between matches.
 async function currentPlayer(client,user,role){

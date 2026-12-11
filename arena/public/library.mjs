@@ -6,9 +6,8 @@ import validate from './generated/validate.mjs';
 import validatePolar from './generated/validate-polar.mjs';
 import {strategyError} from './strategy-error.mjs';
 import {confirmAction} from './confirm-action.mjs';
-import {skinNames} from './skins.mjs';
+import {defaultTankSkin,skinNames} from './skins.mjs';
 import {polarExample} from './polar-rules.mjs';
-import {paintPolarPreview} from './polar-replay.mjs';
 
 function node(tag,text){
   const el=document.createElement(tag);
@@ -192,14 +191,13 @@ export function library({state,api,reload}){
         const available=files.filter(f=>f.compatible && (polar || f.strategy?.version!=='polar-v1'));
         const file=select([['','未绑定'],...available.map(f=>[f.id,strategyLabel(f)])],item?.file_id);
         fields.append(field('绑定策略',file));
-        let skin=polar?(item?.skin??null):(item?item.skin??'legacy':'dawn');
+        let skin=item?.skin??(item && !polar?'legacy':defaultTankSkin);
         if(item && item.id===returned && resume?.owner===owner && resume.id===item.id && resume.polar===polar){
           name.value=resume.name;file.value=resume.fileId;skin=resume.skin;
           dirty=name.value!==item.name || file.value!==(item.file_id??'') || skin!==item.skin;resume=null;focus=true;
         }
         const cards=node('div');
-        skinPicker(cards,skin??'',key=>{skin=key||null;dirty=true;},state.user?.colors,wallet.ownedSkins,
-          polar?paintPolarPreview:undefined);
+        skinPicker(cards,skin,key=>{skin=key;dirty=true;},state.user?.colors,wallet.ownedSkins);
         form.append(cards);
         if(polar && !available.length){
           const link=node('a','创建大乱斗策略');link.href='/workbench?mode=polar';link.dataset.route='';

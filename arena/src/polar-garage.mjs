@@ -1,3 +1,4 @@
+import {defaultTankSkin} from '../public/skins.mjs';
 import {rename,requireTankSkin} from './account-items.mjs';
 import {MAX_TANKS} from '../public/collection-limits.mjs';
 import {aiEditor,editLibraryFile,listLibraryFiles,revisions} from './collection.mjs';
@@ -10,7 +11,7 @@ export async function polarTanks(db,user){
     FROM polar_tanks t LEFT JOIN polar_files f ON f.id=t.file_id AND NOT f.deleted
     LEFT JOIN polar_file_revisions r ON r.id=f.revision_id
     WHERE t.owner_id=$1 AND NOT t.archived ORDER BY t.created_at,t.id`,[user]);
-  return rows.map(({strategy,...tank})=>({...tank,valid:Boolean(strategy && eligibleStrategy(strategy))}));
+  return rows.map(({strategy,...tank})=>({...tank,skin:tank.skin??defaultTankSkin,valid:Boolean(strategy && eligibleStrategy(strategy))}));
 }
 async function editPolarTank(client,user,id,method,body){
   if(id){

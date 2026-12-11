@@ -1,3 +1,4 @@
+import {defaultTankSkin} from '../public/skins.mjs';
 import {transaction} from './db.mjs';
 import {displayName,HttpError,strategyData,uuid} from './validation.mjs';
 import {levelForXp,POLAR_SKINS,polarRules,validateTalents} from '../public/polar-rules.mjs';
@@ -15,13 +16,13 @@ async function config(client,user,row) {
     LEFT JOIN polar_files f ON f.id=t.file_id AND NOT f.deleted LEFT JOIN polar_file_revisions r ON r.id=f.revision_id
     WHERE t.owner_id=$1 AND t.id=$2 AND NOT t.archived`,[user,row.garage_tank_id]);
   return {tankId:row.garage_tank_id,pageId:row.page_id,passive:row.passive,
-    fileId:tank?.file_id??null,skinId:tank?.skin??null,valid:Boolean(tank?.strategy && eligibleStrategy(tank.strategy))};
+    fileId:tank?.file_id??null,skinId:tank?(tank.skin??defaultTankSkin):null,valid:Boolean(tank?.strategy && eligibleStrategy(tank.strategy))};
 }
 async function accountView(client,user,row) {
   const {rows:pages}=await client.query('SELECT id,name,nodes,version FROM polar_pages WHERE user_id=$1 ORDER BY id',[user]);
   const {rows:skins}=await client.query('SELECT skin_id FROM polar_skins WHERE user_id=$1 ORDER BY skin_id',[user]);
   const {rows:equipped}=await client.query('SELECT id,skin FROM polar_tanks WHERE owner_id=$1 AND NOT archived',[user]);
-  const tankSkins=Object.fromEntries(equipped.map(t=>[t.id,t.skin]));
+  const tankSkins=Object.fromEntries(equipped.map(t=>[t.id,t.skin??defaultTankSkin]));
   const xp=Number(row.xp_units)/UNITS;
   return {level:levelForXp(xp),xp,coins:Number(row.coin_units)/UNITS,xpUnits:Number(row.xp_units),coinUnits:Number(row.coin_units),
     pages,tankSkins,ownedSkins:skins.map(s=>s.skin_id),config:await config(client,user,row)};
