@@ -118,7 +118,7 @@ export async function testPlayerGuide(browser,origin) {
     await page.locator('#historyFilters [data-type=ranked]').click();
     await chooseRecord(page,page.locator('#history .record-choice').filter({hasText:name}).first());
     await page.locator('#recordReport tr').filter({hasText:name}).getByText(new RegExp('第 '+own.place+' 名')).first().waitFor();
-    await page.locator('#recordReport').getByText('本场获得 '+settled.ranked_coins+' 金币',{exact:true}).waitFor();
+    await page.locator('#recordReport').getByText('本场获得 '+settled.ranked_coins+' 金币、'+settled.xp+' 经验',{exact:true}).waitFor();
     await testReplayDisplay(page);
     assert.deepEqual(errors,[]);
   } finally {

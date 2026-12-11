@@ -95,4 +95,5 @@ export async function settlePoints(client,matchId,season,entries,result,mixed,tr
       WHERE match_id=$1 AND slot=$2`,[matchId,entry.slot,before.points ?? INITIAL_POINTS,after.points,before.rank,after.rank,
       final?.places[entry.slot],podium?null:final?.scores[entry.slot],podium?Math.round(final.scores[entry.slot]*6):null]);
   }
+  return final?.places;
 }

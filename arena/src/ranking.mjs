@@ -1,3 +1,5 @@
+import {placementXp} from '../public/polar-rules.mjs';
+import {UNITS} from './polar-store-account.mjs';
 import {allowBattle,requireActiveAccount} from './battle-intake.mjs';
 import {createHash,randomUUID,randomInt} from 'node:crypto';
 import {ENGINE_VERSION,PRE_EVADE_ENGINE,PRE_WORLD_ENGINE,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_ENGINE_VERSIONS,PREVIOUS_V2_ENGINE_VERSION} from '../public/generated/release.mjs';
@@ -152,15 +154,22 @@ async function rankState(client,season,users) {
 }
 
 // The 60/40/20 schedule is linear: averaging occupied places subtracts 10 per additional tie.
-async function awardRankedCoins(client,match,initiator) {
+async function awardRankedRewards(client,match,initiator,entries,places) {
+  const xpUnits=[];
+  for(const entry of entries){
+    const place=places[entry.slot],ties=places.filter(other=>other===place).length;
+    xpUnits[entry.slot]=placementXp(place,ties,entry.user_id!==initiator)*UNITS/2;
+  }
   await client.query(`WITH places AS (
       SELECT slot,match_place,count(*) OVER(PARTITION BY match_place) AS tied FROM entries WHERE match_id=$1
     ), awards AS (
-      UPDATE entries e SET ranked_coins=CASE WHEN e.user_id=$2 THEN 60-20*(p.match_place-1)-10*(p.tied-1) ELSE 10 END
+      UPDATE entries e SET ranked_coins=CASE WHEN e.user_id=$2 THEN 60-20*(p.match_place-1)-10*(p.tied-1) ELSE 10 END,
+        ranked_xp_units=($3::integer[])[e.slot+1]
       FROM places p WHERE e.match_id=$1 AND e.slot=p.slot AND e.user_id IS NOT NULL AND e.ranked_coins IS NULL
-      RETURNING e.user_id,e.ranked_coins)
-    INSERT INTO polar_accounts(user_id,coin_units) SELECT user_id,ranked_coins*120 FROM awards ORDER BY user_id
-    ON CONFLICT(user_id) DO UPDATE SET coin_units=polar_accounts.coin_units+excluded.coin_units`,[match,initiator]);
+      RETURNING e.user_id,e.ranked_coins,e.ranked_xp_units)
+    INSERT INTO polar_accounts(user_id,coin_units,xp_units) SELECT user_id,ranked_coins*$4,ranked_xp_units FROM awards ORDER BY user_id
+    ON CONFLICT(user_id) DO UPDATE SET coin_units=polar_accounts.coin_units+excluded.coin_units,
+      xp_units=polar_accounts.xp_units+excluded.xp_units`,[match,initiator,xpUnits,UNITS]);
 }
 export async function settle(db, job, result) {
   return transaction(db, async client => {
@@ -180,7 +189,10 @@ export async function settle(db, job, result) {
       WHERE id=$1 AND lease_token=$2 AND status='running' AND lease_until >= clock_timestamp()`,
     [job.id,job.lease_token,result.winner,JSON.stringify(result.summary),Buffer.from(result.replay)]);
     if (!changed.rowCount) return false;
-    if (points) await settlePoints(client,job.id,match.season,job.entries,result,match.mixed_points,match.ranking_mode==='trio');
+    if (points) {
+      const places=await settlePoints(client,job.id,match.season,job.entries,result,match.mixed_points,match.ranking_mode==='trio');
+      if (places) await awardRankedRewards(client,job.id,match.initiator_id,job.entries,places);
+    }
     else if (match.kind==='legacy' || match.kind==='challenge') {
       const [a,b]=users.map(user=>before.get(user).rating);
       const expected=1/(1+10**((b-a)/400));
@@ -190,7 +202,6 @@ export async function settle(db, job, result) {
         ON CONFLICT(season,user_id) DO UPDATE SET value=excluded.value`,
       [match.season,users[0],a+delta,users[1],b-delta]);
     }
-    if(match.ranking_mode==='trio')await awardRankedCoins(client,job.id,match.initiator_id);
     const after=points ? null : await rankState(client,match.season,users);
     for (const user of users) {
       if (!points) {

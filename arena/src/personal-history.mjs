@@ -17,7 +17,7 @@ export const participantTables=`
   WHERE e.user_id=$1`;
 
 // Both branches filter ownership before pagination. A practice opponent does not receive a history entry.
-export const rankedRewards=`e.ranked_coins,CASE WHEN e.ranked_coins IS NOT NULL THEN CASE WHEN e.user_id=m.initiator_id THEN 'active' ELSE 'passive' END END AS ranked_role`;
+export const rankedRewards=`e.ranked_coins,e.ranked_xp_units::float8/120 AS xp,CASE WHEN e.ranked_coins IS NOT NULL THEN CASE WHEN e.user_id=m.initiator_id THEN 'active' ELSE 'passive' END END AS ranked_role`;
 const ranked = `
   SELECT 'ranked'::text AS type,m.id,m.kind,m.season,m.engine_version,m.rule_version,m.status,
     m.queued_at,m.completed_at,m.rounds,m.winner_slot,m.replay,COALESCE(other.bot_version,m.system_opponent) AS system_opponent,
@@ -31,7 +31,7 @@ const practice = `
     p.queued_at,p.completed_at,p.rounds,p.winner_slot,p.replay,
     COALESCE(p.opponent_bot_version,CASE WHEN p.opponent_strategy_id IS NULL THEN 'builtin-example-v1' END) AS system_opponent,
     0 AS slot,p.tank_id,p.strategy_id,p.file_revision,fr.name AS version_name,s.digest AS strategy_digest,NULL::jsonb AS decision_review,p.tank_name,p.opponent_name AS opponent,
-    NULL::smallint AS ranked_coins,NULL::text AS ranked_role,NULL::integer AS rank_before,NULL::integer AS rank_after,NULL::integer AS rating_before,NULL::integer AS rating_after,
+    NULL::smallint AS ranked_coins,NULL::float8 AS xp,NULL::text AS ranked_role,NULL::integer AS rank_before,NULL::integer AS rank_after,NULL::integer AS rating_before,NULL::integer AS rating_after,
     CASE WHEN p.participants IS NOT NULL THEN 'trio' END AS ranking_mode,10 AS round_count,NULL::integer AS points_before,NULL::integer AS points_after,
     NULL::integer AS opponent_points_before,NULL::integer AS opponent_points_after,NULL::integer AS opponent_rank_before,NULL::integer AS opponent_rank_after,p.participants
   FROM practice_batches p JOIN strategies s ON s.id=p.strategy_id LEFT JOIN file_revisions fr ON fr.id=p.file_revision WHERE p.user_id=$1`;
@@ -67,7 +67,7 @@ export async function listPersonalHistory(db,userId,params) {
   if(!['all','active','passive'].includes(role))throw new HttpError(422,'参赛身份无效。');
   const sources=[];
   if(type!=='polar')sources.push(`    SELECT h.id,h.type,h.kind,h.season,h.status,h.queued_at,COALESCE(h.completed_at,h.queued_at)::text AS cursor_time,h.completed_at,
-      h.strategy_digest,h.version_name,h.rule_version,h.ranking_mode,h.round_count,h.points_before,h.points_after,h.participants,h.ranked_coins,h.ranked_role,NULL::float8 AS xp,
+      h.strategy_digest,h.version_name,h.rule_version,h.ranking_mode,h.round_count,h.points_before,h.points_after,h.participants,h.ranked_coins,h.ranked_role,h.xp,
       h.opponent_points_before,h.opponent_points_after,h.opponent_rank_before,h.opponent_rank_after,
       h.decision_review->'summary' AS rule_analysis,h.rounds,h.winner_slot,COALESCE(octet_length(h.replay),0)>0 AS has_replay,h.slot,h.tank_id,h.strategy_id,h.tank_name,h.system_opponent,h.opponent,
       h.rank_before,h.rank_after,h.rating_before,h.rating_after

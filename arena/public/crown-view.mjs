@@ -54,7 +54,7 @@ export const markup=`
             <svg class="card-map" aria-hidden="true"><use href="#sigil-terrain"/></svg>
             <i class="corner lt"></i><i class="corner rt"></i><i class="corner lb"></i><i class="corner rb"></i>
             <div class="selection-state"><i></i><span>已选择</span></div><div class="sigil-altar"><svg><use href="#sigil-rank-sigil"/></svg></div>
-            <div class="option-body"><span class="metal-divider"></span><h2>排位</h2><p>与两名对手同场竞技，三局累计比赛分，按整场名次结算积分。</p></div>
+            <div class="option-body"><span class="metal-divider"></span><h2>排位</h2><p>与两名对手同场竞技，三局总成绩决定名次，结算赛季积分、金币和经验。</p></div>
           </button>
           <button class="mode-option sim" data-choice="sim" aria-pressed="false">
             <svg class="card-map" aria-hidden="true"><use href="#sigil-flight"/></svg>

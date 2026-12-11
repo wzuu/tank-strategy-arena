@@ -65,7 +65,7 @@ try {
     const history=(await listPersonalHistory(api,p.id,new URLSearchParams('type=ranked'))).matches[0];
     assert.equal(history.points_after,100+seasonAwards(result.places)[0]);
     assert.equal(history.ranked_role,'active');assert.ok(history.ranked_coins>=20 && history.ranked_coins<=60);
-    assert.equal((await admin.query('SELECT FROM entries WHERE match_id=$1 AND user_id IS NULL AND ranked_coins IS NOT NULL',[job.id])).rowCount,0);
+    assert.equal((await admin.query('SELECT FROM entries WHERE match_id=$1 AND user_id IS NULL AND (ranked_coins IS NOT NULL OR ranked_xp_units IS NOT NULL)',[job.id])).rowCount,0);
     assert.deepEqual(history.participants.map(v=>v.place),result.places);
     for (const v of history.participants.slice(1)) assert.ok(v.pointsAfter>=100);
   }

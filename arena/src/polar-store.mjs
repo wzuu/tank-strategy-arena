@@ -6,7 +6,7 @@ import {gzip,gunzip} from 'node:zlib';
 import {transaction} from './db.mjs';
 import {HttpError,uuid} from './validation.mjs';
 import {drawPolarBots} from './polar-bots.mjs';
-import {levelForXp,polarRules,POLAR_VERSION,xpForLevel} from '../public/polar-rules.mjs';
+import {levelForXp,polarRules,POLAR_VERSION,xpForLevel,placementXp} from '../public/polar-rules.mjs';
 import {eligibleStrategy,lockAccount,UNITS} from './polar-store-account.mjs';
 export {getPolarAccount,savePolarPage,savePolarConfig,purchasePolarItem} from './polar-store-account.mjs';
 
@@ -118,7 +118,7 @@ export async function failPolarMatch(db,job) {
   await db.query(`UPDATE polar_matches SET status=CASE WHEN attempts>=3 THEN 'invalid' ELSE 'queued' END,lease_token=NULL,lease_until=NULL
     WHERE id=$1 AND status='running' AND lease_token=$2`,[job.id,job.leaseToken]);
 }
-const {coinsByPlace:placeCoins,xpByPlace:placeXp}=polarRules;
+const {coinsByPlace:placeCoins}=polarRules;
 export function polarAwards(participants,standings,durationTicks){
   if(!Array.isArray(standings)||standings.length!==6||participants.length!==6||
     !Number.isInteger(durationTicks)||durationTicks<0||durationTicks>14400)throw new Error('Invalid polar standings');
@@ -134,7 +134,7 @@ export function polarAwards(participants,standings,durationTicks){
     const ties=ordered.filter(s=>s.place===place).length;
     const share=UNITS/ties/(p.role==='passive'?2:1);
     const sum=table=>table.slice(place-1,place-1+ties).reduce((a,b)=>a+b,0);
-    const coinUnits=(duration*ties+sum(placeCoins))*share,xpUnits=sum(placeXp)*share;
+    const coinUnits=(duration*ties+sum(placeCoins))*share,xpUnits=placementXp(place,ties,p.role==='passive')*UNITS;
     let eloDelta=0;
     for(const other of participants)if(other.slot!==slot){
       const relative=Math.sign(bySlot.get(other.slot).place-place);

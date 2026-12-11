@@ -98,6 +98,11 @@ export const polarExample={version:'polar-v1',rules:[
   {when:[{field:'enemyVisible',op:'eq',value:true}],do:{move:'pursue',shoot:'safe'}}
 ],fallback:{move:'collect',shoot:'safe'}};
 
+export function placementXp(place,ties,passive){
+  const occupied=polarRules.xpByPlace.slice(place-1,place-1+ties);
+  return occupied.reduce((sum,xp)=>sum+xp,0)/ties/(passive?2:1);
+}
+
 export const polarRules={version:POLAR_VERSION,base:BASE,talents:TALENTS,thresholds:talentThresholds,
   xpThresholds:Array.from({length:30},(_,i)=>xpForLevel(i+1)),skins:POLAR_SKINS,
   pagePrice:8888,pageLimit:10,freePages:3,

@@ -10,7 +10,7 @@ import {paintBattle} from './replay-render.mjs';
 import {initVideoDownload} from './video-download.mjs';
 import {EXAMPLE} from './generated/strategy-spec.mjs';
 import {viewerOrder,trioResult,displayScore} from './trio-score.mjs';
-import {initScoreboard,clockTime,recordButton,recordReport,rankedLabel,rankingChange,roundLines} from './match-view.mjs';
+import {initScoreboard,clockTime,recordButton,recordReport,rankedLabel,rankedReward,rankingChange,roundLines} from './match-view.mjs';
 import {copyConnectionPrompt,initAiWorkflow,openPromptTask} from './ai-workflow.mjs';
 import {polarDesktop,isPolarRoute} from './polar-ui.mjs';
 import {initHistoryStats} from './history-stats.mjs';
@@ -778,7 +778,7 @@ async function openLiveMatch() {
       state.clip.rounds=clip.rounds;
       $('round').replaceChildren(...clip.rounds.map((_,i)=>option(i,'第 '+(i+1)+' 局')));$('round').value=state.round;
       state.clip.provisional=false;clipMatch=match;
-      director.update(true,match.ranked_coins!=null?'获得 '+match.ranked_coins+' 金币':'');showChallenge();return;
+      director.update(true,rankedReward(match));showChallenge();return;
     }
     const saved=readStored('progress');
     if(rankSearch && saved?.id!==match.id){
@@ -1065,7 +1065,7 @@ function loadClip(clip,label,status='',source=null,batch=null,position={},match=
     arrangeHistoryPlayer();director.historyControls();
   }
   if(route==='/simulation' || isLivePlayer()){
-    director.begin(clip,clip.total??clip.rounds.length,match?.slot??0,!clip.provisional,isLivePlayer() && !clip.provisional && match?.ranked_coins!=null?'获得 '+match.ranked_coins+' 金币':'');
+    director.begin(clip,clip.total??clip.rounds.length,match?.slot??0,!clip.provisional,isLivePlayer() && !clip.provisional?rankedReward(match):'');
     $('rankWaiting').hidden=true;
   }
   $('repeatSample').hidden=route!=='/simulation';
