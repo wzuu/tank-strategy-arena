@@ -113,33 +113,30 @@ export function polarDesktop({api,state,navigate,audio,director,showOffline}){
     }
     const controls=el('div',undefined,'actions');
     const store=action('保存配置',()=>run(async token=>{if(await save(token))notice.textContent='出战配置已保存。';}),'secondary');
-    const launch=(training)=>run(async token=>{
+    const formal=action('',()=>run(async token=>{
       const saveFirst=edited() || !account.config.valid;
       beginWaiting();
       try{
         if(saveFirst && !await save(token))return;
-        await startMatch(token,training);
+        await startMatch(token,false);
       }catch(error){
         if(activeVisit(token)){active='config';render();}throw error;
       }
-    });
-    const formal=action('',()=>launch(false),'save'),trial=action('',()=>launch(true));
-    for(const button of [formal,trial]){
-      button.setAttribute('data-battle-start','');button.setAttribute('data-check-intake','');
-    }
+    }),'save');
+    formal.setAttribute('data-battle-start','');formal.setAttribute('data-check-intake','');
     function labelLaunch(){
       const prefix=edited()||!account.config.valid?'保存并':'';
-      formal.textContent=prefix+'开始匹配';trial.textContent=prefix+'六人试跑';
-      formal.disabled=trial.disabled=store.disabled=!selected()?.valid;
+      formal.textContent=prefix+'开始匹配';
+      formal.disabled=store.disabled=!selected()?.valid;
       hint.textContent=tank.value&&!selected()?.valid?'此坦克尚无有效策略，请前往坦克管理绑定。':
         !tanks.length?'先在坦克管理创建大乱斗坦克并绑定策略。':'';
     }
-    form.onchange=labelLaunch;labelLaunch();controls.append(formal,trial,store);form.append(controls);
+    form.onchange=labelLaunch;labelLaunch();controls.append(formal,store);form.append(controls);
     form.onsubmit=e=>e.preventDefault();
     const detail=el('details',undefined,'brief-rules');detail.append(el('summary','赛制与收益'),
       el('p','每车 10 条命，每命 3 血。阵亡后还有余命，5 秒后复活。血包可恢复当前生命。'),
       el('p',polarRules.phases[2]),
-      el('p','主动匹配获得全额金币和经验，被动参赛获得半额。训练试跑无收益。'));
+      el('p','主动匹配获得全额金币和经验，被动参赛获得半额。'));
     const scene=el('div',undefined,'deploy-scene'),caption=el('div',undefined,'scene-caption');
     caption.append(el('strong','冰原生存战'),el('p','6 辆坦克　/　10 条命　/　4 分钟'));scene.append(caption);
     form.append(detail);grid.append(form,scene);wrap.append(grid);

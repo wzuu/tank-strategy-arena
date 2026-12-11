@@ -289,9 +289,12 @@ async function inspectSystemTanks(origin,secret,result,training){
     const strategy=await prepare('files',{name:'生存方案',source:JSON.stringify(example)});
     await prepare('tanks',{name:'十命测试车',fileId:strategy.id});
     await page.goto(origin+'/polar');
-    const launch=arena.getByRole('button',{name:/六人试跑/});
-    await page.route('**/api/polar/training',r=>r.fulfill({json:{id:training.id}}),{times:1});
-    await page.route('**/api/polar/matches/'+training.id+'?view=battle',r=>r.fulfill({json:{id:training.id,status:'queued'}}),{times:1});
+    await arena.getByRole('button',{name:'保存配置',exact:true}).click();
+    await arena.getByText('出战配置已保存。',{exact:true}).waitFor();
+    assert.equal(await arena.getByRole('button',{name:/六人试跑/}).count(),0);
+    const launch=arena.getByRole('button',{name:'开始匹配',exact:true});
+    await page.route('**/api/polar/matches',r=>r.fulfill({json:{id:matchId}}),{times:1});
+    await page.route('**/api/polar/matches/'+matchId+'?view=battle',r=>r.fulfill({json:{id:matchId,status:'queued'}}),{times:1});
     await launch.click();await arena.getByRole('heading',{name:'正在准备战场'}).waitFor();
     await arena.getByText(/已等待 0:0/).waitFor();
     assert.equal(await arena.getByRole('button',{name:'返回首页'}).isVisible(),false);
