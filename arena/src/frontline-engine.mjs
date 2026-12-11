@@ -43,6 +43,7 @@ function startRound(state) {
     winnerTeamId:null,reason:null,projectiles:[],volley:0,packs:state.map.packs.map(p=>({...p,readyTick:0})),
     cart:state.map.route.length?{...state.map.route[0]}:null,course:routeLength(state.map.route),
     travel:0,capture:0,absent:0,red:0,blue:0,overtime:false,direction:'idle'};
+  if(state.rules.projectilePaths)state.round.shotChanges=[];
   recordFrame(state.round,state.map);
 }
 export function createFrontlineMatch({seed,teams,mapId,firstAttack,mapSnapshot,rulesSnapshot=frontlineRules}) {
@@ -54,7 +55,7 @@ export function createFrontlineMatch({seed,teams,mapId,firstAttack,mapSnapshot,r
   const first=firstAttack??teams[Math.floor(random(seed,'side')*2)].id;
   if (!teams.some(team=>team.id===first)) throw new Error('首攻方须为参赛战队');
   const rules=structuredClone({rounds:rulesSnapshot.rounds,objectives:rulesSnapshot.objectives,
-    equipment:weaponPhysics(rulesSnapshot.equipment)});
+    equipment:weaponPhysics(rulesSnapshot.equipment),projectilePaths:rulesSnapshot.projectilePaths});
   const state={version:FRONTLINE_VERSION,seed,rules,map:structuredClone(map),teams:structuredClone(teams),
     firstAttack:first,status:'running',score:Object.fromEntries(teams.map(t=>[t.id,0])),winnerTeamId:null,rounds:[],reviews:[]};
   startRound(state);
@@ -273,6 +274,7 @@ function recordFrame(round,map) {
     hp:t.hp,weapon:t.weapon,shield:t.shield,ammo:t.ammo,respawnIn:seconds(Math.max(0,t.respawnTick-round.tick)),
     reloadIn:seconds(Math.max(0,t.reloadUntil-round.tick))})),
     objective:publicObjective(round,map),packs:round.packs.map(p=>({id:p.id,x:p.x,y:p.y,heal:p.heal,available:round.tick>=p.readyTick})),
+    ...(round.shotChanges?{shotChanges:round.shotChanges.splice(0)}:{}),
     projectiles:round.projectiles.map(p=>({x:rounded(p.x),y:rounded(p.y),kind:p.kind,angle:rounded(p.angle),
       ...(p.id==null?{}:{id:p.id,bounces:p.bounces})}))});
 }

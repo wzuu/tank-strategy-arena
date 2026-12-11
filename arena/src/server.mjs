@@ -40,7 +40,7 @@ const assets = new Map([
   ...polarRules.skins.map(({id})=>['/art-'+id+'.webp','generated/art-'+id+'.webp']),
   ['/management','management.html'],['/manage-schedule.mjs','manage-schedule.mjs'],['/manage-cdks.mjs','manage-cdks.mjs'],['/management.mjs','management.mjs'],['/management.css','management.css'],['/notice.mjs','notice.mjs'],
   ['/frontline','index.html'],['/strategy-prompt/frontline','frontline-prompt.txt'],['/training-api/frontline','frontline-api.txt'],
-  ...['frontline-ui.mjs','frontline-replay.mjs','frontline-garage.mjs','frontline.css'].map(name=>['/'+name,name]),
+  ...['frontline-ui.mjs','frontline-replay.mjs','frontline-projectiles.mjs','frontline-rays.mjs','frontline-garage.mjs','frontline.css'].map(name=>['/'+name,name]),
   ['/polar','index.html'],['/talents','index.html'],['/shop','index.html'], ...['polar-ui.mjs','polar-replay.mjs','polar.css','polar-rules.mjs','generated/validate-polar.mjs','generated/validate-polar-schema.mjs'].map(name=>['/'+name,name]),
   ...['/','/workbench','/tanks','/account','/modes','/setup','/simulation','/battle','/leaderboard','/history'].map(path=>[path,'index.html']),
   ...['room-tabs.mjs','account.mjs','crown.mjs','crown-view.mjs','account-progress.css','account-progress.mjs','battle-hud.css','match-search.css','match-search.mjs','setup.mjs','crown.css','library.mjs','skins.mjs','skin-picker.mjs','strategy-label.mjs','art-dawn.webp','art-frost.webp','art-forge.webp'].map(name=>['/'+name,name]),

@@ -65,8 +65,16 @@ function contact(round,map,shot,d,limit,laserHit) {
   }
   return hit;
 }
+// Each frame carries only the births, turns and terminations since the last
+// sample. An unfinished interval stays in the serialized round checkpoint.
+function markShot(round,shot,tick,type){
+  if(!round.shotChanges)return;
+  round.shotChanges.push({id:shot.id,t:Math.round(tick/HZ*1e6)/1e6,x:Math.round(shot.x*1000)/1000,
+    y:Math.round(shot.y*1000)/1000,...(type==='start'?{kind:shot.kind}:{}),type});
+}
 function trace(round,map,shot,length) {
   const laser=shot.kind==='laser', points=laser?[{x:shot.x,y:shot.y}]:null, laserHit=laser?new Set():null;
+  const stepLength=length;
   let alive=true;
   while (length>.0001 && alive) {
     const d={x:Math.cos(shot.angle),y:Math.sin(shot.angle)};
@@ -75,8 +83,8 @@ function trace(round,map,shot,length) {
     if (!touch) break;
     if (touch.kind==='tank') {
       hitTank(round,map,touch.tank,shot);
-      if (!laser) {alive=false;break;}
-      laserHit.add(touch.tank.id);
+      if(laser)laserHit.add(touch.tank.id);
+      else alive=false;
     } else if (touch.kind==='shield') {
       intercept(round,touch,shot);alive=false;
     } else if (shot.bounces>0) {
@@ -85,6 +93,7 @@ function trace(round,map,shot,length) {
       shot.angle=Math.atan2(d.y-2*dot*touch.ny,d.x-2*dot*touch.nx);
       if (points) points.push({x:shot.x,y:shot.y});
     } else alive=false;
+    if(!laser)markShot(round,shot,round.tick-length/stepLength,alive?'turn':'end');
     if (alive) {
       shot.x+=Math.cos(shot.angle)*.001;shot.y+=Math.sin(shot.angle)*.001;
       length-=.001;
@@ -120,9 +129,9 @@ export function attack(round,map,tank,command,enemy) {
     const shot={kind:tank.weapon,owner:tank.id,teamId:tank.teamId,x:tank.x,y:tank.y,
       angle:tank.turret+offset,speed:(config.speed??0)*(tank.effects.projectileSpeed??1),volley,
       born:round.tick,bounces:config.bounces,targetId:enemy.id};
-    if(map.version==='frontline-map-v2' || map.version==='frontline-map-v3')shot.id=volley+'/'+pellet;
+    if(round.shotChanges || map.version==='frontline-map-v2' || map.version==='frontline-map-v3')shot.id=volley+'/'+pellet;
     if (tank.weapon==='laser') trace(round,map,shot,(map.width+map.height)*4);
-    else round.projectiles.push(shot);
+    else {markShot(round,shot,round.tick-1,'start');round.projectiles.push(shot);}
   }
   if (!tank.ammo) reload(tank,round.tick,equipment);
 }
@@ -130,13 +139,19 @@ export function attack(round,map,tank,command,enemy) {
 export function advanceShots(round,map,visible) {
   round.projectiles=round.projectiles.filter(shot=>{
     if (shot.kind==='homing') {
-      if (round.tick-shot.born>=round.rules.equipment.homing.life*HZ) return false;
+      if (round.tick-shot.born>=round.rules.equipment.homing.life*HZ){
+        markShot(round,shot,round.tick-1,'end');return false;
+      }
       const enemies=visible[shot.teamId].filter(e=>e.hp>0 && e.teamId!==shot.teamId);
       const enemy=enemies.find(e=>e.id===shot.targetId)??enemies.reduce((a,b)=>!a || distance(b,shot)<distance(a,shot)?b:a,null);
       // Coordinates come from the team's current sight sample, never from
       // the spectator's hidden live positions.
       shot.targetId=enemy?.id??null;
-      if (enemy) shot.angle=towardsAngle(shot.angle,Math.atan2(enemy.y-shot.y,enemy.x-shot.x),2.8/HZ);
+      if (enemy){
+        const angle=towardsAngle(shot.angle,Math.atan2(enemy.y-shot.y,enemy.x-shot.x),2.8/HZ);
+        if(angle!==shot.angle && shot.born!==round.tick)markShot(round,shot,round.tick-1,'turn');
+        shot.angle=angle;
+      }
     }
     return trace(round,map,shot,shot.speed/HZ);
   });

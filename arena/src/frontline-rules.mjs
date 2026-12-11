@@ -7,6 +7,7 @@ export {drawFrontlineBot,frontlineExample,frontlineSquadExample} from './frontli
 
 export const frontlineRules={
   mode:'frontline',name:'极地战线',version:'frontline-v1',strategyVersion:'frontline-v1',
+  projectilePaths:true,
   talentVersion:frontlineTalentVersion,talents:frontlineTalents,thresholds:talentThresholds,
   weapons:frontlineWeapons,schema:frontlineSchema,example:frontlineExample,squadExample:frontlineSquadExample,
   guideUrl:'/training-api/frontline',promptUrl:'/strategy-prompt/frontline',

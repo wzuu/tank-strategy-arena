@@ -1,4 +1,5 @@
 import {paintVehicle,paintIcePickup} from './replay-render.mjs';
+import {projectilePositions} from './frontline-projectiles.mjs';
 import {skinColors} from './skins.mjs';
 import {battleSpeeds} from './live-battle.mjs';
 import {el,button,equipment} from './frontline-garage.mjs';
@@ -147,11 +148,7 @@ export function paintFrontline(canvas,replay,round,frame,effects=[],next=frame,f
     paintVehicle(ctx,color,skin?.tank??color,slot.skinId,(t.turret??t.angle)-t.angle,t.weapon,t.slot-1,skin?.style);ctx.restore();
     units.push({tank:t,side});
   }
-  const shots=new Map(next.projectiles.map(p=>[p.id,p]));
-  for(const p of frame.projectiles){
-    const dest=p.id!=null && shots.get(p.id),g=dest && p.bounces===dest.bounces?f:0;
-    circle(ctx,g?lerp(p.x,dest.x,g):p.x,g?lerp(p.y,dest.y,g):p.y,p.kind==='homing'?.35:.23,'#503b2c');
-  }
+  for(const p of projectilePositions(map,frame,next,f))circle(ctx,p.x,p.y,p.kind==='homing'?.35:.23,'#503b2c');
   for(const e of effects){
     if(e.type==='laser'){
       ctx.strokeStyle='#fff3aa';ctx.lineWidth=.35;ctx.beginPath();

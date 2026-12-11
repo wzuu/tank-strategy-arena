@@ -7,6 +7,7 @@ import {FRONTLINE_MAPS,cartPosition,distance} from '../src/frontline-maps.mjs';
 import {canStand,nearestWall,rayCircle,moveCart} from '../src/frontline-physics.mjs';
 import {drawFrontlineBot} from '../src/frontline-bots.mjs';
 import {frontlineRules} from '../src/frontline-rules.mjs';
+import {projectilePositions} from '../public/frontline-projectiles.mjs';
 
 const hold={version:'frontline-v1',rules:[],fallback:{move:'hold',fire:false}};
 const team=id=>({id,name:id,slots:Array.from({length:5},(_,i)=>({
@@ -99,6 +100,39 @@ function duel(weapon) {
   return {r,map,a,b,visible:{A:[b],B:[a]}};
 }
 const shoot=(r,map,t,target)=>attack(r,map,t,{fire:true},target);
+
+test('a replay draws the actual wall contact between samples and preserves a shot born and lost within one sample',()=>{
+  const {r,map,a,b,visible}=duel('machinegun');
+  const frame={t:0,projectiles:[]};r.tick=2;
+  map.walls=[{x:12,y:25,w:1,h:10}];b.hp=0;
+  shoot(r,map,a,b);
+  for(;r.tick<=5;r.tick++)advanceShots(r,map,visible);
+  const next={t:.25,projectiles:r.projectiles,shotChanges:r.shotChanges};
+  const at=t=>projectilePositions(map,frame,next,t/.25);
+  assert.deepEqual(at(.04),[]);
+  for(const [t,x] of [[.05,10],[.10,11.6],[.1125,12],[.125,11.6],[.20,9.2]]){
+    assert.ok(Math.abs(at(t)[0].x-x)<.002);
+  }
+  const hit=duel('shotgun');hit.r.tick=2;shoot(hit.r,hit.map,hit.a,hit.b);
+  advanceShots(hit.r,hit.map,hit.visible);
+  const sample={t:.25,projectiles:hit.r.projectiles,shotChanges:hit.r.shotChanges};
+  assert.equal(projectilePositions(hit.map,frame,sample,.06/.25).length,5);
+  const ended=hit.r.shotChanges.filter(c=>c.type==='end').length;
+  assert.ok(ended>=3);
+  assert.equal(projectilePositions(hit.map,frame,sample,.10/.25).length,5-ended);
+});
+
+test('historical wall ricochets follow both bends with and without projectile IDs',()=>{
+  const map={width:100,height:64,walls:[{x:12,y:0,w:1,h:64},{x:7,y:0,w:1,h:64}]};
+  for(const identified of [true,false]){
+    const p={kind:'machinegun',x:10,y:30,angle:0};
+    const frame={t:0,projectiles:[{...p,...(identified?{id:'3/0',bounces:6}:{})}]};
+    const next={t:.25,projectiles:[{...p,...(identified?{id:'3/0',bounces:4}:{})}]};
+    for(const [f,x] of [[.125,11],[.25,12],[.5,10],[.75,8],[.875,9]]){
+      assert.ok(Math.abs(projectilePositions(map,frame,next,f)[0].x-x)<.003);
+    }
+  }
+});
 
 test('five shotgun pellets independently hit, shield consumes one charge per volley at the nearest layer',()=>{
   const {a,b,r,map,visible}=duel('shotgun');
