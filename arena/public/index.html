@@ -397,12 +397,15 @@
             <button id="historyStatsTab" tabindex="-1" role="tab" aria-selected="false" aria-controls="historyStats">战绩统计</button>
           </nav>
           <div class="report-overview"><h2>战绩总览</h2><p id="historyOverview" role="status">正在读取战绩统计…</p></div>
-          <div class="report-toolbar"><h2 id="historyAreaTitle">全部战绩</h2><div id="historyFilters" class="board-tabs" aria-label="记录类型">
+          <div class="report-toolbar"><h2 id="historyAreaTitle">全部战绩</h2><div class="report-filters">
+            <select id="polarHistoryRole" aria-label="大乱斗参赛身份" hidden><option value="all">全部身份</option><option value="active">主动</option><option value="passive">离线参赛</option></select>
+            <div id="historyFilters" class="board-tabs" aria-label="记录类型">
             <button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="ranked" aria-pressed="false">排位</button><button type="button" data-type="practice" aria-pressed="false">练习</button><button type="button" data-type="polar" aria-pressed="false">大乱斗</button>
-          </div><select id="polarHistoryRole" aria-label="大乱斗参赛身份" hidden><option value="all">全部身份</option><option value="active">主动</option><option value="passive">离线参赛</option></select></div>
+          </div></div></div>
           <section id="historyListPanel" role="tabpanel" aria-labelledby="historyListTab"><div class="report-list-pane">
             <div id="history" class="history-list"></div>
             <p id="historyStatus" class="notice" role="status"></p>
+            <template id="historyEmpty"><svg class="ic" aria-hidden="true"><use href="#i-history"></use></svg><span class="archive-empty-label"></span></template>
             <nav class="record-pages" aria-label="战绩分页"><button id="historyPrev" disabled>上一页</button><span id="historyPageNumber" aria-live="polite">第 1 页</span><button id="historyNext" disabled>下一页</button></nav></div><section id="historyDetail" aria-label="场次详情" hidden><button id="backToList" type="button">‹ 返回战绩列表</button><div id="recordReport"></div></section>
           </section>
           <section id="historyStats" class="history-stats" role="tabpanel" aria-labelledby="historyStatsTab" hidden>

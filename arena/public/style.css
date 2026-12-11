@@ -1167,9 +1167,15 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
 #historyOverview span{padding-inline-start:12px;border-inline-start:1px solid var(--archive-edge)}
 #historyOverview b{font:600 23px Georgia,serif;color:var(--archive-gold);margin-right:5px}
 .report-toolbar{margin-bottom:12px}.report-toolbar .board-tabs{margin:0}
+.report-filters{margin-inline-start:auto;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.report-filters select{min-height:38px}
 #historyListPanel:not([hidden]){display:grid;grid-template-columns:minmax(165px,30%) minmax(0,1fr);gap:12px;min-height:0}
 .report-list-pane,#historyDetail{min-width:0;border:1px solid var(--archive-edge);background:var(--archive-panel)}
 .report-list-pane{display:flex;flex-direction:column}
+.report-list-pane:has(.archive-empty-label){grid-column:1/-1;align-self:start;background:linear-gradient(110deg,#1c373eeb,#132d35eb)}
+#historyMember .report-list-pane:has(.archive-empty-label) .record-pages{display:none}
+#historyStatus:has(.archive-empty-label){display:grid;justify-items:center;align-content:center;gap:12px;min-height:clamp(150px,24vh,230px);margin:0;padding:20px;text-align:center;color:var(--archive-ink);font-size:16px}
+#historyStatus .ic{width:32px;height:32px;color:var(--archive-gold)}
 #history{display:block;overflow:auto;scrollbar-color:#577271 var(--archive-panel);margin:0}
 #history .record-choice{width:100%;display:flex;gap:10px;text-align:start;align-items:center;padding:10px;border:0;border-bottom:1px solid var(--archive-edge);border-inline-start:3px solid transparent;border-radius:0}
 #history .record-choice[aria-pressed=true]{border-inline-start-color:#e4be78;background:linear-gradient(110deg,#454a3d,#243e43)}

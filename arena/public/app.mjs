@@ -600,14 +600,20 @@ async function refreshHistory(page=historyPage){
     historyPage=page;historyKey=key;historyHasMore=Boolean(hasMore);
     historyCursors.length=page+1;
     if(historyHasMore)historyCursors.push(matches.at(-1));
-    text('historyStatus',matches.length?'':emptyHistory(type));
+    if(!matches.length && page===0){
+      const empty=$('historyEmpty').content.cloneNode(true);
+      empty.querySelector('.archive-empty-label').textContent=emptyHistory(type);
+      $('historyStatus').replaceChildren(empty);
+    }else text('historyStatus',matches.length?'':emptyHistory(type));
     return true;
   }finally{
     if(read===historyRead){historyBusy=false;pageControls();}
   }
 }
 function emptyHistory(type){
-  return type==='polar'?'还没有大乱斗记录。':type==='all'?'还没有对战记录。':type==='ranked'?'还没有排位记录。':'还没有练习记录。';
+  if(type==='polar' && $('polarHistoryRole').value==='passive')return '暂无离线参赛战绩';
+  if(type==='polar' && $('polarHistoryRole').value==='active')return '暂无主动参赛战绩';
+  return {polar:'暂无大乱斗战绩',all:'还没有对战记录。',ranked:'还没有排位记录。',practice:'还没有练习记录。'}[type];
 }
 function historyTab(statistics){
   $('polarHistoryRole').hidden=statistics || state.historyType!=='polar';
