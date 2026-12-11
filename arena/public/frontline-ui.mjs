@@ -21,19 +21,15 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
       const opening=replay.rounds[0];paintFrontline(canvas,replay,opening,opening.frames[0]);
     }});
     const box=el('section',null,'frontline-wait match-search-panel'),title=el('h2',archive?'正在载入对局':'正在准备战场');
-    title.setAttribute('aria-live','polite');box.append(title,search.element);host.replaceChildren(box);
+    title.setAttribute('aria-live','polite');box.append(title);
+    if(!archive)box.append(el('p','准备完成后将从第 1 局开场','frontline-job'));
+    box.append(search.element);host.replaceChildren(box);
   }
   async function watch(id,training,archive,ticket){
     try{
       const data=await api('/api/frontline/'+(training?'training/':'matches/')+encodeURIComponent(id));
       if(!active(ticket))return;
       if(['queued','running','pending'].includes(data.status)){
-        if(data.progress){
-          const {round,seconds,overtime}=data.progress;
-          let status=host.querySelector('.frontline-job');
-          if(!status){status=el('p',null,'frontline-job');status.setAttribute('role','status');host.querySelector('.frontline-wait h2').after(status);}
-          status.textContent='比赛进行中 · 第 '+round+' 局 · '+(overtime?'加时 ':'')+Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
-        }
         poll=setTimeout(()=>watch(id,training,archive,ticket),1200);return;
       }
       if(data.status!=='completed'||!data.result?.rounds?.length)throw Error('比赛暂未产生可观看的回放。');
@@ -43,7 +39,7 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
         if(!await search.ready(names,-1,{width:900,height:576,replay})||!active(ticket))return;
       }
       search?.stop();search=null;
-      const round=Number(new URLSearchParams(location.search).get('round'))||1;
+      const round=archive ? Number(new URLSearchParams(location.search).get('round'))||1 : 1;
       stopReplay=showFrontlineReplay(host,data,{round,training,archive,audio,director,
         home:()=>navigate('/'),again:()=>start(training,training?{referenceId:id}:{}),back:()=>returnToRecord(id,'frontline')});
     }catch(error){if(active(ticket)){search?.stop();search=null;errorView(error,()=>void open());}}
@@ -88,8 +84,7 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
       }else info.append(el('p','先在车库创建五车战队，为每个槽位选择装备、策略和天赋。'));
       const actions=el('div',null,'action-group');
       if(account.activeMatch){
-        const current=account.activeMatch,score=current.progress;
-        actions.append(link('继续观看'+(score?' · 第 '+score.round+' 局'+(score.overtime?'加时':''):''),'/frontline?match='+encodeURIComponent(current.id)));
+        actions.append(link('返回比赛准备页','/frontline?match='+encodeURIComponent(account.activeMatch.id)));
       }else if(team){
         const formal=button('开始匹配',()=>start(false),'primary');formal.dataset.battleStart='';formal.dataset.checkIntake='';
         actions.append(formal);
