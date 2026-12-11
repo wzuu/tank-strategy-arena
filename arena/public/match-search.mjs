@@ -2,7 +2,7 @@ import {paintBattle} from './replay-render.mjs';
 
 const opponents=['星际争霸职业选手','天梯常客','网吧擂主','周末挑战者','卫冕冠军'];
 const lockedName='旗鼓相当的对手';
-const accelerationTime=2.6,startSpeed=.85,topSpeed=3;
+const accelerationTime=2.6,startSpeed=.85,topSpeed=6;
 
 // Distance is measured in reel rows. Integrating speed keeps the reel continuous
 // when the server supplies an opponent halfway through a revolution.
@@ -86,7 +86,7 @@ export function matchSearch(since,home,{archive=false}={}){
     countdown=document.createElement('output');countdown.setAttribute('aria-label','距离开战秒数');
     roster.append(list,countdown);
     brakeAt=Math.max(accelerationTime,(performance.now()-start)/1000);
-    brakeFrom=distance(brakeAt);stopAt=Math.ceil(brakeFrom+2);
+    brakeFrom=distance(brakeAt);stopAt=Math.ceil(brakeFrom+4);
     brakeDuration=2*(stopAt-brakeFrom)/topSpeed;
     entered=new Promise(resolve=>{resolveReady=resolve;});
     return entered;
