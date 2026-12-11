@@ -26,6 +26,21 @@ test('shared web and video painter maps hulls, shells and lasers by absolute slo
   assert.deepEqual([pixel(30,30),pixel(90,30),pixel(30,64),pixel(30,85)],['#b85d3b','#6b539b','#171717','#78e4f3']);
 });
 
+test('polar terrain uses the ice floor and walls on the same layout as a ranked arena',()=>{
+  const ctx=createCanvas(180,100).getContext('2d');
+  const frame={tick:0,tanks:[],bullets:[],lasers:[],powerups:[]};
+  const map={width:176,height:96,walls:[[20,40,100,40]]};
+  const sample=(x,y)=>Array.from(ctx.getImageData(x+2,y+2,1,1).data).slice(0,3);
+  paintBattle(ctx,180,100,map,frame,null);
+  const rankedWall=sample(60,40);
+  assert.ok(sample(50,26)[0]<100);
+  paintBattle(ctx,180,100,{...map,mode:'polar'},frame,null);
+  const [r,g,b]=sample(50,26);
+  assert.ok(r>160 && g>r && b>=g);
+  assert.deepEqual(sample(60,40),[233,250,255]);
+  assert.notDeepEqual(rankedWall,sample(60,40));
+});
+
 test('polar hull health and contact effects are visible at the affected tank',()=>{
   const canvas=createCanvas(180,100),ctx=canvas.getContext('2d');
   const round={width:176,height:96,walls:[],mode:'polar'};

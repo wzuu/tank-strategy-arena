@@ -305,19 +305,41 @@ function paintTerrain(ctx,round,light){
       typeof document!=='undefined'?document.createElement('canvas'):new ctx.canvas.constructor(round.width,round.height);
     layer.width=round.width;layer.height=round.height;
     const g=layer.getContext('2d');
-    const sky=g.createLinearGradient(0,0,round.width,round.height);
-    sky.addColorStop(0,'#334b4e');sky.addColorStop(.55,MAP_BACKGROUND);sky.addColorStop(1,'#2d4140');
-    g.fillStyle=sky;g.fillRect(0,0,round.width,round.height);
-    paintGrid(g,round);
-    for(let y=0,row=0;y<round.height;y+=22,row++){
-      for(let x=-(row%2)*23;x<round.width;x+=46){
-        g.fillStyle='#a4b3a30b';g.fillRect(x+1,y+1,44,1);
-        g.fillStyle='#06191c30';g.fillRect(x,y+21,46,1);g.fillRect(x,y,1,21);
-      }
-    }
-    paintWalls(g,round);terrainCache.set(round,layer);
+    if(round.mode==='polar')paintIceTerrain(g,round);
+    else paintRankedTerrain(g,round);
+    terrainCache.set(round,layer);
   }
   ctx.drawImage(layer,0,0);
+}
+function paintIceTerrain(g,round){
+  const ice=g.createLinearGradient(0,0,round.width,round.height);
+  ice.addColorStop(0,'#e0f0f0');ice.addColorStop(.48,'#adcbda');ice.addColorStop(1,'#cbdde3');
+  g.fillStyle=ice;g.fillRect(0,0,round.width,round.height);
+  g.strokeStyle='#83aebe77';g.lineWidth=1;g.beginPath();
+  for(let x=0;x<round.width;x+=23){
+    for(let y=(x%5)*19;y<round.height;y+=96){
+      g.moveTo(x,y);g.lineTo(x+7,y-4);g.lineTo(x+11,y-3);
+    }
+  }
+  g.stroke();
+  g.lineJoin='bevel';g.lineCap='square';g.beginPath();
+  for(const [x,y,xx,yy] of round.walls){g.moveTo(x,y);g.lineTo(xx,yy);}
+  for(const [width,color] of [[10,'#578498'],[7,'#9ccee1'],[2,'#e9faff']]){
+    g.strokeStyle=color;g.lineWidth=width;g.stroke();
+  }
+}
+function paintRankedTerrain(g,round){
+  const sky=g.createLinearGradient(0,0,round.width,round.height);
+  sky.addColorStop(0,'#334b4e');sky.addColorStop(.55,MAP_BACKGROUND);sky.addColorStop(1,'#2d4140');
+  g.fillStyle=sky;g.fillRect(0,0,round.width,round.height);
+  paintGrid(g,round);
+  for(let y=0,row=0;y<round.height;y+=22,row++){
+    for(let x=-(row%2)*23;x<round.width;x+=46){
+      g.fillStyle='#a4b3a30b';g.fillRect(x+1,y+1,44,1);
+      g.fillStyle='#06191c30';g.fillRect(x,y+21,46,1);g.fillRect(x,y,1,21);
+    }
+  }
+  paintWalls(g,round);
 }
 function paintWalls(ctx,round){
   ctx.save();ctx.translate(2.2,3.5);ctx.lineCap='square';ctx.strokeStyle='#07191eaa';ctx.lineWidth=11;ctx.beginPath();
