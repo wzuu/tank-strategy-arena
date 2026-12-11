@@ -2,6 +2,7 @@ import {compareSurvival} from './polar-rules.mjs';
 import {formatPolarAmount} from './account-progress.mjs';
 import {paintBattle,paintIcePickup,paintVehicle,slotAccents} from './replay-render.mjs';
 import {createReplayTimeline} from './replay-effects.mjs';
+import {polarEliminationTime} from './match-view.mjs';
 import {battleSpeeds} from './live-battle.mjs';
 import {skinColors} from './skins.mjs';
 
@@ -74,7 +75,7 @@ function battleResult(match,actions){
     const kills=row.kills??match.deaths?.filter(e=>e.killer===row.slot && e.victim!==row.slot).length;
     const tick=row.eliminatedTick;
     const status=tick!=null
-      ? time(tick)+'.'+String(Math.floor(tick%60*100/60)).padStart(2,'0')+' 出局'
+      ? polarEliminationTime(tick)+' 出局'
       : row.lives!=null?'剩 '+row.lives+' 命':'未出局';
     line.append(el('b',placeText(row)),el('strong',match.participants[row.slot].name+(own?' · 我':'')),
       el('span',status),el('span',(kills??'—')+' 击杀'));

@@ -121,6 +121,16 @@ export async function testPolarHttp({postgres,request,origin}){
   assert.ok(system.length>0 && system.every(p=>p.botId && p.level===30));
   assert.deepEqual(history.matches[0].systemTanks,system.map(p=>p.name));
   assert.deepEqual(await snapshot(),after);
+  const expectedKills=[...result.standings].sort((a,b)=>a.slot-b.slot).map(r=>r.kills);
+  const archiveKills=async type=>{
+    const {matches}=await expect(web('/api/history?type='+type+'&polar=true&limit=10'));
+    return matches.find(m=>m.id===match.id).participants.map(p=>p.kills);
+  };
+  assert.deepEqual(await archiveKills('polar'),expectedKills);
+  // A pre-kill-total snapshot must produce the same report from the archived events.
+  await postgres.query('UPDATE polar_matches SET standings=$2 WHERE id=$1',
+    [match.id,JSON.stringify(result.standings.map(({kills,...row})=>row))]);
+  assert.deepEqual(await archiveKills('all'),expectedKills);
   await expect(web(garage+'tanks/'+tank.id,'DELETE'));
   await expect(web(garage+'files/'+file.id,'DELETE'));
   assert.equal((await expect(web('/api/polar/state'))).config.tankId,null);
@@ -180,6 +190,12 @@ async function inspectSystemTanks(origin,secret,result,training){
     await page.locator('#statsTotals').filter({hasText:'大乱斗'}).waitFor();
     await page.getByRole('tab',{name:'历史战绩'}).click();
     for(const bot of system)await page.locator('#recordReport').getByRole('cell',{name:bot.name,exact:true}).waitFor();
+    const report=page.locator('#recordReport .report-table');
+    assert.deepEqual((await report.locator('th').allTextContents()).slice(-2),['出局时间','击杀数']);
+    const reportRows=await report.locator('tbody tr').evaluateAll(rows=>rows.map(r=>[r.cells[0].textContent,r.cells[5].textContent]));
+    assert.deepEqual(reportRows,[...result.standings].sort((a,b)=>a.place-b.place||a.slot-b.slot).map(r=>[
+      participants[r.slot].name+(r.slot===result.slot?' · 我':''),String(r.kills)
+    ]));
     await page.clock.install();
     await page.getByRole('button',{name:'观看回放'}).click();
     await page.waitForURL('**/polar?match='+matchId+'&view=history');

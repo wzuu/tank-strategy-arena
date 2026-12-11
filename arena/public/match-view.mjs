@@ -13,6 +13,10 @@ export function clockTime(ticks) {
   const tenths=Math.floor(ticks/6);
   return Math.floor(tenths/600)+':'+String(Math.floor(tenths/10)%60).padStart(2,'0')+'.'+tenths%10;
 }
+export function polarEliminationTime(tick){
+  const centiseconds=Math.floor(tick*100/60);
+  return Math.floor(centiseconds/6000)+':'+String(Math.floor(centiseconds/100)%60).padStart(2,'0')+'.'+String(centiseconds%100).padStart(2,'0');
+}
 function roundLine(round,index,players) {
   const reason=round.scoringVersion && round.outcome==='timeout'?'超时 · 按存活与荣誉点结算':outcomes[round.outcome];
   if (round.places) return '第 '+(index+1)+' 局 · '+(reason ?? '结束')+'　'+
@@ -102,10 +106,10 @@ export function recordReport(item,{when,result,change,play}){
   const practice=item.kind==='practice';
   if(item.kind==='polar'){
     const table=node('table',null,'report-table'),head=table.createTHead().insertRow(),rows=table.createTBody();
-    for(const label of ['参赛坦克','名次','剩余命数','血量','出局时间'])head.append(node('th',label));
+    for(const label of ['参赛坦克','名次','剩余命数','血量','出局时间','击杀数'])head.append(node('th',label));
     for(const p of [...item.participants].sort((a,b)=>a.place-b.place)){
       const row=rows.insertRow();
-      for(const value of [p.name+(p.slot===item.slot?' · 我':''),placeLabel(p,item.participants),p.lives??'—',p.hp??'—',p.eliminatedTick==null?'—':clockTime(p.eliminatedTick)])row.append(node('td',value));
+      for(const value of [p.name+(p.slot===item.slot?' · 我':''),placeLabel(p,item.participants),p.lives??'—',p.hp??'—',p.eliminatedTick==null?'未出局':polarEliminationTime(p.eliminatedTick),p.kills??'—'])row.append(node('td',value));
     }
     body.append(table,node('p','本场获得 '+Number(item.ranked_coins).toLocaleString('zh-CN')+' 金币、'+Number(item.xp).toLocaleString('zh-CN')+' 经验'));
   }else if(item.participants?.length){

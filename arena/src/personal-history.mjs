@@ -1,5 +1,7 @@
 import {HttpError,uuid} from './validation.mjs';
 import {systemOpponentInfo} from './system-opponents.mjs';
+import {gunzip} from 'node:zlib';
+import {promisify} from 'node:util';
 import {sendReplay} from './replay-response.mjs';
 
 // One row per viewer, including matches with two other participants.
@@ -52,6 +54,27 @@ export function historyView(row) {
 
 export const hasReplay = "h.status='completed' AND h.completed_at IS NOT NULL AND octet_length(h.replay)>0";
 
+const decompress=promisify(gunzip);
+const legacyPolarKills=new Map();
+
+async function fillLegacyPolarKills(db,match){
+  let totals=legacyPolarKills.get(match.id);
+  if(!totals){
+    const {rows:[row]}=await db.query('SELECT replay FROM polar_matches WHERE id=$1',[match.id]);
+    if(!row?.replay)return;
+    const {events}=JSON.parse(await decompress(row.replay));
+    if(!Array.isArray(events))return;
+    totals=Array(match.participants.length).fill(0);
+    for(const {type,killer,victim} of events){
+      if(type==='kill' && killer!==victim && Number.isInteger(killer) && killer>=0 && killer<totals.length)totals[killer]++;
+    }
+    // Completed replays are immutable. Cache only the small per-slot summary.
+    if(legacyPolarKills.size>=256)legacyPolarKills.delete(legacyPolarKills.keys().next().value);
+    legacyPolarKills.set(match.id,totals);
+  }
+  for(const p of match.participants)p.kills??=totals[p.slot];
+}
+
 export async function listPersonalHistory(db,userId,params) {
   const type=params.get('type') ?? 'all';
   const requested=params.get('limit');
@@ -76,7 +99,7 @@ export async function listPersonalHistory(db,userId,params) {
     SELECT m.id,'polar' AS type,m.mode AS kind,NULL AS season,m.status,m.created_at AS queued_at,m.completed_at::text AS cursor_time,m.completed_at,
       NULL AS strategy_digest,NULL AS version_name,m.rule_version,NULL AS ranking_mode,1 AS round_count,NULL AS points_before,NULL AS points_after,
       (SELECT jsonb_agg(jsonb_build_object('slot',p.slot,'name',p.snapshot->>'name','role',p.role,
-        'place',r->'place','lives',r->'lives','hp',r->'hp','eliminatedTick',r->'eliminatedTick') ORDER BY p.slot)
+        'place',r->'place','lives',r->'lives','hp',r->'hp','eliminatedTick',r->'eliminatedTick','kills',r->'kills') ORDER BY p.slot)
         FROM polar_entries p LEFT JOIN LATERAL jsonb_array_elements(m.standings) r ON (r->>'slot')::int=p.slot WHERE p.match_id=m.id) AS participants,
       e.coin_units::float8/120 AS ranked_coins,e.role AS ranked_role,e.xp_units::float8/120 AS xp,NULL AS opponent_points_before,NULL AS opponent_points_after,
       NULL AS opponent_rank_before,NULL AS opponent_rank_after,NULL::jsonb AS rule_analysis,NULL::jsonb AS rounds,NULL::smallint AS winner_slot,
@@ -90,6 +113,9 @@ export async function listPersonalHistory(db,userId,params) {
     WHERE ($2::timestamptz IS NULL OR (COALESCE(completed_at,queued_at),id)<($2,$3::uuid))
     ORDER BY COALESCE(completed_at,queued_at) DESC,id DESC LIMIT $4`,args);
   const matches=rows.slice(0,size).map(historyView);
+  for(const match of matches){
+    if(match.type==='polar' && match.has_replay && match.participants.some(p=>p.kills==null))await fillLegacyPolarKills(db,match);
+  }
   return requested===null?{matches}:{matches,hasMore:rows.length>size};
 }
 
