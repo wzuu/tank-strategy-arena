@@ -142,7 +142,8 @@ export async function testArenaNavigation(browser,origin,device={}) {
     await page.locator('#arenaPlayer #battleLedger').waitFor();
     assert.equal(await page.locator('#round').inputValue(),'1');
     await page.locator('#mobileRankNext').waitFor();
-    assert.ok(['胜利','平局','落败'].includes(await page.locator('#battleVerdict').textContent()));
+    assert.match(await page.locator('#battleVerdict').textContent(),/^(并列)?第 [123] 名$/);
+    for(const id of ['battleTools','replayControlsBar','battleLedger','rankResult'])assert.equal(await page.locator('#'+id).isVisible(),false);
     assert.equal(await page.locator('#battleRows small').count(),rounds);
     assert.equal(await page.locator('#battleTotals li').count(),3);
     assert.ok(await page.locator('#battleLeave').isVisible());

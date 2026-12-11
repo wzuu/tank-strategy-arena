@@ -274,19 +274,8 @@ th{color:var(--muted);font-size:12px}
 .rank-wait{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;text-align:center;background:rgba(241,241,239,.95);overflow:auto}
 .rank-wait p{margin:0}
 #waitTitle{font-size:clamp(16px,3vw,23px);font-weight:750}
-.wait-teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;width:min(100%,460px);gap:10px;margin-bottom:5px}
-.wait-teams strong{overflow-wrap:anywhere;line-height:1.15;font-size:clamp(16px,3vw,24px);color:var(--ink)}
-.wait-teams strong:last-child,.wait-teams #waitOpponent{color:var(--muted)}
-.wait-teams.trio{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.wait-teams.trio span{display:none}
-.wait-teams.trio strong{max-height:3.5em;overflow:hidden}
-.wait-teams.trio #waitThird{color:var(--muted)}
-.wait-teams span{font-size:11px;letter-spacing:.12em;font-weight:750;color:var(--muted);font-family:var(--mono)}
-.wait-pulse{display:flex;gap:5px}
-.wait-pulse i{width:6px;height:6px;border-radius:50%;background:var(--ink)}
 .wait-actions{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
 .wait-actions a{color:var(--ink);font-weight:650}
-.rank-wait[data-state="invalid"] .wait-pulse,.rank-wait[data-state="replay-error"] .wait-pulse{display:none}
 
 /* Modals */
 .modal{width:min(560px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:0;border:1px solid var(--line-strong);border-radius:6px;background:var(--paper);color:var(--ink);box-shadow:0 18px 60px #0003;overflow:auto}
@@ -556,15 +545,6 @@ th{color:var(--muted);font-size:12px}
   .scoreboard{padding:5px 8px}
   .replay-controls{padding:0;display:flex;flex-wrap:wrap}
   .replaybar{order:0;flex:1}
-}
-@media(prefers-reduced-motion:no-preference){
-  .wait-teams strong:first-child{animation:wait-entry .28s ease-out}
-  .wait-teams strong:last-child{animation:wait-away .28s ease-out}
-  .wait-pulse i{animation:wait-dot 1.1s ease-in-out infinite}
-  .wait-pulse i:nth-child(2){animation-delay:.15s}.wait-pulse i:nth-child(3){animation-delay:.3s}
-  @keyframes wait-entry{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}
-  @keyframes wait-away{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
-  @keyframes wait-dot{50%{opacity:.35;transform:translateY(-2px)}}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 
@@ -1071,7 +1051,6 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
  #arenaPlayer #replaySound{grid-column:1/-1}#arenaPlayer #replayControlsBar:not([data-expanded=true]) #replaySound{display:none}
  #arenaPlayer #battleTools,#arenaPage #rankAgain{display:none}
  #arenaPlayer #mobileRankNext{display:inline-flex;background:#17242b;color:white;padding:12px 20px;border:1px solid #c6a369;border-radius:10px}#arenaPlayer #battleEnd{background:transparent;backdrop-filter:none;align-content:center;justify-items:center}
- body[data-live-battle][data-route="/"] #arenaPage>.dashboard>.dashboard-side:has(#rankResult:not([hidden])){display:block!important}
  body[data-live-battle] #arenaPage .dashboard-side .ranking-card{display:none}
  #arenaPlayer #stage .canvas-wrap:has(#rankWaiting:not([hidden])){display:flex;flex-direction:column;aspect-ratio:auto}
  #arenaPlayer #rankWaiting:not([hidden]){position:static;order:-1;padding:10px;min-height:80px}
@@ -1426,9 +1405,13 @@ body[data-polar-desktop=false] [data-task=polar]{display:none}
 }
 html[data-battle-paused] [data-battle-start]:not([data-rank-retry] *){filter:grayscale(1) brightness(.7)!important;cursor:help}
 
-/* An opaque end screen replaces the field while the match controls remain available. */
+/* The settlement owns the stage once the last round ends. */
 body[data-live-battle] #practice:has(#battleEnd:not([hidden])){grid-template-columns:minmax(0,1fr)}
-body[data-live-battle] #practice:has(#battleEnd:not([hidden])) #battleLedger{display:none}
+body[data-live-battle] #practice:has(#battleEnd:not([hidden]))>:not(#stage),
+body[data-live-battle] #practice:has(#battleEnd:not([hidden])) #battleTools,
+body[data-live-battle] #arenaPlayer #practice:has(#battleEnd:not([hidden]))>:not(#stage),
+#arenaPage:has(#battleEnd:not([hidden])) :is(.hero-panel,.rank-feedback,.dashboard-side,.mobile-replay-heading){display:none!important}
+#arenaPage:has(#battleEnd:not([hidden])) .dashboard{display:block}
 body[data-live-battle] #stage .canvas-wrap:has(#battleEnd:not([hidden])){max-width:none;aspect-ratio:auto}
 #stage .canvas-wrap:has(#battleEnd:not([hidden])) #battle{display:none}
 #stage .canvas-wrap #battleEnd:not([hidden]){position:relative;inset:auto;display:grid;width:100%;grid-template-columns:1fr 1fr;align-items:stretch;justify-items:stretch;gap:0;text-align:left;background:#102731;min-height:clamp(330px,65vh,690px);padding:0;overflow:auto;border-radius:0}
@@ -1445,14 +1428,18 @@ body[data-live-battle] #stage .canvas-wrap:has(#battleEnd:not([hidden])){max-wid
 .rank-result-ledger .battle-end-actions{justify-content:flex-end;margin-top:20px}
 @media(max-width:959px){
  #arenaPlayer #battleEnd .battle-end-actions #battleAgain{display:none}
- #stage .canvas-wrap #battleEnd:not([hidden]){grid-template-columns:1fr}
+ #stage .canvas-wrap #battleEnd:not([hidden]){grid-template-columns:1fr;min-height:0;align-content:start}
  #arenaPlayer .canvas-wrap:has(#battleEnd:not([hidden])){height:auto}
- #arenaPlayer #battleEnd .rank-result-hero{padding:18px 22px;background-position:center 45%}
+ #arenaPlayer #battleEnd .rank-result-hero{min-height:clamp(140px,23svh,208px);padding:18px 22px;background-position:center 45%}
  #stage #battleVerdict{font-size:32px}
- #stage .canvas-wrap:has(#rankWaiting:not([hidden])) #battle{display:none}
+ #stage .canvas-wrap:has(#rankWaiting:not([hidden])) #battle{display:none!important}
 }
 
 #arenaPage:has(#rankWaiting:not([hidden])) :is(.hero-panel,.rank-feedback,.dashboard-side,#rankedStageActions,.mobile-replay-heading){display:none!important}
 #arenaPage:has(#rankWaiting:not([hidden])) .dashboard{display:block}
 #rankWaiting:not([hidden]){background:radial-gradient(ellipse at 50% 40%,#26444b,#102731 75%)}
-#rankWaiting .search-contact{margin-top:4px}
+#rankWaiting:has(.match-search[data-phase=intro]) #waitTitle{display:none}
+#waitSearch{width:100%}
+@media(max-width:959px){#arenaPlayer #rankWaiting:has(.match-search){position:relative;min-height:min(420px,65svh)}}
+
+@media(min-width:960px){#arenaPlayer .canvas-wrap:has(#rankWaiting:not([hidden])){aspect-ratio:auto;height:clamp(310px,calc(100dvh - 195px),720px)}}

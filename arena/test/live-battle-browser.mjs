@@ -40,6 +40,10 @@ export async function testLiveBattle(browser,origin){
     await kill.waitFor();await page.waitForTimeout(700);assert.ok(await kill.isVisible());
     assert.equal(await page.locator('#battleTime').innerText(),'0:01');
     assert.equal(await page.locator('#battleResource').innerText(),'已开放');
+    await page.locator('#openBattleSettings').click();
+    await page.locator('#defaultSpeed').selectOption('3');
+    await page.locator('#defaultMute').check();
+    await page.locator('#saveBattleSettings').click();
     await page.evaluate(()=>window.deliverSecond());
     assert.equal(await log.nth(1).locator('small').count(),0);
     await page.getByText('下一局将在 3 秒后开始').waitFor();
@@ -48,12 +52,9 @@ export async function testLiveBattle(browser,origin){
     await page.getByText('下一局将在 1 秒后开始').waitFor();
     await page.getByText(/霜境 击毁 赤炉/).waitFor();
     await page.locator('#battleEnd').waitFor();
-    assert.equal(await page.locator('#battleVerdict').innerText(),'胜利');
+    assert.equal(await page.locator('#battleVerdict').innerText(),'第 1 名');
     assert.equal(await log.locator('small').count(),2);
-    await page.locator('#openBattleSettings').click();
-    await page.locator('#defaultSpeed').selectOption('3');
-    await page.locator('#defaultMute').check();
-    await page.locator('#saveBattleSettings').click();
+    assert.equal(await page.locator('#battleTools').isVisible(),false);
     const paused=route=>route.fulfill({json:{open:false,announcement:'',pauseReason:'暂停下一场练习'}});
     await page.route('**/api/announcement',paused);
     await page.locator('#battleAgain').click();await page.locator('#pauseMessage[open]').waitFor();

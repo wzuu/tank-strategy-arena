@@ -39,7 +39,7 @@ export function crownLobby({api,state,navigate,startRank,startSim,login,dismissS
     }).catch(()=>{/* The next visit or visible tab refresh retries the balance. */});
   }
   document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden && page==='/' && !battle)syncProgress(true,true);
+    if(!document.hidden && (page==='/' || page==='/modes') && !battle)syncProgress(true,true);
   });
   function render(path=page){
     syncManagementLinks();
@@ -48,7 +48,7 @@ export function crownLobby({api,state,navigate,startRank,startSim,login,dismissS
     if(polarOption.hidden && mode==='polar')select('rank');
     page=path;invite.hidden=!state.onboarding;
     const home=page==='/'&&!battle,modes=page==='/modes';
-    syncProgress(home);
+    syncProgress(home||modes);
     host.toggleAttribute('compact',!home&&!modes);
     document.body.classList.toggle('crown-home',home||modes);
     q('#home').hidden=!home;q('#standings').hidden=!home;q('#modes').hidden=!modes;

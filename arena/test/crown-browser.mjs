@@ -60,6 +60,8 @@ export async function testCrown(browser,origin){
     await gauge.waitFor();
     const fill=parseFloat(await gauge.locator('.dial-fill').getAttribute('stroke-dasharray'));
     assert.ok(Math.abs(fill-100*72/92)<0.001);
+    await page.goto(origin+'/modes');await gauge.waitFor();
+    await page.locator('#launch').click();await page.locator('#art').waitFor();
     const current=page.locator('#crown .load-strategy');
     await current.locator('strong').waitFor();
     assert.equal(await current.locator('strong').innerText(),'苟道流');
@@ -156,7 +158,7 @@ export async function testCrown(browser,origin){
         await viewportFits();await launch.click();
         await page.locator('#art').waitFor();assert.equal(await launch.textContent(),'开始游戏');
       }
-      await launch.click();await page.locator('[data-choice=sim]').click();await viewportFits();
+      await launch.click();await gauge.waitFor();await page.locator('[data-choice=sim]').click();await viewportFits();
       await launch.click();await page.locator('#art').waitFor();
     }
     assert.ok(!posts.includes('/api/challenges')&&!posts.includes('/api/practice'));

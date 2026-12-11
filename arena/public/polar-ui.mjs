@@ -2,7 +2,7 @@ import {matchSearch} from './match-search.mjs';
 import {TALENTS,POLAR_SKINS,polarRules,validateTalents} from './polar-rules.mjs';
 import {confirmAction} from './confirm-action.mjs';
 import {openPromptTask} from './ai-workflow.mjs';
-import {showPolarReplay,paintPolarPreview} from './polar-replay.mjs';
+import {showPolarReplay,paintPolarPreview,polarField} from './polar-replay.mjs';
 import {accountProgress,formatPolarAmount as amount} from './account-progress.mjs';
 
 // Path artwork from the approved desktop talent tree.
@@ -166,7 +166,9 @@ export function polarDesktop({api,state,navigate,showOffline}){
     try{
       const data=await api('/api/polar/matches/'+encodeURIComponent(id)+'?view=battle');if(!activeVisit(token)||id!==matchId)return;
       if(data.frames?.length && search && !new URLSearchParams(location.search).has('view')){
-        await search.ready();if(!activeVisit(token)||id!==matchId)return;
+        const {round,names,colors}=polarField(data);
+        const entered=await search.ready(names,data.slot,round,colors);
+        if(!entered || !activeVisit(token) || id!==matchId)return;
       }
       loadedMatch=data;
       if(['pending','queued','running'].includes(data.status))pollTimer=setTimeout(()=>watch(id),1500);

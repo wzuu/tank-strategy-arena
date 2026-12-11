@@ -326,16 +326,6 @@ function showRankWaiting(match) {
   const title={prepare:'正在准备对战',queued:'正在匹配对手',running:'正在准备战场',replay:'正在准备战场',
     invalid:'本场对战未能开始','replay-error':'本场对战画面加载失败'}[mode];
   if($('waitTitle').textContent!==title) text('waitTitle',title);
-  const names=mode!=='prepare' && match?.tank_name && match?.opponent;
-  $('waitTeams').hidden=!names;
-  if(names) {
-    const third=match.participants?.length===3;
-    $('waitTeams').classList.toggle('trio',third);
-    $('waitThird').hidden=!third;
-    text('waitOwn',match.tank_name);
-    text('waitOpponent',third?match.participants[1].name:match.opponent);
-    if (third) text('waitThird',match.participants[2].name);
-  }
   let detail='';
   if(mode==='invalid') detail=match.failure_reason || '服务端未能完成本场模拟。';
   if(mode==='replay-error') detail=replayFailure.message;
@@ -790,12 +780,12 @@ async function openLiveMatch() {
       state.clip.provisional=false;clipMatch=match;
       director.update(true,match.ranked_coins!=null?'获得 '+match.ranked_coins+' 金币':'');showChallenge();return;
     }
-    if(rankSearch){
-      await rankSearch.ready();
+    const saved=readStored('progress');
+    if(rankSearch && saved?.id!==match.id){
+      if(!await rankSearch.ready(clip.players,match.slot??0,clip.rounds[0],clip.colors))return;
       if(state.user!==user || state.challenge?.id!==match.id || desktopLobby() || route!=='/' || dismissed(match))return;
     }
     clip.provisional=partial;clip.total=match.round_count??clip.rounds.length;
-    const saved=readStored('progress');
     const resume=saved?.id===match.id?saved:{};
     liveId=match.id;
     liveFinished=Boolean(resume.finished);

@@ -63,15 +63,19 @@ function battleResult(match,actions){
   for(const row of ordered){
     const line=el('li'),own=row.slot===match.slot;
     line.classList.toggle('own',own);line.dataset.place=row.place;
-    const status=row.eliminatedTick!=null?time(row.eliminatedTick)+' 出局':row.lives==null?'':row.lives+' 命 · '+row.hp+'/3 血';
-    line.append(el('b',placeText(row)),el('strong',match.participants[row.slot].name+(own?' · 我':'')),el('small',status));list.append(line);
+    line.append(el('b',placeText(row)),el('strong',match.participants[row.slot].name+(own?' · 我':'')));list.append(line);
   }
   ledger.append(el('h3','最终排名'),list,actions);result.append(hero,ledger);return result;
 }
 
+export function polarField(match){
+  return {round:{...match.map,frames:match.frames,mode:'polar'},names:match.participants.map(p=>p.name),
+    colors:match.participants.map((p,i)=>skinPaint(p.skinId,i))};
+}
+
 export function showPolarReplay(host,match,{historyView,actions,atResult=false}){
   const {frames,map,participants,standings}=match;
-  const round={...map,frames,mode:'polar'},names=participants.map(p=>p.name),colors=participants.map((p,i)=>skinPaint(p.skinId,i));
+  const {round,names,colors}=polarField(match);
   const canvas=el('canvas');canvas.width=map.width;canvas.height=map.height;canvas.className='ice-map';canvas.setAttribute('aria-label','六车冰原战场');
   const bar=el('header'),title=el('h2',match.mode==='polar-training'?'大乱斗练习':'极地大乱斗');
   const timeLabel=el('span','游戏时间'),clock=el('output'),speed=el('button','1×'),settings=el('details'),summary=el('summary','观战设置');
@@ -116,7 +120,7 @@ export function showPolarReplay(host,match,{historyView,actions,atResult=false})
       const status=lives===0?time(outTicks[slot])+' 出局':(lives==null?'':lives+' 命 · ')+(alive?hp+'/3 血':respawn?'等待复活':'已出局');
       if(value.textContent!==status)value.textContent=status;
     });
-    layout.hidden=i===frames.length-1;result.hidden=!layout.hidden;
+    bar.hidden=layout.hidden=i===frames.length-1;result.hidden=!layout.hidden;
   }
   function stop(){cancelAnimationFrame(anim);anim=0;play.textContent='播放';}
   function step(now){

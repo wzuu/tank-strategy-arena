@@ -1,23 +1,95 @@
-const callsigns=['绕墙侦察兵','雪地巡逻队','炮塔维修班','履带漂移手','前线补给员','迷路的侦察车'];
+import {paintBattle} from './replay-render.mjs';
+
+const opponents=['倒车入库冠军','把地图拿反的高手','永不松手的手刹','只差一炮的神射手','绕了三圈的指挥官','蹲在墙角的王牌','自带掩体的胖坦克','瞄得准的路痴'];
+const lockedName='旗鼓相当的对手';
+const accelerationTime=1.2,topSpeed=9;
+
+// Distance is measured in reel rows. Integrating speed keeps the reel continuous
+// when the server supplies an opponent halfway through a revolution.
+function distance(seconds){
+  const ramp=Math.min(seconds,accelerationTime);
+  return 2*ramp+(topSpeed-2)*ramp*ramp/(2*accelerationTime)+topSpeed*(seconds-ramp);
+}
 
 export function matchSearch(since,home,{archive=false}={}){
-  const element=document.createElement('div');element.className='match-search';
-  element.innerHTML='<div class="search-scope" aria-hidden="true"><i></i></div><strong class="search-contact"></strong><span class="search-time"></span><button type="button" hidden>返回首页</button>';
-  const contact=element.querySelector('strong'),clock=element.querySelector('.search-time'),leave=element.querySelector('button');
+  const element=document.createElement('div');
+  element.className='match-search';element.dataset.phase='search';
+  element.innerHTML='<div class="search-wheel" aria-hidden="true"><div class="search-scope"><i></i></div><div class="search-window"><div class="search-reel"><b></b><b></b><b></b><b></b></div></div></div><strong class="search-contact" role="status"></strong><span class="search-time"></span><button type="button" hidden>返回首页</button>';
+  const rotor=element.querySelector('.search-scope i'),reel=element.querySelector('.search-reel'),rows=[...reel.children];
+  const contact=element.querySelector('.search-contact'),clock=element.querySelector('.search-time'),leave=element.querySelector('button');
+  const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const start=performance.now(),offset=Math.floor(Math.random()*opponents.length);
+  let stopAt=Infinity,brakeAt=Infinity,brakeFrom=0,brakeDuration=0,lockedAt=0,introAt=0;
+  let field,frame=0,lastRow=-1,lastSecond=-1,roster,countdown,resolveReady,entered;
   leave.onclick=home;
-  let previous=-1,index=Math.floor(Math.random()*callsigns.length);
-  function update(){
-    const elapsed=Math.max(0,Math.floor((Date.now()-since)/1000));
-    if(elapsed===previous)return;
-    previous=elapsed;
-    index=(index+1+Math.floor(Math.random()*(callsigns.length-1)))%callsigns.length;
-    contact.textContent=archive?'正在载入战场':callsigns[index];
-    clock.textContent='已等待 '+Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0');
-    leave.hidden=elapsed<30;
+  contact.textContent=archive?'正在载入战场':'正在匹配对手';
+  function updateClock(){
+    const seconds=Math.max(0,Math.floor((Date.now()-since)/1000));
+    if(seconds===lastSecond)return;
+    lastSecond=seconds;clock.textContent='已等待 '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+    leave.hidden=seconds<30;
   }
-  update();const timer=setInterval(update,200);
-  return {element,stop(){clearInterval(timer);},async ready(){
-    clearInterval(timer);element.classList.add('found');contact.textContent=archive?'战场已就绪':'旗鼓相当的对手';
-    await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion:reduce)').matches?100:480));
-  }};
+  function drawReel(position){
+    const row=Math.floor(position);
+    if(lastRow!==row){
+      rows.forEach((item,i)=>{
+        const number=row+i-1;
+        item.textContent=number===stopAt?lockedName:opponents[(number+offset+opponents.length)%opponents.length];
+      });
+      lastRow=row;
+    }
+    reel.style.transform='translateY('+(-25*(position-row))+'%)';
+    rotor.style.transform='rotate('+(position*46)+'deg)';
+  }
+  function animate(now){
+    const elapsed=Math.max(0,(now-start)/1000);
+    if(element.dataset.phase==='intro'){
+      const remaining=Math.ceil(3-(now-introAt)/1000);
+      if(remaining<=0){resolveReady(true);return;}
+      if(countdown.textContent!==String(remaining))countdown.textContent=String(remaining);
+    }else if(lockedAt){
+      if(now-lockedAt>=1100){
+        introAt=now;element.dataset.phase='intro';contact.textContent='本场对阵';
+        element.prepend(field);element.insertBefore(roster,clock);countdown.textContent='3';
+      }
+    }else{
+      let position=distance(elapsed);
+      if(elapsed>=brakeAt){
+        const progress=Math.min(1,(elapsed-brakeAt)/brakeDuration);
+        position=stopAt-(stopAt-brakeFrom)*(1-progress)**2;
+        if(progress>=1){
+          lockedAt=now;element.dataset.phase='locked';contact.textContent=lockedName;
+        }
+      }
+      if(!archive && (!reduced || lockedAt))drawReel(position);
+    }
+    frame=requestAnimationFrame(animate);
+  }
+  updateClock();
+  if(!archive)drawReel(0);
+  if(archive)element.dataset.phase='archive';
+  const timer=setInterval(updateClock,200);
+  if(!archive)frame=requestAnimationFrame(animate);
+  function ready(players,viewer,round,colors){
+    if(entered)return entered;
+    field=document.createElement('canvas');field.className='search-field';field.setAttribute('aria-hidden','true');
+    field.width=round.width;field.height=round.height;
+    paintBattle(field.getContext('2d'),field.width,field.height,round,round.frames[0],null,null,colors);
+    roster=document.createElement('div');roster.className='search-lineup';
+    const list=document.createElement('ul');
+    for(const [slot,name] of players.entries()){
+      const item=document.createElement('li');
+      item.textContent=name;
+      if(slot===viewer){item.className='own';const self=document.createElement('small');self.textContent='我';item.append(self);}
+      list.append(item);
+    }
+    countdown=document.createElement('output');countdown.setAttribute('aria-label','距离开战秒数');
+    roster.append(list,countdown);
+    brakeAt=Math.max(accelerationTime,(performance.now()-start)/1000);
+    brakeFrom=distance(brakeAt);stopAt=Math.ceil(brakeFrom+4);
+    brakeDuration=2*(stopAt-brakeFrom)/topSpeed;
+    entered=new Promise(resolve=>{resolveReady=resolve;});
+    return entered;
+  }
+  return {element,ready,stop(){clearInterval(timer);cancelAnimationFrame(frame);resolveReady?.(false);}};
 }

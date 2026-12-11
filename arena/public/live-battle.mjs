@@ -1,5 +1,5 @@
 import {clockTime,roundDeaths} from './match-view.mjs';
-import {roundScores,trioResult,displayScore} from './trio-score.mjs';
+import {roundScores,trioResult} from './trio-score.mjs';
 import {paintWeaponIcon} from './replay-render.mjs';
 
 const $=id=>document.getElementById(id);
@@ -105,16 +105,16 @@ export function liveBattle({audio,next,leave,finished}){
       const top=final?final.places.flatMap((p,i)=>p===1?[i]:[]):winners(sums),victory=top.includes(viewer);
       const label=victory?(top.length===1?'胜利':'平局'):'落败';
       $('battleEnd').dataset.outcome=label;
-      $('battleVerdict').textContent=label;
       $('battlePlayer').textContent=clip.players[viewer];
       const places=final?.places??sums.map(value=>1+sums.filter(score=>score>value).length);
+      const rankLabel=place=>(places.filter(n=>n===place).length>1?'并列第 ':'第 ')+place+' 名';
+      $('battleVerdict').textContent=rankLabel(places[viewer]);
       const ordered=clip.players.map((name,slot)=>({name,slot,place:places[slot]})).sort((a,b)=>a.place-b.place || a.slot-b.slot);
       $('battleTotals').replaceChildren(...ordered.map(({name,slot,place})=>{
-        const row=document.createElement('li'),rank=document.createElement('b'),tank=document.createElement('strong'),score=document.createElement('small');
-        rank.textContent=(places.filter(n=>n===place).length>1?'并列第 ':'第 ')+place+' 名';
-        tank.textContent=name+(slot===viewer?' · 我':'');const lastDeath=roundDeaths(clip.rounds.at(-1)).find(e=>e.victim===slot);
-        score.textContent=displayScore(sums[slot])+' 分'+(lastDeath?' · 末局 '+clockTime(lastDeath.tick)+' 阵亡':'');
-        row.classList.toggle('own',slot===viewer);row.append(rank,tank,score);return row;
+        const row=document.createElement('li'),rank=document.createElement('b'),tank=document.createElement('strong');
+        rank.textContent=rankLabel(place);
+        tank.textContent=name+(slot===viewer?' · 我':'');
+        row.classList.toggle('own',slot===viewer);row.append(rank,tank);return row;
       }));
       $('battleChange').textContent=detail || '';
       $('battleEnd').hidden=false;finished();return;

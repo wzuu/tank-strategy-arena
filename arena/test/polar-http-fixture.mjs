@@ -204,6 +204,7 @@ async function inspectSystemTanks(origin,secret,result,training){
         await jump(record.frames.length-1);
         await arena.getByText('全场结束',{exact:true}).waitFor();
         assert.equal(await arena.locator('.ice-map').isVisible(),false);
+        assert.equal(await arena.locator('.ice-hud').isVisible(),false);
         await arena.getByRole('button',{name:'返回首页'}).waitFor();
         await arena.getByRole('button',{name:'再来一局'}).waitFor();
         assert.equal(await arena.getByText('同条件试跑').count(),0);
@@ -213,6 +214,10 @@ async function inspectSystemTanks(origin,secret,result,training){
         let rematch;
         await page.route('**/api/polar/matches',r=>{rematch=r.request().postDataJSON();return r.fulfill({json:{id:record.id}});},{times:1});
         await arena.getByRole('button',{name:'再来一局'}).click();
+        await arena.locator('.match-search[data-phase=locked]').waitFor();
+        await arena.locator('.search-lineup').waitFor();
+        assert.equal(await arena.locator('.search-lineup li').count(),6);
+        assert.equal(await arena.getByLabel('六车冰原战场').isVisible(),false);
         await arena.getByLabel('六车冰原战场').waitFor();
         assert.ok(rematch.requestId);assert.equal(rematch.referenceId,undefined);
         assert.equal(new URL(page.url()).searchParams.has('view'),false);

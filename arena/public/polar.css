@@ -216,9 +216,10 @@ svg{width:24px;height:24px;vertical-align:middle}
 .ice-roster li{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:center;gap:1px 8px;padding:6px 0;border-bottom:1px solid var(--line)}
 .ice-roster li>span{grid-row:span 2;text-align:center;font:bold 16px Georgia,serif;border-bottom:2px solid var(--accent);color:#e2d0ad}
 .ice-roster b{overflow-wrap:anywhere}
-.ice-wait{flex:1;display:grid;align-content:center;justify-items:center;gap:14px;text-align:center;background:radial-gradient(ellipse at center,#23434d,#112832 70%)}
+.ice-wait{position:relative;isolation:isolate;flex:1;display:grid;align-content:center;justify-items:center;gap:14px;text-align:center;background:radial-gradient(ellipse at center,#23434d,#112832 70%)}
 .ice-wait>strong{font:600 clamp(28px,4vw,46px) Georgia,SimSun,serif;color:#f2d49e;font-variant-numeric:tabular-nums}
 .ice-wait>p{color:var(--dim)}
+.ice-wait:has([data-phase=intro])>h2{display:none}
 .ice-result{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);background:#102731}
 .result-hero{padding:clamp(22px,4vw,66px);display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;background:linear-gradient(0deg,#0c2029 3%,#0d202acf 34%,#122a3540 75%),url('/art-frost.webp') 45% center/cover;border-inline-end:1px solid #577077}
 .result-hero>small,.result-hero dt{color:#e1c99c;letter-spacing:.08em}

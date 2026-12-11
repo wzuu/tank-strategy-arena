@@ -91,11 +91,28 @@ export async function testRankWaitBrowser(browser,origin) {
   }
   await scenario('quick',{width:1280,height:800},'no-preference',async({page,releaseReplay,posts,replays,keys})=>{
     await page.getByText('正在准备战场',{exact:true}).waitFor();
-    assert.deepEqual(await page.locator('#waitTeams strong:visible').allTextContents(),names);
+    assert.equal(await page.locator('.search-lineup').count(),0);
     assert.equal(await page.locator('#rankScore').textContent(),'');
     assert.equal(await page.locator('#arenaStanding').isVisible(),false);
+    await page.evaluate(()=>{
+      const layer=document.getElementById('rankWaiting'),search=layer.querySelector('.match-search');
+      window.stageTimes={};
+      const record=new MutationObserver(()=>{
+        if(layer.hidden){window.stageTimes.play=performance.now();record.disconnect();}
+        else window.stageTimes[search.dataset.phase]??=performance.now();
+      });
+      record.observe(layer,{attributes:true,attributeFilter:['hidden']});
+      record.observe(search,{attributes:true,attributeFilter:['data-phase']});
+    });
     releaseReplay();
+    const locked=page.locator('#waitSearch [data-phase=locked]');
+    await locked.waitFor();assert.equal(await locked.locator('.search-reel b').nth(1).textContent(),'旗鼓相当的对手');
+    const intro=page.locator('#waitSearch .search-lineup');
+    await intro.waitFor();assert.deepEqual(await intro.locator('li').allTextContents(),[names[0]+'我',names[1]]);
+    assert.equal(await page.locator('#battleTime').textContent(),'0:00');
     await page.waitForFunction(()=>document.querySelector('#rankWaiting').hidden && document.querySelector('#play').textContent==='暂停');
+    const times=await page.evaluate(()=>window.stageTimes);
+    assert.ok(times.intro-times.locked>=1050 && times.play-times.intro>=2980,JSON.stringify(times));
     assert.equal(await page.locator('#round').inputValue(),'0');
     assert.equal(await page.locator('#rankResult').isVisible(),false);
     assert.equal(await page.locator('#rankChange').textContent(),'');
@@ -103,7 +120,7 @@ export async function testRankWaitBrowser(browser,origin) {
     assert.match(await page.locator('#rankScore').textContent(),/4 : 1/);
     assert.match(await page.locator('#rankChange').textContent(),/100.*106/);
     assert.equal(posts(),1);assert.deepEqual(replays,['wait-match-1']);
-    assert.equal(await page.locator('#battleResource').innerText(),'本局无资源点');
+    assert.equal(await page.locator('#battleTools').isVisible(),false);
     const paused=route=>route.fulfill({json:{open:false,announcement:'',pauseReason:'结算后停赛'}});
     await page.route('**/api/announcement',paused);
     await page.locator('#battleAgain').click();await page.locator('#pauseMessage[open]').waitFor();
@@ -128,7 +145,7 @@ export async function testRankWaitBrowser(browser,origin) {
     assert.equal(await page.locator('#battleRows small').count(),1);
   });
   await scenario('slow',{width:390,height:844},'reduce',async({page,setStatus,releaseReplay,posts})=>{
-    await page.locator('#waitTeams').waitFor();
+    await page.locator('#rankWaiting[data-state]:not([data-state=prepare])').waitFor();
     const leave=page.locator('#rankWaiting').getByRole('button',{name:'返回首页'});
     assert.equal(await leave.isVisible(),false);
     await page.clock.fastForward(31000);
@@ -144,8 +161,17 @@ export async function testRankWaitBrowser(browser,origin) {
     assert.equal(await page.locator('#rankWaiting').isVisible(),false);
     assert.equal(posts(),1);
   });
+  await scenario('quick',{width:1280,height:800},'reduce',async({page,releaseReplay,posts})=>{
+    await page.locator('#rankWaiting[data-state=replay]').waitFor();
+    await page.clock.fastForward(31000);releaseReplay();
+    await page.locator('.search-lineup').waitFor();
+    await page.locator('#waitSearch').getByRole('button',{name:'返回首页'}).click();
+    await page.waitForURL(origin+'/');await page.clock.runFor(4000);
+    assert.equal(await page.locator('#battleLedger').isVisible(),false);
+    assert.equal(posts(),1);
+  });
   await scenario('invalid',{width:1280,height:800},'no-preference',async({page,setStatus,releaseReplay,posts})=>{
-    await page.locator('#waitTeams').waitFor();setStatus('invalid');
+    await page.locator('#rankWaiting[data-state]:not([data-state=prepare])').waitFor();setStatus('invalid');
     await page.locator('#waitRetryMatch').waitFor();
     assert.match(await page.locator('#waitDetail').textContent(),/多次尝试/);
     await page.locator('#waitRetryMatch').click();
@@ -191,9 +217,9 @@ export async function testRankWaitBrowser(browser,origin) {
     ['points','qualification','doubao2.1','doubao2.1-v1','积分定级赛']
   ]) {
     await scenario('quick',{width:390,height:663},'reduce',async({page,releaseReplay})=>{
-      await page.locator('#waitTeams').waitFor();
-      assert.equal(await page.locator('#waitOpponent').textContent(),opponent);
+      await page.locator('#rankWaiting[data-state]:not([data-state=prepare])').waitFor();
       releaseReplay();
+      await page.locator('.search-lineup').getByText(opponent,{exact:true}).waitFor();
       await page.locator('#arenaPlayer #battleLedger').waitFor();
       await page.clock.runFor(25000);await page.locator('#battleEnd').waitFor();
       assert.ok((await page.locator('#battleTotals').innerText()).includes(opponent));
