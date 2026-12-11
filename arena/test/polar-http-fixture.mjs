@@ -131,15 +131,23 @@ async function inspectSystemTanks(origin,secret,result,training){
     await context.addCookies([{name:'arena_session',value:secret,url:origin}]);
     const page=await context.newPage();
     await page.goto(origin+'/tanks?mode=polar');
-    const library=page.locator('#tankLibrary'),outfit=library.getByLabel('车体和配套弹效');
-    for(const [skin,title] of [['dawn','熔金曙光'],['frost','霜境前哨'],['forge','赤炉之心']]){
+    const library=page.locator('#tankLibrary'),outfit=library.getByRole('group',{name:'坦克皮肤'});
+    for(const title of ['熔金曙光','霜境前哨','赤炉之心']){
       await library.getByRole('button',{name:'创建坦克',exact:true}).click();
-      await outfit.getByRole('option',{name:title,exact:true}).waitFor({state:'attached'});
+      await outfit.getByRole('button',{name:'默认外观',pressed:true}).waitFor();
       await library.getByLabel('名称',{exact:true}).fill('初始'+title);
-      await outfit.selectOption(skin);
+      await outfit.getByRole('button',{name:title,exact:true}).click();
       await library.getByRole('button',{name:'保存',exact:true}).click();
       await library.getByText('已保存。',{exact:true}).waitFor();
-      assert.equal(await outfit.inputValue(),skin);
+      await outfit.getByRole('button',{name:title,pressed:true}).waitFor();
+    }
+    for(const title of ['极光织幕','默认外观']){
+      await outfit.getByRole('button',{name:title}).click();
+      await library.getByRole('button',{name:'保存',exact:true}).click();
+      await library.getByText('已保存。',{exact:true}).waitFor();
+      await page.reload();
+      await library.getByRole('button',{name:'初始赤炉之心',exact:true}).click();
+      await outfit.getByRole('button',{name:title,pressed:true}).waitFor();
     }
     await page.goto(origin+'/tanks');
     await library.getByRole('button',{name:'排位座驾',exact:true}).click();

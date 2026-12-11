@@ -62,7 +62,9 @@ export async function testPolarCollectionBrowser(browser,origin,db) {
     const binding=tanks.getByLabel('绑定策略');
     assert.deepEqual(await binding.locator('option').evaluateAll(opts=>opts.map(o=>o.value)),['',file.id]);
     await binding.selectOption(file.id);
-    assert.equal(await tanks.getByLabel('车体和配套弹效').inputValue(),'');
+    const skins=tanks.getByRole('group',{name:'坦克皮肤'});
+    await skins.getByRole('button',{name:'默认外观',pressed:true}).waitFor();
+    assert.equal(await skins.getByRole('button').count(),4);
     const tank=await save(tanks,'POST','tanks');
     await tanks.getByLabel('名称',{exact:true}).fill(renamed);
     await tanks.getByRole('link',{name:'前往商城购买改名卡'}).click();

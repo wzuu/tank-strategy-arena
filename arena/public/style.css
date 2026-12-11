@@ -926,9 +926,6 @@ body[data-route="/simulation"] #practice .canvas-wrap>:is(#repeatSample,#replayL
 .collection-modes{display:inline-flex;padding:3px;gap:3px;background:#0d252e;border:1px solid #4d6567;border-radius:4px}
 .room-page .collection-modes button{min-height:32px;padding:5px 16px;border:1px solid transparent;background:transparent;color:#c0d0d1}
 .room-page .collection-modes button[aria-pressed=true]{background:#364b49;border-color:#b99b66;color:#ffe1a7}
-.polar-outfit{display:flex;align-items:center;gap:18px;padding:14px 18px;border:1px solid var(--line);background:#152e39}
-.polar-outfit canvas{width:clamp(108px,14vw,190px);height:auto;background:linear-gradient(140deg,#274651,#16313b)}
-.polar-outfit label{flex:1;min-width:0;max-width:28rem}
 .collection-heading>.action-group,.tool-access header button{margin-inline-start:auto}
 .collection-panes{display:grid;grid-template-columns:minmax(165px,26%) minmax(0,1fr);min-height:0;gap:clamp(16px,2vw,32px)}
 .collection-rail{min-width:0;border-right:1px solid var(--line);padding-right:16px}

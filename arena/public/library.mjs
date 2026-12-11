@@ -6,7 +6,7 @@ import validate from './generated/validate.mjs';
 import validatePolar from './generated/validate-polar.mjs';
 import {strategyError} from './strategy-error.mjs';
 import {confirmAction} from './confirm-action.mjs';
-import {availableSkins,skinNames} from './skins.mjs';
+import {skinNames} from './skins.mjs';
 import {polarExample} from './polar-rules.mjs';
 import {paintPolarPreview} from './polar-replay.mjs';
 
@@ -52,12 +52,12 @@ export function library({state,api,reload}){
     area.dataset.owner=owner;
     if(!prior){guard=null;area.textContent='正在读取…';}
     area.inert=true;
-    let files,tanks,account,wallet;
+    let files,tanks,wallet;
     try{
-      const [fileList,tankList,polarAccount,inventory]=await Promise.all([
-        api(apiRoot+'files'),api(apiRoot+'tanks'),polar && !fileMode?api('/api/polar/state'):null,fileMode?null:api('/api/account/inventory')
+      const [fileList,tankList,inventory]=await Promise.all([
+        api(apiRoot+'files'),api(apiRoot+'tanks'),fileMode?null:api('/api/account/inventory')
       ]);
-      files=fileList.files;tanks=tankList.tanks;account=polarAccount;wallet=inventory;
+      files=fileList.files;tanks=tankList.tanks;wallet=inventory;
     }
     catch(e){
       if(seq===sequence && location.pathname===path && state.user?.id===owner){
@@ -197,21 +197,13 @@ export function library({state,api,reload}){
           name.value=resume.name;file.value=resume.fileId;skin=resume.skin;
           dirty=name.value!==item.name || file.value!==(item.file_id??'') || skin!==item.skin;resume=null;focus=true;
         }
-        if(polar){
-          const outfit=node('div');outfit.className='polar-outfit';
-          const choices=[['','默认外观'],...availableSkins(account.ownedSkins)];
-          const choice=select(choices,skin);
-          const preview=node('canvas');preview.width=190;preview.height=74;
-          preview.setAttribute('aria-hidden','true');
-          choice.onchange=()=>{skin=choice.value||null;dirty=true;paintPolarPreview(preview,skin);};
-          paintPolarPreview(preview,skin);
-          outfit.append(preview,field('车体和配套弹效',choice));form.append(outfit);
-          if(!available.length){
-            const link=node('a','创建大乱斗策略');link.href='/workbench?mode=polar';link.dataset.route='';
-            form.append(link);
-          }
-        }else{
-          const cards=node('div');skinPicker(cards,skin,key=>{skin=key;dirty=true;},state.user?.colors,wallet.ownedSkins);form.append(cards);
+        const cards=node('div');
+        skinPicker(cards,skin??'',key=>{skin=key||null;dirty=true;},state.user?.colors,wallet.ownedSkins,
+          polar?paintPolarPreview:undefined);
+        form.append(cards);
+        if(polar && !available.length){
+          const link=node('a','创建大乱斗策略');link.href='/workbench?mode=polar';link.dataset.route='';
+          form.append(link);
         }
         if(item && !polar){
           const deploy=button(item.ranked?'当前出战坦克':'设为出战坦克',async()=>{
