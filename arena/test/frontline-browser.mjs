@@ -90,8 +90,15 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       assert.equal(await binding.inputValue(),viewport.width===1024?'':bound);
       await page.goto(origin+'/modes');await page.locator('[data-choice=frontline]').click();await page.locator('#confirm').click();
       const app=page.locator('#frontlineApp');
-      await app.getByText('独占 16 秒 · 复活 10 秒',{exact:true}).waitFor();
-      await app.getByText('单车护送 70 秒 · 复活 12 秒',{exact:true}).waitFor();
+      const times=app.locator('.frontline-map-times');
+      await times.waitFor();
+      assert.deepEqual(await times.locator('dt').evaluateAll(labels=>
+        Object.fromEntries(labels.map(dt=>[dt.innerText,dt.nextElementSibling.innerText]))),{
+        '盐晶中庭':'独占 14 秒 · 复活 10 秒',
+        '铸炉水闸':'独占 12 秒 · 复活 10 秒',
+        '冻港货线':'单车护送 70 秒 · 复活 12 秒',
+        '苔原矿轨':'单车护送 50 秒 · 复活 10 秒'
+      });
       const matchApi='**/api/frontline/matches/*/stream?after=0';
       await page.route(matchApi,route=>route.fulfill({json:{status:'running',cursor:0,result:null,progress:{round:2,seconds:0}}}),{times:1});
       // Hold the second segment through an initial disconnect and a playback stall.
