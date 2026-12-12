@@ -9,7 +9,9 @@ import {drawPolarBots} from '../src/polar-bots.mjs';
 
 test('the garage and AI get real map-specific continuous fire delays and applicability',()=>{
   const rules=frontlineDiscovery(),pages=rules.talents;
-  assert.equal(rules.version,'frontline-v3');
+  assert.equal(rules.version,'frontline-v4');
+  assert.equal(rules.overtimePolicy.intervalSeconds,20);
+  assert.equal(frontlineSettings('frontline-v3').overtimePolicy,undefined);
   assert.equal(rules.talentVersion,'frontline-talents-v2');
   assert.equal(pages.length,39);
   for(const t of pages){

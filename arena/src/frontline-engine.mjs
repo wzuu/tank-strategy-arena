@@ -4,8 +4,10 @@ import {FRONTLINE_MAPS, distance, routeLength, cartPosition} from './frontline-m
 import {BODY, canStand, clearLine, inRect, waypoint, spawnWaypoint, moveTowards, moveCart, movementOrder} from './frontline-physics.mjs';
 import {HZ, EQUIPMENT, weaponPhysics, attack, advanceShots, finishReload, event, talentEvent, isVisible, towardsAngle, resolveBeams} from './frontline-engine-combat.mjs';
 import {frontlineTalents,frontlineTalentVersion} from './frontline-talents.mjs';
+import {movementWaypoint} from './frontline-detour.mjs';
+import {reviewOvertime} from './frontline-overtime.mjs';
 
-export const FRONTLINE_VERSION = 'frontline-v3';
+export const FRONTLINE_VERSION = 'frontline-v4';
 const DECISION_INTERVAL = 4;
 const FRAME_INTERVAL = 5;
 const triggeredEffects=frontlineTalents.filter(t=>t.conditional).map(t=>t.effect);
@@ -25,6 +27,7 @@ function statsFor(tank) {
   return {id:tank.id,teamId:tank.teamId,slot:tank.slot,kills:0,deaths:0,revives:0,objectiveSeconds:0};
 }
 function resetTank(tank,p,rules,tick=0) {
+  delete tank.detour;
   delete tank.jam;
   delete tank.approach;
   delete tank.passage;
@@ -75,7 +78,8 @@ export function createFrontlineMatch({seed,teams,mapId,firstAttack,mapSnapshot,r
   const first=firstAttack??teams[Math.floor(random(seed,'side')*2)].id;
   if (!teams.some(team=>team.id===first)) throw new Error('首攻方须为参赛战队');
   const rules=structuredClone({rounds:rulesSnapshot.rounds,objectives:rulesSnapshot.objectives,
-    ...(rulesSnapshot.version===FRONTLINE_VERSION?{talentVersion:frontlineTalentVersion}:{}),
+    ...(['frontline-v3',FRONTLINE_VERSION].includes(rulesSnapshot.version)?{talentVersion:frontlineTalentVersion}:{}),
+    ...(rulesSnapshot.overtimePolicy?{overtimePolicy:rulesSnapshot.overtimePolicy}:{}),
     ...(rulesSnapshot.balanceVersion?{balanceVersion:rulesSnapshot.balanceVersion,speed:rulesSnapshot.speed??5.5,
       unjam:rulesSnapshot.unjam===true}:{}),
     equipment:weaponPhysics(rulesSnapshot.equipment),projectilePaths:rulesSnapshot.projectilePaths});
@@ -88,7 +92,7 @@ export function createFrontlineMatch({seed,teams,mapId,firstAttack,mapSnapshot,r
     Object.assign(rules.rounds,tuning.rounds);
     for(const [weapon,values] of Object.entries(tuning.equipment??{}))Object.assign(rules.equipment[weapon],values);
   }
-  const state={version:rules.talentVersion?FRONTLINE_VERSION:rules.balanceVersion===2?'frontline-v2':'frontline-v1',seed,rules,map:structuredClone(map),teams:structuredClone(teams),
+  const state={version:rules.talentVersion?rulesSnapshot.version:rules.balanceVersion===2?'frontline-v2':'frontline-v1',seed,rules,map:structuredClone(map),teams:structuredClone(teams),
     firstAttack:first,status:'running',score:Object.fromEntries(teams.map(t=>[t.id,0])),winnerTeamId:null,rounds:[],reviews:[]};
   startRound(state);
   return state;
@@ -327,7 +331,7 @@ function advanceVehicles(round,map) {
     const t=order[i];
     if(t.hp<=0)continue;
     finishReload(t,round.tick,round.rules.equipment);
-    const wp=t.waypoint;
+    const wp=t.detour?movementWaypoint(round,map,t):t.waypoint;
     if (!wp || distance(t,wp)<.08) continue;
     const desired=Math.atan2(wp.y-t.y,wp.x-t.x);
     const motion=bonuses?.[i]??(t.talent?motionBonuses(round,map,t,[]):t.effects);
@@ -453,7 +457,8 @@ export function advanceFrontlineMatch(state,maxTicks=1200) {
   for(let i=0;i<maxTicks && state.status==='running';i++) {
     const r=state.round;r.tick++;
     advanceVehicles(r,state.map);pickupsAndRespawns(r,state.map);updateFrontlineObjective(r,state.map);
-    if(r.tick%FRAME_INTERVAL===0 || r.winnerTeamId!=null)recordFrame(r,state.map);
+    if(r.overtime && !r.winnerTeamId)reviewOvertime(state);
+    if(r.tick%FRAME_INTERVAL===0 || r.winnerTeamId!=null || state.status!=='running')recordFrame(r,state.map);
     if(r.winnerTeamId==null)continue;
     state.rounds.push(roundReplay(r));state.reviews.push(r.review);
     if(++state.score[r.winnerTeamId]===state.rules.rounds.wins) {
@@ -464,6 +469,9 @@ export function advanceFrontlineMatch(state,maxTicks=1200) {
 }
 export function frontlineReplay(state) {
   return {version:state.version,status:state.status,seed:state.seed,map:state.map,score:state.score,winnerTeamId:state.winnerTeamId,
+    ...(state.rules.overtimePolicy?{overtimePolicy:state.rules.overtimePolicy}:{}),
+    ...(state.recovery?{recovery:state.recovery}:{}),
+    ...(state.stopReason?{reason:state.stopReason}:{}),
     ...(state.rules.balanceVersion===2?{equipment:state.rules.equipment,objectives:state.rules.objectives,
       respawnSeconds:state.rules.rounds.respawnSeconds}:state.map.approaches?{equipment:state.rules.equipment}:{}),
     teams:state.teams.map(team=>({id:team.id,name:team.name,

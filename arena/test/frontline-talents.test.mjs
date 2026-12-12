@@ -204,7 +204,7 @@ test('segmented review projects only the selected team and slot without leaking 
   ]);
 });
 
-test('v3 restores the same talent charges, frames and reviews across serialized simulation slices',()=>{
+test('current rules restore the same talent charges, frames and reviews across serialized simulation slices',()=>{
   const teams=[drawFrontlineBot(1),drawFrontlineBot(4)];
   for(const team of teams){
     for(const [i,t] of team.slots.entries()){
@@ -213,7 +213,7 @@ test('v3 restores the same talent charges, frames and reviews across serialized 
     }
   }
   const s=createFrontlineMatch({teams,seed:8125,mapId:'forge-lock'});
-  assert.equal(s.version,'frontline-v3');
+  assert.equal(s.version,'frontline-v4');
   let recovered=structuredClone(s);
   advanceFrontlineMatch(s,1200);
   for(const steps of [137,412,251,400]){

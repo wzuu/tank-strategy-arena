@@ -135,8 +135,14 @@ export function moveTowards(round, map, tank, goal, amount) {
   // Alternate the preferred passing side by slot; tanks cannot occupy the
   // same center. Arrivals at an already occupied destination stay nearby.
   const side = tank.slot%2 ? 1 : -1;
+  // Recheck at the instant of movement, even if multiple escorts had a
+  // viable exit when their detours were planned on the previous tick.
+  const center=round.cart??map.target,radius=round.cart?map.cartRadius:map.target?.r;
+  const stay=tank.detour && tank.color==='red' && distance(tank,center)<=radius+1e-8 &&
+    !round.tanks.some(t=>t!==tank && t.color==='red' && t.hp>0 && distance(t,center)<=radius+1e-8);
   const tryStep=offset=>{
     const p={x:tank.x+Math.cos(angle+offset)*step,y:tank.y+Math.sin(angle+offset)*step};
+    if(stay && distance(p,center)>radius+1e-8)return false;
     if (!canStand(map,p)) return false;
     if (round.cart && distance(p,round.cart)<BODY+map.cartBodyRadius) return false;
     if (round.tanks.some(other => other!==tank && other.hp>0 &&

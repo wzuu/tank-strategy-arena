@@ -8,7 +8,8 @@ export {frontlineEffects,frontlineTalentVersion,validateFrontlineTalents} from '
 export {drawFrontlineBot,frontlineExample,frontlineSquadExample} from './frontline-bots.mjs';
 
 export const frontlineRules={
-  mode:'frontline',name:'极地战线',version:'frontline-v3',strategyVersion:'frontline-v1',
+  mode:'frontline',name:'极地战线',version:'frontline-v4',strategyVersion:'frontline-v1',
+  overtimePolicy:{version:'objective-detour-v1',intervalSeconds:20,confirmations:3,pauseSeconds:600},
   projectilePaths:true,balanceVersion:2,speed:5.5,unjam:true,
   commandVersion,commandSchema:frontlineCommandSchema,commandExample:frontlineCommandExample,
   talentVersion:frontlineTalentVersion,talents:frontlineTalents,thresholds:talentThresholds,

@@ -73,10 +73,11 @@ export async function frontlineApi({db,user,tool,path,req,params,readBody,thrott
     const m=/^(matches|training)\/([^/]+)(\/stream)?$/.exec(path);
     if(m&&uuid(m[2])){
       const mode=m[1]==='training'?'training':'frontline';
-      if(!m[3])return getFrontlineMatch(db,user,m[2],mode,Boolean(tool));
+      if(params.getAll('after').length>1)throw new HttpError(422,'重复的起始位置。');
+      if(!m[3])return getFrontlineMatch(db,user,m[2],mode,Boolean(tool),params.get('after')??'0');
       if(!tool){
-        if(params.getAll('round').length>1)throw new HttpError(422,'回放局号无效。');
-        return getFrontlineStream(db,user,m[2],mode,params.get('after')??'0',params.get('round'));
+        if(params.getAll('round').length>1||params.getAll('tail').length>1)throw new HttpError(422,'回放位置无效。');
+        return getFrontlineStream(db,user,m[2],mode,params.get('after')??'0',params.get('round'),params.get('tail'));
       }
     }
   }

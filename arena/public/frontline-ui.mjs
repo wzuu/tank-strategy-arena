@@ -12,6 +12,7 @@ function appendSegment(match,packet){
   replay.status=result.status;
   replay.score=result.score;
   replay.winnerTeamId=result.winnerTeamId;
+  if(result.recovery)replay.recovery=result.recovery;
   for(const part of result.rounds){
     const round=replay.rounds[part.number-1];
     if(!round){replay.rounds.push(part);continue;}
@@ -45,14 +46,14 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
     if(!archive)box.append(el('p','准备完成后将从第 1 局开场','frontline-job'));
     box.append(search.element);host.replaceChildren(box);
   }
-  function watch(id,training,archive,ticket){
+  function watch(id,training,archive,ticket,jumpRound=0,after=0){
     const path='/api/frontline/'+(training?'training/':'matches/')+encodeURIComponent(id);
-    const round=archive?Number(new URLSearchParams(location.search).get('round')??1):1;
-    const suffix=archive?'&round='+round:'';
+    const round=jumpRound||(archive?Number(new URLSearchParams(location.search).get('round')??1):1);
+    const suffix=archive||jumpRound?'&round='+round:'';
     search.lock();
     controller=new AbortController();
     const {signal}=controller;
-    let match,cursor=0,failures=0;
+    let match,cursor=after,failures=0;
     function fail(error){
       if(!active(ticket)||signal.aborted)return;
       controller.abort();clearTimeout(poll);
@@ -60,14 +61,19 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
       errorView(error,()=>void open(),archive?id:null);
     }
     async function begin(){
-      if(!archive){
+      if(!archive&&!jumpRound){
         const replay=match.result;
         const names=replay.teams.flatMap(team=>team.slots.map(t=>team.id.startsWith('system-')
           ?[t.name,'人机',team.difficulty].filter(Boolean).join(' · '):team.name+' · '+t.name));
         if(!await search.ready(names,-1,{width:900,height:576,replay})||!active(ticket)||signal.aborted)return;
       }
       search?.stop();search=null;
-      player=showFrontlineReplay(host,match,{round,training,archive,audio,director,
+      player=showFrontlineReplay(host,match,{round,training,archive,audio,director,jumpRound,
+        seek:(number,from)=>{
+          close();
+          waiting(archive,id);
+          void watch(id,training,archive,visit,number,from);
+        },
         home:()=>navigate('/'),again:()=>start(training,training?{referenceId:id}:{}),back:()=>returnToRecord(id,'frontline')});
     }
     async function read(){
@@ -81,7 +87,7 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
       try{
         const timeout=AbortSignal.timeout(archive?45000:20000);
         const requestSignal=AbortSignal.any?AbortSignal.any([signal,timeout]):timeout;
-        data=await api(path+'/stream?after='+cursor+suffix,'GET',undefined,requestSignal);
+        data=await api(path+'/stream?after='+cursor+suffix+(jumpRound&&!cursor?'&tail=1':''),'GET',undefined,requestSignal);
       }catch(error){
         if(!active(ticket)||signal.aborted)return;
         if((archive&&!match) || (error.status<500 && error.status!==429))return fail(error);
@@ -91,18 +97,30 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
       }
       if(!active(ticket)||signal.aborted)return;
       failures=0;
-      if(!['queued','running','pending','completed'].includes(data.status))return fail(Error('本场模拟未能完成。'));
+      const interrupted=data.status==='paused'||data.status==='stalled';
+      if(!interrupted&&!['queued','running','pending','completed'].includes(data.status))return fail(Error('本场模拟未能完成。'));
       if(data.result && data.cursor>cursor){
         cursor=data.cursor;
         if(!match){
           match=data;
-          if(match.result.rounds[round-1]?.frames[0]?.t!==0)return fail(Error('比赛缺少开场画面。'));
+          const first=match.result.rounds[round-1]?.frames[0];
+          if(!first||(!jumpRound&&first.t!==0))return fail(Error('比赛缺少开场画面。'));
           // Fetch ahead during the lineup reveal, before the playback clock starts.
           void begin().catch(fail);
         }else{
           appendSegment(match,data);
           player?.resume();
         }
+      }
+      if(interrupted){
+        // A technical pause may freeze the current cursor without another
+        // slice. Wake a player already waiting at that exact frame once.
+        if(match){match.status=data.status;player?.resume();}
+        else{
+          search?.stop();
+          host.replaceChildren(el('p',data.status==='paused'?'技术暂停，进度已保存':'僵局无结果'),link('返回大厅','/'));
+        }
+        return;
       }
       if(data.status==='completed'){
         if(match?.status!=='completed')fail(Error('未收到完整的比赛结果。'));
@@ -179,6 +197,7 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
           table.append(el('dt',map.name),el('dd',target+' · 复活 '+(tune?.rounds?.respawnSeconds??rules.rounds.respawnSeconds)+' 秒'));
         }
         caption.append(table);
+        if(rules.overtimePolicy)caption.append(el('p','加时僵持满 '+rules.overtimePolicy.intervalSeconds+' 秒会复查受阻路线。确认双方永久静守则无结果，长期受阻难以判明则保存进度并暂停。两者均不计战绩。'));
       }
       scene.append(caption);
       brief.append(info,scene);box.append(header,brief);host.replaceChildren(box);

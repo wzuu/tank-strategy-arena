@@ -13,8 +13,23 @@ function fixture(rounds,pages){
     const page=pages[index-1];
     return {rows:page?[{replay:gzipSync(JSON.stringify(page))}]:[]};
   }};
-  return {reads,get:(n,after=0)=>readFrontlineArchive(db,'match',rounds.map(duration=>({duration})),pages.length,n,after)};
+  return {reads,get:(n,after=0,tail=false)=>readFrontlineArchive(db,'match',rounds.map(duration=>({duration})),pages.length,n,after,tail)};
 }
+
+test('a 3,429-segment overtime seeks its own last minute, retaining the transition to the next round',async()=>{
+  const pages=[];
+  pages[3428]=[section(1,205632.25,205652,205652.25,205692)];
+  pages[3429]=[section(1,205692.25,205712.1),section(2,0,39.75)];
+  pages[3430]=[section(2,40,60)];
+  const {get,reads}=fixture([205712.1,60],pages);
+  const tail=await get(1,0,true);
+  assert.equal(tail.cursor,3429);
+  assert.deepEqual(tail.sections[0].frames.map(f=>f.t),[205652,205652.25,205692]);
+  assert.deepEqual(tail.sections[0].events,[]);
+  assert.deepEqual((await get(1,tail.cursor)).sections,pages[3429]);
+  assert.deepEqual((await get(2)).sections,[pages[3429][1]]);
+  assert.deepEqual(reads,[3429,3430,3430]);
+});
 
 test('direct seek retains a round opening at an exact cut and omits earlier frames and sounds',async()=>{
   const {get,reads}=fixture([72,60,16],[

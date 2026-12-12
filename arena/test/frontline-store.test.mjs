@@ -290,16 +290,42 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
       t.x=disputed.map.target.x+(color==='red'?-2:2);t.y=disputed.map.target.y;
     }
     await admin.query('UPDATE frontline_matches SET checkpoint=$2 WHERE id=$1',[tied.id,gzipSync(JSON.stringify(disputed))]);
-    await step();await step();
+    await step();
     const extra=await getFrontlineMatch(api,b.user,tied.id,'training',true);
     assert.equal(extra.status,'running');assert.equal(extra.progress.overtime,true);
     assert.ok(extra.progress.seconds>120);
     assert.deepEqual(extra.result,null);assert.equal(extra.xp,0);
-    const overtime=await stream(1,b.user,'training/'+tied.id+'/stream');
+    const overtime=await stream(0,b.user,'training/'+tied.id+'/stream');
     assert.equal(overtime.status,'running');
     assert.equal(overtime.result.rounds[0].winnerTeamId,null);
     assert.equal(overtime.progress.overtime,true);
     assert.equal(overtime.progress.seconds,overtime.result.rounds[0].frames.at(-1).t);
+    // A full minute of proven, permanent hold is terminal. It retains the
+    // original checkpoint and the final frame but can never enter settlement.
+    await step();
+    const stopped=await stream(1,b.user,'training/'+tied.id+'/stream');
+    assert.equal(stopped.status,'stalled');
+    assert.equal(stopped.result.winnerTeamId,null);
+    assert.equal(stopped.progress.reason,'permanent-hold');
+    assert.equal(stopped.progress.seconds,180);
+    await step();
+    const frozen=await admin.query(`SELECT status,segment,lease_token,completed_at,summary,checkpoint IS NOT NULL AS saved
+      FROM frontline_matches WHERE id=$1`,[tied.id]);
+    assert.deepEqual(frozen.rows[0],{status:'stalled',segment:2,lease_token:null,completed_at:null,summary:null,saved:true});
+    const peaceful=await createFrontlineMatchJob(api,a.user,{requestId:randomUUID()},false);
+    const ledger=async()=>Promise.all([a,b].map(async p=>{
+      const view=await getFrontlineState(api,p.user);
+      return [view.coins,view.xp,view.team.elo];
+    }));
+    const balances=await ledger();
+    await admin.query('UPDATE frontline_matches SET checkpoint=$2,map_id=$3,map_snapshot=$4 WHERE id=$1',
+      [peaceful.id,gzipSync(JSON.stringify(disputed)),disputed.map.id,disputed.map]);
+    await step();await step();await step();
+    const noResult=await getFrontlineMatch(api,a.user,peaceful.id,'frontline',true);
+    assert.equal(noResult.status,'stalled');
+    assert.equal(noResult.result,null);
+    assert.deepEqual([noResult.coins,noResult.xp],[0,0]);
+    assert.deepEqual(await ledger(),balances);
     await admin.query('UPDATE frontline_teams SET elo=2000 WHERE id=$1',[b.id]);
     // Force the final random bucket without changing production matchmaking.
     const originalInt=crypto.randomInt;

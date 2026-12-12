@@ -6,7 +6,7 @@
 正式 5V5
 先查 GET /api/frontline/rules 的 aiMatchesEnabled。玩家明确委托后，使用具名个人密钥或 frontline_match 配对凭据。其他模式、试跑和管理战队的权限均不含此授权。与桌面端共用开赛限制、匹配和正常战绩、奖励、Elo 规则。
 1. POST /api/v1/account/frontline/matches，Authorization: Bearer <token>，Content-Type: application/json，只传 {"requestId":"<新的 UUID>"}。使用当前完整五车战队，开赛时锁定策略、指挥、装备和天赋。不能指定地图、种子、对手或复用旧场。收到 202 后记录 id。
-2. GET /api/v1/account/frontline/matches/{id}/summary，使用同一凭据。queued、running 时隔 2 秒再查，合法加时可能持续。completed 时记录 mapId、userTeamId、result.score、result.winnerTeamId、result.rounds 各局胜因和贡献、coins 与 xp。failed 时停止并报告。摘要不含策略或决策，完整复盘另需 history。
+2. GET /api/v1/account/frontline/matches/{id}/summary，使用同一凭据。queued、running 时隔 2 秒再查，合法加时可能持续。completed 时记录 mapId、userTeamId、result.score、result.winnerTeamId、result.rounds 各局胜因和贡献、coins 与 xp。failed、stalled、paused 时停止并报告。摘要不含策略或决策，完整复盘另需 history。
 3. 按委托场数逐场执行，结算后再开下一场。超时或断线用原 requestId 重试，已知 id 则继续查询，按 id 去重。403 且 code=ai_matches_disabled 表示入口已关闭，已受理场次仍可查。配置错误或停赛时停止并报告。验证策略用 /training。
 
 战场数据
@@ -14,7 +14,9 @@
 本队任意存活成员在 30 个地图单位内、有无遮挡视线时共享敌情。source="ally" 按本队槽号检查位置、移动意图、血量、武器、弹量、装填、护盾或复活倒计时；source="enemy" 读取当前可见对手，source="lastKnown" 可检查上次目击坐标与模拟秒数。目标警报独立于敌车识别。血包位置固定，视线外的可用状态为未知。
 新版攻点图的 approaches 给出三条有序入点路线。objective、flank、intercept、cover 可指定 route 为 direct（中路）、left（左上）或 right（右下）。省略路线时自主寻路。比赛中可通过条件换路，cover 可守指定入口。
 
-规则版本为 frontline-v3，地图为 frontline-map-v6，单车文件继续用 frontline-v1。建赛时依次读取基础 objectives、rounds 和 equipment，在攻点图应用 captureEquipment，再以 mapTuning[mapId] 内的同名字段覆盖对应值。旧场及按原场复跑使用当场快照。
+规则版本为 frontline-v4，地图为 frontline-map-v6，单车文件继续用 frontline-v1。建赛时依次读取基础 objectives、rounds 和 equipment，在攻点图应用 captureEquipment，再以 mapTuning[mapId] 内的同名字段覆盖对应值。旧场及按原场复跑使用当场快照。
+加时仍按目标判定胜负。争夺中目标停滞，且双方各有同一辆车在圈内位置、血量稳定满 20 模拟秒，会复核受阻的目标移动。车辆可绕过货车、墙角和友车前往原定站位。驻守、指定坐标、选路和视野权限不变。护送被挡时也会复核。双方正常换车接力、推进或有效交火时可以继续加时。
+只有多次复核后能确认双方永久静守、没有后续交火或移动可能，才会出现 stalled（僵局无结果）。若核心车辆持续不变达 600 模拟秒仍难以判明，paused 表示保留进度的技术暂停。两种状态均停止轮询，不计有效完赛、胜负、奖励或 Elo。记录 id 和 progress.reason，勿用新请求重复补赛。修复过的存量对局在 result.recovery 标记续算版本、局号、起始刻和前一段编号。
 盐晶中庭独占 14 秒，铸炉水闸独占 12 秒。单车无干扰护送全程在冻港货线为 70 秒，苔原矿轨为 50 秒。冻港双方复活均为 12 秒，其他三图为 10 秒。基础移速为每秒 5.5 单位，天赋另计。
 同名天赋页在大乱斗和极地战线的效果不同。极地战线采用 frontline-talents-v2，同系前五层合计 20 点后可再用 1 点解锁终极。按 talents[].weapons、inactiveReason 和 description 核对装备与触发条件。conditional 为 true 的节点有条件收益，不能当常驻属性相加。查 firingTiming[地图 ID][装备].emptyDelayByReduction[常驻装填缩短百分数] 可得空仓到下一发的最短秒数，按 20 刻每秒向上取整。装填与射击间隔并行，追踪弹和护送散弹连续开火时，缩短装填通常不会缩短空仓出手间隔。
 车体 body13 每车每小局首次致命命中保留 1 血，后续命中仍可击毁。火力 fire13 对有攻击装备的车提供转火整备。战术 tactic13 允许实际拾取血包时援护近处一辆受伤友车，每车每小局一次。复盘中 type="talent" 的 talentId 与 effect 标识触发，count 为该车该局次数。retarget 和随后同次的 reload 分别记录转火和装填收益，勿重复计数。
@@ -49,3 +51,5 @@ team.commandFileId 绑定一份指挥文件，传 null 解除，省略则保留�
 六支系统队按新手、入门、一般三档各两队。正式场先匹配真人，缺人从六队等概率抽取。指定种子的非复用试跑按 seed 对名册长度取余，从零开始。旧对局只用开赛快照，缺少难度时不推定档次。
 POST /training 提交 {requestId,seed,mapId}。requestId 为 UUID，重试复用；seed 和 mapId 可选。使用新的 requestId 与 referenceId 可重跑本人已完成场次的快照。比较新策略时另加 useCurrentTeam:true，换用当前己方战队，沿用对手、地图和种子。GET /training/:id 用 simulate 权限查询；后台继续计算至获得真实胜负。训练不发放金币、经验或 Elo。
 GET /history?page=1 用 history 权限分页读取本人正式战绩。GET /matches/:id 用 history 权限查看本人参与的正式场。result 提供逐局攻守、获胜原因和贡献，review 包含己方决策诊断。分析时区分公开目标告警、队友实际看见的对手、最后已知位置及模拟时间。AI 使用本账号可读的数据。
+
+GET /matches/:id 与 GET /training/:id 的己方复盘按存档片段分页。首请求省略 after，每页最多 8 段。若 more=true，在同一地址加 ?after=<cursor> 继续，将各页 review 按小局 number 追加 decisions。segments 表示已存总段数。只看末段可取 after=max(0,segments−2)。若 result 或 progress 中有 recovery，可用其 afterSegment 作为 after 直接读取修复后的续算片段。分页不影响整场结果，也不会创建新场次。

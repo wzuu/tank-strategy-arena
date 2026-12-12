@@ -65,15 +65,17 @@ export function frontlineReview(item,api){
   const header=table.createTHead().insertRow(),body=table.createTBody();
   for(const title of ['时间','队令 / 天赋','实际动作','位置与目的地'])header.append(el('th',title));
   scroll.append(table);
-  let request,loaded=false,cursors=[0],page=0;
+  let request,loaded=false,cursors=[0],page=0,tail=false,recoveryAfter=0;
+  const jump=button('查看本局末段',()=>reset(!tail));
+  jump.hidden=true;filters.append(jump);
   const next=button('下一段',()=>load(page+1));
   const prev=button('上一段',()=>load(page-1));
   const retry=button('重试',()=>load(page));
   const nav=el('div',null,'review-pages');
   nav.append(prev,status,retry,next);
   panel.append(el('summary','我方决策复盘'),filters,nav,scroll);
-  function reset(){
-    cursors=[0];loaded=false;void load(0);
+  function reset(end=false){
+    tail=end;cursors=[tail?recoveryAfter:0];loaded=false;void load(0);
   }
   async function load(index){
     page=index;
@@ -81,7 +83,8 @@ export function frontlineReview(item,api){
     request=new AbortController();
     const {signal}=request;
     const params=new URLSearchParams({round:round.value,slot:slot.value,after:cursors[index]});
-    scroll.hidden=retry.hidden=prev.hidden=next.hidden=true;
+    if(tail&&!index&&!cursors[0])params.set('tail','1');
+    scroll.hidden=retry.hidden=prev.hidden=next.hidden=jump.hidden=true;
     status.textContent='正在读取决策…';
     loaded=false;
     try{
@@ -90,8 +93,12 @@ export function frontlineReview(item,api){
         data=await api('/api/frontline/matches/'+item.id+'/review?'+params,'GET',undefined,signal);
         if(signal.aborted || !panel.isConnected)return;
         params.set('after',data.cursor);
+        params.delete('tail');
       }while(data.more && !data.decisions.length);
       loaded=true;
+      recoveryAfter=data.recoveryAfter??0;
+      jump.textContent=tail?'回到本局开头':recoveryAfter?'查看续算决策':'查看本局末段';
+      jump.hidden=!data.canSeekEnd&&!recoveryAfter;
       cursors.length=index+1;
       body.replaceChildren();fill(body,data.decisions);
       scroll.hidden=!data.decisions.length;
@@ -109,6 +116,7 @@ export function frontlineReview(item,api){
     if(!panel.open)request?.abort();
     else if(!loaded)reset();
   };
-  round.onchange=slot.onchange=reset;
+  round.onchange=()=>reset();
+  slot.onchange=()=>reset(tail);
   return panel;
 }

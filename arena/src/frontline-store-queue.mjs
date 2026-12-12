@@ -12,6 +12,9 @@ import {frontlineReplay} from './frontline-engine.mjs';
 import {readFrontlineArchive} from './frontline-archive.mjs';
 
 const unzip=promisify(gunzip);
+const interrupted=status=>status==='stalled'||status==='paused';
+const validCursor=value=>/^(0|[1-9]\d{0,9})$/.test(value)&&Number(value)<=2147483647;
+const longRound=round=>round?.duration>=600;
 export const publicTeams=teams=>teams.map(({id,name,slots,difficulty,botVersion})=>({id,name,
   ...(id.startsWith('system-')?{role:'system',...(difficulty?{difficulty,botVersion}:{})}:{}),
   tanks:slots.map(({slot,name,weapon,skinId})=>({slot,name,weapon,skinId}))}));
@@ -39,40 +42,62 @@ export async function getFrontlineMatchSummary(db,user,id){
   if(!row)throw new HttpError(404,'找不到本人的比赛。');
   return {...row,seed:Number(row.seed),role:row.slot===0?'active':'passive'};
 }
-export async function getFrontlineMatch(db,user,id,mode,tool=false){
-  const {rows:[row]}=await db.query(`SELECT m.id,m.status,m.mode,m.seed,m.teams,m.map_id,m.summary,m.progress,e.slot,e.coins,e.xp,
-    CASE WHEN $4 THEN NULL ELSE m.replay END AS data,(SELECT xp_units FROM polar_accounts WHERE user_id=$1) AS account_xp FROM frontline_matches m JOIN frontline_entries e ON e.match_id=m.id
+export async function getFrontlineMatch(db,user,id,mode,tool=false,after='0'){
+  if(!validCursor(after))throw new HttpError(422,'详情位置无效。');
+  const {rows:[row]}=await db.query(`SELECT m.id,m.status,m.mode,m.seed,m.teams,m.map_id,m.summary,m.progress,m.segment,e.slot,e.coins,e.xp,
+    CASE WHEN $4 THEN NULL WHEN m.status IN ('paused','stalled') THEN m.checkpoint ELSE m.replay END AS data,
+    (SELECT xp_units FROM polar_accounts WHERE user_id=$1) AS account_xp FROM frontline_matches m JOIN frontline_entries e ON e.match_id=m.id
     WHERE e.user_id=$1 AND m.id=$2 AND m.mode=$3`,[user,id,mode,tool]);
   if(!row)throw new HttpError(404,'找不到本人的比赛。');
+  const start=Number(after);
+  if(start>row.segment)throw new HttpError(422,'详情位置超出已保存的范围。');
   const own=row.teams[row.slot],teamId=own.id;
-  const data=row.data?JSON.parse(await unzip(row.data)):null;
-  let review=null;
-  if(row.status==='completed'){
-    review=tool?row.summary.rounds.map(({number})=>({number,decisions:[]})):null;
+  const stopped=interrupted(row.status);
+  let data=row.data?JSON.parse(await unzip(row.data)):null;
+  if(data&&stopped)data={...frontlineReplay(data),status:row.status};
+  let review=null,page;
+  if(row.status==='completed'||stopped){
+    // Ordinary matches fit a single response. Never materialize an entire
+    // multi-hour archive (including private tool diagnostics) in one request.
+    const cursor=Math.min(row.segment,start+8);
+    page={cursor,more:cursor<row.segment,segments:row.segment};
+    const count=stopped?row.progress.round:row.summary.rounds.length;
+    review=tool?Array.from({length:count},(_,i)=>({number:i+1,decisions:[]})):null;
     const {rows:chunks}=await db.query(`SELECT CASE WHEN NOT $2 THEN replay WHEN $3::int=0 THEN review_a ELSE review_b END AS part
-      FROM frontline_segments WHERE match_id=$1 ORDER BY segment`,[id,tool,row.slot]);
+      FROM frontline_segments WHERE match_id=$1 AND segment>$4 AND segment<=$5 ORDER BY segment`,[id,tool,row.slot,start,cursor]);
+    if(chunks.length!==cursor-start)throw new HttpError(503,'详情片段暂时不可用。');
     await appendSegments(tool?review:data.rounds,chunks,tool);
   }
   return {id:row.id,maxLevel:levelForXp(Number(row.account_xp)/120)===30,seed:Number(row.seed),status:row.status,progress:row.progress,mode:row.mode,teams:publicTeams(row.teams),userTeamId:teamId,
     role:row.mode==='training'||row.slot===0?'active':'passive',mapId:row.map_id,coins:row.coins,xp:row.xp,
-    result:tool?row.summary:data,...(tool?{review,commandFileId:own.commandFileId??null,commandVersion:own.commandVersion??null}:{})};
+    result:tool?row.summary:data,...page,...(tool?{review,commandFileId:own.commandFileId??null,commandVersion:own.commandVersion??null}:{})};
 }
-// Player history reads one vehicle from the owner's review column. Avoid
-// loading the replay or exposing the opposing team's trace and observations.
+// Player history reads one vehicle from the owner's review column. Use the
+// archive index to locate later rounds without walking thousands of pages.
 export async function getFrontlineReview(db,user,id,params){
   const number=params.get('round'),slot=params.get('slot'),after=params.get('after')??'0';
-  if(!/^[1-3]$/.test(number)||!/^[1-5]$/.test(slot)||!/^(0|[1-9]\d{0,9})$/.test(after))
+  const tail=params.get('tail');
+  if(!/^[1-3]$/.test(number)||!/^[1-5]$/.test(slot)||!validCursor(after)||
+    (tail!==null&&(tail!=='1'||after!=='0'))||params.getAll('tail').length>1)
     throw new HttpError(422,'复盘局号、槽位或起始位置无效。');
   const {rows:[row]}=await db.query(`SELECT e.slot,m.segment,m.teams->(e.slot::int)->>'id' AS team_id,
     m.teams->(e.slot::int)->>'commandFileId' IS NOT NULL AS commanded,
-    jsonb_array_length(m.summary->'rounds') AS rounds
+    COALESCE(jsonb_array_length(m.summary->'rounds'),(m.progress->>'round')::int) AS rounds,
+    m.summary->'rounds' AS itinerary,COALESCE(m.summary,m.progress)->'recovery' AS recovery,
+    CASE WHEN m.status IN ('stalled','paused') THEN m.checkpoint END AS checkpoint
     FROM frontline_matches m JOIN frontline_entries e ON e.match_id=m.id
-    WHERE m.id=$1 AND e.user_id=$2 AND m.mode='frontline' AND m.status='completed'`,[id,user]);
+    WHERE m.id=$1 AND e.user_id=$2 AND m.mode='frontline' AND m.status IN ('completed','stalled','paused')`,[id,user]);
   if(!row)throw new HttpError(404,'找不到本人已结束的比赛。');
   if(Number(number)>row.rounds||Number(after)>row.segment)throw new HttpError(422,'复盘位置超出已保存的范围。');
-  const cursor=Math.min(row.segment,Number(after)+3);
+  const rounds=row.checkpoint?frontlineReplay(JSON.parse(await unzip(row.checkpoint))).rounds:row.itinerary;
+  let start=Number(after);
+  if(!start && row.segment>3 && (Number(number)>1||tail)){
+    const page=await readFrontlineArchive(db,id,rounds,row.segment,Number(number),0,Boolean(tail));
+    start=page.cursor-1;
+  }
+  const cursor=Math.min(row.segment,start+3);
   const {rows:chunks}=await db.query(`SELECT CASE WHEN $2::int=0 THEN review_a ELSE review_b END AS part
-    FROM frontline_segments WHERE match_id=$1 AND segment>$3 AND segment<=$4 ORDER BY segment`,[id,row.slot,after,cursor]);
+    FROM frontline_segments WHERE match_id=$1 AND segment>$3 AND segment<=$4 ORDER BY segment`,[id,row.slot,start,cursor]);
   const decisions=[];
   let passed=false;
   for(const {part} of chunks){
@@ -97,26 +122,29 @@ export async function getFrontlineReview(db,user,id,params){
       }
     }
   }
-  return {round:Number(number),slot:Number(slot),commanded:row.commanded,decisions,cursor,more:!passed&&cursor<row.segment};
+  return {round:Number(number),slot:Number(slot),commanded:row.commanded,decisions,cursor,more:!passed&&cursor<row.segment,
+    canSeekEnd:longRound(rounds?.[Number(number)-1]),
+    ...(row.recovery?.round===Number(number)?{recoveryAfter:row.recovery.afterSegment}:{})};
 }
 // The worker commits its checkpoint (or final replay header) and the matching
 // segment atomically. Bound the second query by that observed segment so a
 // concurrent completion cannot mix in frames beyond the selected header.
-export async function getFrontlineStream(db,user,id,mode,after,round=null){
-  if(!/^(0|[1-9]\d{0,9})$/.test(after) || Number(after)>2147483647)throw new HttpError(422,'回放位置无效。');
+export async function getFrontlineStream(db,user,id,mode,after,round=null,tail=null){
+  if(!validCursor(after))throw new HttpError(422,'回放位置无效。');
+  if(tail!==null&&(tail!=='1'||round===null||Number(after)!==0))throw new HttpError(422,'末段定位参数无效。');
   if(round!==null&&!/^[1-3]$/.test(round))throw new HttpError(422,'回放局号无效。');
   const start=Number(after);
   let row;
   for(const wait of [0,200,400]){
     if(wait)await delay(wait);
-    const {rows}=await db.query(`SELECT m.status,m.segment,e.slot,e.coins,e.xp,
+    const {rows}=await db.query(`SELECT m.status,m.segment,e.slot,e.coins,e.xp,m.progress->>'reason' AS reason,
       CASE WHEN m.segment>$4 THEN COALESCE(m.replay,m.checkpoint) END AS header,
       (SELECT xp_units FROM polar_accounts WHERE user_id=$1) AS account_xp
       FROM frontline_matches m JOIN frontline_entries e ON e.match_id=m.id
-      WHERE e.user_id=$1 AND m.id=$2 AND m.mode=$3 AND (NOT $5 OR m.status='completed')`,[user,id,mode,start,round!==null]);
+      WHERE e.user_id=$1 AND m.id=$2 AND m.mode=$3 AND (NOT $5 OR m.status IN ('completed','stalled','paused'))`,[user,id,mode,start,round!==null]);
     row=rows[0];
     if(!row)throw new HttpError(404,'找不到本人的比赛。');
-    if(row.segment!==start || row.status==='failed' || row.status==='completed')break;
+    if(row.segment!==start || row.status==='failed' || row.status==='completed'||interrupted(row.status))break;
   }
   if(start>row.segment)throw new HttpError(422,'回放位置超出已保存的范围。');
   if(!row.header || row.status==='failed')return {id,mode,status:row.status,cursor:start,more:false,result:null};
@@ -125,9 +153,14 @@ export async function getFrontlineStream(db,user,id,mode,after,round=null){
   // Never serialize a worker checkpoint. Use the same spectator projection
   // as the final replay, excluding private decisions and squad strategies.
   const result=row.status==='completed'?header:frontlineReplay(header);
+  const stopped=interrupted(row.status);
+  if(stopped)result.status=row.status;
+  if(stopped||row.status==='completed'){
+    for(const r of result.rounds)if(longRound(r))r.canSeekEnd=true;
+  }
   let cursor,current;
   if(round!==null){
-    const page=await readFrontlineArchive(db,id,result.rounds,row.segment,Number(round),start);
+    const page=await readFrontlineArchive(db,id,result.rounds,row.segment,Number(round),start,Boolean(tail));
     cursor=page.cursor;
     for(const part of page.sections){
       current=result.rounds[part.number-1];
@@ -142,12 +175,15 @@ export async function getFrontlineStream(db,user,id,mode,after,round=null){
   }
   const more=cursor<row.segment;
   const frame=current.frames.at(-1);
-  if(more || result.status==='running'){
+  if(more || row.status!=='completed'){
     // A cut between rounds includes the next round's opening frame. The
     // last delivered round is always unfinished when another segment exists.
     result.rounds.length=current.number;
     Object.assign(current,{winnerTeamId:null,reason:null,stats:[],duration:frame.t});
-    result.status='running';
+    if(more||!stopped){
+      result.status='running';
+      delete result.reason;
+    }
     result.winnerTeamId=null;
     for(const team of result.teams)result.score[team.id]=result.rounds.filter(r=>r.winnerTeamId===team.id).length;
   }
@@ -155,7 +191,8 @@ export async function getFrontlineStream(db,user,id,mode,after,round=null){
   return {id,mode,cursor,more,status:result.status,seed:result.seed,mapId:result.map.id,result,
     teams:publicTeams(result.teams),userTeamId:result.teams[row.slot].id,role:mode==='training'||row.slot===0?'active':'passive',
     coins:completed?row.coins:0,xp:completed?row.xp:0,maxLevel:completed && levelForXp(Number(row.account_xp)/120)===30,
-    progress:completed?null:{round:current.number,seconds:frame.t,overtime:frame.objective.overtime,score:result.score}};
+    progress:completed?null:{round:current.number,seconds:frame.t,overtime:frame.objective.overtime,score:result.score,
+      ...(stopped&&!more?{reason:row.reason}:{})}};
 }
 export async function getFrontlineHistory(db,user,params){
   const page=Number(params.get('page')??1);
@@ -177,10 +214,12 @@ export function frontlineAwards(teams,winnerTeamId,rules=frontlineRules){
   });
 }
 export async function finishFrontlineSlice(db,job,out){
+  const pending=out.status??'running';
+  if(out.checkpoint && !['running','paused','stalled'].includes(pending))throw Error('Invalid checkpoint status');
   return transaction(db,async c=>{
     const {rows:[receipt]}=out.checkpoint
-      ?await c.query(`UPDATE frontline_matches SET status='running',available_at=clock_timestamp(),checkpoint=$3,progress=$4,lease_token=NULL,failures=0,segment=segment+1
-        WHERE id=$1 AND lease_token=$2 RETURNING segment`,[job.id,job.lease_token,Buffer.from(out.checkpoint),out.progress])
+      ?await c.query(`UPDATE frontline_matches SET status=$5,available_at=clock_timestamp(),checkpoint=$3,progress=$4,lease_token=NULL,failures=0,segment=segment+1
+        WHERE id=$1 AND lease_token=$2 RETURNING segment`,[job.id,job.lease_token,Buffer.from(out.checkpoint),out.progress,pending])
       :await c.query(`UPDATE frontline_matches SET status='completed',completed_at=clock_timestamp(),progress=NULL,checkpoint=NULL,lease_token=NULL,segment=segment+1,
         replay=$3,summary=$4 WHERE id=$1 AND lease_token=$2 RETURNING segment`,[job.id,job.lease_token,Buffer.from(out.replay),out.summary]);
     if(!receipt)return false;
@@ -202,7 +241,8 @@ export async function finishFrontlineSlice(db,job,out){
 export async function processFrontlineSlice(db,run=simulate){
   const {rows:[job]}=await db.query(`UPDATE frontline_matches SET status='running',lease_token=$1,available_at=clock_timestamp()+interval '2 minutes'
     WHERE id=(SELECT id FROM frontline_matches WHERE status IN ('queued','running') AND available_at<=clock_timestamp() AND rule_version=ANY($2::text[])
-    ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id,teams,seed,map_id AS "mapId",map_snapshot AS "mapSnapshot",rules_snapshot AS "rulesSnapshot",rule_version,lease_token,mode,checkpoint`,[randomUUID(),Object.keys(frontlineVersions)]);
+    ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id,teams,seed,map_id AS "mapId",map_snapshot AS "mapSnapshot",rules_snapshot AS "rulesSnapshot",
+    rule_version,lease_token,mode,checkpoint,segment,progress->'repair' AS repair`,[randomUUID(),Object.keys(frontlineVersions)]);
   if(!job)return false;
   const started=Date.now();
   let out;

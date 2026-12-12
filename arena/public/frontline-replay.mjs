@@ -245,7 +245,7 @@ function soundFor(event){
   const weapon=event.type==='laser'?'laser':event.weapon==='machinegun'?'gatling':event.weapon==='homing'?'missile':event.weapon;
   return {tick:event.t*60,type:audioTypes[event.type],weapon};
 }
-export function showFrontlineReplay(host,match,{round:startRound,training,archive,home,back,again,audio,director}){
+export function showFrontlineReplay(host,match,{round:startRound,training,archive,home,back,again,audio,director,jumpRound,seek}){
   const replay=match.result,teams=replay.teams,rounds=replay.rounds;
   const teamName=id=>teams.find(t=>t.id===id)?.name??'';
   const layout=el('section',null,'frontline-battle'),field=el('div',null,'frontline-field'),sidebar=el('aside',null,'frontline-sidebar');
@@ -259,6 +259,11 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
   bar.hidden=false;bar.classList.add('frontline-tools');objective.parentNode.firstChild.textContent='';
   if(archive)bar.prepend(button('本场详情',back,'frontline-details'));
   const roundLabel=el('strong',null,'frontline-round-label');bar.prepend(roundLabel);
+  const jump=button('跳至本局最后一分钟',()=>seek(roundIndex+1),'frontline-details');
+  jump.hidden=true;roundLabel.after(jump);
+  const recovery=button('跳至加时续算',()=>seek(roundIndex+1,replay.recovery.afterSegment),'primary');
+  recovery.hidden=true;sidebar.append(recovery);
+  const notice=el('small',null,'frontline-timing');notice.hidden=true;sidebar.append(notice);
   const rows=new Map(),teamHeaders=[];let selected=null;
   for(const team of teams){
     const panel=el('section'),title=el('h3'),list=el('ol',null,'frontline-roster');teamHeaders.push(title);
@@ -301,11 +306,16 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
   speed.onclick=()=>{rate=battleSpeeds[(battleSpeeds.indexOf(rate)+1)%battleSpeeds.length];controls();};
   mute.onclick=e=>{audio.configure({...audio.preferences,muted:!audio.preferences.muted},e);controls();};
   settings.onclick=()=>director.openSettings();
+  function showJump(){
+    jump.hidden=!seek||!rounds[roundIndex].canSeekEnd||jumpRound===roundIndex+1;
+    recovery.hidden=jump.hidden||replay.recovery?.round!==roundIndex+1;
+  }
   function drawRound(){
     // Playback is forward only. Keep completed round statistics for the
     // score and final report, but release all consumed frame data.
     if(roundIndex>0){rounds[roundIndex-1].frames=[];rounds[roundIndex-1].events=[];}
-    const round=rounds[roundIndex];recent=[];eventIndex=0;frameIndex=-1;elapsed=0;
+    const round=rounds[roundIndex];recent=[];eventIndex=0;frameIndex=-1;elapsed=round.frames[0].t;
+    notice.hidden=true;showJump();
     for(const entry of rows.values()){entry.trigger=null;entry.row.removeAttribute('title');}
     teamHeaders.forEach((h,i)=>{h.textContent=teams[i].name+' · '+(teams[i].id===round.attackerId?'进攻':'防守');h.className=teams[i].id===round.attackerId?'red':'blue';});
     left.textContent=teamHeaders[0].textContent;right.textContent=teamHeaders[1].textContent;
@@ -361,6 +371,12 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
       const sounds=[];
       while(eventIndex<round.events.length && round.events[eventIndex].t<=elapsed){
         const event=round.events[eventIndex++];
+        if(event.type==='overtimeReview'||event.type==='overtimeRecovery'||event.type==='overtimeResume'){
+          notice.textContent=event.type==='overtimeReview'?
+            '加时复查 '+event.number+' · '+(event.rerouted?event.rerouted+' 辆车重新寻路':'继续争夺'):
+            '已从存档接续加时';
+          notice.hidden=false;
+        }
         if(event.type==='talent' && rows.has(event.tankId)){
           const entry=rows.get(event.tankId),target=rows.get(event.targetId);
           const label=({aid:'援护 +1',survive:'断尾保命',retarget:'转火整备',reload:'加速装填'})[event.effect];
@@ -387,11 +403,19 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
       if(frameIndex===round.frames.length-1){
         const nextRound=rounds[roundIndex+1];
         if(match.status==='completed' && !nextRound){resultView();return;}
+        if(!nextRound&&(match.status==='stalled'||match.status==='paused')){
+          audio.silence();jump.hidden=recovery.hidden=true;
+          transition.replaceChildren(el('strong',match.status==='stalled'?'僵局无结果':'技术暂停，进度已保存'),
+            el('p','本场未结算，不计战绩和奖励。'),button('返回大厅',home));
+          transition.hidden=false;
+          return;
+        }
         if(!round.winnerTeamId || !nextRound?.frames.length){
           buffering=true;audio.silence();
           transition.textContent=archive?'正在读取后续战况…':'正在等待后续战况…';transition.hidden=false;
           return;
         }
+        jump.hidden=recovery.hidden=true;
         transition.textContent=teamName(round.winnerTeamId)+'赢得第 '+round.number+' 局 · '+scoreAt(replay,rounds.slice(0,roundIndex+1))+'　下一局 '+teamName(nextRound.attackerId)+'进攻，'+teamName(nextRound.defenderId)+'防守';
         transition.hidden=false;delay=now+2100;audio.silence();
       }
@@ -404,6 +428,7 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
       return rounds.slice(roundIndex).reduce((sum,r)=>sum+(r.frames.at(-1)?.t??0),0)-elapsed;
     },
     resume(){
+      if(!stopped&&!delay)showJump();
       if(!buffering || stopped)return;
       buffering=false;transition.hidden=true;prior=performance.now();anim=requestAnimationFrame(step);
     },

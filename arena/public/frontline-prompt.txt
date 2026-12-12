@@ -10,7 +10,9 @@
 
 新版攻点图的 approaches 给出三条有序入点路线。objective、flank、intercept、cover 可指定 route 为 direct（中路）、left（左上）或 right（右下）。省略路线时自主寻路。比赛中可通过条件换路，cover 可守指定入口。
 
-规则版本为 frontline-v3，地图为 frontline-map-v6，单车文件继续用 frontline-v1。建赛时依次读取基础 objectives、rounds 和 equipment，在攻点图应用 captureEquipment，再以 mapTuning[mapId] 内的同名字段覆盖对应值。旧场及按原场复跑使用当场快照。
+规则版本为 frontline-v4，地图为 frontline-map-v6，单车文件继续用 frontline-v1。建赛时依次读取基础 objectives、rounds 和 equipment，在攻点图应用 captureEquipment，再以 mapTuning[mapId] 内的同名字段覆盖对应值。旧场及按原场复跑使用当场快照。
+加时仍按目标判定胜负。争夺中目标停滞，且双方各有同一辆车在圈内位置、血量稳定满 20 模拟秒，会复核受阻的目标移动。车辆可绕过货车、墙角和友车前往原定站位。驻守、指定坐标、选路和视野权限不变。护送被挡时也会复核。双方正常换车接力、推进或有效交火时可以继续加时。
+只有多次复核后能确认双方永久静守、没有后续交火或移动可能，才会出现 stalled（僵局无结果）。若核心车辆持续不变达 600 模拟秒仍难以判明，paused 表示保留进度的技术暂停。两种状态均停止轮询，不计有效完赛、胜负、奖励或 Elo。记录 id 和 progress.reason，勿用新请求重复补赛。修复过的存量对局在 result.recovery 标记续算版本、局号、起始刻和前一段编号。
 盐晶中庭独占 14 秒，铸炉水闸独占 12 秒。单车无干扰护送全程在冻港货线为 70 秒，苔原矿轨为 50 秒。冻港双方复活均为 12 秒，其他三图为 10 秒。基础移速为每秒 5.5 单位，天赋另计。
 同名天赋页在大乱斗和极地战线的效果不同。极地战线采用 frontline-talents-v2，同系前五层合计 20 点后可再用 1 点解锁终极。按 talents[].weapons、inactiveReason 和 description 核对装备与触发条件。conditional 为 true 的节点有条件收益，不能当常驻属性相加。查 firingTiming[地图 ID][装备].emptyDelayByReduction[常驻装填缩短百分数] 可得空仓到下一发的最短秒数，按 20 刻每秒向上取整。装填与射击间隔并行，追踪弹和护送散弹连续开火时，缩短装填通常不会缩短空仓出手间隔。
 车体 body13 每车每小局首次致命命中保留 1 血，后续命中仍可击毁。火力 fire13 对有攻击装备的车提供转火整备。战术 tactic13 允许实际拾取血包时援护近处一辆受伤友车，每车每小局一次。复盘中 type="talent" 的 talentId 与 effect 标识触发，count 为该车该局次数。retarget 和随后同次的 reload 分别记录转火和装填收益，勿重复计数。
@@ -24,3 +26,5 @@
 hasFiringLine 检查本车是否能直视至少一名敌车。source="lastKnown" 搭配 slot 和 x、y 或 seenAt，可按最后观测点和当时的模拟秒数设条件。packAvailable 搭配地图的 packId；在队友视线外既不满足 true 也不满足 false。objectiveDirection 和 objectiveProgress 分别读取目标动态与占点秒数或护送比例。
 
 修改前后使用同一对手配置、种子和地图试跑。复盘按局号、游戏时间、己方槽位、命中规则与动作说明改变效果。报告整场比分和每一局的获胜原因。仅在玩家明确委托正式参赛、/api/frontline/rules 的 aiMatchesEnabled 为真且有具名个人密钥或 frontline_match 权限时，按 /training-api/frontline 逐场发起正式 5V5 并查摘要。正式场计战绩和奖励。
+
+查看本人正式场或试跑的 review 时，若 more=true，使用同一详情接口加 ?after=<cursor> 继续读取，按局号合并本次和后续各页的 decisions。

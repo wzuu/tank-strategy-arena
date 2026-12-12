@@ -144,10 +144,16 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       assert.match(await app.locator('.frontline-tools').innerText(),/0:1[2-9]/);
       assert.match(await app.locator('.frontline-round-label').innerText(),/第 1 局/);
       async function playToEnd(waiting){
-        for(let i=0;i<24 && !await app.locator('.frontline-result').count();i++){
+        // The simulation and HTTP requests use real time. Advance the replay
+        // clock until the last packet arrives, even on a busy test worker.
+        const deadline=Date.now()+90000;
+        while(!await app.locator('.frontline-result').count()){
+          assert.deepEqual(errors,[]);
+          assert.ok(Date.now()<deadline,await app.innerText());
           await page.clock.fastForward('08:00');
           await page.clock.fastForward('00:03');
           await app.getByText(waiting).waitFor({state:'hidden',timeout:30000});
+          await new Promise(resolve=>setTimeout(resolve,50));
         }
         await app.locator('.frontline-result').waitFor();
       }
@@ -251,6 +257,42 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       page.off('request',watch);
       page.off('response',delivered);
       assert.ok(reads.length>0 && reads.every(u=>u.pathname===archivePath+'/stream'&&u.searchParams.get('round')==='2'));
+      if(viewport.width===1440){
+        // Drive the real reader/player with a very long, interrupted second
+        // round. No position, score, or reward is synthesized by the player.
+        for(const [status,message] of [['stalled','僵局无结果'],['paused','技术暂停，进度已保存']]){
+          const calls=[];
+          const target=url=>url.pathname===archivePath+'/stream';
+          await page.route(target,route=>{
+            const query=new URL(route.request().url()).searchParams;
+            calls.push(query.toString());
+            const recovery=query.get('after')==='3429';
+            const tail=query.get('tail')==='1'||recovery,data=structuredClone(packet);
+            const part=data.result.rounds[1],base=part.frames[0];
+            data.status=data.result.status=tail?status:'running';
+            if(status==='paused')data.result.recovery={round:2,afterSegment:3429,fromTick:4113841};
+            data.more=!tail;data.cursor=tail?(recovery?3430:3429):1;data.coins=data.xp=0;
+            data.result.rounds.length=2;data.result.winnerTeamId=null;
+            part.winnerTeamId=null;part.canSeekEnd=true;part.duration=tail?(recovery?205752:205692):120;
+            part.frames=(tail?[part.duration-60,part.duration]:[0,120]).map(t=>({...base,t,objective:{...base.objective,overtime:tail}}));
+            part.events=recovery?[{type:'overtimeRecovery',t:205692}]:[];
+            return route.fulfill({json:data});
+          });
+          await page.goto(origin+'/frontline?match='+id+'&view=history&round=2');
+          const recovery=status==='paused';
+          await app.getByRole('button',{name:recovery?'跳至加时续算':'跳至本局最后一分钟'}).click();
+          const transition=app.locator('.frontline-transition');
+          await app.locator('.frontline-tools').getByText(recovery?/加时 3428:/:/加时 3427:/).first().waitFor();
+          await page.clock.fastForward('01:02');
+          await transition.getByText(message,{exact:true}).waitFor();
+          await page.clock.fastForward('00:03');
+          assert.deepEqual(calls,['after=0&round=2',recovery?'after=3429&round=2':'after=0&round=2&tail=1']);
+          assert.equal(await app.locator('.frontline-result').count(),0);
+          await transition.getByRole('button',{name:'返回大厅'}).click();
+          await page.waitForURL(origin+'/');
+          await page.unroute(target);
+        }
+      }
     }
     assert.deepEqual(errors,[]);
   }finally{await context.close();}
