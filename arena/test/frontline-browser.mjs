@@ -78,6 +78,7 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       await garage.getByText(/攻点 1.5 秒，护送 1 秒/).waitFor();
       await garage.getByText(/冻港货线 1 秒，其余地图 1.1 秒/).waitFor();
       await garage.getByText(/含反弹总射程 12 单位/).waitFor();
+      await garage.getByText(/超过 4:00 开启无限火力，攻击装备免装填，开火间隔统一为 0.5 秒/).waitFor();
       await garage.getByText('查看本车天赋效果',{exact:true}).click();
       await garage.getByText(/打空至下一发/).waitFor();
       await garage.getByText('查看本车天赋效果',{exact:true}).click();
@@ -92,6 +93,7 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       const app=page.locator('#frontlineApp');
       const times=app.locator('.frontline-map-times');
       await times.waitFor();
+      assert.match(await app.locator('.frontline-overtime-rules').innerText(),/常规 2:00[\s\S]*超过 4:00 开启无限火力[\s\S]*到 5:30 仍未完成目标，防守方获胜/);
       assert.deepEqual(await times.locator('dt').evaluateAll(labels=>
         Object.fromEntries(labels.map(dt=>[dt.innerText,dt.nextElementSibling.innerText]))),{
         '盐晶中庭':'独占 14 秒 · 复活 10 秒',
@@ -258,6 +260,45 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       page.off('response',delivered);
       assert.ok(reads.length>0 && reads.every(u=>u.pathname===archivePath+'/stream'&&u.searchParams.get('round')==='2'));
       if(viewport.width===1440){
+        // Split playback exactly at 4:00. A delayed follow-up must not switch
+        // phase or run down the clock before the first rapid-fire frame.
+        assert.equal(packet.result.overtimePolicy.rapidFireSeconds,240);
+        let continueFinale;
+        const ready=new Promise(resolve=>{continueFinale=resolve;});
+        const finale=url=>url.pathname===archivePath+'/stream';
+        await page.route(finale,async route=>{
+          const next=new URL(route.request().url()).searchParams.get('after')==='1';
+          if(next)await ready;
+          const data=structuredClone(packet),part=data.result.rounds[1],base=part.frames[0];
+          data.status=data.result.status=next?'completed':'running';
+          data.more=!next;data.cursor=next?2:1;
+          data.result.rounds.length=2;
+          part.duration=next?330:240;
+          part.frames=(next?[240.25,329.75,330]:[0,120,240]).map(t=>({...base,t,objective:{...base.objective,overtime:t>=120}}));
+          part.events=next?[{type:'rapidFire',t:240.05}]:[];
+          part.reason=next?'overtime-limit':null;
+          data.result.winnerTeamId=part.winnerTeamId=next?part.defenderId:null;
+          return route.fulfill({json:data});
+        });
+        await page.goto(origin+'/frontline?match='+id+'&view=history&round=2');
+        const phase=app.locator('.frontline-phase');
+        await label.waitFor();
+        assert.equal(await phase.isVisible(),false);
+        await page.clock.fastForward('02:01');
+        await phase.getByText('2:00',{exact:true}).waitFor();
+        await page.clock.fastForward('02:01');
+        await app.getByText('正在读取后续战况…').waitFor();
+        await page.clock.fastForward('00:30');
+        assert.match(await phase.textContent(),/距无限火力0:00/);
+        continueFinale();
+        await phase.getByText('无限火力 · 剩余').waitFor();
+        assert.equal(await phase.locator('strong').innerText(),'1:30');
+        const bounds=await phase.boundingBox(),history=await details.boundingBox();
+        assert.ok(history.x+history.width<=bounds.x||history.y+history.height<=bounds.y,'phase overlaps history button');
+        await snapshot('finale');
+        await page.clock.fastForward('01:31');
+        await app.locator('.frontline-ledger').getByText(/决战时间耗尽，防守成功/).waitFor();
+        await page.unroute(finale);
         // Drive the real reader/player with a very long, interrupted second
         // round. No position, score, or reward is synthesized by the player.
         for(const [status,message] of [['stalled','僵局无结果'],['paused','技术暂停，进度已保存']]){
@@ -269,6 +310,8 @@ export async function testFrontlineBrowser(browser,origin,cookie){
             const recovery=query.get('after')==='3429';
             const tail=query.get('tail')==='1'||recovery,data=structuredClone(packet);
             const part=data.result.rounds[1],base=part.frames[0];
+            data.result.version='frontline-v4';
+            data.result.overtimePolicy={version:'objective-detour-v1',intervalSeconds:20,confirmations:3,pauseSeconds:600};
             data.status=data.result.status=tail?status:'running';
             if(status==='paused')data.result.recovery={round:2,afterSegment:3429,fromTick:4113841};
             data.more=!tail;data.cursor=tail?(recovery?3430:3429):1;data.coins=data.xp=0;
@@ -283,6 +326,7 @@ export async function testFrontlineBrowser(browser,origin,cookie){
           await app.getByRole('button',{name:recovery?'跳至加时续算':'跳至本局最后一分钟'}).click();
           const transition=app.locator('.frontline-transition');
           await app.locator('.frontline-tools').getByText(recovery?/加时 3428:/:/加时 3427:/).first().waitFor();
+          assert.equal(await app.locator('.frontline-phase').count(),0);
           await page.clock.fastForward('01:02');
           await transition.getByText(message,{exact:true}).waitFor();
           await page.clock.fastForward('00:03');

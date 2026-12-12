@@ -2,9 +2,9 @@ const voices={
   normal:['triangle',210,48,.10,.40],shotgun:['noise',2200,420,.14,.55],laser:['sawtooth',1080,185,.17,.23],
   missile:['sawtooth',85,215,.18,.27],gatling:['square',240,90,.045,.18],
   bounce:['sine',1450,790,.060,.27],impact:['square',470,110,.066,.28],
-  explosion:['noise',1050,75,.27,.67],pickup:['sine',540,1200,.16,.36]
+  explosion:['noise',1050,75,.27,.67],pickup:['sine',540,1200,.16,.36],rapidFire:['triangle',360,1440,.38,.62]
 };
-const priority={explosion:5,pickup:4,impact:3,fire:2,bounce:1};
+const priority={rapidFire:6,explosion:5,pickup:4,impact:3,fire:2,bounce:1};
 const gap=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 
 // Old snapshots contain projectile positions but no persistent projectile IDs.

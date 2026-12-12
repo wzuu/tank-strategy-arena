@@ -1,7 +1,7 @@
 import {accountProgress} from './account-progress.mjs';
 import {openPromptTask} from './ai-workflow.mjs';
 import {matchSearch} from './match-search.mjs';
-import {el,button,link,equipment,mobileFrontlineMessage} from './frontline-garage.mjs';
+import {el,button,link,equipment,mobileFrontlineMessage,frontlineClock,rapidFireText} from './frontline-garage.mjs';
 import {showFrontlineReplay,paintFrontline} from './frontline-replay.mjs';
 
 // Keep the active round and its frame indices stable as new segments arrive.
@@ -197,7 +197,13 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
           table.append(el('dt',map.name),el('dd',target+' · 复活 '+(tune?.rounds?.respawnSeconds??rules.rounds.respawnSeconds)+' 秒'));
         }
         caption.append(table);
-        if(rules.overtimePolicy)caption.append(el('p','加时僵持满 '+rules.overtimePolicy.intervalSeconds+' 秒会复查受阻路线。确认双方永久静守则无结果，长期受阻难以判明则保存进度并暂停。两者均不计战绩。'));
+        const policy=rules.overtimePolicy;
+        if(policy?.rapidFireSeconds){
+          const rulesText=el('section',null,'frontline-overtime-rules');
+          rulesText.append(el('b','常规 '+frontlineClock(rules.rounds.seconds)+' · 小局时限 '+frontlineClock(policy.limitSeconds)),
+            el('p','加时僵持满 '+policy.intervalSeconds+' 秒会复查受阻路线。'+rapidFireText(policy)+'护盾规则不变。到 '+frontlineClock(policy.limitSeconds)+' 仍未完成目标，防守方获胜。'));
+          caption.append(rulesText);
+        }else if(policy)caption.append(el('p','加时僵持满 '+policy.intervalSeconds+' 秒会复查受阻路线。确认双方永久静守则无结果，长期受阻难以判明则保存进度并暂停。两者均不计战绩。'));
       }
       scene.append(caption);
       brief.append(info,scene);box.append(header,brief);host.replaceChildren(box);

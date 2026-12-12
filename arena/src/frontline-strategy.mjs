@@ -12,7 +12,7 @@ const fields={
   mode:['capture','escort'],role:['attack','defend'],slot,hp:{type:'integer',minimum:0,maximum:3},
   ammo:number,x:number,y:number,elapsed:number,allyOnObjective:number,enemyOnObjective:number,
   visibleCount:number,reloadIn:number,respawnIn:number,shield:number,weapon:frontlineWeapons,intent:moves,
-  onObjective:flag,objectiveAlarm:flag,overtime:flag,shieldActive:flag,allyShieldActive:flag,
+  onObjective:flag,objectiveAlarm:flag,overtime:flag,rapidFire:flag,roundRemaining:number,shieldActive:flag,allyShieldActive:flag,
   threatenedFlank:flag,nearbyAlly:flag,hasFiringLine:flag,hasOrder:flag,task:tasks,orderRoute:routes
 };
 const unitFields=['hp','ammo','x','y','weapon','onObjective','shield','respawnIn','reloadIn','shieldActive'];

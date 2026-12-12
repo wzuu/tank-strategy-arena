@@ -25,6 +25,20 @@ export const isVisible = (map,viewer,target) =>
   Math.abs(viewer.x-target.x)<=SIGHT && Math.abs(viewer.y-target.y)<=SIGHT &&
   distance(viewer,target)<=SIGHT && clearLine(map,viewer,target);
 
+// Run once before the first decision after 4:00. A shot just before the
+// change still counts toward the new interval, including a shot at 4:00.
+export function enterRapidFire(round){
+  round.rapidFire=true;
+  const {equipment,overtimePolicy}=round.rules;
+  for(const t of round.tanks){
+    if(t.weapon==='shield')continue;
+    t.ammo=equipment[t.weapon].size;
+    t.reloadUntil=0;
+    t.nextFire=t.lastFireTick==null?0:t.lastFireTick+overtimePolicy.fireInterval*HZ;
+    if(t.talent)t.talent.pending=false;
+  }
+  event(round,'rapidFire',{});
+}
 export function finishReload(tank,tick,equipment=EQUIPMENT) {
   if (tank.reloadUntil && tick>=tank.reloadUntil) {
     tank.ammo=equipment[tank.weapon].size;
@@ -157,7 +171,7 @@ function aimBonus(round,tank,enemy){
       state.ready=round.tick+10*HZ;
       state.boostUntil=round.tick+2*HZ;
       state.retargets++;
-      state.pending=true;
+      state.pending=!round.rapidFire;
       talentEvent(round,tank,enemy,'fire13','retarget',{count:state.retargets,duration:2});
       consumeRetarget(round,tank);
     }
@@ -186,7 +200,7 @@ export function attack(round,map,tank,command,enemy,beams) {
     }
     return;
   }
-  if (command.reload) reload(tank,round,equipment);
+  if (command.reload && !round.rapidFire) reload(tank,round,equipment);
   if (!enemy) return;
   const desired=Math.atan2(enemy.y-tank.y,enemy.x-tank.x);
   const bonus=tank.talent?aimBonus(round,tank,enemy):0;
@@ -195,8 +209,9 @@ export function attack(round,map,tank,command,enemy,beams) {
   if (!command.fire || tank.reloadUntil || !tank.ammo || round.tick<tank.nextFire || Math.abs(wrapAngle(desired-tank.turret))>.12) return;
   const volley=++round.volley;
   const speed=tank.talent?shotSpeed(round,tank,enemy):(tank.effects.projectileSpeed??1);
-  tank.ammo--;
-  tank.nextFire=round.tick+config.interval*HZ;
+  if(round.rules.overtimePolicy?.rapidFireSeconds)tank.lastFireTick=round.tick;
+  if(!round.rapidFire)tank.ammo--;
+  tank.nextFire=round.tick+(round.rapidFire?round.rules.overtimePolicy.fireInterval:config.interval)*HZ;
   round.rules.onCombat?.('fire',round,tank,volley,enemy);
   const offsets=tank.weapon==='shotgun'?Array.from({length:config.pellets},(_,i)=>(i-(config.pellets-1)/2)*.095):[0];
   for (const [pellet,offset] of offsets.entries()) {

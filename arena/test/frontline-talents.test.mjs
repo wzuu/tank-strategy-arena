@@ -213,7 +213,7 @@ test('current rules restore the same talent charges, frames and reviews across s
     }
   }
   const s=createFrontlineMatch({teams,seed:8125,mapId:'forge-lock'});
-  assert.equal(s.version,'frontline-v4');
+  assert.equal(s.version,'frontline-v5');
   let recovered=structuredClone(s);
   advanceFrontlineMatch(s,1200);
   for(const steps of [137,412,251,400]){

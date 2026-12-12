@@ -2,12 +2,12 @@ import {decideFrontline,frontlineRules} from './frontline-rules.mjs';
 import {assignOrders} from './frontline-orders.mjs';
 import {FRONTLINE_MAPS, distance, routeLength, cartPosition} from './frontline-maps.mjs';
 import {BODY, canStand, clearLine, inRect, waypoint, spawnWaypoint, moveTowards, moveCart, movementOrder} from './frontline-physics.mjs';
-import {HZ, EQUIPMENT, weaponPhysics, attack, advanceShots, finishReload, event, talentEvent, isVisible, towardsAngle, resolveBeams} from './frontline-engine-combat.mjs';
+import {HZ, EQUIPMENT, weaponPhysics, attack, advanceShots, finishReload, enterRapidFire, event, talentEvent, isVisible, towardsAngle, resolveBeams} from './frontline-engine-combat.mjs';
 import {frontlineTalents,frontlineTalentVersion} from './frontline-talents.mjs';
 import {movementWaypoint} from './frontline-detour.mjs';
 import {reviewOvertime} from './frontline-overtime.mjs';
 
-export const FRONTLINE_VERSION = 'frontline-v4';
+export const FRONTLINE_VERSION = frontlineRules.version;
 const DECISION_INTERVAL = 4;
 const FRAME_INTERVAL = 5;
 const triggeredEffects=frontlineTalents.filter(t=>t.conditional).map(t=>t.effect);
@@ -27,6 +27,7 @@ function statsFor(tank) {
   return {id:tank.id,teamId:tank.teamId,slot:tank.slot,kills:0,deaths:0,revives:0,objectiveSeconds:0};
 }
 function resetTank(tank,p,rules,tick=0) {
+  delete tank.lastFireTick;
   delete tank.detour;
   delete tank.jam;
   delete tank.approach;
@@ -78,7 +79,7 @@ export function createFrontlineMatch({seed,teams,mapId,firstAttack,mapSnapshot,r
   const first=firstAttack??teams[Math.floor(random(seed,'side')*2)].id;
   if (!teams.some(team=>team.id===first)) throw new Error('首攻方须为参赛战队');
   const rules=structuredClone({rounds:rulesSnapshot.rounds,objectives:rulesSnapshot.objectives,
-    ...(['frontline-v3',FRONTLINE_VERSION].includes(rulesSnapshot.version)?{talentVersion:frontlineTalentVersion}:{}),
+    ...(['frontline-v3','frontline-v4',FRONTLINE_VERSION].includes(rulesSnapshot.version)?{talentVersion:frontlineTalentVersion}:{}),
     ...(rulesSnapshot.overtimePolicy?{overtimePolicy:rulesSnapshot.overtimePolicy}:{}),
     ...(rulesSnapshot.balanceVersion?{balanceVersion:rulesSnapshot.balanceVersion,speed:rulesSnapshot.speed??5.5,
       unjam:rulesSnapshot.unjam===true}:{}),
@@ -128,6 +129,8 @@ function squadView(round,map,tank,visible) {
   for (const enemy of enemies) memory[enemy.id]={id:enemy.id,slot:enemy.slot,x:enemy.x,y:enemy.y,t:seconds(round.tick)};
   const role=tank.color==='red'?'attack':'defend';
   return {mode:map.mode,role,elapsed:seconds(round.tick),allies,visibleEnemies:enemies,
+    ...(round.rules.overtimePolicy?.limitSeconds?{rapidFire:Boolean(round.rapidFire),
+      roundRemaining:seconds(round.rules.overtimePolicy.limitSeconds*HZ-round.tick)}:{}),
     lastKnown:Object.values(memory).map(m=>({...m})),map,objective:publicObjective(round,map),
     packs:round.packs.map(p=>({id:p.id,x:p.x,y:p.y,heal:p.heal,available:
       friends.some(f=>f.hp>0 && isVisible(map,f,p))?round.tick>=p.readyTick:null})),
@@ -435,7 +438,14 @@ export function updateFrontlineObjective(round,map) {
     if(!red){endRound(round,round.defenderId,'time');return;}
     round.overtime=true;event(round,'overtime',{});
   }
-  if(!red && (map.mode==='escort'||round.absent>=objectives.captureOvertimeGrace*HZ))endRound(round,round.defenderId,'overtime-clear');
+  if(!red && (map.mode==='escort'||round.absent>=objectives.captureOvertimeGrace*HZ)){
+    endRound(round,round.defenderId,'overtime-clear');
+    return;
+  }
+  // Delivery or capture on the last tick counts. Only an unfinished
+  // objective reaches this check, regardless of the number of occupants.
+  const limit=round.rules.overtimePolicy?.limitSeconds;
+  if(limit && round.tick>=limit*HZ)endRound(round,round.defenderId,'overtime-limit');
 }
 function recordFrame(round,map) {
   round.frames.push({t:seconds(round.tick),tanks:round.tanks.map(t=>({
@@ -456,6 +466,8 @@ export function advanceFrontlineMatch(state,maxTicks=1200) {
   if (!Number.isSafeInteger(maxTicks)||maxTicks<0)throw new Error('模拟步数无效');
   for(let i=0;i<maxTicks && state.status==='running';i++) {
     const r=state.round;r.tick++;
+    const rapidAt=r.rules.overtimePolicy?.rapidFireSeconds;
+    if(rapidAt && r.overtime && r.tick===rapidAt*HZ+1)enterRapidFire(r);
     advanceVehicles(r,state.map);pickupsAndRespawns(r,state.map);updateFrontlineObjective(r,state.map);
     if(r.overtime && !r.winnerTeamId)reviewOvertime(state);
     if(r.tick%FRAME_INTERVAL===0 || r.winnerTeamId!=null || state.status!=='running')recordFrame(r,state.map);

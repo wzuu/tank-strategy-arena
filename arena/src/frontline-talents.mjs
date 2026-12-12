@@ -22,10 +22,10 @@ const conversions={
 const conditional={
   fire4:['openingAim',6,guns,'每次出生至首次开火前，炮塔转速每级增加 6%。'],
   fire6:['longShot',2,projectiles,'目标距离至少 15 单位时，实体弹速每级增加 2%。散弹在射程四分之三处（9 单位）起生效。'],
-  fire10:['loadingAim',5,guns,'装填过程中，炮塔转速每级增加 5%。'],
+  fire10:['loadingAim',5,guns,'装填过程中，炮塔转速每级增加 5%。无限火力期间无需装填，无法触发。'],
   fire11:['sustainedAim',4,guns,'开火后 2 秒内，炮塔转速每级增加 4%。再次开火刷新时间。'],
   fire12:['relocatedShot',3,projectiles,'距上次开火位置至少 5 单位时，实体弹速每级增加 3%。每次出生的首发除外。'],
-  fire13:['retarget',1,guns,'转火整备。向可见敌车开火后切换至另一可见敌车，炮塔转速增加 30% 持续 2 秒，当前剩余或下次装填缩短 20%。冷却 10 秒，不叠加，阵亡清除待用增益。'],
+  fire13:['retarget',1,guns,'转火整备。向可见敌车开火后切换至另一可见敌车，炮塔转速增加 30% 持续 2 秒，当前剩余或下次装填缩短 20%。冷却 10 秒，不叠加，阵亡清除待用增益。无限火力期间仅保留转速增益。'],
   body11:['criticalSpeed',3,all,'只剩 1 格血时，行驶速度每级增加 3%。'],
   body12:['contactSpeed',3,all,'连续 3 秒全队未见敌车后，再次发现敌车时行驶速度每级增加 3%，持续 1.5 秒。'],
   body13:['survive',1,all,'断尾求生。每小局首次致命命中改为保留 1 格血。没有免伤，后续命中照常结算，复活不刷新。'],
@@ -37,7 +37,8 @@ const conditional={
 };
 export const frontlineTalents=TALENTS.map(({id,name,tier,tree,max})=>{
   const [effect,perRank,weapons,detail]=conversions[id]??conditional[id];
-  const description=detail??(effectNames[effect]+'每级'+(effect==='reload'?'缩短':'增加')+perRank+'%。');
+  const description=detail??(effectNames[effect]+'每级'+(effect==='reload'?'缩短':'增加')+perRank+'%。'+
+    (effect==='reload'?'无限火力期间免装填，不缩短开火间隔。':''));
   const inactiveReason=weapons===all?null:weapons===guns?'护盾车不使用攻击武器。':'护盾和激光不发射实体弹。';
   return {id,name,tier,tree,max,effect,perRank,weapons,applicable:true,description,inactiveReason,conditional:Boolean(detail)};
 });

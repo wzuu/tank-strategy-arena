@@ -6,9 +6,11 @@
 
 - 调整分图时长时同步核对 `arena/test/frontline-browser.mjs` 的四张地图名、目标和复活时间。该回归属于浏览器集成测试。
 
-- 新场使用 polar-v4 与 frontline-v4。极地战线 39 节点按装备和局面生效，天赋效果版本为 frontline-talents-v2。散弹含反弹累计射程 12，盐晶和铸炉独占 14/12 秒，冻港和苔原单车护送 70/50 秒。旧场按快照运行。对照方法和限制见 [平衡复测](docs/balance-2026-12-12.md)。
+- 新场使用 polar-v4 与 frontline-v5。极地战线每小局超过 240 秒进入无限火力，330 秒先判目标与离圈，仍未结束则守方胜。保留加时受阻重寻路，决战时间取本场 overtimePolicy 快照。见 [决战对照](docs/frontline-finale-2026-12-13.md)。
 
-- 迁移 051 增加极地战线技术暂停 paused 和僵局无结果 stalled。两者保留检查点及回放，不计有效完赛。核查并处理受阻原因后，可在 arena 下用 `node src/admin.mjs resume-frontline <比赛ID> <暂停段号>` 续算 paused。禁止用新请求替代原场或按加时长度判胜负。
+- 极地战线 39 节点按装备和局面生效，天赋效果版本为 frontline-talents-v2。散弹含反弹累计射程 12，盐晶和铸炉独占 14/12 秒，冻港和苔原单车护送 70/50 秒。旧场按快照运行。对照方法和限制见 [平衡复测](docs/balance-2026-12-12.md)。
+
+- 迁移 051 的极地战线技术暂停 paused 和僵局无结果 stalled 仍适用于旧场。两者保留检查点及回放，不计有效完赛。核查并处理受阻原因后，可在 arena 下用 `node src/admin.mjs resume-frontline <比赛ID> <暂停段号>` 续算 paused。不得给旧存档追加新版时限或重开替代原场。
 
 - 本地运行和测试结束时等待每个数据库连接实际断开，再停止临时 PostgreSQL。
 

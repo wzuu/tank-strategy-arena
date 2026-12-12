@@ -1,13 +1,13 @@
 import {detour} from './frontline-detour.mjs';
 import {HZ,event} from './frontline-engine-combat.mjs';
 import {distance} from './frontline-maps.mjs';
-import {frontlineRules} from './frontline-rules.mjs';
+import {detourPolicyV1} from './frontline-rules.mjs';
 
 // The operator may opt an already committed round into path repair. The old
 // snapshot stays intact. No time before the receipt counts as stall evidence.
 export function activateRecovery(state,receipt){
-  const r=state.round,policy=frontlineRules.overtimePolicy;
-  if(state.status!=='running' || !r?.overtime || state.recovery ||
+  const r=state.round,policy=detourPolicyV1;
+  if(state.status!=='running' || !r?.overtime || state.recovery || r.rules.overtimePolicy?.limitSeconds ||
       !receipt || receipt.version!==policy.version || r.number!==receipt.round ||
       receipt.fromTick!==r.tick+1 || !Number.isSafeInteger(receipt.afterSegment) || receipt.afterSegment<1)
     throw Error('Overtime recovery does not match this checkpoint');
@@ -82,6 +82,8 @@ export function reviewOvertime(state){
     let rerouted=0;
     for(const t of eligible)if(detour(r,map,t))rerouted++;
     event(r,'overtimeReview',{number:log.reviews,rerouted});
+    // The v5 round clock resolves even a deliberate permanent hold.
+    if(policy.limitSeconds)return;
     if(!state.recovery && contested && !rerouted && log.reviews>=policy.confirmations &&
         unchanged>=policy.confirmations*interval && !r.projectiles.length &&
         r.tanks.every(permanentlyParked)){

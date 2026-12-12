@@ -4,6 +4,12 @@ import {confirmAction} from './confirm-action.mjs';
 import {strategyLabel} from './strategy-label.mjs';
 
 export const equipment={shield:'范围护盾',machinegun:'机关枪',shotgun:'散弹',laser:'激光',homing:'追踪弹'};
+export const frontlineClock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+export function rapidFireText(policy,shield=false){
+  if(!policy?.rapidFireSeconds)return '';
+  return '超过 '+frontlineClock(policy.rapidFireSeconds)+' 开启无限火力，'+
+    (shield?'护盾拦截次数和冷却不变。':'攻击装备免装填，开火间隔统一为 '+policy.fireInterval+' 秒。');
+}
 export function el(tag,text,css){
   const element=document.createElement(tag);
   if(text!=null)element.textContent=text;
@@ -107,11 +113,13 @@ export function frontlineGarage({area,toolbar,account,rules,files:library,api,ow
     const details=el('details',null,'frontline-talents'),summary=el('summary','查看本车天赋效果'),effects=el('ul');
     function preview(){
       const base=rules.equipment[tank.weapon],capture=rules.captureEquipment?.[tank.weapon];
-      timing.hidden=!capture;
+      const finale=rapidFireText(rules.overtimePolicy,tank.weapon==='shield');
+      timing.hidden=!capture&&!finale;
       const different=rules.maps?.filter(m=>rules.mapTuning?.[m.id]?.equipment?.[tank.weapon]?.interval!=null)??[];
       const intervals=different.map(m=>m.name+' '+rules.mapTuning[m.id].equipment[tank.weapon].interval+' 秒');
       intervals.push((different.length?'其余地图 ':'')+base.interval+' 秒');
-      timing.textContent=capture?'基础装填为攻点 '+(capture.reload??base.reload)+' 秒，护送 '+base.reload+' 秒。两发间隔为'+intervals.join('，')+'。'+(base.range?'含反弹总射程 '+base.range+' 单位。':''):'';
+      const standard=capture?'基础装填为攻点 '+(capture.reload??base.reload)+' 秒，护送 '+base.reload+' 秒。两发间隔为'+intervals.join('，')+'。'+(base.range?'含反弹总射程 '+base.range+' 单位。':''):'';
+      timing.textContent=standard+finale;
       const nodes=account.pages.find(p=>String(p.id)===String(tank.pageId))?.nodes??{};
       const talents=rules.talents.filter(t=>nodes[t.id]>0);
       effects.replaceChildren(...talents.map(t=>{
@@ -130,7 +138,7 @@ export function frontlineGarage({area,toolbar,account,rules,files:library,api,ow
         groups.get(label).push(map.name);
       }
       if(groups.size){
-        const line=el('li','常驻装填缩短 '+reduction+'% · 打空至下一发（瞄准就绪，不含临时增益）');
+        const line=el('li','常驻装填缩短 '+reduction+'% · 打空至下一发（瞄准就绪，不含临时增益'+(finale?'和无限火力':'')+'）');
         for(const [label,maps] of groups)line.append(el('div',maps.join('、')+'　'+label));
         effects.prepend(line);
       }

@@ -2,7 +2,7 @@ import {paintVehicle,paintIcePickup} from './replay-render.mjs';
 import {projectilePositions} from './frontline-projectiles.mjs';
 import {skinColors} from './skins.mjs';
 import {battleSpeeds} from './live-battle.mjs';
-import {el,button,equipment} from './frontline-garage.mjs';
+import {el,button,equipment,frontlineClock as clock,rapidFireText} from './frontline-garage.mjs';
 
 const colors={red:'#b63e34',blue:'#216398'};
 const terrain={
@@ -14,7 +14,6 @@ const gear={
   shotgun:'每发 5 颗弹丸，各最多反弹 3 次。',laser:'瞬发光束，最多反射 2 次，同一目标最多受击一次。',
   homing:'追踪可见敌车，3 秒后销毁。',small:'恢复 1 格生命，10 秒刷新。',large:'恢复 2 格生命，20 秒刷新。'
 };
-const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 function circle(ctx,x,y,r,fill,stroke){
   ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
   if(fill){ctx.fillStyle=fill;ctx.fill();}
@@ -218,7 +217,7 @@ function objectiveText(o,rules){
   const status={advance:'推进',reverse:o.mode==='escort'?'倒退':'衰减',contested:'争夺冻结',idle:'无人推进',blocked:o.progress>=1?'终点待清场':'车道受阻'};
   return label+' · '+(status[o.direction]??'');
 }
-function guide(tuning){
+function guide(tuning,policy){
   const section=el('section'),weapons=el('div',null,'frontline-guide'),health=el('div',null,'frontline-guide');
   const icons={machinegun:'gatling',shotgun:'shotgun',laser:'laser',homing:'missile',small:'smallHealth',large:'largeHealth'};
   for(const [key,description] of Object.entries(gear)){
@@ -228,19 +227,20 @@ function guide(tuning){
     if(key==='shield'){ctx.lineWidth=2;circle(ctx,16,16,11,'#7ad0cc33','#b5ece4');}
     else paintIcePickup(ctx,16,16,icons[key]);
     chip.append(art,el('b',title));
-    const timing=key==='shotgun' && tuning?.shotgun?' 本场射击间隔 '+tuning.shotgun.interval+' 秒，基础装填 '+tuning.shotgun.reload+' 秒。'+(tuning.shotgun.range?'含反弹总射程 '+tuning.shotgun.range+' 单位。':''):'';
-    const help=el('span',description+timing);help.id='frontline-guide-'+key;help.setAttribute('role','tooltip');chip.setAttribute('aria-describedby',help.id);chip.append(help);(equipment[key]?weapons:health).append(chip);
+    const timing=key==='shotgun' && tuning?.shotgun?' 基础射击间隔 '+tuning.shotgun.interval+' 秒，基础装填 '+tuning.shotgun.reload+' 秒。'+(tuning.shotgun.range?'含反弹总射程 '+tuning.shotgun.range+' 单位。':''):'';
+    const finale=equipment[key]?rapidFireText(policy,key==='shield'):'';
+    const help=el('span',description+timing+finale);help.id='frontline-guide-'+key;help.setAttribute('role','tooltip');chip.setAttribute('aria-describedby',help.id);chip.append(help);(equipment[key]?weapons:health).append(chip);
   }
   section.append(el('h3','可选装备'),weapons,el('h3','地图血包'),health);return section;
 }
 function reasonText(round){
-  const map={capture:'占领目标',captured:'占领目标',escort:'护送抵达终点',delivered:'护送抵达终点',time:'常规时间结束','overtime-clear':'加时结束'};
+  const map={capture:'占领目标',captured:'占领目标',escort:'护送抵达终点',delivered:'护送抵达终点',time:'常规时间结束','overtime-clear':'加时结束','overtime-limit':'决战时间耗尽，防守成功'};
   return map[round.reason]??(round.winnerTeamId===round.defenderId?'守住目标':'取得目标');
 }
 function scoreAt(replay,rounds){
   return replay.teams.map(t=>rounds.filter(r=>r.winnerTeamId===t.id).length).join(' : ');
 }
-const audioTypes={kill:'explosion',hit:'impact',fire:'fire',laser:'fire',heal:'pickup'};
+const audioTypes={kill:'explosion',hit:'impact',fire:'fire',laser:'fire',heal:'pickup',rapidFire:'rapidFire'};
 function soundFor(event){
   const weapon=event.type==='laser'?'laser':event.weapon==='machinegun'?'gatling':event.weapon==='homing'?'missile':event.weapon;
   return {tick:event.t*60,type:audioTypes[event.type],weapon};
@@ -257,6 +257,12 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
     speed=bar.querySelector('#battleSpeed'),mute=bar.querySelector('#battleMute'),settings=bar.querySelector('#openBattleSettings');
   for(const child of [bar,...bar.querySelectorAll('[id]')])child.removeAttribute('id');
   bar.hidden=false;bar.classList.add('frontline-tools');objective.parentNode.firstChild.textContent='';
+  const policy=replay.overtimePolicy,phase=el('span',null,'frontline-phase'),label=el('b'),remaining=el('strong');
+  phase.hidden=true;phase.setAttribute('role','timer');phase.append(label,remaining);
+  if(policy?.rapidFireSeconds){
+    phase.title=rapidFireText(policy)+'到 '+clock(policy.limitSeconds)+' 仍未完成目标，防守方获胜。';
+    time.parentNode.after(phase);
+  }
   if(archive)bar.prepend(button('本场详情',back,'frontline-details'));
   const roundLabel=el('strong',null,'frontline-round-label');bar.prepend(roundLabel);
   const jump=button('跳至本局最后一分钟',()=>seek(roundIndex+1),'frontline-details');
@@ -278,7 +284,7 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
     }
     panel.append(title,list);sidebar.append(panel);
   }
-  sidebar.append(guide(replay.equipment));
+  sidebar.append(guide(replay.equipment,policy));
   if(replay.objectives){
     const goal=replay.map.mode==='capture'?'独占 '+replay.objectives.captureSeconds+' 秒':'单车全程 '+replay.objectives.cartTravelSeconds+' 秒';
     sidebar.append(el('small',goal+' · 复活 '+replay.respawnSeconds+' 秒','frontline-timing'));
@@ -326,6 +332,18 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
   }
   function drawFrame(index){
     const round=rounds[roundIndex],frame=round.frames[index];frameIndex=index;
+    // The last frame remains on screen while the next segment loads. The
+    // countdown and the phase both follow that frame, never real time.
+    if(policy?.rapidFireSeconds){
+      phase.hidden=!frame.objective.overtime;
+      const rapid=frame.t>policy.rapidFireSeconds;
+      field.classList.toggle('frontline-rapid',rapid);
+      time.parentNode.firstChild.textContent=phase.hidden?'游戏时间 ':'';
+      if(!phase.hidden){
+        label.textContent=rapid?'无限火力 · 剩余':'距无限火力';
+        remaining.textContent=clock(Math.max(0,Math.ceil((rapid?policy.limitSeconds:policy.rapidFireSeconds)-frame.t)));
+      }
+    }
     time.textContent=(frame.objective.overtime?'加时 ':'')+clock(frame.t);
     objective.textContent=objectiveText(frame.objective,replay.objectives);
     for(const tank of frame.tanks){

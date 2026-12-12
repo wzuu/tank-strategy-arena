@@ -32,11 +32,13 @@ body[data-route="/frontline"] #frontlinePage[hidden],
 .frontline-lineup li span,.frontline-roster li span{color:#d5b878;text-align:center}
 .frontline-lineup li small,.frontline-roster li small{color:#bfcfc9}
 .frontline-deploy .action-group{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-.frontline-scene{position:relative;display:flex;align-items:end;background:linear-gradient(0deg,#102a36f2,transparent 75%),url('/art-frost.webp') center/cover}
+.frontline-scene{position:relative;display:flex;align-items:end;background:linear-gradient(0deg,#102a36f2,#102a3673),url('/art-frost.webp') center/cover}
 .frontline-scene div{padding:clamp(18px,3vw,40px)}
 .frontline-map-times{display:grid;grid-template-columns:auto 1fr;gap:5px 18px;margin:16px 0 0;font-size:14px;line-height:1.5;text-shadow:0 1px 3px #072634}
 .frontline-map-times dt{color:#efd9a4;font-weight:bold}
 .frontline-map-times dd{margin:0;color:#e2eeef}
+.frontline-overtime-rules{margin-top:14px;padding-top:10px;border-top:1px solid #dcc59366;line-height:1.6;text-shadow:0 1px 3px #072634}
+.frontline-overtime-rules b{color:#f0d59d}
 .frontline-timing{display:block;padding-top:10px;color:#d5e4e7}
 .frontline-scene strong{font:700 32px/1.3 Georgia,SimSun,serif;color:#f0dcad}
 .frontline-train form{display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin-top:10px}
@@ -74,6 +76,11 @@ body[data-route="/frontline"] #frontlinePage[hidden],
 .frontline-score strong{color:#efd29b;white-space:nowrap}
 .frontline-tools.battle-tools{position:static;display:flex;align-items:center;flex-wrap:wrap;width:100%;max-width:none;height:auto;min-height:36px;gap:6px;padding:3px 0;background:transparent;box-shadow:none;transform:none}
 .frontline-tools .battle-times{margin-inline-start:auto}
+.frontline-phase{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;padding:3px 8px;border:1px solid #beaa70;border-radius:3px;color:#ffe0ac;background:#443b2b}
+.frontline-rapid .frontline-phase{background:linear-gradient(105deg,#a9341d,#74201a);border-color:#ffab65;color:#fff0cd;box-shadow:0 0 12px #ff70402b}
+.frontline-rapid .frontline-phase strong{color:#fff}
+.frontline-rapid .frontline-canvas{border-color:#ffab65}
+@media(max-width:1150px){.frontline-tools .battle-times{column-gap:8px}.frontline-phase{gap:1px;padding-inline:4px}}
 #frontlineApp .frontline-tools button{padding:4px 7px;white-space:nowrap}
 #frontlineApp .frontline-tools .frontline-details{width:auto;flex:none;padding-inline:10px}
 .frontline-round-label{color:#d7e4de;font-size:13px}

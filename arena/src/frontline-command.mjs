@@ -11,7 +11,7 @@ assignment.allOf=[{if:{properties:{task:{const:'position'}}},then:{required:['po
   {not:{required:['slot','prefer']}}];
 const assignments={type:'array',maxItems:5,items:{$ref:'#/definitions/assignment'}};
 const shared=['mode','role','elapsed','allyOnObjective','enemyOnObjective','visibleCount','objectiveAlarm','overtime',
-  'threatenedFlank','objectiveProgress','objectiveDirection','packAvailable'];
+  'rapidFire','roundRemaining','threatenedFlank','objectiveProgress','objectiveDirection','packAvailable'];
 const filters=condition.oneOf.filter(c=>c.properties.source||shared.includes(c.properties.field.const));
 for(const field of ['flankSeen','frontBlocked','needsRelief','shieldInUse']){
   filters.push(object({field:{const:field},op:{const:'eq'},value:{type:'boolean'}},['field','op','value']));

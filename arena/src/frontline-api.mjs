@@ -24,7 +24,7 @@ const firingTiming=Object.fromEntries(FRONTLINE_MAPS.map(map=>[map.id,Object.fro
   })
 )]));
 export const frontlineDiscovery=()=>({...frontlineRules,firingTiming,simulationHz:HZ,
-  firingTimingGuide:'各图、各装备的 emptyDelayByReduction 按常驻装填缩短百分数索引，从 0 开始。数值为弹匣打空到下一发的最短秒数，假定瞄准就绪、持续开火、无临时增益。射击间隔和装填同时计时。',
+  firingTimingGuide:'各图、各装备的 emptyDelayByReduction 按常驻装填缩短百分数索引，从 0 开始。数值为弹匣打空到下一发的最短秒数，假定瞄准就绪、持续开火、无临时增益。射击间隔和装填同时计时。无限火力期间免装填，攻击间隔统一采用 overtimePolicy.fireInterval，护盾不变。',
   schema:frontlineSchema,example:frontlineExample,squadExample:frontlineSquadExample,
   maps:Object.values(FRONTLINE_MAPS),guideUrl:'/training-api/frontline',promptUrl:'/strategy-prompt/frontline'});
 export function frontlineScope(tail,method){

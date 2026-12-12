@@ -7,9 +7,11 @@ export {frontlineSchema,frontlineWeapons,validateFrontlineStrategy,decideFrontli
 export {frontlineEffects,frontlineTalentVersion,validateFrontlineTalents} from './frontline-talents.mjs';
 export {drawFrontlineBot,frontlineExample,frontlineSquadExample} from './frontline-bots.mjs';
 
+// Stored v4 matches and individually repaired v3 checkpoints share this policy.
+export const detourPolicyV1={version:'objective-detour-v1',intervalSeconds:20,confirmations:3,pauseSeconds:600};
 export const frontlineRules={
-  mode:'frontline',name:'极地战线',version:'frontline-v4',strategyVersion:'frontline-v1',
-  overtimePolicy:{version:'objective-detour-v1',intervalSeconds:20,confirmations:3,pauseSeconds:600},
+  mode:'frontline',name:'极地战线',version:'frontline-v5',strategyVersion:'frontline-v1',
+  overtimePolicy:{version:'rapid-fire-v1',intervalSeconds:20,rapidFireSeconds:240,limitSeconds:330,fireInterval:.5},
   projectilePaths:true,balanceVersion:2,speed:5.5,unjam:true,
   commandVersion,commandSchema:frontlineCommandSchema,commandExample:frontlineCommandExample,
   talentVersion:frontlineTalentVersion,talents:frontlineTalents,thresholds:talentThresholds,

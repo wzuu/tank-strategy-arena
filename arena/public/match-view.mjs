@@ -124,7 +124,7 @@ export function recordReport(item,{when,result,change,play,review}){
     for(const r of rounds){
       const cell=node('li'),winner=teams.find(t=>t.id===r.winnerTeamId),attack=teams.find(t=>t.id===r.attackerId);
       const watch=node('button','观看第 '+r.number+' 局','watch-record');watch.type='button';watch.onclick=()=>play({...item,selectedRound:r.number});
-      const verdict=node('small',(winner?.name??'胜方')+'获胜');
+      const verdict=node('small',(winner?.name??'胜方')+'获胜'+(r.reason==='overtime-limit'?' · 决战时间耗尽，防守成功':''));
       if(winner)verdict.dataset.outcome=outcome(winner.slot,item.slot);
       cell.append(node('strong','第 '+r.number+' 局'),node('span',(attack?.name??'红方')+'进攻'),verdict,watch);list.append(cell);
     }
