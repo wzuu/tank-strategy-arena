@@ -82,6 +82,11 @@ export async function getFrontlineReview(db,user,id,params){
       if(section.number!==Number(number))continue;
       for(const d of section.decisions){
         if(d.teamId!==row.team_id||d.slot!==Number(slot))continue;
+        if(d.type==='talent'){
+          const {t,type,talentId,effect,count,slot:sourceSlot,hp,targetSlot,targetHp,x,y,duration,reloadSaved}=d;
+          decisions.push({t,type,talentId,effect,count,slot:sourceSlot,hp,targetSlot,targetHp,x,y,duration,reloadSaved});
+          continue;
+        }
         const {t,move,route,ruleIndex,hp,order}=d;
         const record={t,move,route,ruleIndex,hp};
         if(order){

@@ -38,6 +38,15 @@ export function buildPolarEngine(prelude, core, adapter, controller, mode) {
   const cut = adapter.indexOf('function rankedAction(');
   if (cut < 0) throw Error('Missing arcade controller boundary');
   let shared = replace(adapter.slice(0,cut), 'activeRules.tankSpeed*0.72','BASE.reverse');
+  // A charged normal shot has two paths from a common muzzle. Keep ranked
+  // observations untouched and use the same target bearing for the manual
+  // preview, strategy conditions and actual polar turret.
+  shared=replace(shared,"  const ray=castRay(x,y,angle,reach,1,tank.id);",
+    "  if(polarVolley(tank))return inspectPolarVolley(tank,enemy,angle,reach);\n  const ray=castRay(x,y,angle,reach,1,tank.id);");
+  shared=replace(shared,'if(look.lookTick===undefined || tick-look.lookTick>=12) {',
+    'if(look.lookTick===undefined || tick-look.lookTick>=12 || look.volley!==polarVolley(tank)) {\n    look.volley=polarVolley(tank);');
+  shared=replace(shared,'inspectGameShot(tank,enemy,aim)', 'inspectGameShot(tank,enemy,polarEnemyAim(tank,enemy))');
+  shared=replace(shared,"if(aim==='enemy')facing=bearing(tank,enemy);","if(aim==='enemy')facing=polarEnemyAim(tank,enemy);");
   // The polar controller uses the shared combat observations without the ranked objective.
   const areaStart=shared.indexOf('    objectiveActive:active,');
   const areaEnd=shared.indexOf('\n  });',areaStart);

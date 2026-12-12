@@ -77,8 +77,19 @@ function tactics(team,slot,weapon){
   return {version:'frontline-v1',rules,fallback:objective};
 }
 
-function pageFor(weapon){
-  const mobile={body1:3,body2:3,body3:3,body5:3,body6:3,body7:3};
+// The reserve and point holder get survival, the two support drivers share
+// packs, and two attackers use their existing weakest-target orders to retarget.
+const specialists={
+  'iron-curtain':[5,'body'],'side-gate':[2,'tactic'],'prism-crossfire':[1,'fire'],
+  'alley-assault':[3,'body'],'relay-watch':[2,'tactic'],'wind-shift':[4,'fire']
+};
+function pageFor(weapon,branch){
+  const core={body1:3,body2:3,body3:3};
+  if(branch==='fire')return {...core,[weapon==='laser'?'fire4':'fire1']:3,
+    fire2:3,fire3:3,fire5:3,fire7:3,fire8:3,fire11:2,fire13:1};
+  if(branch==='tactic')return {...core,tactic1:3,tactic3:3,tactic4:3,tactic6:3,tactic8:3,tactic9:3,tactic11:2,tactic13:1};
+  const mobile={...core,body5:3,body6:3,body7:3};
+  if(branch==='body')return {...mobile,body4:2,body13:1,tactic1:3,tactic3:3,tactic4:3};
   if(weapon==='shield')return {...mobile,body4:3,body9:3,tactic1:3,tactic3:3};
   if(weapon==='laser')return {...mobile,fire2:3,fire3:3,fire5:3,tactic1:3};
   return {...mobile,fire1:3,fire2:3,fire3:3,fire5:3};
@@ -86,11 +97,12 @@ function pageFor(weapon){
 const digest=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex').slice(0,16);
 export function frontlineCandidate(index,revision){
   const [id,name,weapons]=presets[index];
+  const [specialist,branch]=specialists[id];
   const slots=weapons.map((weapon,i)=>{
     const strategy=receiveOrders(tactics(id,i+1,weapon),id,i+1,weapon);
-    const talents=pageFor(weapon);
+    const talents=pageFor(weapon,i+1===specialist?branch:null);
     return {slot:i+1,name:name+'·'+(i+1),weapon,level:30,strategy,
-      talents,pageVersion:1,effectVersion:frontlineTalentVersion,talentVersion:frontlineTalentVersion,
+      talents,pageVersion:i+1===specialist?2:1,effectVersion:frontlineTalentVersion,talentVersion:frontlineTalentVersion,
       effects:frontlineEffects(talents,weapon),
       pageId:null,skinId:['dawn','frost','forge'][i%3]};
   });

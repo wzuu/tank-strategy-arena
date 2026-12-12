@@ -2,13 +2,14 @@
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {FRONTLINE_MAPS,cartPosition,routeLength,distance} from '../src/frontline-maps.mjs';
+import {cartPosition,routeLength,distance} from '../src/frontline-maps.mjs';
+import v2 from '../src/frontline-v2.json' with {type:'json'};
 
 const file=name=>new URL('../../docs/issue-85/'+name,import.meta.url);
 function read(id,round,side){
   const name='trace-'+id+'.csv';
   const csv=existsSync(file(name))?readFileSync(file(name),'utf8'):gunzipSync(readFileSync(file(name+'.gz'))).toString();
-  const map=FRONTLINE_MAPS[Math.floor(id/1000)],frames=new Map();
+  const map=v2.maps[Math.floor(id/1000)],frames=new Map();
   assert.equal(map.version,'frontline-map-v5');
   for(const line of csv.trim().split(/\r?\n/).slice(1)){
     const [n,t,p,r,b,team,slot,x,y,hp,reset]=line.split(',').map(v=>isNaN(v)?v:Number(v));

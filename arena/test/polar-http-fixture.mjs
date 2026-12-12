@@ -15,7 +15,7 @@ export async function testPolarHttp({postgres,request,origin}){
   }
   const rules=await expect(web('/api/polar/rules'));
   assert.equal(rules.talents.length,39);
-  assert.equal(rules.base.slots,6);assert.equal(rules.version,'polar-v3');
+  assert.equal(rules.base.slots,6);assert.equal(rules.version,'polar-v4');
   assert.doesNotMatch(JSON.stringify(rules.schema),/objectiveState|occupier|"capture"/);
   const source=JSON.stringify(rules.example);
   const garage='/api/polar/collection/';

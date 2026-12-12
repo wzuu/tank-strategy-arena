@@ -111,14 +111,29 @@ export function frontlineGarage({area,toolbar,account,rules,files:library,api,ow
       const different=rules.maps?.filter(m=>rules.mapTuning?.[m.id]?.equipment?.[tank.weapon]?.interval!=null)??[];
       const intervals=different.map(m=>m.name+' '+rules.mapTuning[m.id].equipment[tank.weapon].interval+' 秒');
       intervals.push((different.length?'其余地图 ':'')+base.interval+' 秒');
-      timing.textContent=capture?'基础装填为攻点 '+(capture.reload??base.reload)+' 秒，护送 '+base.reload+' 秒。两发间隔为'+intervals.join('，')+'。':'';
+      timing.textContent=capture?'基础装填为攻点 '+(capture.reload??base.reload)+' 秒，护送 '+base.reload+' 秒。两发间隔为'+intervals.join('，')+'。'+(base.range?'含反弹总射程 '+base.range+' 单位。':''):'';
       const nodes=account.pages.find(p=>String(p.id)===String(tank.pageId))?.nodes??{};
       const talents=rules.talents.filter(t=>nodes[t.id]>0);
       effects.replaceChildren(...talents.map(t=>{
         const active=t.applicable && (!t.weapons?.length||t.weapons.includes(tank.weapon));
-        return el('li',t.name+' × '+nodes[t.id]+' · '+(active?t.description:'本车不生效'));
+        return el('li',t.name+' × '+nodes[t.id]+' · '+(active?t.description:'本车不生效。'+(t.inactiveReason??'')));
       }));
       if(!talents.length)effects.append(el('li','本页尚未投入天赋点。'));
+      const reduction=talents.filter(t=>t.effect==='reload'&&!t.conditional&&t.weapons.includes(tank.weapon))
+        .reduce((sum,t)=>sum+t.perRank*nodes[t.id],0);
+      const groups=new Map();
+      for(const map of rules.maps??[]){
+        const delays=rules.firingTiming?.[map.id]?.[tank.weapon]?.emptyDelayByReduction;
+        if(delays?.[reduction]==null)continue;
+        const label=delays[reduction]+' 秒'+(reduction?delays[0]===delays[reduction]?'（间隔或取整限制，未缩短）':'（原 '+delays[0]+' 秒）':'');
+        if(!groups.has(label))groups.set(label,[]);
+        groups.get(label).push(map.name);
+      }
+      if(groups.size){
+        const line=el('li','常驻装填缩短 '+reduction+'% · 打空至下一发（瞄准就绪，不含临时增益）');
+        for(const [label,maps] of groups)line.append(el('div',maps.join('、')+'　'+label));
+        effects.prepend(line);
+      }
     }
     preview();details.append(summary,effects);form.append(details);
     const cards=el('div');skinPicker(cards,tank.skinId??'dawn',value=>{tank.skinId=value;dirty=true;notice.textContent='';},null,account.ownedSkins);

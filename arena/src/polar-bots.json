@@ -8,7 +8,8 @@
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":245}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":390}],"do":{"move":"evade","aim":"enemy","shoot":"never"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"gte","value":145},{"field":"directShot","op":"eq","value":false}],"do":{"move":"collect","aim":"enemy","shoot":"never"}},
         {"when":[{"field":"enemyHp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":160},{"field":"enemyShielded","op":"eq","value":false}],"do":{"move":"pursue","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":1600,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
         {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":1600,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
@@ -29,7 +30,8 @@
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":300}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":390}],"do":{"move":"evade","aim":"enemy","shoot":"never"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"gte","value":145},{"field":"directShot","op":"eq","value":false}],"do":{"move":"collect","aim":"enemy","shoot":"never"}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":2100,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
         {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2100,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
         {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2100,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
@@ -49,7 +51,8 @@
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":245}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":390}],"do":{"move":"evade","aim":"enemy","shoot":"never"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"gte","value":145},{"field":"directShot","op":"eq","value":false}],"do":{"move":"collect","aim":"enemy","shoot":"never"}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":1750,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
         {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":1750,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
         {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":1750,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
@@ -68,7 +71,8 @@
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":340}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":390}],"do":{"move":"evade","aim":"enemy","shoot":"never"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"gte","value":145},{"field":"directShot","op":"eq","value":false}],"do":{"move":"collect","aim":"enemy","shoot":"never"}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":140}],"do":{"move":"retreat","aim":"enemy","shoot":"safe","minDurationMs":290}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":2500,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
         {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2500,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
@@ -89,7 +93,8 @@
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":290}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":390}],"do":{"move":"evade","aim":"enemy","shoot":"never"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"gte","value":145},{"field":"directShot","op":"eq","value":false}],"do":{"move":"collect","aim":"enemy","shoot":"never"}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":1850,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
         {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":1850,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
         {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":1850,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
@@ -109,7 +114,8 @@
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":325}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":390}],"do":{"move":"evade","aim":"enemy","shoot":"never"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"gte","value":145},{"field":"directShot","op":"eq","value":false}],"do":{"move":"collect","aim":"enemy","shoot":"never"}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":190}],"do":{"move":"retreat","aim":"enemy","shoot":"safe","minDurationMs":290}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":2300,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
         {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2300,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
@@ -132,7 +138,8 @@
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":300}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":390}],"do":{"move":"evade","aim":"enemy","shoot":"never"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"gte","value":145},{"field":"directShot","op":"eq","value":false}],"do":{"move":"collect","aim":"enemy","shoot":"never"}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":3000,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
         {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":3000,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
         {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":3000,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
@@ -151,7 +158,8 @@
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":380}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":390}],"do":{"move":"evade","aim":"enemy","shoot":"never"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"gte","value":145},{"field":"directShot","op":"eq","value":false}],"do":{"move":"collect","aim":"enemy","shoot":"never"}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":235}],"do":{"move":"retreat","aim":"enemy","shoot":"safe","minDurationMs":290}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":2750,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
         {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2750,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
@@ -174,7 +182,8 @@
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":360}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":390}],"do":{"move":"evade","aim":"enemy","shoot":"never"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"gte","value":145},{"field":"directShot","op":"eq","value":false}],"do":{"move":"collect","aim":"enemy","shoot":"never"}},
         {"when":[{"field":"reserveWeapon","op":"eq","value":"laser"},{"field":"enemyVisible","op":"eq","value":true},{"field":"enemyDistancePx","op":"gte","value":225}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","switchWeapon":true}},
         {"when":[{"field":"reserveWeapon","op":"eq","value":"shotgun"},{"field":"enemyDistancePx","op":"lte","value":145}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","switchWeapon":true}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":3350,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
@@ -197,7 +206,8 @@
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":340}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":390}],"do":{"move":"evade","aim":"enemy","shoot":"never"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"gte","value":145},{"field":"directShot","op":"eq","value":false}],"do":{"move":"collect","aim":"enemy","shoot":"never"}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":2200,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
         {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2200,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
         {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2200,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
@@ -219,7 +229,8 @@
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":355}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":390}],"do":{"move":"evade","aim":"enemy","shoot":"never"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"gte","value":145},{"field":"directShot","op":"eq","value":false}],"do":{"move":"collect","aim":"enemy","shoot":"never"}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":145}],"do":{"move":"retreat","aim":"enemy","shoot":"safe","minDurationMs":290}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":2500,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
         {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2500,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
@@ -242,7 +253,8 @@
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":260}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":390}],"do":{"move":"evade","aim":"enemy","shoot":"never"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"gte","value":145},{"field":"directShot","op":"eq","value":false}],"do":{"move":"collect","aim":"enemy","shoot":"never"}},
         {"when":[{"field":"reserveWeapon","op":"eq","value":"shotgun"},{"field":"enemyDistancePx","op":"lte","value":130}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","switchWeapon":true}},
         {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":1900,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
         {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":1900,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},

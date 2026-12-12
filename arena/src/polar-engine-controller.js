@@ -198,7 +198,7 @@ function polarController(tank,dt) {
   moveTank(tank,command.move,command.turn,dt);
   const body=tank.angle;
   let desired=body;
-  if(enemy && action.aim==='enemy')desired=bearing(tank,enemy);
+  if(enemy && action.aim==='enemy')desired=polarEnemyAim(tank,enemy);
   if(action.aim==='bounce' && bounce!=null)desired=bounce;
   if(action.aim==='junction' && junction!=null)desired=bearing(tank,roundGrid.center(junction));
   const turret=tank.turretAngle??body;

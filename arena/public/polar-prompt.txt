@@ -7,3 +7,5 @@
 1. GET /api/v1/account/polar/state 获取等级、已有天赋页和出战配置。根据玩家指定的页号读取 nodes 和 version；未指定要改哪页时先确认。按本系前层点数、节点上限和总预算计算整页配置。写入 PATCH /api/v1/account/polar/pages/{页号} 时携带该页当前 version；遇到 409 重新读取再比较。返回 diff，可据此报告实际改点和剩余点数。
 2. 以规则返回的 example 为起点，按 schema 编写 polar-v1 策略，覆盖复活、寻找血包、拾取武器和接敌的优先级。玩家要求保存时，向 /api/v1/account/polar/collection/files 创建或更新指定文件，source 传序列化的 JSON 字符串。顶层 modelVersion 使用执行任务的实际模型名称和版本。仅在玩家委托绑定时，把保存后的文件 id 写入 /api/v1/account/polar/collection/tanks 中指定坦克的 fileId。
 3. 若受托验证效果，可在玩家保存目标出战配置后进行六人试跑，用 referenceId 对照原场。报告实际测试局数、剩余命数和名次。策略文件和天赋页各自保存，分别报告写入结果；若玩家只要设计方案，直接给出方案。仅在玩家明确委托正式参赛、/api/polar/rules 的 aiMatchesEnabled 为真且有具名个人密钥或 polar_match 权限时，按 /training-api/polar 逐场发起正式大乱斗并查摘要。正式场计战绩和奖励。
+
+polar-v4 维持每车 10 命、每场 240 秒和原名次规则。天赋页与极地战线共享，触发效果分模式。大乱斗的三项终极按事件触发，perRank 为 0 也会生效。双联齐射按实际左右各 4° 两条弹道预判，aim="enemy" 可在远处修正瞄准偏角。齐射单次对同车最多 1 伤。战地储备在当前道具确实用尽时自动接替，机关枪最后一发后才切换，沿用开火冷却及装备准备时间。可以用 switchWeapon 提前手动切换。回放 fire 和 hit 的 volley 表示齐射，pickup 的 reserved 表示存入备用，switch 的 automatic 表示自动接替。旧回放以当场记录为准。

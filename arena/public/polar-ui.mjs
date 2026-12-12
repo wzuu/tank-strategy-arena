@@ -44,6 +44,7 @@ export function polarDesktop({api,state,navigate,returnToRecord,archiveDownload,
   let account=null,tanks=[],rankedTanks=[],owner=null,seq=0,active='config',pageId=1,draft=null;
   let busy=false,pollTimer=0,stopReplay=null,matchId=null,loadedMatch=null,offlineRead=null,waitingSince=0,search=null;
   const page=()=>account?.pages.find(p=>p.id===pageId);
+  let teamTalents;
   const dirty=()=>Boolean(draft && (draft.name!==page()?.name || TALENTS.some(n=>(draft.nodes[n.id]??0)!==(page()?.nodes[n.id]??0))));
   const allowLeave=()=>(!busy || Boolean(search)) && (!dirty() || confirmAction({title:'放弃本页未保存的配点？',description:'离开后将恢复到最近保存的天赋页。',cancel:'继续配点',accept:'放弃修改',discard:true}));
   function close(){seq++;clearTimeout(pollTimer);stopReplay?.();stopReplay=null;search=null;draft=null;account=null;busy=false;content.inert=false;notice.textContent='';}
@@ -60,8 +61,10 @@ export function polarDesktop({api,state,navigate,returnToRecord,archiveDownload,
     }
     content.textContent=shop?'正在读取商城商品…':'正在读取出战配置…';
     try{
-      const [a,t,ranked]=await Promise.all([api(shop?'/api/account/inventory':'/api/polar/state'),desktop&&location.pathname!=='/talents'?api('/api/polar/collection/tanks'):null,desktop&&shop?api('/api/collection/tanks'):null]);
+      const [a,t,ranked,frontline]=await Promise.all([api(shop?'/api/account/inventory':'/api/polar/state'),desktop&&location.pathname!=='/talents'?api('/api/polar/collection/tanks'):null,desktop&&shop?api('/api/collection/tanks'):null,
+        desktop&&location.pathname==='/talents'&&!teamTalents?api('/api/frontline/rules').catch(()=>null):null]);
       if(!activeVisit(token))return;
+      if(frontline?.talents)teamTalents=new Map(frontline.talents.map(t=>[t.id,t]));
       rankedTanks=ranked?.tanks??[];account=a;tanks=t?.tanks??[];if(!shop){pageId=Number(a.config.pageId)||a.pages[0].id;draftPage();}
       active=location.pathname==='/shop'?'shop':location.pathname==='/talents'?'talents':'config';render();
       if(shop&&commonShop()){const id=new URLSearchParams(location.search).get('item');content.querySelector('[data-product='+id+']')?.focus();}
@@ -255,7 +258,9 @@ export function polarDesktop({api,state,navigate,returnToRecord,archiveDownload,
           const b=action('',()=>change(1),'node');b.dataset.node=n.id;
           function show(){
             const status=locked|| (rank>=n.max?'节点已点满。':!free?'本页点数已用完。':'');
-            tooltip.replaceChildren(el('strong',n.name+' · '+rank+'/'+n.max),el('p','当前效果 · '+effect(rank)),el('p','下一级 · '+(rank===n.max?'已达满级':effect(rank+1))));
+            tooltip.replaceChildren(el('strong',n.name+' · '+rank+'/'+n.max),el('p','大乱斗当前效果 · '+effect(rank)),el('p','下一级 · '+(rank===n.max?'已达满级':effect(rank+1))));
+            const team=teamTalents?.get(n.id);
+            if(team)tooltip.append(el('p','极地战线 · '+team.description+(team.inactiveReason??'')));
             if(status)tooltip.append(el('small',status));
             tooltip.hidden=false;b.setAttribute('aria-describedby',tooltip.id);
             const box=b.getBoundingClientRect(),tip=tooltip.getBoundingClientRect(),margin=8;

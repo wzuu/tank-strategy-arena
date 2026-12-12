@@ -14,6 +14,13 @@ export const SIGHT = 30;
 export const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
 export const towardsAngle = (current,goal,limit) => current + Math.max(-limit,Math.min(limit,wrapAngle(goal-current)));
 export const event = (round,type,fields) => round.events.push({t:round.tick/HZ,type,...fields});
+export function talentEvent(round,tank,target,talentId,effect,fields={}){
+  const entry={t:round.tick/HZ,type:'talent',tankId:tank.id,targetId:target.id,x:tank.x,y:tank.y,
+    talentId,effect,count:1,...fields};
+  round.events.push(entry);
+  round.review.push({...entry,teamId:tank.teamId,slot:tank.slot,hp:tank.hp,targetSlot:target.slot,
+    ...(effect==='aid'?{targetHp:target.hp}:{})});
+}
 export const isVisible = (map,viewer,target) =>
   Math.abs(viewer.x-target.x)<=SIGHT && Math.abs(viewer.y-target.y)<=SIGHT &&
   distance(viewer,target)<=SIGHT && clearLine(map,viewer,target);
@@ -24,10 +31,25 @@ export function finishReload(tank,tick,equipment=EQUIPMENT) {
     tank.reloadUntil=0;
   }
 }
+function consumeRetarget(round,tank){
+  const state=tank.talent;
+  if(!state?.pending || !tank.reloadUntil || state.discountedUntil===tank.reloadUntil)return;
+  const saved=Math.floor((tank.reloadUntil-round.tick)/5);
+  // No partial simulation steps. If the last fraction of a reload would
+  // round back to the original deadline, use the next full reload instead.
+  if(saved<=0)return;
+  tank.reloadUntil-=saved;
+  // A stored bonus may be consumed by a manual reload on the same tick as
+  // a fresh retarget. Never apply two discounts to that one reload.
+  state.discountedUntil=tank.reloadUntil;
+  state.pending=false;
+  talentEvent(round,tank,tank,'fire13','reload',{count:state.retargets,reloadSaved:saved/HZ});
+}
 function reload(tank,round,equipment) {
   const config=equipment[tank.weapon];
   if (tank.reloadUntil || !config.size || tank.ammo===config.size) return;
   tank.reloadUntil=round.tick+Math.max(1,Math.ceil(config.reload*(tank.effects.reload??1)*HZ));
+  consumeRetarget(round,tank);
   round.rules.onCombat?.('reload',round,tank);
 }
 
@@ -48,8 +70,14 @@ function intercept(round,hit,shot) {
 function hitTank(round,map,tank,shot) {
   if (tank.hp<=0 || tank.teamId===shot.teamId || inRect(tank,map.spawns[tank.color])) return;
   tank.hp--;
+  const saved=!tank.hp && tank.talent && tank.effects.survive && !tank.talent.saved;
+  if(saved){
+    tank.talent.saved=true;
+    tank.hp=1;
+  }
   round.rules.onCombat?.('hit',round,tank,shot);
   event(round,'hit',{tankId:shot.owner,targetId:tank.id,hp:tank.hp,x:tank.x,y:tank.y});
+  if(saved)talentEvent(round,tank,tank,'body13','survive',{hp:1});
   if (tank.hp) return;
   tank.shield=0;tank.respawnTick=round.tick+round.rules.rounds.respawnSeconds*HZ;
   const attacker=round.tanks.find(t=>t.id===shot.owner);
@@ -82,13 +110,14 @@ function markShot(round,shot,tick,type){
   round.shotChanges.push({id:shot.id,t:Math.round(tick/HZ*1e6)/1e6,x:Math.round(shot.x*1000)/1000||0,
     y:Math.round(shot.y*1000)/1000||0,...(type==='start'?{kind:shot.kind}:{}),type});
 }
-function trace(round,map,shot,length) {
+function trace(round,map,shot,length,stepLength=length,endTolerance=0) {
   const laser=shot.kind==='laser', points=laser?[{x:shot.x,y:shot.y}]:null, laserHit=laser?new Set():null;
-  const stepLength=length;
+  const endTick=stepLength===length?round.tick:round.tick-1+length/stepLength;
   let alive=true;
   while (length>.0001 && alive) {
     const d={x:Math.cos(shot.angle),y:Math.sin(shot.angle)};
-    const touch=contact(round,map,shot,d,length,laserHit), travelled=touch?.t??length;
+    const touch=contact(round,map,shot,d,length+endTolerance,laserHit);
+    const travelled=endTolerance?Math.min(length,touch?.t??length):touch?.t??length;
     shot.x+=d.x*travelled;shot.y+=d.y*travelled;length-=travelled;
     if (!touch) break;
     if (touch.kind==='tank') {
@@ -103,7 +132,7 @@ function trace(round,map,shot,length) {
       shot.angle=Math.atan2(d.y-2*dot*touch.ny,d.x-2*dot*touch.nx);
       if (points) points.push({x:shot.x,y:shot.y});
     } else alive=false;
-    if(!laser)markShot(round,shot,round.tick-length/stepLength,alive?'turn':'end');
+    if(!laser)markShot(round,shot,endTick-length/stepLength,alive?'turn':'end');
     if (alive) {
       // A near-corner bounce can be less than .001 from the second wall.
       // Move less than the ray solver's corner tolerance, never past the step.
@@ -117,6 +146,33 @@ function trace(round,map,shot,length) {
     event(round,'laser',{tankId:shot.owner,points});
   }
   return alive;
+}
+function aimBonus(round,tank,enemy){
+  const state=tank.talent,e=tank.effects;
+  // attack() receives only the current team sight selection. A new target
+  // consumes the previous shot's opportunity even during cooldown.
+  if(e.retarget && state.firedAt && state.firedAt!==enemy.id){
+    state.firedAt=null;
+    if(!state.pending && round.tick>=state.ready){
+      state.ready=round.tick+10*HZ;
+      state.boostUntil=round.tick+2*HZ;
+      state.retargets++;
+      state.pending=true;
+      talentEvent(round,tank,enemy,'fire13','retarget',{count:state.retargets,duration:2});
+      consumeRetarget(round,tank);
+    }
+  }
+  return (!state.lastShot?e.openingAim??0:round.tick-state.lastShot.tick<=2*HZ?e.sustainedAim??0:0)+
+    (tank.reloadUntil?e.loadingAim??0:0)+(round.tick<state.boostUntil ? .3 : 0);
+}
+function shotSpeed(round,tank,enemy){
+  const state=tank.talent,e=tank.effects;
+  const threshold=Math.min(15,(round.rules.equipment[tank.weapon].range??Infinity)*.75);
+  const extra=(e.longShot && distance(tank,enemy)+1e-8>=threshold?e.longShot:0)+
+    (e.relocatedShot && state.lastShot && distance(tank,state.lastShot)>=5?e.relocatedShot:0);
+  state.firedAt=enemy.id;
+  state.lastShot={x:tank.x,y:tank.y,tick:round.tick};
+  return (e.projectileSpeed??1)+extra;
 }
 export function attack(round,map,tank,command,enemy,beams) {
   const {equipment}=round.rules;
@@ -133,16 +189,19 @@ export function attack(round,map,tank,command,enemy,beams) {
   if (command.reload) reload(tank,round,equipment);
   if (!enemy) return;
   const desired=Math.atan2(enemy.y-tank.y,enemy.x-tank.x);
-  tank.turret=towardsAngle(tank.turret,desired,5*(tank.effects.turn??1)/HZ);
+  const bonus=tank.talent?aimBonus(round,tank,enemy):0;
+  tank.turret=towardsAngle(tank.turret,desired,5*((tank.effects.turn??1)+bonus)/HZ);
+  if(config.range && distance(tank,enemy)>config.range+(enemy.shield?SHIELD:BODY)+1e-8)return;
   if (!command.fire || tank.reloadUntil || !tank.ammo || round.tick<tank.nextFire || Math.abs(wrapAngle(desired-tank.turret))>.12) return;
   const volley=++round.volley;
+  const speed=tank.talent?shotSpeed(round,tank,enemy):(tank.effects.projectileSpeed??1);
   tank.ammo--;
   tank.nextFire=round.tick+config.interval*HZ;
   round.rules.onCombat?.('fire',round,tank,volley,enemy);
   const offsets=tank.weapon==='shotgun'?Array.from({length:config.pellets},(_,i)=>(i-(config.pellets-1)/2)*.095):[0];
   for (const [pellet,offset] of offsets.entries()) {
     const shot={kind:tank.weapon,owner:tank.id,teamId:tank.teamId,x:tank.x,y:tank.y,
-      angle:tank.turret+offset,speed:(config.speed??0)*(tank.effects.projectileSpeed??1),volley,
+      angle:tank.turret+offset,speed:(config.speed??0)*speed,volley,
       born:round.tick,bounces:config.bounces,targetId:enemy.id};
     if(round.shotChanges || map.version==='frontline-map-v2' || map.version==='frontline-map-v3')shot.id=volley+'/'+pellet;
     if (tank.weapon==='laser') {
@@ -177,6 +236,19 @@ export function advanceShots(round,map,visible) {
         shot.angle=angle;
       }
     }
-    return trace(round,map,shot,shot.speed/HZ);
+    // Range is total path length, not displacement. Clamp the final substep
+    // even after a bounce and time its last mark against the full physics tick.
+    const step=shot.speed/HZ,range=round.rules.equipment[shot.kind]?.range;
+    if(range && shot.born!=null){
+      const remaining=range-(round.tick-shot.born)*step;
+      if(remaining<=step+1e-9){
+        const lastStep=Math.min(step,Math.max(0,remaining));
+        if(trace(round,map,shot,lastStep,step,1e-8)){
+          markShot(round,shot,round.tick-1+lastStep/step,'end');
+        }
+        return false;
+      }
+    }
+    return trace(round,map,shot,step);
   });
 }

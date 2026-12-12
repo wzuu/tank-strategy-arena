@@ -3,13 +3,15 @@ import {FRONTLINE_MAPS} from './frontline-maps.mjs';
 
 import legacyMaps from './frontline-legacy-maps.json' with {type:'json'};
 import legacyRules from './frontline-legacy-rules.json' with {type:'json'};
+import v2 from './frontline-v2.json' with {type:'json'};
 
-// Both formats use the same slice protocol. Before its first slice, a job
+// All releases share the slice protocol. Before its first slice, a job
 // carries its own settings. Subsequent slices use only the saved state.
 const runner=new URL('./frontline-run.mjs',import.meta.url);
 export const frontlineVersions={
   'frontline-v1':{rules:legacyRules,maps:legacyMaps,runner},
-  'frontline-v2':{rules:frontlineRules,maps:FRONTLINE_MAPS,runner}
+  'frontline-v2':{...v2,runner},
+  'frontline-v3':{rules:frontlineRules,maps:FRONTLINE_MAPS,runner}
 };
 export function frontlineSettings(version){
   const {rules}=frontlineVersions[version];

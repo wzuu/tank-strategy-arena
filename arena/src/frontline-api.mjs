@@ -5,11 +5,27 @@ import {validateAiMatch} from './battle-intake.mjs';
 import {mobileClient} from './polar-api.mjs';
 import {frontlineRules,frontlineSchema,frontlineExample,frontlineSquadExample} from './frontline-rules.mjs';
 import {FRONTLINE_MAPS} from './frontline-maps.mjs';
+import {HZ} from './frontline-engine-combat.mjs';
 import {getFrontlineState,saveFrontlineTeam,renameFrontlineTank,createFrontlineMatchJob} from './frontline-store.mjs';
 import {getFrontlineHistory,getFrontlineMatch,getFrontlineMatchSummary,getFrontlineReview,getFrontlineStream} from './frontline-store-queue.mjs';
 
 const filePath=/^collection\/files(?:\/([^/]+)(\/versions)?)?$/;
-export const frontlineDiscovery=()=>({...frontlineRules,schema:frontlineSchema,example:frontlineExample,squadExample:frontlineSquadExample,
+// Derive the same discrete, concurrent timers used by attack() for all legal
+// passive reload bonuses. Transient buffs are described separately by node.
+const maxReduction=frontlineRules.talents.filter(t=>t.effect==='reload'&&!t.conditional)
+  .reduce((sum,t)=>sum+t.perRank*t.max,0);
+const firingTiming=Object.fromEntries(FRONTLINE_MAPS.map(map=>[map.id,Object.fromEntries(
+  frontlineRules.weapons.filter(w=>w!=='shield').map(weapon=>{
+    const config={...frontlineRules.equipment[weapon],...(map.mode==='capture'?frontlineRules.captureEquipment[weapon]:{}),
+      ...frontlineRules.mapTuning[map.id]?.equipment?.[weapon]};
+    const delay=Array.from({length:maxReduction+1},(_,percent)=>
+      Math.max(Math.ceil(config.interval*HZ),Math.ceil(config.reload*((100-percent)/100)*HZ),1)/HZ);
+    return [weapon,{interval:config.interval,reload:config.reload,emptyDelayByReduction:delay}];
+  })
+)]));
+export const frontlineDiscovery=()=>({...frontlineRules,firingTiming,simulationHz:HZ,
+  firingTimingGuide:'各图、各装备的 emptyDelayByReduction 按常驻装填缩短百分数索引，从 0 开始。数值为弹匣打空到下一发的最短秒数，假定瞄准就绪、持续开火、无临时增益。射击间隔和装填同时计时。',
+  schema:frontlineSchema,example:frontlineExample,squadExample:frontlineSquadExample,
   maps:Object.values(FRONTLINE_MAPS),guideUrl:'/training-api/frontline',promptUrl:'/strategy-prompt/frontline'});
 export function frontlineScope(tail,method){
   if(!tail.startsWith('/frontline/'))return;

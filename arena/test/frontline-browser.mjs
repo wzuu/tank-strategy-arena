@@ -77,6 +77,10 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       await garage.getByLabel('武器',{exact:true}).selectOption('shotgun');
       await garage.getByText(/攻点 1.5 秒，护送 1 秒/).waitFor();
       await garage.getByText(/冻港货线 1 秒，其余地图 1.1 秒/).waitFor();
+      await garage.getByText(/含反弹总射程 12 单位/).waitFor();
+      await garage.getByText('查看本车天赋效果',{exact:true}).click();
+      await garage.getByText(/打空至下一发/).waitFor();
+      await garage.getByText('查看本车天赋效果',{exact:true}).click();
       await garage.getByLabel('武器',{exact:true}).selectOption(viewport.width===1440?'laser':'homing');
       await garage.getByRole('button',{name:'排位',exact:true}).click();
       const discard=page.getByRole('dialog',{name:'放弃尚未保存的战队配置？'});

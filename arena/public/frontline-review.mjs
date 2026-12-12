@@ -9,15 +9,32 @@ const point=p=>p?p.x.toFixed(1)+', '+p.y.toFixed(1):'—';
 const time=s=>Math.floor(s/60)+':'+(s%60).toFixed(2).padStart(5,'0');
 const rule=i=>i<0?'默认':'规则 '+(i+1);
 const task=o=>(tasks[o.task]??'无任务')+(o.route?' · '+routes[o.route]:'');
+const ultimates={body13:'断尾求生',fire13:'转火整备',tactic13:'补给援护'};
+function talentAction(record){
+  const {effect,targetSlot,targetHp,duration,reloadSaved}=record;
+  if(effect==='survive')return '保留 1 血';
+  if(effect==='retarget')return '转向敌方 '+targetSlot+' 号，加快瞄准 '+duration+' 秒';
+  if(effect==='reload')return '装填缩短 '+reloadSaved+' 秒';
+  if(effect==='aid')return '我方 '+targetSlot+' 号恢复 1 血，现有 '+targetHp+' 血';
+  return '天赋生效';
+}
 function fill(body,records){
   let previous;
-  for(const {t,hp,ruleIndex,move,order} of records){
+  for(const record of records){
+    const {t,hp,ruleIndex,move,order}=record;
     const row=body.insertRow();
     const cell=(text,extra)=>{
       const td=row.insertCell();td.textContent=text;
       if(extra)td.append(el('small',extra));
     };
     cell(time(t),hp+' 血');
+    if(record.type==='talent'){
+      cell(ultimates[record.talentId]??'终极天赋','第 '+record.count+' 次'+(record.effect==='reload'?' · 装填结算':'触发'));
+      cell(talentAction(record));
+      cell(point(record),'我方 '+record.slot+' 号');
+      // The next decision still follows the preceding order, not this event.
+      continue;
+    }
     if(order){
       const changed=previous && previous.task && order.task && task(previous)!==task(order);
       cell((changed?'改派 · ':'')+task(order),rule(order.plan)+(order.priority!=null?' · 优先 '+order.priority:''));
@@ -46,7 +63,7 @@ export function frontlineReview(item,api){
   const status=el('div');status.setAttribute('role','status');
   const scroll=el('div',null,'review-scroll'),table=el('table',null,'report-table');
   const header=table.createTHead().insertRow(),body=table.createTBody();
-  for(const title of ['时间','队令','实际动作','位置与目的地'])header.append(el('th',title));
+  for(const title of ['时间','队令 / 天赋','实际动作','位置与目的地'])header.append(el('th',title));
   scroll.append(table);
   let request,loaded=false,cursors=[0],page=0;
   const next=button('下一段',()=>load(page+1));

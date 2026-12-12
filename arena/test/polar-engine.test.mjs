@@ -12,6 +12,23 @@ const tanks=()=>Array.from({length:6},(_,id)=>({id,x:100+id*20,y:0,lives:10,hp:3
   volleyReady:0,eliminatedTick:null,talents:{}}));
 const hold={version:'polar-v1',rules:[],fallback:{move:'hold',shoot:'never'}};
 
+// Initialize a controlled opening frame in a private copy of the built engine.
+// runPolarMatch still executes all controller, movement, pickup and respawn ticks.
+const polarRelease=new URL('../public/generated/polar-engine.mjs',import.meta.url);
+const polarSource=(await readFile(polarRelease,'utf8')).replace(/from\s+(['"])(\.{1,2}\/[^'"]+)\1/g,
+  (_,quote,path)=>'from '+JSON.stringify(new URL(path,polarRelease).href));
+const scenarioHook=`
+  export function runScenario(options,setup){
+    const snapshot=snapshotPolar;
+    snapshotPolar=()=>{
+      snapshotPolar=snapshot;
+      setup(gameState,roundGrid,{inspectGameShot,polarEnemyAim,previewGameShot,polarFire,polarSwap,polarTimers,polarEvents});
+      return snapshot();
+    };
+    try{return runPolarMatch(options);}finally{snapshotPolar=snapshot;}
+  }`;
+const {runScenario}=await import('data:text/javascript;base64,'+Buffer.from(polarSource+scenarioHook).toString('base64'));
+
 test('ten lives include the current tank and waiting tanks stay in contention',()=>{
   const p=tanks(),victim=p[0];
   for(let life=10;life>0;life--){
@@ -43,22 +60,101 @@ test('health packs go to nearest living damaged tank and never exceed three HP',
   p[2].hp=1;pack.type='smallHealth';assert.equal(collectHealthPack(pack,p,radius),p[2]);assert.equal(p[2].hp,2);
 });
 
-// Initialize a controlled opening frame in a private copy of the built engine.
-// runPolarMatch still executes all controller, movement, pickup and respawn ticks.
-const polarRelease=new URL('../public/generated/polar-engine.mjs',import.meta.url);
-const polarSource=(await readFile(polarRelease,'utf8')).replace(/from\s+(['"])(\.{1,2}\/[^'"]+)\1/g,
-  (_,quote,path)=>'from '+JSON.stringify(new URL(path,polarRelease).href));
-const scenarioHook=`
-  export function runScenario(options,setup){
-    const snapshot=snapshotPolar;
-    snapshotPolar=()=>{
-      snapshotPolar=snapshot;
-      setup(gameState,roundGrid);
-      return snapshot();
-    };
-    try{return runPolarMatch(options);}finally{snapshotPolar=snapshot;}
-  }`;
-const {runScenario}=await import('data:text/javascript;base64,'+Buffer.from(polarSource+scenarioHook).toString('base64'));
+// Two stationary tanks on the unobstructed top row. End on the first
+// lethal contact so no later respawn or pickup can mask a missed volley.
+function openRange(scene,grid,cell=4){
+  const [shooter,target,...others]=scene.tanks;
+  for(const t of others)Object.assign(t,{alive:false,lives:0,eliminatedTick:0});
+  for(const [t,i] of [[shooter,0],[target,cell]]){
+    Object.assign(t,grid.center(i),{shieldUntil:0,shieldTimer:0,fireReady:0,fireTimer:0,
+      angle:0,turretAngle:0,lives:1});
+  }
+  target.hp=1;
+  scene.powerups=[];
+  return {shooter,target};
+}
+
+test('a distant polar volley misses on centre, leads one path and fires without charging either preview',()=>{
+  const strategy={...hold,rules:[{when:[{field:'directShot',op:'eq',value:true},
+    {field:'shotOutcome',shotAim:'enemy',op:'eq',value:'enemy'}],do:{move:'hold',shoot:'safe',aim:'enemy'}}]};
+  const participants=[{strategy,talents:{fire13:1}},...Array.from({length:5},()=>({strategy:hold}))];
+  const replay=runScenario({seed:224,participants},(scene,grid,engine)=>{
+    const {shooter,target}=openRange(scene,grid);
+    assert.equal(engine.inspectGameShot(shooter,target,0),'direct');
+    shooter.volleyUntil=300;
+    const before=structuredClone(shooter);
+    assert.notEqual(engine.inspectGameShot(shooter,target,0),'direct');
+    const actual=engine.polarEnemyAim(shooter,target);
+    assert.ok(Math.abs(actual)>0 && Math.abs(actual)<4*Math.PI/180);
+    assert.equal(engine.inspectGameShot(shooter,target,actual),'direct');
+    assert.equal(engine.previewGameShot(scene,shooter,actual,target.id).shotOutcome,'enemy');
+    assert.deepEqual(shooter,before);
+    assert.equal(scene.bullets.length,0);
+    assert.equal(target.hp,1);
+  });
+  assert.equal(replay.ruleVersion,'polar-v4');
+  assert.equal(replay.decisions[0][0].rule,0);
+  assert.equal(replay.decisions[0][0].ammo,4);
+  assert.ok(replay.events.some(e=>e.type==='fire' && e.volley && e.tick===1));
+  assert.ok(replay.events.some(e=>e.type==='hit' && e.slot===1 && e.volley && e.tick<72));
+  assert.equal(replay.events.filter(e=>e.type==='fire' && e.volley).length,1);
+});
+
+test('a polar volley is unsafe when the other path reflects into the shooter',()=>{
+  const participants=Array.from({length:6},()=>({strategy:hold}));
+  const stop=Symbol();
+  assert.throws(()=>runScenario({seed:224,participants},(scene,grid,engine)=>{
+    const {shooter,target}=openRange(scene,grid,2);
+    shooter.volleyUntil=300;
+    assert.equal(engine.inspectGameShot(shooter,target,0),'direct');
+    // A short obstacle intercepts the positive 4-degree path only.
+    const wall={x1:shooter.x+94,y1:shooter.y+4,x2:shooter.x+94,y2:shooter.y+30};
+    scene.walls.push(wall);
+    for(const nearby of grid.wallsByCell)nearby.push(wall);
+    const prediction=engine.previewGameShot(scene,shooter,0,target.id);
+    assert.equal(prediction.shotOutcome,'enemy');
+    assert.equal(prediction.shotWouldHitSelf,true);
+    assert.equal(engine.inspectGameShot(shooter,target,0),'unsafe');
+    throw stop;
+  }),e=>e===stop);
+});
+
+test('polar reserve inherits cooldown and waits for the last burst projectile',()=>{
+  const participants=Array.from({length:6},()=>({strategy:hold}));
+  const stop=Symbol();
+  assert.throws(()=>runScenario({seed:224,participants},(scene,grid,engine)=>{
+    const {shooter}=openRange(scene,grid);
+    shooter.talents={tactic13:1};
+    assert.equal(equipPolarItem(shooter,'shotgun'),'equipped');
+    assert.equal(equipPolarItem(shooter,'gatling'),'reserved');
+    assert.equal(engine.polarFire(shooter),true);
+    assert.deepEqual([shooter.weapon,shooter.weaponAmmo,shooter.reserve],['gatling',7,null]);
+    assert.equal(shooter.switchReady,24);
+    assert.equal(shooter.fireReady,42);
+    assert.equal(equipPolarItem(shooter,'laser'),'reserved');
+    assert.equal(engine.polarSwap(shooter),false);
+    scene.physicsTickCount=41;
+    assert.equal(engine.polarFire(shooter),false);
+    scene.physicsTickCount=42;
+    assert.equal(engine.polarFire(shooter),true);
+    for(let tick=43;tick<78;tick++){
+      scene.physicsTickCount=tick;
+      engine.polarTimers(shooter,tick);
+      assert.equal(shooter.weapon,'gatling');
+      assert.equal(engine.polarSwap(shooter),false);
+    }
+    scene.physicsTickCount=78;
+    engine.polarTimers(shooter,78);
+    assert.equal(scene.bullets.filter(b=>b.type==='gatling').length,7);
+    assert.deepEqual([shooter.weapon,shooter.weaponAmmo,shooter.reserve],['laser',1,null]);
+    assert.equal(shooter.fireReady,102);
+    assert.equal(engine.polarFire(shooter),false);
+    assert.deepEqual(engine.polarEvents.filter(e=>e.type==='switch').map(e=>[e.tick,e.automatic]),[[0,true],[78,true]]);
+    scene.physicsTickCount=102;
+    assert.equal(engine.polarFire(shooter),true);
+    throw stop;
+  }),e=>e===stop);
+});
 
 for(const scenario of [
   {name:'wounded tank skips an expiring pack and collects the reachable pack of the same type',hp:2,weapon:'shotgun',item:'smallHealth'},

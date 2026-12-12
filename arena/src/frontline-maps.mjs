@@ -22,7 +22,7 @@ const path = (...pairs) => pairs.map(([x,y]) => point(x,y));
 // On capture maps alternatives approach the same three gates. On escort
 // maps each flank lists an interception path for each third of the course.
 function field(id, name, mode, palette, obstacles, target, route, packs, lanes, flanks) {
-  return {id, name, mode, version: 'frontline-map-v5', palette, width: 100, height: 64,
+  return {id, name, mode, version: 'frontline-map-v6', palette, width: 100, height: 64,
     spawns: {red: spawn(2, 54), blue: spawn(88, 2)}, walls: [...bases, ...obstacles], exits,
     target: {...target, r: mode === 'capture' ? 7 : 5}, route, cartRadius: 5.8,
     cartBodyRadius: 1.65, packs, lanes, flanks};
@@ -86,16 +86,16 @@ export const FRONTLINE_MAPS = [
     right:[path([85,31],[81,37]),path([97,30],[98,47],[96,59],[81,60],[81,49]),path([88,32],[85,42],[79,38])]
   }),
   field('frost-docks','冻港货线','escort','harbor',[
-    // The loading dock starts west of the first warehouse, so red can
-    // arrive before defenders crossing the crane yard; blue can cut ahead.
-    wall(30,32,2,10),wall(21,18,15,2),wall(39,38,2,15),
+    // Open the warehouse crosswalk to reinforcements. At the crane the
+    // cart turns west behind the loading barrier before crossing the yard.
+    wall(30,32,2,10),wall(21,18,15,2),wall(39,36,2,8),
     wall(48,12,2,10),wall(51,38,12,2),wall(62,10,2,10),
-    wall(72,42,2,7),wall(85,44,7,2),
+    wall(73,39,5,2),wall(85,44,7,2),
     wall(10,18,4,9),wall(19,33,4,3),wall(32,55,7,3),
     wall(40,7,5,3),wall(40,20,3,4),wall(47,33,5,2),
-    wall(63,35,4,3),wall(77,31,6,3),wall(51,48,3,5),
-    wall(14,7,8,2),wall(77,57,7,2),wall(89,53,2,6),wall(93,35,2,5),wall(65,46,2,4)
-  ],point(21,14),path([48,57],[68,56],[79,52],[80,47.5],[79,40],[70,39],[70,27],
+    wall(63,35,4,3),wall(77,31,6,3),wall(51,47,3,3),
+    wall(14,7,8,2),wall(77,57,7,2),wall(89,53,2,6),wall(93,35,2,5),wall(60,43,2,4)
+  ],point(21,14),path([48,57],[68,56],[79,52],[77,47],[65,50],[70,40],[70,27],
     [55,27],[44,30],[37,26],[39,16],[29,14],[21,14]),
   [pack('wharf',12,5,1),pack('pier',67,31,1),pack('crane',85,53,2)],
   {left:point(18,16),right:point(83,49)},{
@@ -106,7 +106,7 @@ export const FRONTLINE_MAPS = [
     },
     blue:{
       direct:[path([84,36],[80,49],[70,55]),path([66,17],[69,29]),path([66,15],[53,11],[38,15])],
-      left:[path([63,27],[60,47],[61,55]),path([67,7],[54,9],[54,28]),path([68,4],[49,2],[28,3],[13,4],[18,13])],
+      left:[path([63,27],[60,48.5],[61,55]),path([67,7],[54,9],[54,28]),path([68,4],[49,2],[28,3],[13,4],[18,13])],
       right:[path([95,31],[98,50],[94,60],[84,54]),path([88,33],[85,40],[70,39]),path([75,32],[60,32],[40,29],[39,16])]
     }
   }),

@@ -47,7 +47,7 @@ function terrainLayer(map){
   if(map.route?.length){
     ctx.save();ctx.beginPath();
     map.route.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
-    if(map.version==='frontline-map-v3'||map.version==='frontline-map-v5'){
+    if(['frontline-map-v3','frontline-map-v5','frontline-map-v6'].includes(map.version)){
       ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle='#a79a71';ctx.lineWidth=1.9;ctx.stroke();
       ctx.strokeStyle='#e2d9bf';ctx.lineWidth=1.55;ctx.stroke();
     }
@@ -199,6 +199,9 @@ export function paintFrontline(canvas,replay,round,frame,effects=[],next=frame,f
       ctx.strokeStyle='#fff3aa';ctx.lineWidth=.35;ctx.beginPath();
       for(const [i,p] of (e.points??[]).entries()){if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);}
       ctx.stroke();
+    }else if(e.type==='talent' && Number.isFinite(e.x)&&Number.isFinite(e.y)){
+      ctx.lineWidth=.3;
+      circle(ctx,e.x,e.y,2.5,null,({survive:'#cf681e',aid:'#007750',retarget:'#7251c0',reload:'#7251c0'})[e.effect]);
     }else if(['kill','hit'].includes(e.type) && Number.isFinite(e.x)&&Number.isFinite(e.y)){
       ctx.lineWidth=.30;circle(ctx,e.x,e.y,e.type==='kill'?1.8:1.1,'#ffce5c58','#ff7b32');
     }
@@ -225,7 +228,7 @@ function guide(tuning){
     if(key==='shield'){ctx.lineWidth=2;circle(ctx,16,16,11,'#7ad0cc33','#b5ece4');}
     else paintIcePickup(ctx,16,16,icons[key]);
     chip.append(art,el('b',title));
-    const timing=key==='shotgun' && tuning?.shotgun?' 本场射击间隔 '+tuning.shotgun.interval+' 秒，基础装填 '+tuning.shotgun.reload+' 秒。':'';
+    const timing=key==='shotgun' && tuning?.shotgun?' 本场射击间隔 '+tuning.shotgun.interval+' 秒，基础装填 '+tuning.shotgun.reload+' 秒。'+(tuning.shotgun.range?'含反弹总射程 '+tuning.shotgun.range+' 单位。':''):'';
     const help=el('span',description+timing);help.id='frontline-guide-'+key;help.setAttribute('role','tooltip');chip.setAttribute('aria-describedby',help.id);chip.append(help);(equipment[key]?weapons:health).append(chip);
   }
   section.append(el('h3','可选装备'),weapons,el('h3','地图血包'),health);return section;
@@ -303,6 +306,7 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
     // score and final report, but release all consumed frame data.
     if(roundIndex>0){rounds[roundIndex-1].frames=[];rounds[roundIndex-1].events=[];}
     const round=rounds[roundIndex];recent=[];eventIndex=0;frameIndex=-1;elapsed=0;
+    for(const entry of rows.values()){entry.trigger=null;entry.row.removeAttribute('title');}
     teamHeaders.forEach((h,i)=>{h.textContent=teams[i].name+' · '+(teams[i].id===round.attackerId?'进攻':'防守');h.className=teams[i].id===round.attackerId?'red':'blue';});
     left.textContent=teamHeaders[0].textContent;right.textContent=teamHeaders[1].textContent;
     left.className=teamHeaders[0].className;right.className=teamHeaders[1].className;score.textContent=scoreAt(replay,rounds.slice(0,roundIndex));
@@ -316,7 +320,8 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
     objective.textContent=objectiveText(frame.objective,replay.objectives);
     for(const tank of frame.tanks){
       const entry=rows.get(tank.id);
-      const label=equipment[entry.weapon]+' · '+(tank.hp?tank.hp+'/3':'复活 '+Math.ceil(tank.respawnIn)+' 秒');
+      const label=entry.trigger?.until>elapsed?entry.trigger.label:
+        equipment[entry.weapon]+' · '+(tank.hp?tank.hp+'/3':'复活 '+Math.ceil(tank.respawnIn)+' 秒');
       if(entry.value.textContent!==label)entry.value.textContent=label;
       entry.row.classList.toggle('dead',tank.hp===0);
     }
@@ -351,15 +356,25 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
       elapsed=Math.min(round.frames.at(-1).t,elapsed+Math.max(0,(now-prior)/1000)*rate);
       let next=frameIndex;
       while(next+1<round.frames.length && round.frames[next+1].t<=elapsed)next++;
-      if(next!==frameIndex)drawFrame(next);
       const frame=round.frames[next],following=round.frames[next+1]??frame;
       const f=following.t>frame.t?(elapsed-frame.t)/(following.t-frame.t):0;
       const sounds=[];
       while(eventIndex<round.events.length && round.events[eventIndex].t<=elapsed){
         const event=round.events[eventIndex++];
+        if(event.type==='talent' && rows.has(event.tankId)){
+          const entry=rows.get(event.tankId),target=rows.get(event.targetId);
+          const label=({aid:'援护 +1',survive:'断尾保命',retarget:'转火整备',reload:'加速装填'})[event.effect];
+          if(label){
+            entry.trigger={until:event.t+1.6,label:label+' ×'+event.count};
+            entry.row.title=entry.name.textContent+' · '+label+' · 第 '+event.count+' 次'+
+              (target&&target!==entry?' · '+target.name.textContent:'')+
+              (event.reloadSaved?' · 缩短 '+event.reloadSaved+' 秒':'');
+          }
+        }
         if(event.t>=elapsed-.36)recent.push(event);
         if(audioTypes[event.type] && event.t>=elapsed-.5)sounds.push(soundFor(event));
       }
+      if(next!==frameIndex)drawFrame(next);
       while(recent.length && recent[0].t<elapsed-.36)recent.shift();
       paintFrontline(canvas,replay,round,frame,recent,following,f,selected);
       audio.advance(elapsed*60,sounds);

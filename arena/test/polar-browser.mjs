@@ -30,6 +30,8 @@ export async function testPolarDesktop(browser,origin,cookie){
     await nav.getByRole('link',{name:'天赋',exact:true}).click();await app.getByRole('button',{name:'01',exact:true}).click();
     await app.getByRole('img',{name:'等级 1，累计 0 经验，本级 0 / 80 经验，0 金币'}).waitFor();
     assert.equal(await app.locator('.node').count(),39);
+    await app.locator('[data-node=fire13]').hover();
+    await app.getByRole('tooltip').getByText(/极地战线 · 转火整备/).waitFor();
     await app.getByRole('button',{name:'普通弹速 0/3'}).click();
     const speed=app.locator('[data-node=fire1]');
     await speed.click();

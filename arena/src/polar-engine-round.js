@@ -46,12 +46,12 @@ function polarPickUp(tank,item) {
     tank.fireTimer=(tank.fireReady-clock())/60;
   }
   tank.pickupTick=clock();
-  polarLog('pickup',{slot:tank.id,weapon:item.type});
+  polarLog('pickup',{slot:tank.id,weapon:item.type,...(result==='reserved'?{reserved:true}:{})});
   return true;
 }
-function polarSwap(tank) {
+function polarSwap(tank,automatic=false) {
   if(!swapPolarItem(tank,clock(),waitTicks(BASE.equipSeconds*60,polarReadyReduction(tank))))return false;
-  polarLog('switch',{slot:tank.id,weapon:tank.weapon});return true;
+  polarLog('switch',{slot:tank.id,weapon:tank.weapon,...(automatic?{automatic:true}:{})});return true;
 }
 function polarLoadout(tank,tick) {
   tank.hp=BASE.health;tank.alive=true;tank.weapon=null;tank.weaponAmmo=0;tank.reserve=null;tank.burst=false;
@@ -79,6 +79,11 @@ function polarRespawn(tank,tick) {
 function polarHit(victim,owner,type,bullet,point) {
   if(gameState.preview){
     const preview=gameState.preview;
+    if(preview.probe!==undefined){
+      if(victim.id===owner)preview.self=true;
+      if(victim.id===preview.probe && point[2]<=1)preview.leg=Math.min(preview.leg,point[2]);
+      return;
+    }
     const outcome=victim.shieldTimer>0?'shield':victim.id===owner?'self':'enemy';
     preview.first??={outcome,point};preview.self||=outcome==='self';
     if(acceptProjectile(victim,bullet?.group))polarDamage(victim,gameState.tanks[owner],type,bullet?.volley??false,clock());
@@ -92,7 +97,7 @@ function resolvePolarHits(tick) {
   for(const {victim,owner,type,volley} of pendingHits){
     const result=polarDamage(victim,gameState.tanks[owner],type,volley,tick);
     if(!result)continue;
-    polarLog('hit',{slot:victim.id,owner,weapon:type,hp:victim.hp});
+    polarLog('hit',{slot:victim.id,owner,weapon:type,hp:victim.hp,...(volley?{volley:true}:{})});
     if(result==='kill'){
       const attacker=gameState.tanks[owner];attacker.kills++;attacker.lastKill=tick;
     }
@@ -109,10 +114,19 @@ function polarBullet(tank,type,angle,speed,range,radius,extras={}) {
     vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,radius,life:range/speed,
     age:0,type,angle,ownerId:tank.id,targetSlot:tank.aimTargetSlot,...extras});
 }
+const volleyAngle=4*Math.PI/180;
+function polarNormal(tank,volley,speed,range) {
+  const group=volley?new Set():null;
+  for(const offset of volley?[-volleyAngle,volleyAngle]:[0])
+    polarBullet(tank,'normal',tank.angle+offset,speed,range,BULLET_RADIUS,{group,volley});
+}
 function polarGatling(tank) {
   polarBullet(tank,'gatling',tank.angle+(gameState.preview?0:(arenaRandom()-.5)*.14),215*1.12,215*1.12*3.2,2.4);
   tank.weaponAmmo--;tank.nextBurst=clock()+6;
-  if(!tank.weaponAmmo){tank.burst=false;tank.weapon=null;}
+  if(!tank.weaponAmmo){
+    tank.burst=false;tank.weapon=null;
+    if(tank.reserve)polarSwap(tank,true);
+  }
 }
 
 function polarFire(tank) {
@@ -120,11 +134,11 @@ function polarFire(tank) {
   const type=tank.weapon??'normal';
   if(type==='normal' && tank.normalAmmo===0)return false;
   const tick=clock();
+  const volley=type==='normal' && volleyActive(tank,tick);
   if(type==='normal') {
-    const volley=volleyActive(tank,tick),group=volley?new Set():null;
     const speed=polarBulletSpeed(tank);
     const range=BASE.bulletRange*(1+Math.min(.25,effect(tank,'fire6')/100));
-    for(const degrees of volley?[-4,4]:[0])polarBullet(tank,type,tank.angle+degrees*Math.PI/180,speed,range,3.2,{group,volley});
+    polarNormal(tank,volley,speed,range);
     tank.volleyUntil=-1;tank.normalAmmo--;tank.reloadAt=tank.normalAmmo===0?tick+waitTicks(BASE.reloadSeconds*60,polarReloadReduction(tank)):null;
   } else if(type==='laser'){
     const muzzle=TANK_RADIUS+BULLET_RADIUS+4.5;
@@ -145,11 +159,14 @@ function polarFire(tank) {
     for(const degrees of [-12,-6,0,6,12])polarBullet(tank,type,tank.angle+degrees*Math.PI/180,215*1.18,215*1.18*3.5,2.6);
   } else if(type==='missile')polarBullet(tank,type,tank.angle,215*.92,215*.92*8,4.5);
   else if(type==='gatling'){tank.burst=true;polarGatling(tank);}
-  if(type!=='normal' && type!=='gatling'){tank.weapon=null;tank.weaponAmmo=0;}
+  const exhausted=type!=='normal' && type!=='gatling';
+  if(exhausted){tank.weapon=null;tank.weaponAmmo=0;}
   tank.fireReady=tick+waitTicks(BASE.fireInterval*60,type==='normal'?polarIntervalReduction(tank):0);
   tank.fireTimer=(tank.fireReady-tick)/60;tank.lastShot=tank.lastCombat=tick;
   tank.shotsFired++;
-  polarLog('fire',{slot:tank.id,weapon:type});return true;
+  polarLog('fire',{slot:tank.id,weapon:type,...(volley?{volley:true}:{})});
+  if(exhausted && tank.reserve)polarSwap(tank,true);
+  return true;
 }
 
 function polarTimers(tank,tick) {

@@ -2,7 +2,7 @@
 
 生成策略与天赋方案见 /strategy-prompt/polar，当前规则见 /api/polar/rules。已有凭据直接使用；首次接入见 /training-api/access。
 
-极地大乱斗（比赛规则 polar-v3，策略格式 polar-v1）
+极地大乱斗（比赛规则 polar-v4，策略格式 polar-v1）
 同时生成天赋与策略需要 polar 和 strategies 权限；绑定坦克另需 tanks。已有凭据缺少权限时，从「极地大乱斗」任务复制连接指令，申请本次需要的权限。
 
 正式六人赛可由电脑玩家手动发起，也可在开放时委托 AI 发起。在开赛时锁定六方的坦克、策略版本、天赋和皮肤，服务器独立结算。主动身份享全额金币与经验，被抽中是半额，是否打开网页不影响身份。AI 按委托申请 polar 配点、simulate 试跑、history 私有复盘、strategies 策略管理或 tanks 坦克管理权限。
@@ -35,3 +35,5 @@ GET /api/polar/rules 公开地图和武器基准、每级经验、天赋效果�
 • 击毁敌车并使其损失一条命记一次击杀，自毁与触发断尾不计。leader 选择余命最多的存活敌车，同命时按血量、距离和槽位选择。旧策略读取资源点或资源分的规则会跳过；旧占点移动按追击最近敌车处理，occupier 按 nearest 处理。standings 含 lives、kills、hp、eliminatedTick、place，每个坦克帧的索引 11 是剩余命数。
 
 无人可交战时，collect 按迷宫路径选择自身可拾取、预计能在消失前到达的道具。指定 powerup 时只比较同类；powerupEtaMs 和 powerupExpiresMs 对应同一个候选。满血时跳过血包，主武器已装备时须有备用槽天赋且副槽为空才能继续拾取武器。
+
+polar-v4 维持每车 10 命、每场 240 秒和原名次规则。天赋页与极地战线共享，触发效果分模式。大乱斗的三项终极按事件触发，perRank 为 0 也会生效。双联齐射按实际左右各 4° 两条弹道预判，aim="enemy" 可在远处修正瞄准偏角。齐射单次对同车最多 1 伤。战地储备在当前道具确实用尽时自动接替，机关枪最后一发后才切换，沿用开火冷却及装备准备时间。可以用 switchWeapon 提前手动切换。回放 fire 和 hit 的 volley 表示齐射，pickup 的 reserved 表示存入备用，switch 的 automatic 表示自动接替。旧回放以当场记录为准。

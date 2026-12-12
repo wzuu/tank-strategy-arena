@@ -1,3 +1,39 @@
+const polarVolley=tank=>!tank.weapon && volleyActive(tank,clock());
+
+// At long range the centre line passes between the two shots. Align one
+// path to the target, accounting for the offset between pivot and muzzle.
+function polarEnemyAim(tank,enemy){
+  const centre=bearing(tank,enemy);
+  if(!polarVolley(tank))return centre;
+  const distance=Math.hypot(enemy.x-tank.x,enemy.y-tank.y);
+  const muzzle=TANK_RADIUS+BULLET_RADIUS+4.5;
+  if((distance-muzzle)*Math.sin(volleyAngle)<TANK_RADIUS)return centre;
+  const offset=volleyAngle-Math.asin(muzzle*Math.sin(volleyAngle)/distance);
+  const first=centre+offset;
+  // Avoid repeated forecasts when turning toward a target behind cover.
+  if(castRay(tank.x,tank.y,centre,distance+1,0,tank.id).hitTank!==enemy)return centre;
+  return inspectGameShot(tank,enemy,first)==='direct'?first:centre-offset;
+}
+
+// Freeze positions for the standard 520 px / one-bounce firing test, using
+// the live integrator for both projectiles. Even a direct hit is unsafe if
+// its partner ricochets into the shooter. No live counters or ammo change.
+function inspectPolarVolley(tank,enemy,angle,reach){
+  const scene=gameState,shooter={...tank,angle,aimTargetSlot:enemy.id};
+  const preview={probe:enemy.id,leg:Infinity,self:false};
+  const tanks=scene.tanks.slice();
+  tanks[tank.id]=shooter;
+  gameState={...scene,preview,tanks,bullets:[]};
+  try{
+    polarNormal(shooter,true,polarBulletSpeed(shooter),reach);
+    while(gameState.bullets.length){
+      advancePolarProjectiles(FIXED_DT);
+      if(preview.self)return 'unsafe';
+    }
+    return preview.leg===0?'direct':preview.leg===1?'bounce':'no-opportunity';
+  } finally {gameState=scene;}
+}
+
 // Freeze all six positions and replay one actual discharge against an isolated
 // scene. Preserve the live RNG, inventories, talent windows and private events.
 function previewGameShot(scene,source,facing,targetSlot){
