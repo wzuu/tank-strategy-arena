@@ -61,3 +61,7 @@
 ## match-record/
 
 #66 战绩页（对战历史 / 战绩结算）的已确认设计稿：`history-desktop.png`（1450×840）、`history-mobile.png`（390×844）、`history-preview.html`（单文件交互稿，内联 base64 背景图）。功能已随 #66 上线。原始稿从遗留的 `issue-assets/66-match-record-design` 分支归档于此。
+
+## polar-talents/
+
+[#76 极地大乱斗天赋配置页](https://github.com/wzuu/tank-strategy-arena/issues/76) 的[桌面设计稿](polar-talents/talents-desktop.png)用于视觉验收，[手机效果图](polar-talents/talents-mobile.png)供后续设计参考。下载[交互原型](polar-talents/talents.html)后可用浏览器离线打开，预览中的配置只保存在本机。
