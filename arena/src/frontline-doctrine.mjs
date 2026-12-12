@@ -33,6 +33,13 @@ export function doctrine(id){
       rule([attack,escort],flank(5,'right'),base,push(2),advance(3),screen(4)));
   }
   if(prism)rules.push(rule([attack],base,left,right,advance(3),screen(4,'left')));
+  if(id==='wind-shift'){
+    rules.push(rule([defend,eq('frontBlocked',true)],base,post('direct',2),advance(4),left,right),
+      rule([attack,escort,eq('flankSeen',true)],base,push(2),screen(3),advance(4),screen(5,'left')),
+      rule([attack,capture,eq('frontBlocked',true)],base,flank(2,'left'),flank(4,'right'),advance(3),screen(5)),
+      rule([attack,capture],base,screen(2),advance(3),post('right',4),post('left',5)),
+      rule([attack,escort],base,push(2),advance(3),flank(4,'right'),post('left',5)));
+  }
   if(alley)rules.push(rule([attack,capture],base,flank(1,'left'),flank(2,'right'),post('direct',4),advance(5)),
     rule([attack,escort],base,push(1),advance(2,'right'),advance(4,'left'),screen(5)));
   if(relay){
@@ -55,4 +62,53 @@ export function receiveOrders(strategy,id,slot,weapon){
   }
   rules.push({when:[has],do:follow});
   return {...strategy,rules:[...rules,...strategy.rules]};
+}
+
+// Training variants change decisions only. A roster entry always pins a whole
+// file and all five receivers, including independent rules without an order.
+export function candidate(id,revision,slots){
+  const command=doctrine(id);
+  if(revision===1)return command;
+  const wings={'iron-curtain':'left','side-gate':'right','prism-crossfire':'left',
+    'alley-assault':'right','relay-watch':'right','wind-shift':'left'};
+  const route=wings[id],other=route==='left'?'right':'left';
+  const lead=id==='prism-crossfire'?5:id==='alley-assault'?3:1;
+  const base=anchor(lead);
+  const near={field:'visibleCount',op:'gte',value:revision===2?2:1};
+  if(revision===2){
+    // Reserve a single supply run when the formation is safe. Keep escort
+    // speed when there is no contact, then break the second pair to screen.
+    command.rules.splice(3,0,
+      rule([eq('allyOnObjective',1),eq('visibleCount',0),{field:'hp',source:'ally',slot:4,op:'eq',value:1}],
+        base,{task:'heal',prefer:4},screen(),advance(3),post(route,5)),
+      rule([attack,escort,eq('visibleCount',0)],base,push(),push(),advance(4),post(route,5)),
+      rule([attack,capture,near,eq('allyOnObjective',0)],base,push(),screen(2),advance(3),post(route,4)));
+    for(const tank of slots){
+      const {rules}=tank.strategy;
+      if(tank.weapon!=='shield')rules.unshift({when:[eq('hasOrder',true),eq('hasFiringLine',true)],do:{move:'order',target:'weakest'}});
+    }
+  }else if(revision===4){
+    // Preserve the scouting formation until the actual side door is watched.
+    // On defence keep the mobile reserve between the approaches.
+    if(!['side-gate','wind-shift'].includes(id))throw Error('No scout variant');
+    command.rules.splice(3,0,rule([defend,near],base,screen(),advance(),post(route),post(other)));
+    for(const tank of slots){
+      if(tank.weapon!=='shield' && tank.slot!==5)tank.strategy.rules.unshift({when:[eq('hasOrder',true),near],
+        do:{move:'order',target:tank.weapon==='shotgun'?'nearest':'weakest',fire:true}});
+    }
+  }else if(revision===3){
+    // Keep the centre screen occupied while changing the exposed wing.
+    const free=[1,2,3,4,5].filter(n=>n!==lead);
+    const wing=free[(Object.keys(wings).indexOf(id)+1)%4];
+    command.rules.splice(3,0,
+      rule([attack,eq('flankSeen',true)],base,push(),advance(),post(route),screen(wing,other)),
+      rule([attack,capture,near],base,flank(wing,other),advance(),screen(),post(route)),
+      rule([defend,near],base,screen(),advance(),post(route),post(other)),
+      rule([attack,escort,near],base,push(),screen(wing,other),advance(),advance(4,route)));
+    for(const tank of slots){
+      if(tank.weapon!=='shield')tank.strategy.rules.unshift({when:[eq('hasOrder',true),near],
+        do:{move:'order',target:tank.weapon==='shotgun'?'nearest':'weakest',fire:true}});
+    }
+  }else throw new Error('Unknown training revision');
+  return command;
 }

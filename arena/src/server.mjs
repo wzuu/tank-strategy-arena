@@ -1,4 +1,5 @@
 import {inventory,purchaseDownload,purchaseRenameCard,redeem,rename} from './account-items.mjs';
+import {listedPrices} from './shop-products.mjs';
 import {editInTransaction,collection,editCollection,revisions,validateFileFields,aiEditor} from './collection.mjs';
 import {practiceOpponents} from './training-opponents.mjs';
 import {createServer} from 'node:http';
@@ -42,7 +43,7 @@ const assets = new Map([
   ...polarRules.skins.map(({id})=>['/art-'+id+'.webp','generated/art-'+id+'.webp']),
   ['/management','management.html'],['/manage-schedule.mjs','manage-schedule.mjs'],['/manage-cdks.mjs','manage-cdks.mjs'],['/management.mjs','management.mjs'],['/management.css','management.css'],['/notice.mjs','notice.mjs'],
   ['/frontline','index.html'],['/strategy-prompt/frontline','frontline-prompt.txt'],['/training-api/frontline','frontline-api.txt'],
-  ...['frontline-ui.mjs','frontline-replay.mjs','frontline-projectiles.mjs','frontline-rays.mjs','frontline-garage.mjs','frontline.css'].map(name=>['/'+name,name]),
+  ...['frontline-ui.mjs','frontline-replay.mjs','frontline-review.mjs','frontline-projectiles.mjs','frontline-rays.mjs','frontline-garage.mjs','frontline.css'].map(name=>['/'+name,name]),
   ...['video-scene.mjs','video-local.mjs','video-mp4.mjs'].map(name=>['/'+name,name]),
   ['/polar','index.html'],['/talents','index.html'],['/shop','index.html'], ...['polar-ui.mjs','polar-replay.mjs','polar.css','polar-rules.mjs','generated/validate-polar.mjs','generated/validate-polar-schema.mjs'].map(name=>['/'+name,name]),
   ...['/','/workbench','/tanks','/account','/modes','/setup','/simulation','/battle','/leaderboard','/history'].map(path=>[path,'index.html']),
@@ -158,7 +159,12 @@ async function route(req,res) {
     polar:{version:polarRules.version,rules:'/api/polar/rules',players:6,rounds:1}});
   if(method==='GET' && path==='/api/announcement')return json(res,await battleNotice(pool));
   if(method==='GET' && path==='/api/frontline/rules')return json(res,frontlineDiscovery());
-  if(method==='GET' && path==='/api/polar/rules')return json(res,{...polarRules,schema:polarSchema,example:polarExample,guideUrl:'/training-api/polar',promptUrl:'/strategy-prompt/polar'});
+  if(method==='GET' && path==='/api/polar/rules'){
+    const prices=await listedPrices(pool);
+    const skins=polarRules.skins.map(s=>({...s,price:prices[s.id]??null,listed:Object.hasOwn(prices,s.id)}));
+    return json(res,{...polarRules,skins,pagePrice:prices.page??null,pageListed:Object.hasOwn(prices,'page'),
+      schema:polarSchema,example:polarExample,guideUrl:'/training-api/polar',promptUrl:'/strategy-prompt/polar'});
+  }
   if(method==='GET' && (path==='/strategy-prompt'||path==='/strategy-prompt/ranked')){
     const prompt=path==='/strategy-prompt/ranked'?rankedAiPrompt:publicAiPrompt;
     res.setHeader('Content-Type','text/plain; charset=utf-8');res.setHeader('Cache-Control','no-cache');
@@ -344,13 +350,15 @@ async function route(req,res) {
     return json(res,await polarApi({db:pool,user:user.id,tool:toolUser,path:resource,req,params:url.searchParams,readBody:requestJson,throttle}),
       method==='POST' && ['matches','training'].includes(resource)?202:200);
   }
-  if(!toolUser && path==='/api/account/inventory' && method==='GET')return json(res,await inventory(pool,user.id));
+  if(!toolUser && path==='/api/account/inventory' && method==='GET')return json(res,await inventory(pool,user.id,true));
   if(!toolUser && path==='/api/account/redeem' && method==='POST'){
     await throttle('redeem:'+user.id,30);
     return json(res,await redeem(pool,user.id,(await requestJson(req)).code));
   }
-  if(!toolUser && path==='/api/shop/rename-cards' && method==='POST'){
-    return json(res,await purchaseRenameCard(pool,user.id,(await requestJson(req)).requestId));
+  if(!toolUser && method==='POST' && ['/api/shop/rename-cards','/api/shop/downloads'].includes(path)){
+    const {requestId,expectedPrice}=await requestJson(req);
+    const purchase=path==='/api/shop/downloads'?purchaseDownload:purchaseRenameCard;
+    return json(res,await purchase(pool,user.id,requestId,expectedPrice));
   }
   if(!toolUser && path==='/api/account/nickname' && method==='PATCH'){
     const body=await requestJson(req),name=nickname(body.nickname);
@@ -419,7 +427,6 @@ async function route(req,res) {
     }
     throw new HttpError(404,'未找到操作。');
   }
-  if(!toolUser && path==='/api/shop/downloads' && method==='POST')return json(res,await purchaseDownload(pool,user.id,(await requestJson(req)).requestId));
   if (path==='/api/videos/quota' && method==='GET') return json(res,await videoQuota(pool,user.id));
   if (path==='/api/videos' && method==='POST') {
     await throttle('video-reserve:'+user.id,30);

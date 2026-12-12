@@ -18,10 +18,22 @@ POST /collection/files 示例（source 是序列化后的 JSON 字符串）：
 {"name":"接班哨","style":"均衡型","versionName":"初版","modelVersion":"填写本次实际模型及版本","source":"{\"version\":\"frontline-v1\",\"rules\":[{\"when\":[{\"field\":\"hp\",\"op\":\"eq\",\"value\":1},{\"field\":\"allyOnObjective\",\"op\":\"gte\",\"value\":2}],\"do\":{\"move\":\"health\"}}],\"fallback\":{\"move\":\"objective\"}}"}
 PATCH /collection/files/:id 修改同一文件，传实际 modelVersion。DELETE /collection/files/:id 按本人委托删除。其他模式的文件须按本模式 schema 单独编写。
 
+战队指挥
+GET /api/frontline/rules 的 commandSchema、commandExample 对应独立指挥文件 frontline-command-v1。坦克的 schema、example、squadExample 仍使用 frontline-v1。创建或更新文件时，source 传 JSON 字符串，外层可显式传 fileType 为 command 或 tank。已有文件不能切换类型。指挥文件和单车文件使用同一组本人文件接口、版本管理和读写授权。指挥文件最多 32 KiB、32 条规则。
+
+指挥 rules 按顺序匹配，when 的 1 至 6 项条件全部满足时执行该条 orders，没有命中就执行 fallback 数组。每个数组最多五项，可以为空。同一时刻每辆车只接到一项任务，多辆车可以执行同种任务。task 可选 anchor 主占、push 跟进、support 圈外接应、guard 守门、intercept 前出、flank 侧路入圈、heal 补给、position 指定区域。仅 position 需要 position 字段，传 {x,y}。可选 route 指定 direct、left、right，省略时自动寻路。slot 固定车号，prefer 优先某车，两者互斥。priority 为 0 至 100 的整数，较高的先分配，同优先级先排固定车号，再按声明顺序。分配时兼顾存活、现有任务、在途距离、实际入圈、拥堵和可用补给。seconds 限定该方案连续生效的秒数，可设 0.2 至 120。until 可选 alarm 目标告警、clear 解除告警、arrived 已入圈、relieved 有其他友车到圈，满足即解除该项任务。
+
+队级条件可读地图模式、攻守、已过时间、公开目标、队友状态和上轮意图、共享视野或最后所见。flankSeen 表示侧路队员发现近处守车，保留 4 秒。frontBlocked 表示正面至少两名可见对手或中路队友受阻，保留 5 秒。needsRelief 表示仅一辆友车在圈且仅剩一格血。shieldInUse 表示队友中有车开启护盾。
+
+坦克文件可读 hasOrder、task、orderRoute。move 为 order 时遵循队令的目的地与路线，开火目标、开盾及装填仍由单车决定。没有可用队令时跳过该条，继续匹配后续规则。fallback 本身为 order 且无令则原地待命。紧急规则可放在执行队令前。换边重新分配，复盘的 order 记录 plan（从 0 开始，-1 为默认）、task、route、priority、region、position、destination、reason。following 表示执行，tank-rule 表示单车自行处理，blocked 和 unreachable 表示受阻或不可达，no-pack、expired、released 和 unassigned 表示暂无补给、超时、解除和未分配。
+
 五车战队
 GET /state 读取本人的 team、pages、ownedSkins，需 tanks 权限。新建时配置恰好五个槽位，武器只能使用 shield、machinegun、shotgun、laser、homing。使用账号已有天赋页和可用皮肤。查看 rules.talents 各节点的 description、effect 和 weapons。节点预算和前置层按账号天赋页校验。效果版本与每车配点在开赛时锁定。
 POST /team 提交完整 {name,passive,tanks}；编辑已有战队同时传刚读取的 version。tanks 的每项为 {slot,name,weapon,fileId,pageId,skinId}，slot 取 1 至 5，fileId 来自本模式策略目录。重复使用武器、文件和天赋页均合法。修改一车前先读回整队，保留其余四车。已有坦克另走有偿改名流程。并发冲突时重读，核对玩家希望保留的更改。
 
+team.commandFileId 绑定一份指挥文件，传 null 解除，省略则保留已有绑定。旧战队默认无指挥。commandVersion 是本人的修订标识。切换指挥只影响新场次。多人共用同一文件时，PATCH 会影响全部使用它的车。仅受托改一辆时，应另存文件并在完整战队里只替换该车的 fileId。
+
 试跑与个人复盘
+六支系统队按新手、入门、一般三档各两队。正式场先匹配真人，缺人从六队等概率抽取。指定种子的非复用试跑按 seed 对名册长度取余，从零开始。旧对局只用开赛快照，缺少难度时不推定档次。
 POST /training 提交 {requestId,seed,mapId}。requestId 为 UUID，重试复用；seed 和 mapId 可选。使用新的 requestId 与 referenceId 可重跑本人已完成场次的快照。比较新策略时另加 useCurrentTeam:true，换用当前己方战队，沿用对手、地图和种子。GET /training/:id 用 simulate 权限查询；后台继续计算至获得真实胜负。训练不发放金币、经验或 Elo。
 GET /history?page=1 用 history 权限分页读取本人正式战绩。GET /matches/:id 用 history 权限查看本人参与的正式场。result 提供逐局攻守、获胜原因和贡献，review 包含己方决策诊断。分析时区分公开目标告警、队友实际看见的对手、最后已知位置及模拟时间。AI 使用本账号可读的数据。

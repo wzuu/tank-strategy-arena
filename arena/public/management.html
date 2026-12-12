@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>管理后台 · 坦克策略竞技场</title><link rel="stylesheet" href="/management.css"><link rel="stylesheet" href="/confirm-action.css"><script type="module" src="/management.mjs"></script></head>
 <body><header class="mast"><div><b>坦克策略竞技场</b><span>管理后台</span></div><a href="/account">返回账号设置</a><button id="logout" hidden>退出后台</button></header>
 <main><form id="login" class="card login" hidden><h1>管理员登录</h1><label>用户名<input name="username" autocomplete="username" required></label><label>密码<input name="password" type="password" autocomplete="current-password" required maxlength="256"></label><button class="primary">登录后台</button></form>
-<div id="desk" hidden><nav aria-label="后台导航"><button data-tab="maintenance" aria-pressed="true">赛事与公告</button><button data-tab="accounts" aria-pressed="false">账号管理</button><button data-tab="cdk" aria-pressed="false">CDK 管理</button></nav>
+<div id="desk" hidden><nav aria-label="后台导航"><button data-tab="maintenance" aria-pressed="true">赛事与公告</button><button data-tab="accounts" aria-pressed="false">账号管理</button><button data-tab="products" aria-pressed="false">商城商品</button><button data-tab="cdk" aria-pressed="false">CDK 管理</button></nav>
 <section id="maintenance"><div class="title"><h1>赛事与公告</h1><span id="state" class="badge"></span></div>
 <div class="columns"><form class="card" id="noticeSchedule"><h2>玩家公告</h2><p id="noticeStatus"></p>
 <label>公告内容<textarea name="text" rows="3" maxlength="500" required></textarea></label>
@@ -14,6 +14,14 @@
 <div class="card"><h2>待完成对局</h2><strong class="metric" id="total"></strong><div id="jobs"></div><p id="drain"></p></div></div></section>
 <section id="accounts" hidden><div class="title"><h1>账号管理</h1></div><div class="columns players"><div class="card"><form id="search"><label>查找账号<input name="q" type="search" placeholder="昵称、登录用户名或账号 ID"></label><button>查询</button></form><div id="list"></div><div class="pages"><button id="prev">上一页</button><button id="next">下一页</button></div></div>
 <div id="detail" class="card"><p>选择账号查看余额、状态和商城物品。</p></div></div></section>
+<section id="products" hidden aria-labelledby="productsTitle">
+  <div class="title"><h1 id="productsTitle">商城商品</h1><span class="badge" id="listedCount"></span></div>
+  <p>按商品逐件保存。下架只会停止销售，玩家仍可使用已经购买的物品。</p>
+  <table aria-labelledby="productsTitle">
+    <thead><tr><th scope="col">商品名称</th><th scope="col">类型</th><th scope="col">金币单价</th><th scope="col">上架状态</th><th scope="col">操作</th></tr></thead>
+    <tbody id="productRows"></tbody>
+  </table>
+</section>
 <section id="cdk" hidden aria-labelledby="cdkTitle">
   <div class="cdk-heading"><h1 id="cdkTitle">CDK 管理</h1><button id="newBatch" class="primary"><span aria-hidden="true">＋</span> 生成兑换码</button></div>
   <div class="cdk-workspace">

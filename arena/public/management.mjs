@@ -11,7 +11,7 @@ async function api(path,body){
 }
 function display(active){
   session=active;$('desk').hidden=!active;$('logout').hidden=!active;$('login').hidden=active;
-  if(!active){current=null;pendingAction=null;detailVersion++;listVersion++;$('detail').replaceChildren();$('list').replaceChildren();cdks.reset();$('login').reset();$('login').elements.username.focus();}
+  if(!active){current=null;pendingAction=null;detailVersion++;listVersion++;productVersion++;$('productRows').replaceChildren();$('detail').replaceChildren();$('list').replaceChildren();cdks.reset();$('login').reset();$('login').elements.username.focus();}
 }
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function button(text,fn,cls){const b=node('button',text,cls);b.type='button';b.onclick=()=>safe(fn);return b;}
@@ -29,6 +29,7 @@ async function enter(){
   const s=await api('intake');display(true);activity(s);
   schedules.load(s);
   if(!$('cdk').hidden)await cdks.batches();
+  if(!$('products').hidden)await products();
 }
 $('login').onsubmit=e=>{e.preventDefault();safe(async()=>{
   const form=e.currentTarget??$('login');await api('login',Object.fromEntries(new FormData(form)));form.reset();feedback('');await enter();
@@ -45,7 +46,62 @@ async function list(){
 async function select(id){const v=++detailVersion;current=null;$('detail').replaceChildren(node('p','正在读取账号…'));const u=await api('players/'+id);if(v===detailVersion)render(u);}
 $('search').onsubmit=e=>{e.preventDefault();query=$('search').elements.q.value.trim();offset=0;safe(list);};
 $('prev').onclick=()=>{offset=Math.max(0,offset-30);safe(list);};$('next').onclick=()=>{offset+=30;safe(list);};
-for(const tab of document.querySelectorAll('[data-tab]'))tab.onclick=()=>{for(const b of document.querySelectorAll('[data-tab]')){const on=b===tab;$(b.dataset.tab).hidden=!on;b.setAttribute('aria-pressed',String(on));}feedback('');if(tab.dataset.tab==='accounts')safe(list);if(tab.dataset.tab==='cdk')safe(cdks.batches);};
+for(const tab of document.querySelectorAll('[data-tab]'))tab.onclick=()=>{
+  for(const b of document.querySelectorAll('[data-tab]')){
+    const on=b===tab;$(b.dataset.tab).hidden=!on;b.setAttribute('aria-pressed',String(on));
+  }
+  feedback('');
+  if(tab.dataset.tab==='accounts')safe(list);
+  if(tab.dataset.tab==='products')safe(products);
+  if(tab.dataset.tab==='cdk')safe(cdks.batches);
+};
+let productVersion=0;
+async function products(){
+  const version=++productVersion,rows=$('productRows');
+  rows.replaceChildren();$('listedCount').textContent='正在读取…';
+  const {products:items}=await api('products');
+  if(!session||version!==productVersion)return;
+  const types={skin:'皮肤',page:'天赋页','rename-card':'改名卡','download-credit':'下载次数'};
+  const count=()=>{$('listedCount').textContent='已上架 '+items.filter(i=>i.listed).length+' / '+items.length;};
+  count();
+  for(const item of items){
+    const row=rows.insertRow(),name=node('th',item.name);
+    name.scope='row';row.append(name);row.insertCell().textContent=types[item.kind];
+    const price=node('input'),listing=node('select'),status=node('small');
+    price.type='number';price.min='1';price.max='1000000000';price.required=true;price.inputMode='numeric';
+    price.setAttribute('aria-label',item.name+'金币单价');
+    listing.setAttribute('aria-label',item.name+'上架状态');
+    listing.add(new Option('已上架','true'));listing.add(new Option('已下架','false'));
+    status.setAttribute('role','status');
+    const save=button('保存',async()=>{
+      if(save.disabled||!price.reportValidity())return;
+      const patch=changes();
+      price.disabled=listing.disabled=save.disabled=true;status.textContent='保存中…';
+      try{
+        const updated=await api('products/'+item.id,patch);
+        if(version!==productVersion)return;
+        Object.assign(item,updated);load();count();status.textContent='已保存';
+      }catch(e){
+        if(version===productVersion){save.disabled=false;status.textContent=e.message;}
+      }finally{price.disabled=listing.disabled=false;}
+    },'primary');
+    function changes(){
+      const patch={};
+      if(price.valueAsNumber!==item.price)patch.price=price.valueAsNumber;
+      if((listing.value==='true')!==item.listed)patch.listed=listing.value==='true';
+      return patch;
+    }
+    function changed(){
+      const dirty=Object.keys(changes()).length>0;
+      save.disabled=!dirty;status.textContent=dirty?'未保存':'';
+      row.classList.toggle('unlisted',listing.value==='false');
+    }
+    function load(){price.value=item.price;listing.value=String(item.listed);changed();}
+    price.oninput=listing.onchange=changed;price.onkeydown=e=>{if(e.key==='Enter')save.click();};
+    row.insertCell().append(price);row.insertCell().append(listing);row.insertCell().append(save,status);
+    load();
+  }
+}
 function render(u){
   current=u;
   const detail=$('detail'),section=(title)=>{const g=node('section',undefined,'group');g.append(node('h3',title));detail.append(g);return g;};

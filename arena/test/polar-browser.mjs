@@ -9,6 +9,9 @@ export async function testPolarDesktop(browser,origin,cookie){
     const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
     const pages=[1,2,3].map(id=>({id,name:'天赋页 '+id,nodes:{},version:1}));
     const account={level:1,xp:0,coins:0,ownedSkins:[],tankSkins:{},pages,config:{pageId:1}};
+    const inventory=await (await page.request.get(origin+'/api/account/inventory')).json();
+    await page.route('**/api/account/inventory',r=>r.fulfill({json:{...inventory,
+      coins:account.coins,xp:account.xp,ownedSkins:account.ownedSkins,pageIds:account.pages.map(p=>p.id)}}));
     let saves=0,formal=0,selection;
     await page.route('**/api/polar/collection/tanks',r=>r.fulfill({json:{tanks:[{id:'fixture',name:'冰原巡哨',valid:true,skin:'frost'}]}}));
     await page.route('**/api/polar/config',r=>{selection=r.request().postDataJSON();account.config={...selection,valid:true};return r.fulfill({json:account.config});});

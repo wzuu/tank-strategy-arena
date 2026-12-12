@@ -28,7 +28,7 @@ export async function testFrontlineBrowser(browser,origin,cookie){
     const garage=page.locator('#tankLibrary');
     await page.goto(origin+'/workbench?mode=frontline');
     const library=page.locator('#fileLibrary');
-    await library.getByRole('button',{name:'新建策略',exact:true}).click();
+    await library.getByRole('button',{name:'新建坦克策略',exact:true}).click();
     const editor=library.locator('form');
     await editor.getByLabel('名称',{exact:true}).fill('侧翼协作');
     const initial=await editor.locator('textarea').inputValue();assert.equal(JSON.parse(initial).version,'frontline-v1');
@@ -36,14 +36,32 @@ export async function testFrontlineBrowser(browser,origin,cookie){
     await editor.getByRole('button',{name:'保存',exact:true}).click();await editor.getByText(/模式不符/).waitFor();
     await editor.locator('textarea').fill(initial);await editor.getByRole('button',{name:'保存',exact:true}).click();
     await library.getByText('已保存。',{exact:true}).waitFor();
+    await library.getByRole('button',{name:'新建指挥策略',exact:true}).click();
+    await editor.getByLabel('名称',{exact:true}).fill('分路指挥');
+    const command=await editor.locator('textarea').inputValue();
+    assert.equal(JSON.parse(command).version,'frontline-command-v1');
+    await editor.locator('textarea').fill(initial);
+    await editor.getByRole('button',{name:'保存',exact:true}).click();await editor.getByText(/模式不符/).waitFor();
+    await editor.locator('textarea').fill(command);await editor.getByRole('button',{name:'保存',exact:true}).click();
+    await library.getByText('已保存。',{exact:true}).waitFor();
+    assert.equal(await library.getByRole('button',{name:/^指挥策略 .*分路指挥/}).count(),1);
+    assert.equal(await library.getByRole('button',{name:/^坦克策略 .*侧翼协作/}).count(),1);
+    await snapshot('command-file');
     await page.goto(origin+'/tanks?mode=frontline');
     const create=garage.getByRole('button',{name:'新建战队',exact:true});
     await create.waitFor();await create.click();await garage.getByLabel('战队名称').fill('霜港守卫');
+    const binding=garage.getByLabel('指挥策略',{exact:true});
+    assert.equal(await binding.inputValue(),'');
+    assert.doesNotMatch(await binding.textContent(),/侧翼协作/);
+    assert.doesNotMatch(await garage.getByLabel('绑定策略',{exact:true}).textContent(),/分路指挥/);
+    const [bound]=await binding.selectOption({index:1});
     for(let i=1;i<=5;i++){
       await garage.getByRole('button',{name:'槽位 '+i,exact:true}).click();await garage.getByLabel('坦克名称',{exact:true}).fill('巡线'+i);
     }
     await garage.getByRole('button',{name:'保存整队'}).click();await garage.getByText('五辆坦克的出战配置已保存。').waitFor();
     const saved=await (await page.request.get(origin+'/api/frontline/state')).json();
+    assert.equal(saved.team.commandFileId,bound);
+    assert.ok(saved.team.commandVersion);
     assert.equal(saved.team.tanks.length,5);assert.equal(new Set(saved.team.tanks.map(t=>t.fileId)).size,1);
     for(const viewport of [{width:1440,height:900},{width:1024,height:650}]){
       await page.setViewportSize(viewport);
@@ -51,6 +69,8 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       await garage.getByRole('button',{name:'编辑战队',exact:true}).click();
       assert.equal(await garage.getByLabel('战队名称').evaluate(input=>input===document.activeElement),true);
       await garage.getByRole('button',{name:'槽位 4',exact:true}).click();
+      assert.equal(await binding.inputValue(),bound);
+      if(viewport.width===1024)await binding.selectOption('');
       assert.ok(await garage.getByText('巡线4',{exact:true}).isVisible());
       assert.equal(await garage.locator('[data-skin]').count()>=3,true);
       await snapshot('garage');
@@ -62,6 +82,7 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       await discard.waitFor();assert.equal(await discard.getByRole('button',{name:'继续编辑'}).evaluate(b=>b===document.activeElement),true);
       await snapshot('confirm');await discard.getByRole('button',{name:'继续编辑'}).click();
       await garage.getByRole('button',{name:'保存整队'}).click();await garage.getByText('五辆坦克的出战配置已保存。').waitFor();
+      assert.equal(await binding.inputValue(),viewport.width===1024?'':bound);
       await page.goto(origin+'/modes');await page.locator('[data-choice=frontline]').click();await page.locator('#confirm').click();
       const app=page.locator('#frontlineApp');
       const matchApi='**/api/frontline/matches/*/stream?after=0';
@@ -134,6 +155,19 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       await app.getByRole('button',{name:'返回首页'}).click();await page.goto(origin+'/history');
       await page.locator('#historyFilters [data-type=frontline]').click();
       await page.locator('#history button[data-match-id="'+id+'"]').click();await snapshot('history');
+      const panel=page.locator('.frontline-review');
+      assert.equal(await panel.locator('tbody tr').count(),0);
+      await panel.locator('summary').click();
+      await panel.locator('tbody tr').first().waitFor();
+      if(viewport.width===1440){
+        assert.match(await panel.innerText(),/执行队令|按本车策略行动|未分配任务/);
+        assert.match(await panel.innerText(),/去往 /);
+      }else assert.match(await panel.innerText(),/自主行动/);
+      await panel.getByLabel('复盘局号').selectOption('2');
+      await panel.getByLabel('复盘坦克').selectOption('5');
+      await panel.locator('tbody tr').first().waitFor();
+      await panel.scrollIntoViewIfNeeded();await snapshot('review');
+      await panel.locator('summary').click();
       await page.getByRole('button',{name:'观看第 2 局'}).click();
       const label=app.locator('.frontline-round-label'),details=app.getByRole('button',{name:'本场详情'});
       await label.filter({hasText:/第 2 局 · /}).waitFor();

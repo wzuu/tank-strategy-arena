@@ -1,11 +1,13 @@
 import {randomInt} from 'node:crypto';
 import {transaction} from './db.mjs';
 import {displayName,HttpError,uuid} from './validation.mjs';
+import {validateFrontlineCommand} from './frontline-command.mjs';
 import {inventory,rename,requireTankSkin} from './account-items.mjs';
 import {lockAccount} from './polar-store-account.mjs';
 import {levelForXp} from '../public/polar-rules.mjs';
 import {frontlineEffects,validateFrontlineStrategy,validateFrontlineTalents,drawFrontlineBot,frontlineRules} from './frontline-rules.mjs';
 import {frontlineVersions,frontlineSettings} from './frontline-versions.mjs';
+import {frontlineBotCount} from './frontline-bots.mjs';
 import {allowBattle,requireActiveAccount} from './battle-intake.mjs';
 
 const weapons=frontlineRules.weapons;
@@ -15,7 +17,10 @@ const tanksSql=`SELECT t.id,t.slot,t.name,t.weapon,t.skin AS "skinId",t.file_id 
   JOIN frontline_file_revisions r ON r.id=f.revision_id JOIN polar_pages p ON p.user_id=t.owner_id AND p.id=t.page_id
   WHERE t.owner_id=$1 ORDER BY t.slot`;
 async function teamState(c,user){
-  const {rows:[team]}=await c.query('SELECT id,name,passive,elo,version FROM frontline_teams WHERE owner_id=$1',[user]);
+  const {rows:[team]}=await c.query(`SELECT t.id,t.name,t.passive,t.elo,t.version,
+    t.command_file_id AS "commandFileId",f.revision_id AS "commandVersion"
+    FROM frontline_teams t LEFT JOIN frontline_files f ON f.id=t.command_file_id AND NOT f.deleted
+    WHERE t.owner_id=$1`,[user]);
   if(!team)return null;
   const {rows:tanks}=await c.query(tanksSql,[user]);
   return {...team,tanks};
@@ -31,6 +36,13 @@ async function state(c,user){
   return {...wallet,level:levelForXp(wallet.xp),pages,team,activeMatch:activeMatch??null};
 }
 export const getFrontlineState=(db,user)=>transaction(db,c=>state(c,user));
+async function commandRevision(c,user,fileId){
+  if(!uuid(fileId))return null;
+  const {rows:[revision]}=await c.query(`SELECT r.id,r.strategy FROM frontline_files f
+    JOIN frontline_file_revisions r ON r.id=f.revision_id AND r.file_id=f.id
+    WHERE f.owner_id=$1 AND f.id=$2 AND NOT f.deleted`,[user,fileId]);
+  return revision && !validateFrontlineCommand(revision.strategy)?revision:null;
+}
 export const saveFrontlineTeam=(db,user,body)=>transaction(db,async c=>{
   await c.query('SELECT pg_advisory_xact_lock(812036)');
   const current=await state(c,user);
@@ -39,15 +51,20 @@ export const saveFrontlineTeam=(db,user,body)=>transaction(db,async c=>{
   if(!Array.isArray(body.tanks)||body.tanks.length!==5||typeof body.passive!=='boolean')
     throw new HttpError(422,'请输入五辆坦克和被动参赛设置。');
   const name=displayName(body.name);
-  await c.query(`INSERT INTO frontline_teams(owner_id,name,passive) VALUES($1,$2,$3)
-    ON CONFLICT(owner_id) DO UPDATE SET name=EXCLUDED.name,passive=EXCLUDED.passive,version=frontline_teams.version+1`,[user,name,body.passive]);
+  // Pre-command clients omit the property. Only an explicit null disables it.
+  const commandFileId=body.commandFileId===undefined?team?.commandFileId??null:body.commandFileId;
+  if(commandFileId!==null && !await commandRevision(c,user,commandFileId))
+    throw new HttpError(422,'请选择本人极地战线指挥策略，或关闭指挥。');
+  await c.query(`INSERT INTO frontline_teams(owner_id,name,passive,command_file_id) VALUES($1,$2,$3,$4)
+    ON CONFLICT(owner_id) DO UPDATE SET name=EXCLUDED.name,passive=EXCLUDED.passive,command_file_id=EXCLUDED.command_file_id,
+      version=frontline_teams.version+1`,[user,name,body.passive,commandFileId]);
   for(const [i,t] of body.tanks.entries()){
     if(!t||t.slot!==i+1||!weapons.includes(t.weapon)||!uuid(t.fileId))throw new HttpError(422,'槽位、武器或策略无效。');
     const page=pages.find(p=>p.id===t.pageId);
     if(!page||validateFrontlineTalents(page.nodes,level))throw new HttpError(422,'请选择有效的本人天赋页。');
     const {rows:[f]}=await c.query(`SELECT r.strategy FROM frontline_files f JOIN frontline_file_revisions r ON r.id=f.revision_id
       WHERE f.id=$1 AND f.owner_id=$2 AND NOT f.deleted`,[t.fileId,user]);
-    if(!f||validateFrontlineStrategy(f.strategy))throw new HttpError(422,'请选择本人极地战线策略。');
+    if(!f||validateFrontlineStrategy(f.strategy))throw new HttpError(422,'请选择本人极地战线坦克策略。');
     const tankName=displayName(t.name);
     if(team && team.tanks[i]?.name!==tankName)throw new HttpError(409,'请单独提交坦克改名。');
     const skin=t.skinId??'dawn';
@@ -70,6 +87,8 @@ export const renameFrontlineTank=(db,user,body)=>transaction(db,async c=>{
 async function roster(c,user){
   const team=await teamState(c,user);
   if(!team||team.tanks.length!==5)return null;
+  const command=team.commandFileId?await commandRevision(c,user,team.commandFileId):null;
+  if(team.commandFileId && !command)return null;
   const wallet=await inventory(c,user),level=levelForXp(wallet.xp);
   const slots=[];
   for(const t of team.tanks){
@@ -77,7 +96,8 @@ async function roster(c,user){
     if(t.skinId && !['dawn','frost','forge',...wallet.ownedSkins].includes(t.skinId))return null;
     slots.push({...t,level,effects:frontlineEffects(t.talents,t.weapon),effectVersion:frontlineRules.talentVersion});
   }
-  return {id:team.id,name:team.name,elo:team.elo,userId:user,slots};
+  return {id:team.id,name:team.name,elo:team.elo,userId:user,slots,
+    commandFileId:team.commandFileId,commandVersion:command?.id??null,command:command?.strategy??null};
 }
 async function opponent(c,active){
   const [near,middle,far]=frontlineRules.elo.windows;
@@ -125,7 +145,7 @@ export function createFrontlineMatchJob(db,user,body,training){
     }else{
       const active=await roster(c,user);
       if(!active)throw new HttpError(422,'请先保存完整且有效的五车战队。');
-      teams=[active,training?drawFrontlineBot(seed%5):await opponent(c,active)];
+      teams=[active,training?drawFrontlineBot(seed%frontlineBotCount):await opponent(c,active)];
     }
     const maps=frontlineVersions[version]?.maps;
     if(!maps)throw new HttpError(409,'此历史引擎暂无法重跑。');

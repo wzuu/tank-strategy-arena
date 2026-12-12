@@ -281,6 +281,40 @@ button:disabled {
 #jobs b {
   font-variant-numeric:tabular-nums;
 }
+#products p {color:#b1c6cb;margin-bottom:18px}
+#products table {width:100%;text-align:left;border-spacing:0;border:1px solid #395861;border-radius:9px;overflow:hidden;background:#132b35}
+#products thead {color:#dfc794;background:#1c3842}
+#products th,#products td {padding:10px 18px}
+#products tbody :is(th,td) {border-top:1px solid #334e57}
+#products td:nth-child(2) {color:#b1c6cb}
+#products td:last-child {width:180px}
+#products input {max-width:162px;font-variant-numeric:tabular-nums}
+#products select {color:#9ae0c5;max-width:124px}
+#products .unlisted select {color:#efbc99}
+#products input,#products select {padding:6px 9px;min-width:0}
+#products tr:focus-within {background:#1b3841}
+#products button:disabled {background:transparent;border-color:#6d878d;color:#c2d5da}
+#products small {margin-left:10px;color:#efd49f;overflow-wrap:anywhere}
+@media(max-width:820px){
+  #products :is(table,tbody) {display:block}
+  #products thead {position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+  #products tbody tr {display:grid;grid-template-columns:minmax(0,1fr) 96px 64px;align-items:center;gap:8px;padding:12px}
+  #products tr+tr {border-top:1px solid #395861}
+  #products tbody :is(th,td) {border:0;padding:0;min-width:0}
+  #products tbody th {grid-column:span 2}
+  #products td:nth-child(2) {font-size:13px;text-align:right}
+  #products td:last-child {width:auto}
+  #products td:nth-child(3)::before {content:'金币单价';color:#b1c6cb}
+  #products td:nth-child(4)::before {content:'上架状态';color:#b1c6cb}
+  #products td:nth-child(n+3) {font-size:14px}
+  #products td:last-child {display:grid;gap:2px;align-self:end}
+  #products small {grid-row:1;margin:0;text-align:center;line-height:1.2}
+  #products input,#products select {display:block;max-width:none;margin-top:4px}
+  #products button {width:100%;padding:7px 5px}
+}
+@media(max-width:480px){
+  #desk>nav button {flex:1;padding:8px 2px 10px;font-size:14px;white-space:nowrap}
+}
 @media(max-width:720px) {
   .columns,.columns.players {
     grid-template-columns:1fr;

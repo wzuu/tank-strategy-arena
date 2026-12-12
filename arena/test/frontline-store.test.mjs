@@ -1,6 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {drawFrontlineBot} from '../src/frontline-bots.mjs';
+import crypto from 'node:crypto';
+import {syncBuiltinESMExports} from 'node:module';
 import {createServer} from 'node:net';
 import {once} from 'node:events';
 import {readFile,mkdtemp,rm} from 'node:fs/promises';
@@ -16,7 +19,8 @@ import {stopLocalDatabase} from '../src/stop-local-database.mjs';
 import {frontlineApi,frontlineScope} from '../src/frontline-api.mjs';
 import {createFrontlineMatch} from '../src/frontline-engine.mjs';
 import {HZ} from '../src/frontline-engine-combat.mjs';
-import {frontlineExample} from '../src/frontline-rules.mjs';
+import {frontlineExample,frontlineCommandExample} from '../src/frontline-rules.mjs';
+import {parseStrategy} from '../src/validation.mjs';
 import {getFrontlineState,saveFrontlineTeam,createFrontlineMatchJob,renameFrontlineTank} from '../src/frontline-store.mjs';
 import {getFrontlineMatch,finishFrontlineSlice,frontlineAwards} from '../src/frontline-store-queue.mjs';
 import {listPersonalHistory} from '../src/personal-history.mjs';
@@ -63,9 +67,40 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
       assert.equal(current.team.tanks.length,5);
       assert.ok(current.team.tanks.every(t=>t.skinId==='dawn'));
       assert.equal(current.team.version,1);
+      assert.equal(current.team.commandFileId,null);
       return {user,id:current.team.id,body};
     };
     const a=await player('甲队'),b=await player('乙队');
+    const file=(user,method,path='',body={})=>frontlineApi({db:api,user,tool:user,
+      path:'collection/files'+path,req:{method,headers:{}},readBody:async()=>body,throttle:async()=>{}});
+    const commandBody={name:'分路指挥',source:JSON.stringify(frontlineCommandExample),modelVersion:'test-1'};
+    assert.throws(()=>parseStrategy(commandBody.source),{status:422});
+    assert.throws(()=>parseStrategy(commandBody.source,{allowPolar:true}),{status:422});
+    assert.equal(frontlineScope('/frontline/collection/files','POST'),'strategies');
+    assert.equal(frontlineScope('/frontline/collection/files/abc/versions','GET'),'strategy_read');
+    assert.equal(frontlineScope('/frontline/team','POST'),'tanks');
+    await assert.rejects(file(b.user,'POST','',{...commandBody,fileType:'tank'}),{status:422});
+    await assert.rejects(file(b.user,'POST','',{...commandBody,source:'{"version":"frontline-command-v1"}'}),{status:422});
+    const command=await file(b.user,'POST','',commandBody);
+    assert.equal(command.fileType,'command');
+    const commandPath='/'+command.id;
+    assert.equal((await file(b.user,'GET',commandPath)).fileType,'command');
+    await assert.rejects(file(a.user,'GET',commandPath+'/versions'),{status:404});
+    await assert.rejects(file(a.user,'PATCH',commandPath,commandBody),{status:404});
+    const tankId=b.body.tanks[0].fileId;
+    await assert.rejects(file(b.user,'PATCH','/'+tankId,commandBody),{status:422});
+    await assert.rejects(file(b.user,'PATCH',commandPath,{...commandBody,source:JSON.stringify(frontlineExample)}),{status:422});
+    await assert.rejects(saveFrontlineTeam(api,a.user,{...a.body,version:1,commandFileId:command.id}),{status:422});
+    await assert.rejects(saveFrontlineTeam(api,b.user,{...b.body,version:1,commandFileId:tankId}),{status:422});
+    await assert.rejects(saveFrontlineTeam(api,b.user,{...b.body,version:1,
+      tanks:b.body.tanks.map(t=>t.slot===5?{...t,fileId:command.id}:t)}),{status:422});
+    const bound=await saveFrontlineTeam(api,b.user,{...b.body,version:1,commandFileId:command.id});
+    assert.equal(bound.team.commandFileId,command.id);
+    assert.equal(bound.team.commandVersion,command.revision);
+    assert.equal(bound.team.command,undefined);
+    await assert.rejects(file(b.user,'DELETE',commandPath),{status:409});
+    const retained=await saveFrontlineTeam(api,b.user,{...b.body,version:bound.team.version});
+    assert.equal(retained.team.commandFileId,command.id);
     await assert.rejects(renameFrontlineTank(api,b.user,{slot:1,name:'甲队１',requestId:randomUUID()}),
       {code:'23505',constraint:'frontline_tank_names'});
     await assert.rejects(renameFrontlineTank(api,b.user,{slot:1,name:'系统示例',requestId:randomUUID()}),
@@ -82,17 +117,51 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     const token=randomUUID();
     const {rows:[job]}=await worker.query("UPDATE frontline_matches SET status='running',lease_token=$2 WHERE id=$1 RETURNING *",[first.id,token]);
     assert.deepEqual(job.teams.map(t=>t.id),[a.id,b.id]);
+    assert.deepEqual(job.teams[1].command,frontlineCommandExample);
+    assert.equal(job.teams[1].commandVersion,command.revision);
+    const replacement=await file(b.user,'PATCH',commandPath,{...commandBody,fileType:'command',
+      source:JSON.stringify({...frontlineCommandExample,rules:[]})});
+    assert.notEqual(replacement.revision,command.revision);
+    assert.equal((await file(b.user,'GET',commandPath+'/versions')).versions.length,2);
+    assert.equal((await getFrontlineState(api,b.user)).team.commandVersion,replacement.revision);
+    const disabled=await saveFrontlineTeam(api,b.user,{...b.body,version:retained.team.version,commandFileId:null});
+    assert.equal(disabled.team.commandFileId,null);
+    await file(b.user,'DELETE',commandPath);
+    await assert.rejects(saveFrontlineTeam(api,b.user,{...b.body,version:disabled.team.version,commandFileId:command.id}),{status:422});
+    const opponentRead=await getFrontlineMatch(api,a.user,first.id,'frontline',true);
+    assert.equal(opponentRead.commandVersion,null);
+    assert.ok(!JSON.stringify(opponentRead).includes(command.id));
     const fresh=await getFrontlineMatch(api,b.user,first.id,'frontline',true);
+    assert.equal(fresh.commandVersion,command.revision);
     assert.equal(fresh.role,'passive');
     assert.ok(!JSON.stringify(fresh).includes('strategyVersion'));
     await assert.rejects(getFrontlineMatch(api,randomUUID(),first.id,'frontline'),{status:404});
     const summary={winnerTeamId:a.id,score:{[a.id]:2,[b.id]:0},rounds:[{number:1},{number:2}]};
-    const output={summary,replay:gzipSync('{}'),chunk:{frames:gzipSync('[]'),reviews:['甲','乙'].map(v=>gzipSync(JSON.stringify([{number:1,decisions:[v]}])))}};
+    const teamReviews=[a,b].map((p,i)=>({teamId:p.id,t:1,slot:1,ruleIndex:0,move:i?'objective':'hold',route:'direct',hp:3,
+      visibleEnemies:[{id:'hidden'}],...(i?{order:{task:'anchor',reason:'following',plan:0,priority:1,route:'direct',position:{x:1,y:2},region:null,destination:{x:3,y:4}}}:{})}));
+    const output={summary,replay:gzipSync('{}'),chunk:{frames:gzipSync('[]'),reviews:teamReviews.map(v=>gzipSync(JSON.stringify([{number:1,decisions:[v]}])))}};
+    const report=(user,query='round=1&slot=1',tool=null,headers={})=>frontlineApi({db:api,user,tool,path:'matches/'+first.id+'/review',
+      params:new URLSearchParams(query),req:{method:'GET',headers}});
+    await assert.rejects(report(a.user),{status:404});
     assert.deepEqual((await Promise.all([finishFrontlineSlice(worker,job,output),finishFrontlineSlice(worker,job,output)])).sort(),[false,true]);
     const [winner,loser]=await Promise.all([a,b].map(p=>getFrontlineState(api,p.user)));
     assert.deepEqual([winner.coins,winner.xp,winner.team.elo,loser.coins,loser.xp,loser.team.elo],[100,120,1012,25,36,988]);
     const review=await getFrontlineMatch(api,b.user,first.id,'frontline',true);
-    assert.deepEqual(review.review,[{number:1,decisions:['乙']},{number:2,decisions:[]}]);
+    assert.deepEqual(review.review,[{number:1,decisions:[teamReviews[1]]},{number:2,decisions:[]}]);
+    await assert.rejects(report(randomUUID()),{status:404});
+    await assert.rejects(report(b.user,undefined,b.user),{status:404});
+    await assert.rejects(report(b.user,undefined,null,{'user-agent':'Android'}),{status:403});
+    for(const query of ['round=3&slot=1','round=1&slot=6','round=1&slot=1&after=-1','round=1&slot=1&after=2'])
+      await assert.rejects(report(b.user,query),{status:422});
+    const privatePanel=await report(b.user);
+    assert.equal(privatePanel.commanded,true);
+    assert.equal(privatePanel.decisions.length,1);
+    assert.deepEqual(privatePanel.decisions[0].order,teamReviews[1].order);
+    assert.doesNotMatch(JSON.stringify(privatePanel),/visibleEnemies|hidden|teamId|strategy|commandFileId/);
+    assert.deepEqual((await report(b.user,'round=1&slot=2')).decisions,[]);
+    assert.deepEqual((await report(b.user,'round=2&slot=1')).decisions,[]);
+    assert.equal((await report(a.user)).decisions[0].move,'hold');
+    assert.equal((await report(a.user)).commanded,false);
     const params=new URLSearchParams({type:'all',frontline:'true',polar:'true',limit:10});
     const list=await listPersonalHistory(api,b.user,params);
     assert.equal(list.matches[0].opponent,'甲队');
@@ -134,7 +203,7 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     assert.equal(opening.result.rounds[0].frames[0].t,0);
     assert.equal(opening.result.rounds[0].frames.at(-1).t,12);
     assert.equal(opening.result.rounds[0].winnerTeamId,null);
-    assert.doesNotMatch(JSON.stringify(opening),/"(?:userId|strategy|rules|talents|effects|ruleIndex|checkpoint|memory|review|lastKnown)"/);
+    assert.doesNotMatch(JSON.stringify(opening),/"(?:userId|strategy|rules|talents|effects|ruleIndex|checkpoint|memory|review|lastKnown|command|commandFileId|commandVersion)"/);
     const waiting=await stream(opening.cursor);
     assert.equal(waiting.cursor,1);assert.equal(waiting.result,null);
     await step();
@@ -193,8 +262,19 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     assert.equal(overtime.progress.overtime,true);
     assert.equal(overtime.progress.seconds,overtime.result.rounds[0].frames.at(-1).t);
     await admin.query('UPDATE frontline_teams SET elo=2000 WHERE id=$1',[b.id]);
-    const solo=await createFrontlineMatchJob(api,a.user,{requestId:randomUUID()},false);
+    // Force the final random bucket without changing production matchmaking.
+    const originalInt=crypto.randomInt;
+    let solo;
+    try{
+      crypto.randomInt=(...args)=>args.length===1?args[0]-1:originalInt(...args);
+      syncBuiltinESMExports();
+      solo=await createFrontlineMatchJob(api,a.user,{requestId:randomUUID()},false);
+    }finally{crypto.randomInt=originalInt;syncBuiltinESMExports();}
     const {rows:[bot]}=await admin.query('SELECT teams FROM frontline_matches WHERE id=$1',[solo.id]);
+    assert.deepEqual(bot.teams[1],drawFrontlineBot(5));
+    const trial=await createFrontlineMatchJob(api,a.user,{seed:5,requestId:randomUUID()},true);
+    const {rows:[sixth]}=await admin.query('SELECT teams FROM frontline_matches WHERE id=$1',[trial.id]);
+    assert.deepEqual(sixth.teams[1],bot.teams[1]);
     assert.equal(bot.teams[1].userId,null);assert.equal(bot.teams[1].slots.length,5);
     assert.deepEqual(frontlineAwards(bot.teams,bot.teams[1].id),[{user:a.user,coins:50,xp:72,change:0}]);
     const c=await player('丙队');

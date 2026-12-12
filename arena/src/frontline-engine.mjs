@@ -358,7 +358,9 @@ export function advanceFrontlineMatch(state,maxTicks=1200) {
 export function frontlineReplay(state) {
   return {version:state.version,status:state.status,seed:state.seed,map:state.map,score:state.score,winnerTeamId:state.winnerTeamId,
     ...(state.map.approaches?{equipment:state.rules.equipment}:{}),
-    teams:state.teams.map(team=>({id:team.id,name:team.name,slots:team.slots.map((t,i)=>({
+    teams:state.teams.map(team=>({id:team.id,name:team.name,
+      ...(team.role==='system' && team.difficulty?{difficulty:team.difficulty,botVersion:team.botVersion}:{}),
+      slots:team.slots.map((t,i)=>({
       id:team.id+'/'+(i+1),teamId:team.id,slot:i+1,name:t.name,weapon:t.weapon,skinId:t.skinId??'dawn'}))})),
     rounds:state.round?[...state.rounds,roundReplay(state.round)]:state.rounds};
 }

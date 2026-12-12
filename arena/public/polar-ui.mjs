@@ -1,4 +1,5 @@
 import {matchSearch} from './match-search.mjs';
+import {polarParticipantLabel} from './match-view.mjs';
 import {TALENTS,POLAR_SKINS,polarRules,validateTalents} from './polar-rules.mjs';
 import {confirmAction} from './confirm-action.mjs';
 import {openPromptTask} from './ai-workflow.mjs';
@@ -40,7 +41,7 @@ export function polarDesktop({api,state,navigate,returnToRecord,archiveDownload,
   const root=$('polarApp').attachShadow({mode:'open'}),content=el('div'),notice=el('p',undefined,'feedback');
   notice.setAttribute('role','status');root.append(stylesheet(),content,notice);
   const commonShop=()=>location.pathname==='/shop'&&['download-credit','rename-card'].includes(new URLSearchParams(location.search).get('item'));
-  let goods={},account=null,tanks=[],rankedTanks=[],owner=null,seq=0,active='config',pageId=1,draft=null;
+  let account=null,tanks=[],rankedTanks=[],owner=null,seq=0,active='config',pageId=1,draft=null;
   let busy=false,pollTimer=0,stopReplay=null,matchId=null,loadedMatch=null,offlineRead=null,waitingSince=0,search=null;
   const page=()=>account?.pages.find(p=>p.id===pageId);
   const dirty=()=>Boolean(draft && (draft.name!==page()?.name || TALENTS.some(n=>(draft.nodes[n.id]??0)!==(page()?.nodes[n.id]??0))));
@@ -57,13 +58,14 @@ export function polarDesktop({api,state,navigate,returnToRecord,archiveDownload,
     if(matchId){
       waitingSince=Date.now();active='replay';render();void watch(matchId);return;
     }
-    content.textContent='正在读取出战配置…';
+    content.textContent=shop?'正在读取商城商品…':'正在读取出战配置…';
     try{
-      const [a,t,inventory,ranked]=await Promise.all([desktop?api('/api/polar/state'):null,desktop&&location.pathname!=='/talents'?api('/api/polar/collection/tanks'):null,shop?api('/api/account/inventory'):null,desktop&&shop?api('/api/collection/tanks'):null]);
+      const [a,t,ranked]=await Promise.all([api(shop?'/api/account/inventory':'/api/polar/state'),desktop&&location.pathname!=='/talents'?api('/api/polar/collection/tanks'):null,desktop&&shop?api('/api/collection/tanks'):null]);
       if(!activeVisit(token))return;
-      rankedTanks=ranked?.tanks??[];goods=inventory??{};account=a??goods;tanks=t?.tanks??[];if(a){pageId=Number(a.config.pageId)||a.pages[0].id;draftPage();}
+      rankedTanks=ranked?.tanks??[];account=a;tanks=t?.tanks??[];if(!shop){pageId=Number(a.config.pageId)||a.pages[0].id;draftPage();}
       active=location.pathname==='/shop'?'shop':location.pathname==='/talents'?'talents':'config';render();
       if(shop&&commonShop()){const id=new URLSearchParams(location.search).get('item');content.querySelector('[data-product='+id+']')?.focus();}
+      if(shop)pollTimer=setTimeout(()=>refreshShop(token),10000);
     }catch(e){if(activeVisit(token)){content.replaceChildren(action('重新读取',open));notice.textContent=e.message;}}
   }
   function visibility(){document.body.dataset.polarDesktop=String(withinDesktop());}
@@ -164,8 +166,8 @@ export function polarDesktop({api,state,navigate,returnToRecord,archiveDownload,
     try{
       const data=await api('/api/polar/matches/'+encodeURIComponent(id)+'?view=battle');if(!activeVisit(token)||id!==matchId)return;
       if(data.frames?.length && search && !new URLSearchParams(location.search).has('view')){
-        const {round,names,colors}=polarField(data);
-        const entered=await search.ready(names,data.slot,round,colors);
+        const {round,colors}=polarField(data);
+        const entered=await search.ready(data.participants.map(polarParticipantLabel),data.slot,round,colors);
         if(!entered || !activeVisit(token) || id!==matchId)return;
       }
       loadedMatch=data;
@@ -299,61 +301,120 @@ export function polarDesktop({api,state,navigate,returnToRecord,archiveDownload,
     controls.append(el('small','左键加点 · 右键减点'),minor,action('AI 配点',()=>openPromptTask('请调整极地大乱斗第 '+pageId+' 页「'+draft.name+'」，保留其他页。','polar'),'ai'),action('保存当前页',save,'save'));
     wrap.append(top,trees,controls,tooltip);
   }
+  // Refresh ownership and funds even when none of the prices have changed.
+  function syncShop(next){
+    const changed=['coins','xp','renameCards','downloadCredits'].some(key=>account[key]!==next[key])||
+      account.ownedSkins.join()!==next.ownedSkins.join()||account.pageIds.join()!==next.pageIds.join()||
+      Object.keys({...account.prices,...next.prices}).some(id=>account.prices[id]!==next.prices[id]);
+    account=next;
+    if(!changed)return;
+    const top=content.querySelector('.shop-grid').scrollTop;
+    render();content.querySelector('.shop-grid').scrollTop=top;
+  }
+  async function refreshShop(token){
+    if(!activeVisit(token)||active!=='shop')return;
+    try{
+      if(document.hidden||busy)return;
+      const previous=account,next=await api('/api/account/inventory');
+      if(activeVisit(token)&&!busy&&account===previous)syncShop(next);
+    }catch{/* A purchase also reads the offer immediately before confirmation. */}
+    finally{if(activeVisit(token)&&active==='shop')pollTimer=setTimeout(()=>refreshShop(token),10000);}
+  }
   function shopView(wrap){
     const list=el('div',undefined,'shop-grid');
+    const prices=account.prices;
     const params=new URLSearchParams(location.search);
     const requested=params.get('returnTo');let back=null;
     if(requested?.startsWith('/')){const u=new URL(requested,location.origin);if(u.origin===location.origin && ['/account','/tanks','/history','/polar','/simulation','/'].includes(u.pathname))back=u.pathname+u.search+u.hash;}
-    async function buy(kind,skinId,price){
+    async function buy(kind,skinId){
       const common=['rename-card','download-credit'].includes(kind);
-      const oldTop=list.scrollTop,visit=seq;let purchased=false;
+      const product=skinId??kind,oldTop=list.scrollTop,visit=seq;
       await run(async token=>{
-        if(!await ask('确认购买'+({page:'天赋页',skin:'外观','rename-card':'改名卡','download-credit':'回放下载次数'}[kind])+'？','本次将使用 '+amount(price)+' 金币。','确认购买'))return;
-        const targetPage=kind==='page'?Array.from({length:polarRules.pageLimit},(_,i)=>i+1).find(id=>!account.pages.some(p=>p.id===id)):undefined;
+        const next=await api('/api/account/inventory');
+        if(!activeVisit(token))return;
+        const expectedPrice=next.prices[product],changed=expectedPrice!==prices[product];
+        syncShop(next);
+        if(!expectedPrice)throw Error('商品已下架。');
+        if(kind==='skin'&&next.ownedSkins.includes(skinId))throw Error('已拥有该皮肤。');
+        if(kind==='page'&&next.pageIds.length>=polarRules.pageLimit)throw Error('已达 '+polarRules.pageLimit+' 页上限。');
+        if(next.coins<expectedPrice)throw Error((changed?'商品价格已调整为 ':'本次购买需要 ')+amount(expectedPrice)+' 金币，余额不足。');
+        const label={page:'天赋页',skin:POLAR_SKINS.find(s=>s.id===skinId)?.name,'rename-card':'改名卡','download-credit':'回放下载次数'}[kind];
+        const description=(changed?'商品价格已调整。':'')+'本次将使用 '+amount(expectedPrice)+' 金币。';
+        if(!await ask('确认购买'+label+'？',description,'确认购买')||!activeVisit(token))return;
+        const targetPage=kind==='page'?Array.from({length:polarRules.pageLimit},(_,i)=>i+1).find(id=>!next.pageIds.includes(id)):undefined;
         const key='arena-polar-purchase-'+owner+'-'+(common?kind:skinId??'page-'+targetPage);
         let id=sessionStorage.getItem(key);if(!id){id=crypto.randomUUID();sessionStorage.setItem(key,id);}
         let updated;
-        try{updated=common?await api('/api/shop/'+(kind==='rename-card'?'rename-cards':'downloads'),'POST',{requestId:id}):await api('/api/polar/shop','POST',{kind,skinId,pageId:targetPage,requestId:id,desktopWidth:window.innerWidth});}
-        catch(e){if(e.status>=400&&e.status<500&&e.status!==429)sessionStorage.removeItem(key);throw e;}
-        sessionStorage.removeItem(key);if(!activeVisit(token))return;if(common){Object.assign(goods,updated);account.coins=updated.coins;}else account=updated;render();purchased=true;
+        try{
+          updated=common?await api('/api/shop/'+(kind==='rename-card'?'rename-cards':'downloads'),'POST',{requestId:id,expectedPrice})
+            :await api('/api/polar/shop','POST',{kind,skinId,pageId:targetPage,requestId:id,expectedPrice,desktopWidth:window.innerWidth});
+        }catch(e){
+          if(e.status>=400&&e.status<500&&e.status!==429)sessionStorage.removeItem(key);
+          if(e.status===409){
+            const fresh=await api('/api/account/inventory').catch(()=>null);
+            if(fresh&&activeVisit(token))syncShop(fresh);
+          }
+          throw e;
+        }
+        sessionStorage.removeItem(key);if(!activeVisit(token))return;
+        syncShop(common?updated:{...next,coins:updated.coins,xp:updated.xp,ownedSkins:updated.ownedSkins,pageIds:updated.pages.map(p=>p.id)});
         notice.textContent='购买成功，余额 '+amount(account.coins)+' 金币。';
       });
-      if(!purchased||!activeVisit(visit)||active!=='shop')return;
-      const grid=content.querySelector('.shop-grid'),card=[...grid.children].find(c=>c.dataset.product===(common?kind:skinId??'page'));
+      if(!activeVisit(visit)||active!=='shop'||list.isConnected)return;
+      const grid=content.querySelector('.shop-grid'),card=[...grid.children].find(c=>c.dataset.product===product);
       grid.scrollTop=oldTop;
-      (card.querySelector('button:enabled')??card).focus({preventScroll:true});
+      (card?.querySelector('button:enabled')??card??grid).focus({preventScroll:true});
     }
-    for(const [kind,label,description,stock,price,artIndex] of [
-      ['rename-card','改名卡','修改一次已命名的玩家昵称或坦克名称。','持有改名卡 '+(goods.renameCards??0)+' 张',goods.renamePrice,2],
-      ['download-credit','回放下载次数','增加一次永久下载额度，每日免费额度优先使用。','持有 '+(goods.downloadCredits??0)+' 次永久额度',goods.downloadPrice,1]]){
+    function purchase(kind,skinId){
+      const price=prices[skinId??kind],b=action('购买 · '+amount(price)+' 金币',()=>buy(kind,skinId));
+      if(kind==='page'&&account.pageIds.length>=polarRules.pageLimit)b.title='已达 '+polarRules.pageLimit+' 页上限';
+      else if(account.coins<price)b.title='余额不足，需要 '+amount(price)+' 金币。';
+      b.disabled=Boolean(b.title);
+      return b;
+    }
+    for(const [kind,label,description,stock,artIndex] of [
+      ['rename-card','改名卡','修改一次已命名的玩家昵称或坦克名称。','持有改名卡 '+(account.renameCards??0)+' 张',2],
+      ['download-credit','回放下载次数','增加一次永久下载额度，每日免费额度优先使用。','持有 '+(account.downloadCredits??0)+' 次永久额度',1]]){
+      const targeted=params.get('item')===kind;
+      if(!prices[kind]){
+        if(targeted){
+          const unavailable=el('section',undefined,'shop-unavailable');
+          unavailable.append(el('strong',label+' · 商品已下架。'));
+          if(back)unavailable.append(action(kind==='rename-card'?'返回改名':'返回回放',()=>navigate(back)));
+          list.append(unavailable);
+        }
+        continue;
+      }
       const card=el('article',undefined,'product');card.dataset.product=kind;card.tabIndex=-1;
       const art=el('div',undefined,'talent-page-art'),leaf=el('span');leaf.append(icon(2,artIndex));art.append(leaf);
-      const purchase=action('购买 · '+amount(price)+' 金币',()=>buy(kind,undefined,price));
-      purchase.disabled=!(account.coins>=price);if(purchase.disabled)purchase.title='余额不足';
-      card.append(art,el('h3',label),el('p',description),el('small',stock),purchase);
+      card.append(art,el('h3',label),el('p',description),el('small',stock),purchase(kind));
       if(back&&params.get('item')===kind)card.append(action(kind==='rename-card'?'返回改名':'返回回放',()=>navigate(back)));
       list.append(card);
     }
     list.tabIndex=0;list.setAttribute('role','region');list.setAttribute('aria-label','商城商品');wrap.append(list);
-    if(!withinDesktop())return;
-    for(const s of POLAR_SKINS){
+    const desktop=withinDesktop();
+    if(desktop)for(const s of POLAR_SKINS){
+      if(!prices[s.id])continue;
       const card=el('article',undefined,'product'),art=el('canvas');card.dataset.product=s.id;card.tabIndex=-1;art.width=200;art.height=90;art.setAttribute('aria-label',s.name+'车体与弹效预览');
       paintPolarPreview(art,s.id);card.append(art,el('h3',s.name),el('p',s.description+'。排位与大乱斗通用。'));
       if(account.ownedSkins.includes(s.id)){
         const equipped=[...rankedTanks.filter(t=>t.skin===s.id).map(t=>'排位 · '+t.name),
           ...tanks.filter(t=>t.skin===s.id).map(t=>'大乱斗 · '+t.name)];
         card.append(el('small',equipped.length?'已装备 · '+equipped.join('、'):'已拥有'),action('排位坦克',()=>navigate('/tanks')),action('大乱斗坦克',()=>navigate('/tanks?mode=polar')));
-      }else{const b=action('购买 · '+amount(s.price)+' 金币',()=>buy('skin',s.id,s.price));b.disabled=account.coins<s.price;if(b.disabled)b.title='余额不足';card.append(b);}
+      }else card.append(purchase('skin',s.id));
       list.append(card);
     }
-    const extra=el('article',undefined,'product talent-page-product'),b=action('购买 · '+amount(polarRules.pagePrice)+' 金币',()=>buy('page',undefined,polarRules.pagePrice));
+    if(!desktop||!prices.page){
+      if(!list.childElementCount)list.append(el('p','暂无上架商品。','shop-unavailable'));
+      return;
+    }
+    const extra=el('article',undefined,'product talent-page-product'),b=purchase('page');
     extra.dataset.product='page';extra.tabIndex=-1;
-    b.disabled=account.pages.length>=polarRules.pageLimit||account.coins<polarRules.pagePrice;
-    b.title=account.pages.length>=polarRules.pageLimit?'已达 '+polarRules.pageLimit+' 页上限':account.coins<polarRules.pagePrice?'余额不足':'';
     const art=el('div',undefined,'talent-page-art');art.setAttribute('aria-hidden','true');
     const leaf=el('span');leaf.append(icon(null));art.append(leaf);
-    extra.append(art,el('h3','额外天赋页'),el('p','独立保存一套天赋配置，每场选择一页出战。'),el('small','已拥有 '+account.pages.length+' / '+polarRules.pageLimit+' 页'),b);
-    list.prepend(extra);
+    extra.append(art,el('h3','额外天赋页'),el('p','独立保存一套天赋配置，每场选择一页出战。'),el('small','已拥有 '+account.pageIds.length+' / '+polarRules.pageLimit+' 页'),b);
+    if(list.querySelector('.shop-unavailable'))list.querySelector('.shop-unavailable').after(extra);
+    else list.prepend(extra);
   }
   let offlineOwner=null,heldSummary=null;
   function renderOffline(user){

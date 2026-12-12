@@ -13,6 +13,6 @@ export function drawPolarBots(seed,count) {
   return roster.map(bot=>({bot,key:hash('polar-roster-v1/'+seed+'/'+bot.id)}))
     .sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:a.bot.id.localeCompare(b.bot.id))
     .slice(0,count).map(({bot})=>({role:'system',userId:null,botId:bot.id,name:bot.name,
-      level:bot.level,strategyVersion:bot.strategyVersion,strategy:bot.strategy,talents:bot.talents,
+      level:bot.level,difficulty:bot.difficulty,strategyVersion:bot.strategyVersion,strategy:bot.strategy,talents:bot.talents,
       pageId:null,skinId:null,tankId:null}));
 }

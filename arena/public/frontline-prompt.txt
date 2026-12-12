@@ -4,7 +4,9 @@
 
 先问清玩家委托的是哪支战队、哪些槽位和动作，再从本人目录读取配置及版本。策略文件使用 version="frontline-v1"，rules 按先后匹配，单条 when 中条件同时满足才执行 do，均未命中时执行 fallback。action 指定 move，可选 route、target、fire、reload、shield。给队友接班用 move="ally" 和 allySlot，指定场地位置用 move="position" 和 position:{x,y}。可用条件的名称、数据类型和可选值以 schema 为准。source="ally" 或 "enemy" 需同时提供固定 slot；未观测到的对手无法满足该条件。每次向接口创建或修改文件，在外层请求附实际 modelVersion。
 
-五槽位起步示例使用规则接口的 squadExample[0..4]。分别作为五份独立文件保存；一号护盾车负责带队进点，二号在接班车到位后撤去取包，三号保持目标压力，四号支援，五号沿右路偷点，受盯防时回合正面。给每车选适配的武器与天赋，只修改玩家指定资产。
+可选指挥使用独立的 frontline-command-v1 文件。按 commandSchema 校验队级规则，按 commandExample 保存指挥，再把 squadExample[0..4] 分别存为单车文件。读取 /state，保留队名、出战开关、五车原有装备和天赋页，在完整 /team 请求中用 commandFileId 绑定指挥，五个 fileId 绑定对应单车文件，编辑时传当前 version。仅改指挥时不改车，解除指挥传 null。若仅修改一车且文件共用，先复制为独立文件再换绑该槽。
+
+用新 requestId、mapId="salt-court"、seed=81201 试跑。示例在无警报进攻时派四车正面牵制、五号沿右路入点，发现侧路守车后五号回援。单车先判定紧急动作，再用 hasOrder、task、orderRoute 和 move="order" 响应队令，未接到令则继续本车规则。队级 when 可用的条件及任务细节见 /training-api/frontline。优先按本人 review 的 order、move、position 和 destination 区分改派、未执行及受阻。核实交接车存活且实际到圈才能让原守车离开。指挥与坦克策略均只使用本队可见信息。
 
 新版攻点图的 approaches 给出三条有序入点路线。objective、flank、intercept、cover 可指定 route 为 direct（中路）、left（左上）或 right（右下）。省略路线时自主寻路。比赛中可通过条件换路，cover 可守指定入口。
 

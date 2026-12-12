@@ -1,7 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {finished} from 'node:stream/promises';
 import {transaction} from './db.mjs';
-import {DOWNLOAD_PRICE} from './account-items.mjs';
 import {historySource,hasReplay} from './personal-history.mjs';
 import {HttpError,uuid} from './validation.mjs';
 
@@ -25,10 +24,11 @@ export async function videoQuota(db,user) {
     count(*) FILTER(WHERE held AND quota_source='free')::int AS free_held,
     count(*) FILTER(WHERE held AND quota_source='purchased')::int AS purchased_held,
     COALESCE((SELECT download_credits FROM polar_accounts WHERE user_id=$1),0) AS credits,
+    (SELECT price FROM shop_products WHERE id='download-credit' AND listed) AS download_price,
     COALESCE((SELECT coin_units FROM polar_accounts WHERE user_id=$1),0) AS coin_units,(${today})::text AS day FROM jobs`,[user]);
   const freeRemaining=Math.max(0,1-q.free_used-q.free_held),purchasedRemaining=Math.max(0,q.credits-q.purchased_held);
   return {day:q.day,freeRemaining,purchasedRemaining,remaining:freeRemaining+purchasedRemaining,
-    completed:q.completed,pending:q.free_held+q.purchased_held,coins:Number(q.coin_units)/120,downloadPrice:DOWNLOAD_PRICE};
+    completed:q.completed,pending:q.free_held+q.purchased_held,coins:Number(q.coin_units)/120,downloadPrice:q.download_price};
 }
 async function requireSlot(client,user,row) {
   if(row?.paid)return row.quota_source;

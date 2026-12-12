@@ -59,7 +59,8 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
     async function begin(){
       if(!archive){
         const replay=match.result;
-        const names=replay.teams.flatMap(team=>team.slots.map(t=>team.name+' · '+t.name));
+        const names=replay.teams.flatMap(team=>team.slots.map(t=>team.id.startsWith('system-')
+          ?[t.name,'人机',team.difficulty].filter(Boolean).join(' · '):team.name+' · '+t.name));
         if(!await search.ready(names,-1,{width:900,height:576,replay})||!active(ticket)||signal.aborted)return;
       }
       search?.stop();search=null;

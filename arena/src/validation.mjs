@@ -1,4 +1,5 @@
 import {validateFrontlineStrategy} from './frontline-rules.mjs';
+import {commandVersion,validateFrontlineCommand} from './frontline-command.mjs';
 import {createHash} from 'node:crypto';
 import validate from '../public/generated/validate.mjs';
 import validatePolar from '../public/generated/validate-polar.mjs';
@@ -13,6 +14,7 @@ export class HttpError extends Error {
   }
 }
 export const digest = value => createHash('sha256').update(value).digest('hex');
+export const frontlineFileType = strategy => strategy?.version===commandVersion?'command':'tank';
 export function parseStrategy(source,{allowPolar=false,frontline=false}={}) {
   if (typeof source !== 'string' || Buffer.byteLength(source) > LIMITS.bytes) {
     throw new HttpError(413, '策略文件最大为 32 KiB。');
@@ -20,7 +22,7 @@ export function parseStrategy(source,{allowPolar=false,frontline=false}={}) {
   let parsed;
   try { parsed = JSON.parse(source); } catch { throw new HttpError(422, '策略必须是有效的 JSON。'); }
   if(frontline){
-    const error=validateFrontlineStrategy(parsed);
+    const error=frontlineFileType(parsed)==='command'?validateFrontlineCommand(parsed):validateFrontlineStrategy(parsed);
     if(error)throw new HttpError(422,error);
     return parsed;
   }

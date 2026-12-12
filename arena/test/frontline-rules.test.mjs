@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {frontlineCandidate,frontlineBotCount} from '../src/frontline-bots.mjs';
+import {validateFrontlineCommand} from '../src/frontline-command.mjs';
 import {decideFrontline,drawFrontlineBot,frontlineEffects,frontlineRules,frontlineSquadExample,
   validateFrontlineStrategy,validateFrontlineTalents} from '../src/frontline-rules.mjs';
 
-test('all five fallback squads use five valid, effective 30-point pages and stable strategies',()=>{
-  const ids=new Set();
-  for(let index=0;index<5;index++){
+test('six squads in three tiers pin their full roster, command and five valid effective 30-point pages',()=>{
+  const ids=new Set(),tiers=[];
+  assert.equal(frontlineBotCount,6);
+  for(let index=0;index<frontlineBotCount;index++){
     const team=drawFrontlineBot(index);
+    assert.equal(validateFrontlineCommand(team.command),null);
+    assert.equal(team.botVersion,frontlineCandidate(index,team.revision).botVersion);
+    tiers.push(team.difficulty);
     ids.add(team.id);
     assert.deepEqual(drawFrontlineBot(index),team);
     assert.equal(team.slots.length,5);
@@ -21,7 +27,8 @@ test('all five fallback squads use five valid, effective 30-point pages and stab
       assert.ok(tank.effects.speed>1);
     }
   }
-  assert.equal(ids.size,5);
+  assert.equal(ids.size,6);
+  assert.deepEqual(tiers.sort(),['一般','一般','入门','入门','新手','新手'].sort());
 });
 
 const observation={mode:'capture',role:'attack',hp:3,ammo:4,onObjective:false,

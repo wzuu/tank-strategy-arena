@@ -10,6 +10,7 @@ import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 import {migrate} from '../src/migrate.mjs';
 import {editPolarCollection} from '../src/polar-garage.mjs';
+import {drawPolarBots} from '../src/polar-bots.mjs';
 import {seedAndUpgradePolarGarage} from './polar-upgrade-fixture.mjs';
 import {stopLocalDatabase} from '../src/stop-local-database.mjs';
 import {EXAMPLE,LEGACY_EXAMPLE} from '../src/strategy-spec.mjs';
@@ -74,6 +75,11 @@ test('polar wallets, offline matching, versioned snapshots, six-seat privacy and
     assert.equal(job.participants.length,6);
     const originals=job.participants.filter(p=>p.role==='system');
     assert.equal(originals.length,4);
+    const drawn=drawPolarBots(job.seed,4);
+    originals.forEach((p,i)=>{
+      assert.ok(['新手','入门','一般'].includes(p.difficulty));
+      for(const key of ['botId','difficulty','strategyVersion','strategy','talents'])assert.deepEqual(p[key],drawn[i][key]);
+    });
     assert.ok(originals.every(p=>p.level===30 && p.botId && p.strategy.version==='polar-v1' &&
       Object.values(p.talents).reduce((a,b)=>a+b,0)===30));
     assert.ok(job.participants.filter(p=>p.userId).every(p=>p.level===1));
@@ -102,17 +108,26 @@ test('polar wallets, offline matching, versioned snapshots, six-seat privacy and
     await assert.rejects(getPolarMatch(api,a.user,first.id,'polar-training'),{status:404});
     const history=(await getPolarHistory(api,a.user)).matches[0];
     assert.deepEqual(history.systemTanks,originals.map(p=>p.name));
+    assert.deepEqual(history.systemOpponents,originals.map(({slot,name,botId,difficulty})=>({slot,name,botId,difficulty})));
     const recordedBots=record.participants.filter(p=>p.role==='system');
     assert.deepEqual(recordedBots.map(p=>[p.botId,p.name,p.level]),originals.map(p=>[p.botId,p.name,30]));
+    assert.deepEqual(recordedBots.map(p=>p.difficulty),originals.map(p=>p.difficulty));
+    assert.ok(record.participants.filter(p=>p.role!=='system').every(p=>p.difficulty===null));
     const {rows:[ledger]}=await admin.query("SELECT count(*)::int AS total, coalesce(sum(coin_units),0)::int AS coins,coalesce(sum(xp_units),0)::int AS xp FROM polar_entries WHERE match_id=$1 AND role='system'",[first.id]);
     assert.deepEqual(ledger,{total:4,coins:0,xp:0});
     // A historical match may predate this roster. Trials must reuse precisely
     // the stored system version, level, talents and strategy from that match.
     const legacy={...originals[0],name:'系统示例',level:1,talents:{},strategy:LEGACY_EXAMPLE,strategyVersion:'builtin-example-v1'};
-    delete legacy.botId;
+    delete legacy.botId;delete legacy.difficulty;
+    // An archived opponent can also carry a current identity but predate difficulty tiers.
+    delete originals[1].difficulty;
+    await admin.query('UPDATE polar_entries SET snapshot=$3 WHERE match_id=$1 AND slot=$2',[first.id,originals[1].slot,originals[1]]);
     await admin.query('UPDATE polar_entries SET snapshot=$3 WHERE match_id=$1 AND slot=$2',[first.id,legacy.slot,legacy]);
     const old=(await getPolarMatch(api,a.user,first.id)).participants[legacy.slot];
     assert.equal(old.name,'系统示例');assert.equal(old.role,'system');assert.equal(old.botId,null);
+    assert.equal(old.difficulty,null);
+    assert.equal((await getPolarMatch(api,a.user,first.id)).participants[originals[1].slot].difficulty,null);
+    assert.equal((await getPolarHistory(api,a.user)).matches[0].systemOpponents[1].difficulty,null);
     const training=await createPolarMatch(api,a.user,{requestId:randomUUID(),referenceId:first.id},{training:true});
     let trial=await leasePolarMatch(worker);
     assert.equal(training.seed,first.seed);

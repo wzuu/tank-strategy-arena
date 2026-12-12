@@ -14,14 +14,15 @@ function cluster(map,tanks){
   const close=(a,b)=>distance(a,b)<=4.5 && clearLine(map,a,b);
   return field.some((a,i)=>field.some((b,j)=>j>i && close(a,b) && field.some((c,k)=>k>j && close(b,c)&&close(a,c))));
 }
-export function measures(state,r,i){
+export function measures(state,r,i,reverseHash=false){
   const hash=createHash('sha256');
   const sides=state.teams.map(({id})=>({id,side:r.attackerId===id?'attack':'defend',dense:0,longest:0,idle:0,five:0,missing:0,loss:null}));
   const runs=[0,0],all=[0,0],moves=[[],[]],reviews=state.reviews[i];
   let k=0,prev=0;
   for(const f of r.frames){
     const {t,tanks,objective:o}=f;
-    hash.update(JSON.stringify([t,o.pos.x,o.pos.y,o.progress,o.red,o.blue,...tanks.flatMap(a=>[a.x,a.y,a.hp,a.shield,a.ammo])]));
+    const ordered=reverseHash?[...tanks.slice(5),...tanks.slice(0,5)]:tanks;
+    hash.update(JSON.stringify([t,o.pos.x,o.pos.y,o.progress,o.red,o.blue,...ordered.flatMap(a=>[a.x,a.y,a.hp,a.shield,a.ammo])]));
     while(k<reviews.length && reviews[k].t<=t){
       const m=reviews[k++];moves[Number(m.teamId!==sides[0].id)][m.slot-1]=m.move;
     }
@@ -50,11 +51,17 @@ export function measures(state,r,i){
   return {round:r.number,seconds:r.duration,attack:r.attackerId,winner:r.winnerTeamId,reason:r.reason,
     progress:r.frames.at(-1).objective.progress,trajectory:hash.digest('hex').slice(0,24),sides};
 }
-export function finish(input){
+export function finish(input,reverseHash=false){
   const s=createFrontlineMatch(input);
-  while(s.status==='running')advanceFrontlineMatch(s,600);
+  while(s.status==='running'){
+    advanceFrontlineMatch(s,600);
+    // Bound only offline work. An unfinished simulation is never a win or
+    // a loss, and cannot count as a training or verification match.
+    if(s.round?.tick>=12000)return {unresolved:true,number:s.round.number,tick:s.round.tick,
+      red:s.round.red,blue:s.round.blue,progress:s.round.frames.at(-1).objective.progress};
+  }
   return {seed:s.seed,map:s.map.id,version:s.map.version,first:s.firstAttack,winner:s.winnerTeamId,
-    score:Object.values(s.score),rounds:s.rounds.map((r,i)=>measures(s,r,i))};
+    score:Object.values(s.score),rounds:s.rounds.map((r,i)=>measures(s,r,i,reverseHash))};
 }
 export function sample(teams){
   const maps=['salt-court','forge-lock','frost-docks','tundra-rail'];

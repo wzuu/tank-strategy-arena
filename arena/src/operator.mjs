@@ -1,5 +1,6 @@
 import {randomBytes,scrypt,timingSafeEqual} from 'node:crypto';
 import {manageCdks} from './operator-cdks.mjs';
+import {shopProducts,updateShopProduct} from './shop-products.mjs';
 import {promisify} from 'node:util';
 import {transaction} from './db.mjs';
 import {HttpError,digest,uuid} from './validation.mjs';
@@ -147,6 +148,8 @@ export async function operatorApi({db,req,res,path,params,readBody,dev,throttle,
     }
   }
   if(path==='cdks'||path.startsWith('cdks/'))return manageCdks(db,path,method,params,()=>readBody(req));
+  if(path==='products'&&method==='GET')return {products:await shopProducts(db)};
+  if(path.startsWith('products/')&&method==='POST')return updateShopProduct(db,path.slice('products/'.length),await readBody(req));
   if(path==='players'&&method==='GET'){
     const q=(params.get('q')??'').trim().slice(0,128),offset=Number(params.get('offset')??0);
     if(!Number.isSafeInteger(offset)||offset<0||offset>2147483647)throw new HttpError(422,'分页位置无效。');

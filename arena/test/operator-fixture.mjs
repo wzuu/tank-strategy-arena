@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
 import {digest} from '../src/validation.mjs';
 import {EXAMPLE} from '../src/strategy-spec.mjs';
+import {testShop} from './shop-fixture.mjs';
 
 export async function testOperator({postgres,request,origin}){
   const user=randomUUID(),secret=randomBytes(32).toString('base64url'),password=randomUUID(),salt=randomUUID();
@@ -35,6 +36,7 @@ export async function testOperator({postgres,request,origin}){
   assert.equal(login.status,200);admin=login.headers.get('set-cookie').split(';')[0];
   await call(root+'intake',{body:{open:false,announcement:'维护测试'},source:'https://invalid.test',status:403});
   try{
+    await testShop({postgres,request,admin,origin});
     const state=await call(root+'intake',{body:{open:false,announcement:'维护测试'}});
     assert.equal(state.open,false);
     assert.deepEqual(await call('/api/announcement'),{open:false,announcement:'',pauseReason:'维护测试'});

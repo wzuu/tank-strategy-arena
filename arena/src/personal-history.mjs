@@ -99,6 +99,8 @@ export async function listPersonalHistory(db,userId,params) {
     SELECT m.id,'polar' AS type,m.mode AS kind,NULL AS season,m.status,m.created_at AS queued_at,m.completed_at::text AS cursor_time,m.completed_at,
       NULL AS strategy_digest,NULL AS version_name,m.rule_version,NULL AS ranking_mode,1 AS round_count,NULL AS points_before,NULL AS points_after,
       (SELECT jsonb_agg(jsonb_build_object('slot',p.slot,'name',p.snapshot->>'name','role',p.role,
+        'botId',CASE WHEN p.role='system' THEN p.snapshot->>'botId' END,
+        'difficulty',CASE WHEN p.role='system' THEN p.snapshot->>'difficulty' END,
         'place',r->'place','lives',r->'lives','hp',r->'hp','eliminatedTick',r->'eliminatedTick','kills',r->'kills') ORDER BY p.slot)
         FROM polar_entries p LEFT JOIN LATERAL jsonb_array_elements(m.standings) r ON (r->>'slot')::int=p.slot WHERE p.match_id=m.id) AS participants,
       e.coin_units::float8/120 AS ranked_coins,e.role AS ranked_role,e.xp_units::float8/120 AS xp,NULL AS opponent_points_before,NULL AS opponent_points_after,
@@ -111,7 +113,8 @@ export async function listPersonalHistory(db,userId,params) {
     SELECT m.id,'frontline' AS type,m.mode AS kind,NULL AS season,m.status,m.created_at AS queued_at,m.completed_at::text AS cursor_time,m.completed_at,
       NULL AS strategy_digest,NULL AS version_name,m.rule_version,NULL AS ranking_mode,jsonb_array_length(m.summary->'rounds') AS round_count,
       NULL AS points_before,NULL AS points_after,
-      (SELECT jsonb_agg(jsonb_build_object('slot',i-1,'id',t->>'id','name',t->>'name','tanks',(SELECT jsonb_agg(jsonb_build_object('slot',s->'slot','name',s->'name') ORDER BY (s->>'slot')::int) FROM jsonb_array_elements(t->'slots') s)) ORDER BY i) FROM jsonb_array_elements(m.teams) WITH ORDINALITY AS roster(t,i)) AS participants,
+      (SELECT jsonb_agg(jsonb_build_object('slot',i-1,'id',t->>'id','name',t->>'name','difficulty',t->>'difficulty','botVersion',t->>'botVersion',
+        'tanks',(SELECT jsonb_agg(jsonb_build_object('slot',s->'slot','name',s->'name') ORDER BY (s->>'slot')::int) FROM jsonb_array_elements(t->'slots') s)) ORDER BY i) FROM jsonb_array_elements(m.teams) WITH ORDINALITY AS roster(t,i)) AS participants,
       e.coins AS ranked_coins,CASE WHEN e.slot=0 THEN 'active' ELSE 'passive' END AS ranked_role,e.xp::float8 AS xp,
       NULL AS opponent_points_before,NULL AS opponent_points_after,NULL AS opponent_rank_before,NULL AS opponent_rank_after,
       NULL::jsonb AS rule_analysis,m.summary->'rounds' AS rounds,CASE WHEN m.teams->0->>'id'=m.summary->>'winnerTeamId' THEN 0 ELSE 1 END AS winner_slot,

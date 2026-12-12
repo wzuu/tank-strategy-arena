@@ -119,6 +119,8 @@ export async function testPolarHttp({postgres,request,origin}){
   assert.equal(history.matches.length,1);
   const system=result.participants.filter(p=>p.role==='system');
   assert.ok(system.length>0 && system.every(p=>p.botId && p.level===30));
+  assert.ok(system.every(p=>['新手','入门','一般'].includes(p.difficulty)));
+  assert.deepEqual(history.matches[0].systemOpponents,system.map(({slot,botId,name,difficulty})=>({slot,botId,name,difficulty})));
   assert.deepEqual(history.matches[0].systemTanks,system.map(p=>p.name));
   assert.deepEqual(await snapshot(),after);
   const expectedKills=[...result.standings].sort((a,b)=>a.slot-b.slot).map(r=>r.kills);
@@ -192,12 +194,13 @@ async function inspectSystemTanks(origin,secret,result,training){
     await page.getByRole('tab',{name:'战绩统计'}).click();
     await page.locator('#statsTotals').filter({hasText:'大乱斗'}).waitFor();
     await page.getByRole('tab',{name:'历史战绩'}).click();
-    for(const bot of system)await page.locator('#recordReport').getByRole('cell',{name:bot.name,exact:true}).waitFor();
+    const label=p=>p.role==='system'?p.name+' · 人机 · '+p.difficulty:p.name;
+    for(const bot of system)await page.locator('#recordReport').getByRole('cell',{name:label(bot),exact:true}).waitFor();
     const report=page.locator('#recordReport .report-table');
     assert.deepEqual((await report.locator('th').allTextContents()).slice(-2),['出局时间','击杀数']);
     const reportRows=await report.locator('tbody tr').evaluateAll(rows=>rows.map(r=>[r.cells[0].textContent,r.cells[5].textContent]));
     assert.deepEqual(reportRows,[...result.standings].sort((a,b)=>a.place-b.place||a.slot-b.slot).map(r=>[
-      participants[r.slot].name+(r.slot===result.slot?' · 我':''),String(r.kills)
+      label(participants[r.slot])+(r.slot===result.slot?' · 我':''),String(r.kills)
     ]));
     await page.clock.install();
     await page.getByRole('button',{name:'观看回放'}).click();
@@ -279,6 +282,8 @@ async function inspectSystemTanks(origin,secret,result,training){
         await page.waitForFunction(()=>document.querySelector('#polarApp').shadowRoot.querySelector('.match-search[data-phase=locked]'));
         await arena.locator('.search-lineup').waitFor();
         assert.equal(await arena.locator('.search-lineup li').count(),6);
+        const names=await arena.locator('.search-lineup li').allTextContents();
+        for(const bot of system)assert.ok(names.includes(label(bot)));
         assert.equal(await arena.getByLabel('六车冰原战场').isVisible(),false);
         await arena.getByLabel('六车冰原战场').waitFor();
         assert.equal(await arena.locator('.ice-battle button').count(),3);

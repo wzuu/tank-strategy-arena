@@ -26,8 +26,10 @@ function select(entries,value,change){
 }
 function field(label,control){const f=el('label',label);if(!control.hasAttribute('aria-label'))control.setAttribute('aria-label',label);f.append(control);return f;}
 let shopReturn;
-export function frontlineGarage({area,toolbar,account,rules,files,api,owner,reload,current}){
+export function frontlineGarage({area,toolbar,account,rules,files:library,api,owner,reload,current}){
   const original=account.team;
+  const files=library.filter(f=>f.compatible && f.fileType!=='command');
+  const commands=library.filter(f=>f.compatible && f.fileType==='command');
   const back=new URLSearchParams(location.search).get('edit');
   const restored=back && shopReturn?.owner===owner && shopReturn.team===original?.id?shopReturn:null;
   shopReturn=null;
@@ -39,7 +41,7 @@ export function frontlineGarage({area,toolbar,account,rules,files,api,owner,relo
   const focusEditor=()=>editor.querySelector('input')?.focus();
   const add=button(original?'编辑战队':'新建战队',()=>{
     if(original){focusEditor();return;}
-    draft={name:'',passive:false,tanks:Array.from({length:5},(_,i)=>({slot:i+1,name:'',weapon:'machinegun',
+    draft={name:'',passive:false,commandFileId:null,tanks:Array.from({length:5},(_,i)=>({slot:i+1,name:'',weapon:'machinegun',
       fileId:files[0]?.id??'',pageId:account.pages[0]?.id,skinId:'dawn'}))};
     dirty=true;draw();focusEditor();
   });
@@ -49,6 +51,7 @@ export function frontlineGarage({area,toolbar,account,rules,files,api,owner,relo
   const rail=el('aside',null,'collection-rail'),items=el('div',null,'collection-items'),editor=el('section',null,'collection-editor');
   rail.append(items);const panes=el('div',null,'collection-panes');panes.append(rail,editor);
   const notice=el('p',null,'collection-feedback');notice.setAttribute('role','status');
+  editor.oninput=()=>{notice.textContent='';};
   area.replaceChildren(toolbar,panes,notice);
   if(original){
     const title=button('',focusEditor);title.append(el('strong',original.name),el('small','五车战队'));title.setAttribute('aria-pressed','true');items.append(title);
@@ -61,7 +64,11 @@ export function frontlineGarage({area,toolbar,account,rules,files,api,owner,relo
     heading.append(el('h2',original?'编辑战队':'新建战队'));
     const form=el('form',null,'library-editor tank-editor frontline-editor'),teamName=el('input');
     teamName.required=true;teamName.maxLength=32;teamName.value=draft.name;teamName.oninput=()=>{draft.name=teamName.value;dirty=true;};
-    form.append(field('战队名称',teamName));
+    const teamFields=el('div',null,'editor-fields');
+    const command=select([['','关闭指挥，按各车策略行动'],...commands.map(f=>[f.id,strategyLabel(f)])],
+      draft.commandFileId,value=>{draft.commandFileId=value||null;dirty=true;});
+    teamFields.append(field('战队名称',teamName),field('指挥策略',command));form.append(teamFields);
+    if(!commands.length)form.append(link('创建指挥策略','/workbench?mode=frontline'));
     const slots=el('div',null,'collection-modes frontline-slots');slots.setAttribute('role','group');slots.setAttribute('aria-label','队内槽位');
     draft.tanks.forEach((t,i)=>{const b=button('槽位 '+t.slot,()=>{slot=i;draw();editor.querySelector('.frontline-slots [aria-pressed=true]')?.focus();});b.setAttribute('aria-pressed',String(i===slot));slots.append(b);});
     form.append(slots);
@@ -71,7 +78,7 @@ export function frontlineGarage({area,toolbar,account,rules,files,api,owner,relo
       const b=button('',()=>rename());b.className='tank-name-trigger';b.setAttribute('aria-label','修改坦克名称');
       b.append(el('span',tank.name),el('span','改名'));fields.append(field('名称',b));
       let request;
-      rename=(value)=>openTankRename({tank:{name:tank.name,name_chosen:tank.name_chosen??true},cards:account.renameCards??0,draft:value,
+      rename=(value)=>openTankRename({api,tank:{name:tank.name,name_chosen:tank.name_chosen??true},draft:value,
         shopUrl:'/shop?'+new URLSearchParams({item:'rename-card',returnTo:'/tanks?'+new URLSearchParams({mode:'frontline',edit:original.id})}),
         onShop:name=>{shopReturn={owner,team:original.id,slot,draft,dirty,name};dirty=false;},
         save:async name=>{
@@ -80,7 +87,6 @@ export function frontlineGarage({area,toolbar,account,rules,files,api,owner,relo
             if(request?.name!==name)request={name,id:crypto.randomUUID()};
             const response=await api('/api/frontline/team/rename','POST',{slot:tank.slot,name,requestId:request.id,desktopWidth:innerWidth});
             if(!current())return;
-            if(tank.name_chosen!==false)account.renameCards=Math.max(0,account.renameCards-1);
             tank.name=name;tank.name_chosen=true;
             draft.version=response.team?.version??response.version??draft.version;
             b.firstElementChild.textContent=name;
@@ -97,7 +103,7 @@ export function frontlineGarage({area,toolbar,account,rules,files,api,owner,relo
     fields.append(field('武器',weapon),field('绑定策略',file),field('天赋页',page));
     form.append(fields);
     const timing=el('small');form.append(timing);
-    if(!files.length)form.append(link('创建极地战线策略','/workbench?mode=frontline'));
+    if(!files.length)form.append(link('创建坦克策略','/workbench?mode=frontline'));
     const details=el('details',null,'frontline-talents'),summary=el('summary','查看本车天赋效果'),effects=el('ul');
     function preview(){
       const base=rules.equipment[tank.weapon],capture=rules.captureEquipment?.[tank.weapon];
@@ -112,7 +118,7 @@ export function frontlineGarage({area,toolbar,account,rules,files,api,owner,relo
       if(!talents.length)effects.append(el('li','本页尚未投入天赋点。'));
     }
     preview();details.append(summary,effects);form.append(details);
-    const cards=el('div');skinPicker(cards,tank.skinId??'dawn',value=>{tank.skinId=value;dirty=true;},null,account.ownedSkins);
+    const cards=el('div');skinPicker(cards,tank.skinId??'dawn',value=>{tank.skinId=value;dirty=true;notice.textContent='';},null,account.ownedSkins);
     form.append(cards);
     const passive=el('input');passive.type='checkbox';passive.checked=draft.passive;passive.onchange=()=>{draft.passive=passive.checked;dirty=true;};
     const offline=el('label',null,'frontline-passive');offline.append(passive,'允许被匹配，离线也参赛');form.append(offline);
@@ -124,7 +130,7 @@ export function frontlineGarage({area,toolbar,account,rules,files,api,owner,relo
       if(invalid>=0){slot=invalid;draw();notice.textContent='请先补全槽位 '+(slot+1)+' 的名称、策略和天赋页。';return;}
       busy=true;form.inert=true;notice.textContent='';
       try{
-        await api('/api/frontline/team','POST',{name:draft.name,passive:draft.passive,version:draft.version,
+        await api('/api/frontline/team','POST',{name:draft.name,passive:draft.passive,version:draft.version,commandFileId:draft.commandFileId,
           tanks:draft.tanks.map(({slot,name,weapon,fileId,pageId,skinId})=>({slot,name,weapon,fileId,pageId,skinId})),desktopWidth:innerWidth});
         if(!current())return;dirty=false;await reload();
         if(area.isConnected)area.querySelector('[role=status]').textContent='五辆坦克的出战配置已保存。';

@@ -91,9 +91,18 @@ export function accountPage({api,bind,initAccount,battle,onNickname}){
   function cardCount(){
     const count=profile.renameCards??0;
     $('nicknameCards').textContent='持有改名卡 '+count+' 张 · '+(profile.name_chosen?'修改昵称消耗 1 张':'首次命名免费');
-    $('nicknameShop').hidden=count>0;
+    if(!count&&profile.renamePrice===null)$('nicknameCards').textContent+=' · 改名卡商品已下架';
+    $('nicknameShop').hidden=count>0||profile.renamePrice===null;
+    $('nicknameShop').textContent='前往商城购买改名卡'+(profile.renamePrice?' · '+profile.renamePrice.toLocaleString('zh-CN')+' 金币':'');
     $('accountCoins').textContent='当前余额 '+(profile.coins??0).toLocaleString('zh-CN',{maximumFractionDigits:3})+' 金币';
   }
+  async function refreshCards(){
+    const current=profile,revision=nicknameRevision;
+    const {renameCards,renamePrice,coins}=await api('/api/account/inventory');
+    if(profile!==current||revision!==nicknameRevision||location.pathname!=='/account')return false;
+    Object.assign(profile,{renameCards,renamePrice,coins});cardCount();return true;
+  }
+  nicknameInput.addEventListener('focus',()=>{void refreshCards().catch(()=>{});});
   $('nicknameShop').addEventListener('click',()=>{resume={owner:profile.nickname,name:nicknameInput.value};});
   bind('redeemCode','submit',async e=>{
     e.preventDefault();const form=e.currentTarget,button=form.querySelector('button');button.disabled=true;
@@ -114,11 +123,17 @@ export function accountPage({api,bind,initAccount,battle,onNickname}){
       const value=input.value.normalize('NFKC').trim();
       const changed=profile.nickname!==value;
       if(changed && profile.name_chosen){
-        if(!profile.renameCards)throw Error('改名卡不足，请先去商城购买。');
+        if(!await refreshCards()||input.value.normalize('NFKC').trim()!==value)return;
+        if(!profile.renameCards)throw Error(profile.renamePrice===null?'改名卡不足，商品已下架。':'改名卡不足，请先去商城购买。');
         if(!await confirmAction({title:'修改玩家昵称？',description:'将使用 1 张改名卡，把昵称改为「'+value+'」。',accept:'使用改名卡'}))return;
       }
       if(pendingName?.name!==value)pendingName={name:value,id:crypto.randomUUID()};
-      const result=await api('/api/account/nickname','PATCH',{nickname:value,renameRequestId:pendingName.id});
+      let result;
+      try{result=await api('/api/account/nickname','PATCH',{nickname:value,renameRequestId:pendingName.id});}
+      catch(error){
+        if(error.message.includes('改名卡不足'))await refreshCards().catch(()=>{});
+        throw error;
+      }
       pendingName=null;const {nickname}=result;
       Object.assign(profile,result,{name_chosen:profile.name_chosen||changed});cardCount();
       input.value=nickname;onNickname(nickname);$('sessionFeedback').textContent='昵称已保存。';

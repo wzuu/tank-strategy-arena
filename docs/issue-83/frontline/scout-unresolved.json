@@ -1,0 +1,44 @@
+[
+  {
+    "seed": 860042,
+    "map": "frost-docks",
+    "slots": [
+      [
+        0,
+        1
+      ],
+      [
+        5,
+        4
+      ]
+    ],
+    "first": 0,
+    "unresolved": true,
+    "number": 1,
+    "tick": 12000,
+    "red": 3,
+    "blue": 3,
+    "progress": 0.779
+  },
+  {
+    "seed": 860043,
+    "map": "frost-docks",
+    "slots": [
+      [
+        0,
+        1
+      ],
+      [
+        5,
+        4
+      ]
+    ],
+    "first": 1,
+    "unresolved": true,
+    "number": 2,
+    "tick": 12000,
+    "red": 3,
+    "blue": 3,
+    "progress": 0.779
+  }
+]

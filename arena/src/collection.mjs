@@ -3,7 +3,7 @@ import {rename,requireTankSkin} from './account-items.mjs';
 import {MAX_STRATEGIES} from '../public/collection-limits.mjs';
 import {starterFiles} from './starter-strategies.mjs';
 import {transaction} from './db.mjs';
-import {HttpError,displayName,strategyData,uuid} from './validation.mjs';
+import {HttpError,displayName,frontlineFileType,strategyData,uuid} from './validation.mjs';
 import {createTank,saveVersion} from './garage.mjs';
 
 const styles=['进攻型','防守型','均衡型'];
@@ -43,7 +43,9 @@ export async function listLibraryFiles(db,user,polar=false) {
     let reason=null;
     try{strategyData(JSON.stringify(f.strategy),{allowPolar:polar===true,frontline:polar==='frontline'});}catch(error){reason=error.message;}
     if(polar==='frontline'){
-      const labels={objective:'争夺目标',flank:'侧路包抄',intercept:'拦截',health:'取血包',enemy:'接敌',hold:'守位',cover:'掩护',ally:'队友交接',position:'定点机动'};
+      const fileType=frontlineFileType(f.strategy);
+      if(fileType==='command')return {...f,fileType,description:'为战队分配任务和路线',targeting:'全队共享视野',compatible:!reason,reason};
+      const labels={objective:'争夺目标',flank:'侧路包抄',intercept:'拦截',health:'取血包',enemy:'接敌',hold:'守位',cover:'掩护',ally:'队友交接',position:'定点机动',order:'执行队令'};
       const actions=[...(f.strategy.rules??[]).map(rule=>rule.do),f.strategy.fallback].filter(Boolean);
       const movements=[...new Set(actions.map(action=>labels[action.move]).filter(Boolean))];
       const selectors={nearest:'最近的可见敌车',weakest:'低血量的可见敌车',objective:'最靠近目标的可见敌车'};
@@ -51,7 +53,7 @@ export async function listLibraryFiles(db,user,polar=false) {
         const target=action.target??'nearest';
         return selectors[target]??('可见的敌方 '+target.slice(4)+' 号车（失去视野时选最近敌车）');
       }))].join('、');
-      return {...f,description:movements.join('、'),targeting,compatible:!reason,reason};
+      return {...f,fileType,description:movements.join('、'),targeting,compatible:!reason,reason};
     }
     let effective=f.strategy;
     if(polar===true && !reason){
@@ -164,6 +166,10 @@ export async function editLibraryFile(client,user,id,method,body,editor={kind:'p
   const tables=libraryTables(polar);
   const old=id?await fileRow(client,user,id,tables):null;
   if(method==='DELETE'){
+    if(tables===frontlineTables){
+      const bound=await client.query('SELECT FROM frontline_teams WHERE owner_id=$1 AND command_file_id=$2',[user,id]);
+      if(bound.rowCount)throw new HttpError(409,'请先在战队编辑中关闭或切换指挥策略。');
+    }
     const {rows}=await client.query(`SELECT name FROM ${tables.tanks} WHERE file_id=$1 AND NOT archived ORDER BY name,id`,[id]);
     if(rows.length) throw new HttpError(409,'无法删除 '+old.name+'，正在使用的坦克：'+rows.map(t=>t.name).join('、'));
     await client.query(`UPDATE ${tables.files} SET deleted=true WHERE id=$1`,[id]);
@@ -172,6 +178,12 @@ export async function editLibraryFile(client,user,id,method,body,editor={kind:'p
   }
   const data=validateFileFields(body,!old,polar);
   const parsed=data?JSON.parse(data.strategy):old.strategy;
+  // The format of the first revision fixes the file type for every binding.
+  const fileType=tables===frontlineTables?frontlineFileType(parsed):undefined;
+  if(fileType && old && frontlineFileType(old.strategy)!==fileType)
+    throw fieldError('source','指挥策略和坦克策略不能互相替换，请新建对应类型的文件。');
+  if(body.fileType!==undefined && body.fileType!==fileType)
+    throw fieldError('fileType','策略类型与当前模式或文件内容不符。');
   if(!id)await requireFileSpace(client,user,tables);
   const name=displayName(body.name??old?.name??await nextStrategyName(client,user,tables));
   const style=body.style??old?.style??'均衡型';
@@ -190,5 +202,5 @@ export async function editLibraryFile(client,user,id,method,body,editor={kind:'p
     const {rows}=await client.query('SELECT id FROM tanks WHERE file_id=$1 AND NOT archived ORDER BY id',[id]);
     for(const tank of rows)await applyFile(client,tank.id,{id,strategy:parsed});
   }
-  return {id,name,style,revision};
+  return {id,name,style,revision,...(fileType?{fileType}:{})};
 }

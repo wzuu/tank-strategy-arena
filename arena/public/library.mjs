@@ -16,15 +16,16 @@ function node(tag,text){
   if(text!==undefined)el.textContent=text;
   return el;
 }
-function checkSource(source,polar,frontline){
+function checkSource(source,polar,frontline,command){
   if(new TextEncoder().encode(source).length>LIMITS.bytes)throw Error('策略文件最大为 32 KiB。');
   let data;
   try{data=JSON.parse(source);}catch{throw Error('策略必须是有效的 JSON。');}
   if(frontline){
-    if(data?.version!=='frontline-v1')throw Error('模式不符。极地战线需要 frontline-v1 策略。');
+    const version=command?'frontline-command-v1':'frontline-v1';
+    if(data?.version!==version)throw Error('模式不符。'+(command?'指挥':'坦克')+'策略需要 '+version+' 文件。');
     return;
   }
-  if(data?.version==='frontline-v1')throw Error('模式不符。五车战队策略请保存到极地战线。');
+  if(['frontline-v1','frontline-command-v1'].includes(data?.version))throw Error('模式不符。五车战队策略请保存到极地战线。');
   if(!polar && data?.version==='polar-v1')throw Error('六人策略请保存到大乱斗策略库。');
   const validator=data?.version==='polar-v1'?validatePolar:validate;
   if(!validator(data))throw Error(strategyError(validator.errors));
@@ -94,10 +95,15 @@ export function library({state,api,reload}){
     const buttons=new Map();let dirty=false,pending=false,selected=null;
     const allowChange=()=>!pending && (!dirty || confirmAction({title:'放弃尚未保存的修改？',description:'离开后，尚未保存的编辑内容将丢失。',cancel:'继续编辑',accept:'放弃修改并离开',discard:true}));
     guard=allowChange;
-    const add=button(fileMode?'新建策略':'创建坦克',async()=>{if(await allowChange())edit(null,true);});
+    const add=button(frontline?'新建坦克策略':fileMode?'新建策略':'创建坦克',async()=>{if(await allowChange())edit(null,true);});
     add.disabled=items.length>=limit;
     const refresh=button('刷新',async()=>{if(await allowChange())try{await render(path,selected?.id);}catch(e){notice.textContent=e.message;}});
-    const actions=node('div');actions.className='action-group';actions.append(add,refresh);
+    const actions=node('div');actions.className='action-group';actions.append(add);
+    if(frontline && fileMode){
+      const command=button('新建指挥策略',async()=>{if(await allowChange())edit(null,true,true);});
+      command.disabled=add.disabled;actions.append(command);
+    }
+    actions.append(refresh);
     if(desktop){
       const modes=node('div');modes.className='collection-modes';modes.setAttribute('role','group');
       modes.setAttribute('aria-label',fileMode?'策略模式':'坦克模式');
@@ -125,9 +131,13 @@ export function library({state,api,reload}){
     for(const item of items){
       const b=button('',async()=>{if(selected?.id!==item.id && await allowChange())edit(item);});
       const title=fileMode?strategyLabel(item):item.name;
-      b.setAttribute('aria-label',title);
+      const type=frontline?(item.fileType==='command'?'指挥策略':'坦克策略'):'';
+      b.setAttribute('aria-label',type?type+' '+title:title);
       if(fileMode)b.append(...strategyIdentity(item.name,item.style??'均衡型'));
       else b.append(node('strong',title));
+      if(frontline){
+        const tag=node('small',type);tag.className='frontline-file-type';tag.dataset.type=item.fileType;b.append(tag);
+      }
       if(!fileMode){
         b.append(node('small',tankCaption(item)));
         if(skinNames[item.skin]){
@@ -147,11 +157,12 @@ export function library({state,api,reload}){
     list.scrollTop=scroll;
     if(focusId!==undefined)(buttons.get(focusId)??add).focus({preventScroll:true});
     return true;
-    function edit(item,focus=false){
+    function edit(item,focus=false,command=item?.fileType==='command'){
       selected=item;dirty=false;notice.textContent='';
       for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(id===item?.id));
-      add.setAttribute('aria-pressed',String(!item));
-      const title=node('h2',(item?'编辑':'新建')+(fileMode?'策略':'坦克'));
+      add.setAttribute('aria-pressed',String(!item&&!command));
+      const type=frontline?(command?'指挥策略':'坦克策略'):fileMode?'策略':'坦克';
+      const title=node('h2',(item?'编辑':'新建')+type);
       function markDirty(){dirty=true;notice.textContent='';}
       const form=node('form');form.className='library-editor '+(fileMode?'file-editor':'tank-editor');form.oninput=markDirty;
       const name=node('input');
@@ -164,7 +175,8 @@ export function library({state,api,reload}){
       const error=node('p');error.className='editor-error';error.setAttribute('role','alert');
       if(fileMode){
         const style=select(['进攻型','防守型','均衡型'].map(x=>[x,x]),item?.style??'均衡型');
-        const source=node('textarea'),initial=JSON.stringify(item?.strategy??(frontline?frontlineRules.example:polar?polarExample:EXAMPLE),null,2);
+        const example=frontline?(command?frontlineRules.commandExample:frontlineRules.example):polar?polarExample:EXAMPLE;
+        const source=node('textarea'),initial=JSON.stringify(item?.strategy??example,null,2);
         source.value=initial;source.required=true;source.spellcheck=false;
         const upload=node('input');upload.type='file';upload.accept='.json,application/json';
         const picker=node('label','选择 JSON 文件'),filename=node('span','尚未选择文件'),fileRow=node('div');
@@ -181,7 +193,7 @@ export function library({state,api,reload}){
             if(file.size>LIMITS.bytes)throw Error('策略文件最大为 32 KiB。');
             const content=await file.text();if(id!==readId)return;
             source.value=content;markDirty();
-            checkSource(content,polar,frontline);
+            checkSource(content,polar,frontline,command);
             error.textContent='';
           }catch(e){error.textContent=e.message;}
           finally{if(id===readId)save.disabled=false;}
@@ -189,7 +201,9 @@ export function library({state,api,reload}){
         if(item && !item.compatible)form.append(node('p',item.reason));
         fields.append(field('策略风格',style));
         form.append(field('策略内容',source),fileRow);
-        payload=()=>({...(!item&&name.value===suggested?{}:{name:name.value}),style:style.value,...(!item||source.value!==initial?{source:source.value}:{})});
+        if(frontline)form.append(node('small',command?'在战队编辑中选择这份指挥策略。各车按自己的策略决定是否执行队令。':'需要听从指挥时，在相应规则中使用 move: "order"。没有可执行的队令时继续检查后续规则。'));
+        payload=()=>({...(!item&&name.value===suggested?{}:{name:name.value}),style:style.value,
+          ...(frontline?{fileType:command?'command':'tank'}:{}),...(!item||source.value!==initial?{source:source.value}:{})});
       }else{
         const available=files.filter(f=>f.compatible && (polar || f.strategy?.version!=='polar-v1'));
         const file=select([['','未绑定'],...available.map(f=>[f.id,strategyLabel(f)])],item?.file_id);
@@ -203,7 +217,7 @@ export function library({state,api,reload}){
           function showRename(draft){
             if(pending)return;
             const back='/tanks?'+new URLSearchParams({...(polar?{mode:'polar'}:{}),edit:item.id});
-            openTankRename({tank:item,cards:wallet.renameCards??0,draft,
+            openTankRename({api,tank:item,draft,
               shopUrl:'/shop?'+new URLSearchParams({item:'rename-card',returnTo:back}),
               onShop:value=>{resume={owner,id:item.id,polar,name:value,fileId:file.value,skin};dirty=false;},
               save:async value=>{
@@ -212,7 +226,6 @@ export function library({state,api,reload}){
                   if(requestName?.value!==value)requestName={value,id:crypto.randomUUID()};
                   await api(url,'PATCH',{name:value,renameRequestId:requestName.id});
                   if(seq!==sequence||state.user?.id!==owner||!form.isConnected)return;
-                  if(item.name_chosen)wallet.renameCards=Math.max(0,(wallet.renameCards??0)-1);
                   item.name=value;item.name_chosen=true;currentName.textContent=value;
                   const row=buttons.get(item.id);row.setAttribute('aria-label',value);row.querySelector('strong').textContent=value;
                   if(!polar)void reload().catch(e=>{notice.textContent=e.message;});
@@ -278,7 +291,7 @@ export function library({state,api,reload}){
         for(const b of controls.children)b.disabled=true;
         try{
           const body=method==='DELETE'?undefined:payload();
-          if(body?.source!==undefined)checkSource(body.source,polar,frontline);
+          if(body?.source!==undefined)checkSource(body.source,polar,frontline,command);
           const result=await api(url,method,body);
           if(state.user?.id!==owner||location.pathname!==path||!form.isConnected)return;
           dirty=false;

@@ -13,6 +13,7 @@ import {viewerOrder,trioResult,displayScore} from './trio-score.mjs';
 import {initScoreboard,clockTime,recordButton,recordReport,rankedLabel,rankedReward,rankingChange,roundLines} from './match-view.mjs';
 import {copyConnectionPrompt,initAiWorkflow,openPromptTask} from './ai-workflow.mjs';
 import {frontlineDesktop} from './frontline-ui.mjs';
+import {frontlineReview} from './frontline-review.mjs';
 import {polarDesktop,isPolarRoute} from './polar-ui.mjs';
 import {initHistoryStats} from './history-stats.mjs';
 import {createReplayTimeline,replayEffectLabel} from './replay-effects.mjs';
@@ -63,7 +64,7 @@ async function api(path, method='GET', value, signal, headers={}) {
   }
   if (response.status===429) throw throttleError(response,data?.error);
   if(response.status===403 && data.code==='account_restricted'){showLogin();text('accountFeedback',data.error);}
-  if (!response.ok) throw Object.assign(new Error(data.error || '请求失败。'),{status:response.status});
+  if (!response.ok) throw Object.assign(new Error(data.error || '请求失败。'),{status:response.status,code:data.code});
   return data;
 }
 function bind(id,event,fn,notice='accountFeedback') {
@@ -571,7 +572,8 @@ function selectRecord(id,open=false){
   $('historyDetail').hidden=!item;
   if(open || !item)$('historyMember').classList.toggle('reading-record',Boolean(item && open));
   const play=row=>playMatch(row).catch(error=>text('historyStatus',error.message));
-  $('recordReport').replaceChildren(...(item?[recordReport(item,{when,result:matchResult(item),change:rankingChange(item),play})]:[]));
+  const review=item?.kind==='frontline' && item.rounds?.length?frontlineReview(item,api):null;
+  $('recordReport').replaceChildren(...(item?[recordReport(item,{when,result:matchResult(item),change:rankingChange(item),play,review})]:[]));
   if(open && phoneScreen.matches)$('backToList').focus();
 }
 function returnToRecord(id,type='polar'){

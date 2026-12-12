@@ -2,6 +2,7 @@ import {defaultTankSkin} from '../public/skins.mjs';
 import {transaction} from './db.mjs';
 import {displayName,HttpError,strategyData,uuid} from './validation.mjs';
 import {levelForXp,POLAR_SKINS,polarRules,validateTalents} from '../public/polar-rules.mjs';
+import {confirmedPrice,insufficientCoins} from './shop-products.mjs';
 
 export const UNITS=120;
 export async function lockAccount(client,user) {
@@ -73,7 +74,7 @@ export function savePolarConfig(db,user,body) {
     return selected;
   });
 }
-export function purchasePolarItem(db,user,{kind,requestId,skinId,pageId}) {
+export function purchasePolarItem(db,user,{kind,requestId,skinId,pageId,expectedPrice}) {
   if(!uuid(requestId))throw new HttpError(422,'购买须使用 UUID 请求编号。');
   if(kind!=='page' && !(kind==='skin'&&POLAR_SKINS.some(s=>s.id===skinId)))throw new HttpError(422,'商品不存在。');
   if(kind==='page' && pageId!==undefined && (!Number.isInteger(pageId)||pageId<=polarRules.freePages||pageId>polarRules.pageLimit))
@@ -81,11 +82,12 @@ export function purchasePolarItem(db,user,{kind,requestId,skinId,pageId}) {
   const item=kind==='page'?(pageId===undefined?'page':'page/'+pageId):'skin/'+skinId;
   return transaction(db,async client=>{
     const row=await lockAccount(client,user);
-    const {rows:[receipt]}=await client.query('SELECT item FROM polar_purchases WHERE user_id=$1 AND request_id=$2',[user,requestId]);
+    const {rows:[receipt]}=await client.query('SELECT item,paid_price FROM polar_purchases WHERE user_id=$1 AND request_id=$2',[user,requestId]);
     if(receipt){
       if(receipt.item!==item)throw new HttpError(409,'请求编号已用于另一笔购买。');
-      return accountView(client,user,row);
+      return {...await accountView(client,user,row),paidPrice:receipt.paid_price};
     }
+    const price=await confirmedPrice(client,kind==='page'?'page':skinId,expectedPrice);
     const before=await accountView(client,user,row);
     const nextPage=Array.from({length:polarRules.pageLimit},(_,i)=>i+1).find(id=>!before.pages.some(p=>p.id===id));
     const pageOwned=kind==='page' && pageId!==undefined && before.pages.some(p=>p.id===pageId);
@@ -93,16 +95,17 @@ export function purchasePolarItem(db,user,{kind,requestId,skinId,pageId}) {
       if(before.pages.length>=polarRules.pageLimit)throw new HttpError(409,'天赋页已达 10 页上限。');
       if(pageId!==undefined && pageId!==nextPage)throw new HttpError(409,'请依序加购下一张天赋页。');
     }
-    if(kind==='page'?!pageOwned:!before.ownedSkins.includes(skinId)){
-      const cost=(kind==='page'?polarRules.pagePrice:POLAR_SKINS.find(s=>s.id===skinId).price)*UNITS;
-      if(Number(row.coin_units)<cost)throw new HttpError(409,'大乱斗金币不足。');
+    const paidPrice=(kind==='page'?pageOwned:before.ownedSkins.includes(skinId))?0:price;
+    if(paidPrice){
+      const cost=paidPrice*UNITS;
+      if(Number(row.coin_units)<cost)throw insufficientCoins(paidPrice);
       if(kind==='page'){
         const id=nextPage;
         await client.query('INSERT INTO polar_pages(user_id,id,name) VALUES($1,$2,$3)',[user,id,'天赋页 '+id]);
       }else await client.query('INSERT INTO polar_skins(user_id,skin_id) VALUES($1,$2)',[user,skinId]);
       row.coin_units=(await client.query('UPDATE polar_accounts SET coin_units=coin_units-$2 WHERE user_id=$1 RETURNING coin_units',[user,cost])).rows[0].coin_units;
     }
-    await client.query('INSERT INTO polar_purchases(user_id,request_id,item) VALUES($1,$2,$3)',[user,requestId,item]);
-    return accountView(client,user,row);
+    await client.query('INSERT INTO polar_purchases(user_id,request_id,item,paid_price) VALUES($1,$2,$3,$4)',[user,requestId,item,paidPrice]);
+    return {...await accountView(client,user,row),paidPrice};
   });
 }

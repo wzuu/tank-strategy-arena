@@ -61,6 +61,8 @@ export function initVideoDownload(api) {
   function displayQuota(q) {
     view.quota=q;
     el('videoQuota').textContent='今日免费 '+q.freeRemaining+' / 1 次 · 已购可用 '+q.purchasedRemaining+' 次';
+    if(!q.remaining&&q.downloadPrice===null)el('videoQuota').textContent+=' · 回放下载次数商品已下架';
+    el('videoShop').textContent='去商城购买下载次数'+(q.downloadPrice?' · '+q.downloadPrice.toLocaleString('zh-CN')+' 金币':'');
     buttons(view);
   }
   async function quota(v) {
@@ -71,7 +73,7 @@ export function initVideoDownload(api) {
     el('videoStart').hidden=Boolean(v.file);
     const exhausted=v.quota?.remaining===0 && !v.requestId;
     el('videoStart').disabled=Boolean(v.controller) || exhausted;
-    el('videoShop').hidden=v.quota?.remaining!==0 || Boolean(v.file || v.controller);
+    el('videoShop').hidden=v.quota?.remaining!==0 || v.quota?.downloadPrice===null || Boolean(v.file || v.controller);
     el('videoStart').textContent=v.controller?'正在导出…':v.retry?'重试本次下载':'导出 MP4';
     el('videoCancel').hidden=!v.controller && (!v.localReceipt || v.handed);
     el('videoSave').hidden=!v.file;

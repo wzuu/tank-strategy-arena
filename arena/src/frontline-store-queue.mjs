@@ -11,7 +11,9 @@ import {frontlineRules} from './frontline-rules.mjs';
 import {frontlineReplay} from './frontline-engine.mjs';
 
 const unzip=promisify(gunzip);
-export const publicTeams=teams=>teams.map(({id,name,slots})=>({id,name,tanks:slots.map(({slot,name,weapon,skinId})=>({slot,name,weapon,skinId}))}));
+export const publicTeams=teams=>teams.map(({id,name,slots,difficulty,botVersion})=>({id,name,
+  ...(id.startsWith('system-')?{role:'system',...(difficulty?{difficulty,botVersion}:{})}:{}),
+  tanks:slots.map(({slot,name,weapon,skinId})=>({slot,name,weapon,skinId}))}));
 async function appendSegments(rounds,chunks,review=false){
   let last;
   for(const {part} of chunks){
@@ -33,7 +35,7 @@ export async function getFrontlineMatch(db,user,id,mode,tool=false){
     CASE WHEN $4 THEN NULL ELSE m.replay END AS data,(SELECT xp_units FROM polar_accounts WHERE user_id=$1) AS account_xp FROM frontline_matches m JOIN frontline_entries e ON e.match_id=m.id
     WHERE e.user_id=$1 AND m.id=$2 AND m.mode=$3`,[user,id,mode,tool]);
   if(!row)throw new HttpError(404,'找不到本人的比赛。');
-  const teamId=row.teams[row.slot].id;
+  const own=row.teams[row.slot],teamId=own.id;
   const data=row.data?JSON.parse(await unzip(row.data)):null;
   let review=null;
   if(row.status==='completed'){
@@ -44,7 +46,44 @@ export async function getFrontlineMatch(db,user,id,mode,tool=false){
   }
   return {id:row.id,maxLevel:levelForXp(Number(row.account_xp)/120)===30,seed:Number(row.seed),status:row.status,progress:row.progress,mode:row.mode,teams:publicTeams(row.teams),userTeamId:teamId,
     role:row.mode==='training'||row.slot===0?'active':'passive',mapId:row.map_id,coins:row.coins,xp:row.xp,
-    result:tool?row.summary:data,...(tool?{review}:{})};
+    result:tool?row.summary:data,...(tool?{review,commandFileId:own.commandFileId??null,commandVersion:own.commandVersion??null}:{})};
+}
+// Player history reads one vehicle from the owner's review column. Avoid
+// loading the replay or exposing the opposing team's trace and observations.
+export async function getFrontlineReview(db,user,id,params){
+  const number=params.get('round'),slot=params.get('slot'),after=params.get('after')??'0';
+  if(!/^[1-3]$/.test(number)||!/^[1-5]$/.test(slot)||!/^(0|[1-9]\d{0,9})$/.test(after))
+    throw new HttpError(422,'复盘局号、槽位或起始位置无效。');
+  const {rows:[row]}=await db.query(`SELECT e.slot,m.segment,m.teams->(e.slot::int)->>'id' AS team_id,
+    m.teams->(e.slot::int)->>'commandFileId' IS NOT NULL AS commanded,
+    jsonb_array_length(m.summary->'rounds') AS rounds
+    FROM frontline_matches m JOIN frontline_entries e ON e.match_id=m.id
+    WHERE m.id=$1 AND e.user_id=$2 AND m.mode='frontline' AND m.status='completed'`,[id,user]);
+  if(!row)throw new HttpError(404,'找不到本人已结束的比赛。');
+  if(Number(number)>row.rounds||Number(after)>row.segment)throw new HttpError(422,'复盘位置超出已保存的范围。');
+  const cursor=Math.min(row.segment,Number(after)+3);
+  const {rows:chunks}=await db.query(`SELECT CASE WHEN $2::int=0 THEN review_a ELSE review_b END AS part
+    FROM frontline_segments WHERE match_id=$1 AND segment>$3 AND segment<=$4 ORDER BY segment`,[id,row.slot,after,cursor]);
+  const decisions=[];
+  let passed=false;
+  for(const {part} of chunks){
+    if(!part)continue;
+    for(const section of JSON.parse(await unzip(part))){
+      if(section.number>Number(number))passed=true;
+      if(section.number!==Number(number))continue;
+      for(const d of section.decisions){
+        if(d.teamId!==row.team_id||d.slot!==Number(slot))continue;
+        const {t,move,route,ruleIndex,hp,order}=d;
+        const record={t,move,route,ruleIndex,hp};
+        if(order){
+          const {plan,task,priority,route,reason,position,destination,region}=order;
+          record.order={plan,task,priority,route,reason,position,destination,region};
+        }
+        decisions.push(record);
+      }
+    }
+  }
+  return {round:Number(number),slot:Number(slot),commanded:row.commanded,decisions,cursor,more:!passed&&cursor<row.segment};
 }
 // The worker commits its checkpoint (or final replay header) and the matching
 // segment atomically. Bound the second query by that observed segment so a

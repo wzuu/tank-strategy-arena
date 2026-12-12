@@ -1,10 +1,10 @@
 import {createHash} from 'node:crypto';
 import {starterSkinNames,shopSkins} from '../public/skins.mjs';
+import {polarRules} from '../public/polar-rules.mjs';
 import {transaction} from './db.mjs';
 import {HttpError,uuid} from './validation.mjs';
+import {confirmedPrice,insufficientCoins} from './shop-products.mjs';
 
-export const RENAME_PRICE=2888;
-export const DOWNLOAD_PRICE=648;
 const localRewards=[{code:'ARENA-DEV-COINS',reward:'coins',quantity:2888},{code:'ARENA-DEV-COINS-2',reward:'coins',quantity:2888}];
 function rewards(){
   if(!process.env.ARENA_CDK_REWARDS)return process.env.ARENA_DEV==='1'?localRewards:[];
@@ -21,11 +21,19 @@ export async function requireTankSkin(db,user,id){
   if(!(await db.query('SELECT FROM polar_skins WHERE user_id=$1 AND skin_id=$2',[user,id])).rowCount)
     throw new HttpError(422,'请先拥有要装备的商城皮肤。');
 }
-export async function inventory(db,user){
-  const {rows:[r]}=await db.query('SELECT coin_units,xp_units,rename_cards,download_credits FROM polar_accounts WHERE user_id=$1',[user]);
-  const {rows:skins}=await db.query('SELECT skin_id FROM polar_skins WHERE user_id=$1 ORDER BY skin_id',[user]);
-  return {xp:Number(r?.xp_units??0)/120,ownedSkins:skins.map(s=>s.skin_id),coins:Number(r?.coin_units??0)/120,renameCards:r?.rename_cards??0,renamePrice:RENAME_PRICE,
-    downloadCredits:r?.download_credits??0,downloadPrice:DOWNLOAD_PRICE};
+export async function inventory(db,user,withCatalog=false){
+  // Read the balance and purchases from one snapshot. The three free pages
+  // belong to every account, even before its first visit to the talent editor.
+  const {rows:[r]}=await db.query(`SELECT coin_units,xp_units,rename_cards,download_credits,offers.prices,
+    ARRAY(SELECT skin_id FROM polar_skins WHERE user_id=$1 ORDER BY skin_id) AS skins,
+    CASE WHEN $3 THEN ARRAY(SELECT generate_series(1,$2::integer)
+      UNION ALL SELECT id FROM polar_pages WHERE user_id=$1 AND id>$2 ORDER BY 1) END AS pages
+    FROM (SELECT COALESCE(jsonb_object_agg(id,price),'{}') AS prices FROM shop_products WHERE listed) offers
+    LEFT JOIN polar_accounts ON user_id=$1`,[user,polarRules.freePages,withCatalog]);
+  const {prices}=r;
+  return {xp:Number(r?.xp_units??0)/120,ownedSkins:r.skins,coins:Number(r?.coin_units??0)/120,
+    renameCards:r?.rename_cards??0,renamePrice:prices['rename-card']??null,
+    downloadCredits:r?.download_credits??0,downloadPrice:prices['download-credit']??null,...(withCatalog?{prices,pageIds:r.pages}:{})};
 }
 async function wallet(client,user){
   await client.query('INSERT INTO polar_accounts(user_id) VALUES($1) ON CONFLICT DO NOTHING',[user]);
@@ -49,22 +57,23 @@ export async function redeem(db,user,value){
     return {...await inventory(c,user),reward:item.reward,quantity:item.quantity};
   });
 }
-export const purchaseRenameCard=(db,user,id)=>purchaseItem(db,user,id,'rename-card');
-export const purchaseDownload=(db,user,id)=>purchaseItem(db,user,id,'download');
-async function purchaseItem(db,user,id,item){
+export const purchaseRenameCard=(db,user,id,price)=>purchaseItem(db,user,id,'rename-card',price);
+export const purchaseDownload=(db,user,id,price)=>purchaseItem(db,user,id,'download',price);
+async function purchaseItem(db,user,id,item,expectedPrice){
   if(!uuid(id))throw new HttpError(422,'购买须使用 UUID 请求编号。');
   return transaction(db,async c=>{
     await wallet(c,user);
-    const prior=(await c.query('SELECT item FROM polar_purchases WHERE user_id=$1 AND request_id=$2',[user,id])).rows[0];
+    const prior=(await c.query('SELECT item,paid_price FROM polar_purchases WHERE user_id=$1 AND request_id=$2',[user,id])).rows[0];
     if(prior&&prior.item!==item)throw new HttpError(409,'请求编号已用于另一笔购买。');
+    let paidPrice=prior?.paid_price;
     if(!prior){
       const download=item==='download',column=download?'download_credits':'rename_cards';
-      const price=download?DOWNLOAD_PRICE:RENAME_PRICE;
-      const bought=await c.query(`UPDATE polar_accounts SET ${column}=${column}+1,coin_units=coin_units-$2 WHERE user_id=$1 AND coin_units>=$2`,[user,price*120]);
-      if(!bought.rowCount)throw new HttpError(409,download?'金币不足，购买下载次数需要 648 金币。':'金币不足，购买改名卡需要 2,888 金币。');
-      await c.query('INSERT INTO polar_purchases(user_id,request_id,item) VALUES($1,$2,$3)',[user,id,item]);
+      paidPrice=await confirmedPrice(c,download?'download-credit':item,expectedPrice);
+      const bought=await c.query(`UPDATE polar_accounts SET ${column}=${column}+1,coin_units=coin_units-$2 WHERE user_id=$1 AND coin_units>=$2`,[user,paidPrice*120]);
+      if(!bought.rowCount)throw insufficientCoins(paidPrice);
+      await c.query('INSERT INTO polar_purchases(user_id,request_id,item,paid_price) VALUES($1,$2,$3,$4)',[user,id,item,paidPrice]);
     }
-    return inventory(c,user);
+    return {...await inventory(c,user,true),paidPrice};
   });
 }
 const names={nickname:['profiles','nickname'],ranked:['tanks','name'],polar:['polar_tanks','name'],frontline:['frontline_tanks','name']};
@@ -86,7 +95,10 @@ export async function rename(client,user,target,id,name,requestId){
     await client.query(`UPDATE ${table} SET ${column}=$2,name_chosen=true WHERE id=$1`,[id,name]);
     if(record.name_chosen){
       const spent=await client.query('UPDATE polar_accounts SET rename_cards=rename_cards-1 WHERE user_id=$1 AND rename_cards>0',[user]);
-      if(!spent.rowCount)throw new HttpError(409,'改名卡不足，请先去商城购买。');
+      if(!spent.rowCount){
+        const {rows:[offer]}=await client.query("SELECT price FROM shop_products WHERE id='rename-card' AND listed");
+        throw new HttpError(409,offer?'改名卡不足，请先去商城购买。':'改名卡不足，商品已下架。');
+      }
     }
   }
   if(requestId)await client.query('INSERT INTO rename_requests VALUES($1,$2,$3,$4,$5)',[user,requestId,target,id,name]);

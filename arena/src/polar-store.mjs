@@ -179,6 +179,7 @@ export async function getPolarMatch(db,user,id,expectedMode=null,battleOnly=fals
   if(!row)throw new HttpError(404,'找不到本人的大乱斗对局。');
   const {rows:participants}=await db.query(`SELECT slot,role,snapshot->>'name' AS name,snapshot->>'skinId' AS "skinId",
     CASE WHEN role='system' THEN snapshot->>'botId' END AS "botId",
+    CASE WHEN role='system' THEN snapshot->>'difficulty' END AS difficulty,
     CASE WHEN role='system' THEN snapshot->'level' END AS level
     FROM polar_entries WHERE match_id=$1 ORDER BY slot`,[id]);
   const replay=row.replay?JSON.parse(await decompress(row.replay)):{};
@@ -208,7 +209,10 @@ export async function getPolarHistory(db,user,query=new URLSearchParams()){
     SELECT (SELECT count(*)::int FROM recent) AS total,COALESCE((SELECT json_agg(a ORDER BY a."completedAt" DESC,a.id DESC) FROM (
     SELECT id,role,place,score,standing->'lives' AS lives,standing->'hp' AS hp,coin_units::float8/120 AS coins,xp_units::float8/120 AS xp,completed_at AS "completedAt",seed,version,
       ARRAY(SELECT bots.snapshot->>'name' FROM polar_entries bots
-        WHERE bots.match_id=recent.id AND bots.role='system' ORDER BY bots.slot) AS "systemTanks"
+        WHERE bots.match_id=recent.id AND bots.role='system' ORDER BY bots.slot) AS "systemTanks",
+      ARRAY(SELECT jsonb_build_object('slot',b.slot,'name',b.snapshot->>'name','botId',b.snapshot->>'botId',
+        'difficulty',b.snapshot->>'difficulty') FROM polar_entries b
+        WHERE b.match_id=recent.id AND b.role='system' ORDER BY b.slot) AS "systemOpponents"
     FROM recent ORDER BY completed_at DESC,id DESC OFFSET $4 LIMIT $5) a),'[]') AS matches,
     (SELECT json_build_object('wins',count(*) FILTER(WHERE e.solo_win),'games',count(*)) FROM polar_entries e
       JOIN polar_matches m ON m.id=e.match_id WHERE e.user_id=$1 AND m.mode='polar' AND m.status='completed') AS polar,

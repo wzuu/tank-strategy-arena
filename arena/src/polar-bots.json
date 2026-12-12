@@ -2,14 +2,20 @@
   {
     "id": "polar-bot-01",
     "name": "赤线",
+    "difficulty": "新手",
     "level": 30,
     "talents": {"fire1":3,"fire4":3,"fire7":3,"fire9":3,"fire11":3,"fire3":1,"fire6":1,"fire8":1,"fire10":1,"fire12":1,"fire13":1,"body1":3,"body3":2,"body6":3,"body5":1},
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"enemyHp","op":"lte","value":2,"target":"nearest"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","aimTarget":"nearest"}},
-        {"when":[{"field":"enemyVisible","op":"eq","value":true}],"do":{"move":"pursue","aim":"enemy","shoot":"safe"}}
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":245}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"enemyHp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":160},{"field":"enemyShielded","op":"eq","value":false}],"do":{"move":"pursue","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":1600,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":1600,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":1600,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"enemyHp","op":"lte","value":2},{"field":"enemyDistancePx","op":"lte","value":235},{"field":"hp","op":"gte","value":2}],"do":{"move":"pursue","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"enemyVisible","op":"eq","value":true}],"do":{"move":"pursue","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"weapon","op":"eq","value":"normal"},{"field":"powerupEtaMs","op":"lte","value":1500,"powerup":"gatling"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"gatling"}}
       ],
       "fallback": {"move":"flank","aim":"enemy","shoot":"safe"}
     }
@@ -17,14 +23,18 @@
   {
     "id": "polar-bot-02",
     "name": "回声",
+    "difficulty": "一般",
     "level": 30,
     "talents": {"fire1":3,"fire6":3,"fire7":3,"fire9":3,"fire12":3,"fire3":1,"fire5":1,"fire8":1,"fire10":1,"fire11":1,"fire13":1,"body2":3,"body3":2,"body5":3,"body6":1},
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"enemyHp","op":"lte","value":2,"target":"nearest"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","aimTarget":"nearest"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":300}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":2100,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2100,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2100,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
         {"when":[{"field":"bounceShot","op":"eq","value":true}],"do":{"move":"hold","aim":"bounce","shoot":"safe"}},
+        {"when":[{"field":"enemyHp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":160},{"field":"enemyShielded","op":"eq","value":false}],"do":{"move":"pursue","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"enemyVisible","op":"eq","value":true}],"do":{"move":"flank","aim":"enemy","shoot":"safe"}}
       ],
       "fallback": {"move":"seekBounce","aim":"enemy","shoot":"safe"}
@@ -33,14 +43,17 @@
   {
     "id": "polar-bot-03",
     "name": "白炽",
+    "difficulty": "新手",
     "level": 30,
     "talents": {"fire2":3,"fire5":3,"fire8":3,"fire9":3,"fire11":3,"fire1":1,"fire4":1,"fire7":1,"fire10":1,"fire12":1,"fire13":1,"tactic1":3,"tactic3":2,"tactic5":3,"tactic4":1},
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"enemyHp","op":"lte","value":2,"target":"nearest"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","aimTarget":"nearest"}},
-        {"when":[{"field":"ammo","op":"eq","value":0}],"do":{"move":"cover","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":245}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":1750,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":1750,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":1750,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"ammo","op":"eq","value":0},{"field":"coverNearby","op":"eq","value":true}],"do":{"move":"cover","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"directShot","op":"eq","value":true}],"do":{"move":"hold","aim":"enemy","shoot":"safe"}}
       ],
       "fallback": {"move":"pursue","aim":"enemy","shoot":"safe"}
@@ -49,15 +62,20 @@
   {
     "id": "polar-bot-04",
     "name": "裂冰",
+    "difficulty": "入门",
     "level": 30,
     "talents": {"fire3":3,"fire4":3,"fire7":3,"fire10":3,"fire12":3,"fire2":1,"fire5":1,"fire8":1,"fire9":1,"fire11":1,"fire13":1,"tactic1":3,"tactic3":2,"tactic4":3,"tactic5":1},
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"enemyHp","op":"lte","value":2,"target":"nearest"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","aimTarget":"nearest"}},
-        {"when":[{"field":"powerupEtaMs","op":"lte","value":1600,"powerup":"shotgun"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"shotgun"}},
-        {"when":[{"field":"enemyDistancePx","op":"lte","value":145}],"do":{"move":"junction","aim":"enemy","shoot":"safe"}}
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":340}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":140}],"do":{"move":"retreat","aim":"enemy","shoot":"safe","minDurationMs":290}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":2500,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2500,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2500,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"powerupEtaMs","op":"lte","value":1700,"powerup":"shotgun"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"shotgun"}},
+        {"when":[{"field":"enemyHp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":210},{"field":"enemyShielded","op":"eq","value":false}],"do":{"move":"pursue","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"enemyDistancePx","op":"lte","value":140}],"do":{"move":"junction","aim":"enemy","shoot":"safe"}}
       ],
       "fallback": {"move":"pursue","aim":"enemy","shoot":"safe"}
     }
@@ -65,13 +83,18 @@
   {
     "id": "polar-bot-05",
     "name": "磐石",
+    "difficulty": "入门",
     "level": 30,
     "talents": {"body2":3,"body4":3,"body7":3,"body10":3,"body11":3,"body3":1,"body5":1,"body8":1,"body9":1,"body12":1,"body13":1,"fire3":3,"fire2":2,"fire4":3,"fire6":1},
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"enemyHp","op":"lte","value":2,"target":"nearest"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","aimTarget":"nearest"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":290}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":1850,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":1850,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":1850,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"enemyHp","op":"lte","value":2},{"field":"enemyDistancePx","op":"lte","value":185},{"field":"hp","op":"gte","value":2}],"do":{"move":"pursue","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"noEngagementMs","op":"gte","value":4900}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","minDurationMs":500}},
         {"when":[{"field":"enemyVisible","op":"eq","value":true}],"do":{"move":"cover","aim":"enemy","shoot":"safe"}}
       ],
       "fallback": {"move":"junction","aim":"enemy","shoot":"safe"}
@@ -80,14 +103,21 @@
   {
     "id": "polar-bot-06",
     "name": "倒影",
+    "difficulty": "一般",
     "level": 30,
     "talents": {"body2":3,"body5":3,"body8":3,"body10":3,"body11":3,"body3":1,"body4":1,"body7":1,"body9":1,"body12":1,"body13":1,"fire1":3,"fire3":2,"fire6":3,"fire5":1},
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"enemyHp","op":"lte","value":2,"target":"nearest"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","aimTarget":"nearest"}},
-        {"when":[{"field":"enemyDistancePx","op":"lte","value":170}],"do":{"move":"retreat","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":325}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":190}],"do":{"move":"retreat","aim":"enemy","shoot":"safe","minDurationMs":290}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":2300,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2300,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2300,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"enemyDistancePx","op":"lte","value":160},{"field":"cooldownMs","op":"gte","value":180}],"do":{"move":"retreat","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"bounceShot","op":"eq","value":true}],"do":{"move":"hold","aim":"bounce","shoot":"safe"}},
+        {"when":[{"field":"enemyHp","op":"lte","value":2},{"field":"enemyDistancePx","op":"lte","value":190},{"field":"hp","op":"gte","value":2}],"do":{"move":"pursue","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"noEngagementMs","op":"gte","value":4500}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","minDurationMs":500}},
         {"when":[{"field":"enemyVisible","op":"eq","value":true}],"do":{"move":"seekBounce","aim":"bounce","shoot":"safe"}}
       ],
       "fallback": {"move":"junction","aim":"enemy","shoot":"safe"}
@@ -96,13 +126,17 @@
   {
     "id": "polar-bot-07",
     "name": "雪橇",
+    "difficulty": "新手",
     "level": 30,
     "talents": {"body1":3,"body6":3,"body7":3,"body10":3,"body12":3,"body3":1,"body5":1,"body8":1,"body9":1,"body11":1,"body13":1,"tactic3":3,"tactic1":2,"tactic4":3,"tactic5":1},
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"enemyHp","op":"lte","value":2,"target":"nearest"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","aimTarget":"nearest"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":300}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":3000,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":3000,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":3000,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"enemyHp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":145},{"field":"enemyShielded","op":"eq","value":false}],"do":{"move":"pursue","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"enemyVisible","op":"eq","value":true}],"do":{"move":"flank","aim":"enemy","shoot":"safe"}}
       ],
       "fallback": {"move":"collect","aim":"enemy","shoot":"safe"}
@@ -111,32 +145,45 @@
   {
     "id": "polar-bot-08",
     "name": "折峰",
+    "difficulty": "一般",
     "level": 30,
     "talents": {"body3":3,"body4":3,"body7":3,"body9":3,"body11":3,"body1":1,"body6":1,"body8":1,"body10":1,"body12":1,"body13":1,"fire3":3,"fire1":2,"fire4":3,"fire6":1},
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"enemyHp","op":"lte","value":2,"target":"nearest"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","aimTarget":"nearest"}},
-        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":235}],"do":{"move":"retreat","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":380}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":235}],"do":{"move":"retreat","aim":"enemy","shoot":"safe","minDurationMs":290}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":2750,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2750,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2750,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"deadEnd","op":"eq","value":true}],"do":{"move":"junction","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"enemyDistancePx","op":"lte","value":155},{"field":"cooldownMs","op":"gte","value":230}],"do":{"move":"retreat","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"noEngagementMs","op":"gte","value":3400}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","minDurationMs":500}},
+        {"when":[{"field":"enemyHp","op":"lte","value":2},{"field":"enemyDistancePx","op":"lte","value":220},{"field":"hp","op":"gte","value":2}],"do":{"move":"pursue","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"enemyVisible","op":"eq","value":true}],"do":{"move":"flank","aim":"enemy","shoot":"safe"}}
       ],
-      "fallback": {"move":"pursue","aim":"enemy","shoot":"safe"}
+      "fallback": {"move":"collect","aim":"enemy","shoot":"safe"}
     }
   },
   {
     "id": "polar-bot-09",
     "name": "双匣",
+    "difficulty": "一般",
     "level": 30,
     "talents": {"tactic1":3,"tactic5":3,"tactic7":3,"tactic9":3,"tactic12":3,"tactic3":1,"tactic4":1,"tactic8":1,"tactic10":1,"tactic11":1,"tactic13":1,"fire3":3,"fire1":2,"fire4":3,"fire6":1},
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"enemyHp","op":"lte","value":2,"target":"nearest"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","aimTarget":"nearest"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":360}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"reserveWeapon","op":"eq","value":"laser"},{"field":"enemyVisible","op":"eq","value":true},{"field":"enemyDistancePx","op":"gte","value":225}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","switchWeapon":true}},
         {"when":[{"field":"reserveWeapon","op":"eq","value":"shotgun"},{"field":"enemyDistancePx","op":"lte","value":145}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","switchWeapon":true}},
-        {"when":[{"field":"powerupEtaMs","op":"lte","value":1800,"powerup":"laser"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"laser"}}
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":3350,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":3350,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":3350,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":145}],"do":{"move":"retreat","aim":"enemy","shoot":"safe","minDurationMs":290}},
+        {"when":[{"field":"reserveWeapon","op":"eq","value":"none"},{"field":"powerupEtaMs","op":"lte","value":2300,"powerup":"laser"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"laser"}},
+        {"when":[{"field":"enemyHp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":165},{"field":"enemyShielded","op":"eq","value":false}],"do":{"move":"pursue","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"noEngagementMs","op":"gte","value":5300}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","minDurationMs":500}}
       ],
       "fallback": {"move":"collect","aim":"enemy","shoot":"safe"}
     }
@@ -144,14 +191,21 @@
   {
     "id": "polar-bot-10",
     "name": "钟摆",
+    "difficulty": "入门",
     "level": 30,
     "talents": {"tactic3":3,"tactic4":3,"tactic8":3,"tactic10":3,"tactic11":3,"tactic1":1,"tactic5":1,"tactic7":1,"tactic9":1,"tactic12":1,"tactic13":1,"body1":3,"body3":2,"body6":3,"body5":1},
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"enemyHp","op":"lte","value":2,"target":"nearest"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","aimTarget":"nearest"}},
-        {"when":[{"field":"reserveWeapon","op":"eq","value":"missile"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","switchWeapon":true}}
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":340}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":2200,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2200,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2200,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"reserveWeapon","op":"eq","value":"missile"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","switchWeapon":true}},
+        {"when":[{"field":"enemyDistancePx","op":"lte","value":135},{"field":"cooldownMs","op":"gte","value":240}],"do":{"move":"retreat","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"enemyHp","op":"lte","value":2},{"field":"enemyDistancePx","op":"lte","value":170},{"field":"hp","op":"gte","value":2}],"do":{"move":"pursue","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"enemyVisible","op":"eq","value":true},{"field":"enemyDistancePx","op":"lte","value":230}],"do":{"move":"flank","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"noEngagementMs","op":"gte","value":4500}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","minDurationMs":500}}
       ],
       "fallback": {"move":"collect","aim":"enemy","shoot":"safe"}
     }
@@ -159,33 +213,45 @@
   {
     "id": "polar-bot-11",
     "name": "截流",
+    "difficulty": "新手",
     "level": 30,
     "talents": {"tactic1":3,"tactic4":3,"tactic7":3,"tactic10":3,"tactic12":3,"tactic2":1,"tactic6":1,"tactic8":1,"tactic9":1,"tactic11":1,"tactic13":1,"body3":3,"body1":2,"body6":3,"body5":1},
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"enemyHp","op":"lte","value":2,"target":"nearest"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","aimTarget":"nearest"}},
-        {"when":[{"field":"enemyLives","op":"gte","value":8,"target":"leader"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","aimTarget":"leader","moveTarget":"leader"}},
-        {"when":[{"field":"reserveWeapon","op":"eq","value":"gatling"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","switchWeapon":true}}
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":355}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":145}],"do":{"move":"retreat","aim":"enemy","shoot":"safe","minDurationMs":290}},
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":2500,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2500,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":2500,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"reserveWeapon","op":"eq","value":"gatling"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","switchWeapon":true}},
+        {"when":[{"field":"enemyHp","op":"lte","value":2},{"field":"enemyDistancePx","op":"lte","value":215},{"field":"hp","op":"gte","value":2}],"do":{"move":"pursue","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"enemyLives","op":"gte","value":8,"target":"leader"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","moveTarget":"leader","aimTarget":"leader"}},
+        {"when":[{"field":"noEngagementMs","op":"gte","value":4400}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","minDurationMs":500}},
+        {"when":[{"field":"enemyVisible","op":"eq","value":true}],"do":{"move":"flank","aim":"enemy","shoot":"safe"}}
       ],
-      "fallback": {"move":"junction","aim":"enemy","shoot":"safe"}
+      "fallback": {"move":"collect","aim":"enemy","shoot":"safe"}
     }
   },
   {
     "id": "polar-bot-12",
     "name": "霜袋",
+    "difficulty": "入门",
     "level": 30,
     "talents": {"tactic1":3,"tactic5":3,"tactic7":3,"tactic9":3,"tactic11":3,"tactic3":1,"tactic4":1,"tactic8":1,"tactic10":1,"tactic12":1,"tactic13":1,"fire2":3,"fire3":2,"fire5":3,"fire4":1},
     "strategy": {
       "version": "polar-v1",
       "rules": [
-        {"when":[{"field":"incomingImpactMs","op":"lte","value":220}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
-        {"when":[{"field":"enemyHp","op":"lte","value":2,"target":"nearest"}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","aimTarget":"nearest"}},
+        {"when":[{"field":"incomingImpactMs","op":"lte","value":260}],"do":{"move":"evade","aim":"enemy","shoot":"safe"}},
         {"when":[{"field":"reserveWeapon","op":"eq","value":"shotgun"},{"field":"enemyDistancePx","op":"lte","value":130}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","switchWeapon":true}},
-        {"when":[{"field":"powerupEtaMs","op":"lte","value":2200,"powerup":"missile"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"missile"}}
+        {"when":[{"field":"hp","op":"eq","value":1},{"field":"powerupEtaMs","op":"lte","value":1900,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":1900,"powerup":"smallHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"smallHealth"}},
+        {"when":[{"field":"hp","op":"lte","value":2},{"field":"powerupEtaMs","op":"lte","value":1900,"powerup":"largeHealth"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"largeHealth"}},
+        {"when":[{"field":"reserveWeapon","op":"eq","value":"none"},{"field":"powerupEtaMs","op":"lte","value":2400,"powerup":"missile"}],"do":{"move":"collect","aim":"enemy","shoot":"safe","powerup":"missile"}},
+        {"when":[{"field":"enemyHp","op":"eq","value":1},{"field":"enemyDistancePx","op":"lte","value":165},{"field":"enemyShielded","op":"eq","value":false}],"do":{"move":"pursue","aim":"enemy","shoot":"safe"}},
+        {"when":[{"field":"noEngagementMs","op":"gte","value":3900}],"do":{"move":"pursue","aim":"enemy","shoot":"safe","minDurationMs":500}}
       ],
-      "fallback": {"move":"flank","aim":"enemy","shoot":"safe"}
+      "fallback": {"move":"collect","aim":"enemy","shoot":"safe"}
     }
   }
 ]

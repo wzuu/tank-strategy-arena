@@ -1,0 +1,814 @@
+[
+  {
+    "seed": 81201,
+    "map": "salt-court",
+    "version": "frontline-map-v4",
+    "first": "system-side-gate",
+    "winner": "system-side-gate",
+    "score": [
+      0,
+      2
+    ],
+    "rounds": [
+      {
+        "round": 1,
+        "seconds": 27.05,
+        "attack": "system-side-gate",
+        "winner": "system-side-gate",
+        "reason": "captured",
+        "progress": 10,
+        "trajectory": "17bc8e094022133d69b99e7d",
+        "sides": [
+          {
+            "id": "system-iron-curtain",
+            "side": "defend",
+            "dense": 4.25,
+            "longest": 1.5,
+            "idle": 0.75,
+            "five": 0,
+            "missing": 5.75,
+            "loss": null
+          },
+          {
+            "id": "system-side-gate",
+            "side": "attack",
+            "dense": 7.75,
+            "longest": 6.75,
+            "idle": 10,
+            "five": 0,
+            "missing": 5.5,
+            "loss": null
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "seconds": 120,
+        "attack": "system-iron-curtain",
+        "winner": "system-side-gate",
+        "reason": "time",
+        "progress": 0,
+        "trajectory": "a848af04beab16276e7f40e0",
+        "sides": [
+          {
+            "id": "system-iron-curtain",
+            "side": "attack",
+            "dense": 2.5,
+            "longest": 0.75,
+            "idle": 0,
+            "five": 0,
+            "missing": 70.25,
+            "loss": null
+          },
+          {
+            "id": "system-side-gate",
+            "side": "defend",
+            "dense": 7.75,
+            "longest": 2.75,
+            "idle": 33,
+            "five": 0,
+            "missing": 7.75,
+            "loss": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "seed": 81202,
+    "map": "forge-lock",
+    "version": "frontline-map-v4",
+    "first": "system-prism-crossfire",
+    "winner": "system-side-gate",
+    "score": [
+      2,
+      0
+    ],
+    "rounds": [
+      {
+        "round": 1,
+        "seconds": 120,
+        "attack": "system-prism-crossfire",
+        "winner": "system-side-gate",
+        "reason": "time",
+        "progress": 0,
+        "trajectory": "ecfcf041b898735808af4082",
+        "sides": [
+          {
+            "id": "system-side-gate",
+            "side": "defend",
+            "dense": 8.25,
+            "longest": 2.75,
+            "idle": 54,
+            "five": 0,
+            "missing": 0,
+            "loss": null
+          },
+          {
+            "id": "system-prism-crossfire",
+            "side": "attack",
+            "dense": 0.25,
+            "longest": 0,
+            "idle": 0,
+            "five": 0,
+            "missing": 91.75,
+            "loss": null
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "seconds": 70,
+        "attack": "system-side-gate",
+        "winner": "system-side-gate",
+        "reason": "captured",
+        "progress": 10,
+        "trajectory": "ee0c477222902927b023a13d",
+        "sides": [
+          {
+            "id": "system-side-gate",
+            "side": "attack",
+            "dense": 2.75,
+            "longest": 2.5,
+            "idle": 6.75,
+            "five": 0,
+            "missing": 29,
+            "loss": null
+          },
+          {
+            "id": "system-prism-crossfire",
+            "side": "defend",
+            "dense": 0.25,
+            "longest": 0,
+            "idle": 4.75,
+            "five": 0,
+            "missing": 4.25,
+            "loss": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "seed": 81203,
+    "map": "salt-court",
+    "version": "frontline-map-v4",
+    "first": "system-alley-assault",
+    "winner": "system-alley-assault",
+    "score": [
+      0,
+      2
+    ],
+    "rounds": [
+      {
+        "round": 1,
+        "seconds": 37.35,
+        "attack": "system-alley-assault",
+        "winner": "system-alley-assault",
+        "reason": "captured",
+        "progress": 10,
+        "trajectory": "e84a8cfc569792cf5ccd6488",
+        "sides": [
+          {
+            "id": "system-prism-crossfire",
+            "side": "defend",
+            "dense": 10.5,
+            "longest": 7.25,
+            "idle": 1,
+            "five": 0,
+            "missing": 11,
+            "loss": null
+          },
+          {
+            "id": "system-alley-assault",
+            "side": "attack",
+            "dense": 5.75,
+            "longest": 3.75,
+            "idle": 5.75,
+            "five": 0,
+            "missing": 1.25,
+            "loss": null
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "seconds": 120,
+        "attack": "system-prism-crossfire",
+        "winner": "system-alley-assault",
+        "reason": "time",
+        "progress": 0,
+        "trajectory": "bd9b03152d611ddc2dbe02e6",
+        "sides": [
+          {
+            "id": "system-prism-crossfire",
+            "side": "attack",
+            "dense": 0.25,
+            "longest": 0,
+            "idle": 0,
+            "five": 0,
+            "missing": 98.75,
+            "loss": null
+          },
+          {
+            "id": "system-alley-assault",
+            "side": "defend",
+            "dense": 15.25,
+            "longest": 14.5,
+            "idle": 18.25,
+            "five": 0,
+            "missing": 0,
+            "loss": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "seed": 81204,
+    "map": "forge-lock",
+    "version": "frontline-map-v4",
+    "first": "system-relay-watch",
+    "winner": "system-alley-assault",
+    "score": [
+      2,
+      0
+    ],
+    "rounds": [
+      {
+        "round": 1,
+        "seconds": 120,
+        "attack": "system-relay-watch",
+        "winner": "system-alley-assault",
+        "reason": "time",
+        "progress": 0,
+        "trajectory": "b792940d6bd42121b175ae5d",
+        "sides": [
+          {
+            "id": "system-alley-assault",
+            "side": "defend",
+            "dense": 10.75,
+            "longest": 8.25,
+            "idle": 17.25,
+            "five": 0,
+            "missing": 0.5,
+            "loss": null
+          },
+          {
+            "id": "system-relay-watch",
+            "side": "attack",
+            "dense": 7.5,
+            "longest": 2.75,
+            "idle": 0,
+            "five": 0,
+            "missing": 100.75,
+            "loss": null
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "seconds": 46.4,
+        "attack": "system-alley-assault",
+        "winner": "system-alley-assault",
+        "reason": "captured",
+        "progress": 10,
+        "trajectory": "662465b1dc03c6968cc2c420",
+        "sides": [
+          {
+            "id": "system-alley-assault",
+            "side": "attack",
+            "dense": 6.5,
+            "longest": 3.75,
+            "idle": 6.5,
+            "five": 0,
+            "missing": 19.75,
+            "loss": null
+          },
+          {
+            "id": "system-relay-watch",
+            "side": "defend",
+            "dense": 5,
+            "longest": 2.75,
+            "idle": 4.5,
+            "five": 0,
+            "missing": 10,
+            "loss": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "seed": 81205,
+    "map": "salt-court",
+    "version": "frontline-map-v4",
+    "first": "system-iron-curtain",
+    "winner": "system-relay-watch",
+    "score": [
+      2,
+      1
+    ],
+    "rounds": [
+      {
+        "round": 1,
+        "seconds": 120,
+        "attack": "system-iron-curtain",
+        "winner": "system-relay-watch",
+        "reason": "time",
+        "progress": 0,
+        "trajectory": "61d65e3e6b06c0d38c81f274",
+        "sides": [
+          {
+            "id": "system-relay-watch",
+            "side": "defend",
+            "dense": 10.25,
+            "longest": 2.75,
+            "idle": 63.25,
+            "five": 0,
+            "missing": 0.5,
+            "loss": null
+          },
+          {
+            "id": "system-iron-curtain",
+            "side": "attack",
+            "dense": 2.5,
+            "longest": 0.75,
+            "idle": 0,
+            "five": 0,
+            "missing": 101.5,
+            "loss": null
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "seconds": 125.05,
+        "attack": "system-relay-watch",
+        "winner": "system-iron-curtain",
+        "reason": "overtime-clear",
+        "progress": 4.6,
+        "trajectory": "8824640f08747def7601121c",
+        "sides": [
+          {
+            "id": "system-relay-watch",
+            "side": "attack",
+            "dense": 7.5,
+            "longest": 7.25,
+            "idle": 3.25,
+            "five": 0,
+            "missing": 65.25,
+            "loss": "destroyed"
+          },
+          {
+            "id": "system-iron-curtain",
+            "side": "defend",
+            "dense": 4.25,
+            "longest": 1.5,
+            "idle": 24.75,
+            "five": 0,
+            "missing": 14.25,
+            "loss": null
+          }
+        ]
+      },
+      {
+        "round": 3,
+        "seconds": 120,
+        "attack": "system-iron-curtain",
+        "winner": "system-relay-watch",
+        "reason": "time",
+        "progress": 0,
+        "trajectory": "61d65e3e6b06c0d38c81f274",
+        "sides": [
+          {
+            "id": "system-relay-watch",
+            "side": "defend",
+            "dense": 10.25,
+            "longest": 2.75,
+            "idle": 63.25,
+            "five": 0,
+            "missing": 0.5,
+            "loss": null
+          },
+          {
+            "id": "system-iron-curtain",
+            "side": "attack",
+            "dense": 2.5,
+            "longest": 0.75,
+            "idle": 0,
+            "five": 0,
+            "missing": 101.5,
+            "loss": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "seed": 81206,
+    "map": "frost-docks",
+    "version": "frontline-map-v3",
+    "first": "system-prism-crossfire",
+    "winner": "system-iron-curtain",
+    "score": [
+      2,
+      0
+    ],
+    "rounds": [
+      {
+        "round": 1,
+        "seconds": 120,
+        "attack": "system-prism-crossfire",
+        "winner": "system-iron-curtain",
+        "reason": "time",
+        "progress": 0.018,
+        "trajectory": "88e9cc54a172096c2f052490",
+        "sides": [
+          {
+            "id": "system-iron-curtain",
+            "side": "defend",
+            "dense": 10.25,
+            "longest": 3.75,
+            "idle": 20.5,
+            "five": 0,
+            "missing": 9,
+            "loss": null
+          },
+          {
+            "id": "system-prism-crossfire",
+            "side": "attack",
+            "dense": 7.25,
+            "longest": 5,
+            "idle": 2.25,
+            "five": 0,
+            "missing": 58.25,
+            "loss": null
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "seconds": 191.1,
+        "attack": "system-iron-curtain",
+        "winner": "system-iron-curtain",
+        "reason": "delivered",
+        "progress": 1,
+        "trajectory": "5283c32e86857afaa636f814",
+        "sides": [
+          {
+            "id": "system-iron-curtain",
+            "side": "attack",
+            "dense": 5.5,
+            "longest": 3.5,
+            "idle": 54.25,
+            "five": 0,
+            "missing": 38.25,
+            "loss": null
+          },
+          {
+            "id": "system-prism-crossfire",
+            "side": "defend",
+            "dense": 5.25,
+            "longest": 1.5,
+            "idle": 35.5,
+            "five": 0,
+            "missing": 51.5,
+            "loss": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "seed": 81207,
+    "map": "tundra-rail",
+    "version": "frontline-map-v3",
+    "first": "system-alley-assault",
+    "winner": "system-alley-assault",
+    "score": [
+      0,
+      2
+    ],
+    "rounds": [
+      {
+        "round": 1,
+        "seconds": 131.4,
+        "attack": "system-alley-assault",
+        "winner": "system-alley-assault",
+        "reason": "delivered",
+        "progress": 1,
+        "trajectory": "d21334f57178c38d8bb300b2",
+        "sides": [
+          {
+            "id": "system-side-gate",
+            "side": "defend",
+            "dense": 6.75,
+            "longest": 3.5,
+            "idle": 4.5,
+            "five": 0,
+            "missing": 66.5,
+            "loss": null
+          },
+          {
+            "id": "system-alley-assault",
+            "side": "attack",
+            "dense": 8,
+            "longest": 5.25,
+            "idle": 56.5,
+            "five": 0,
+            "missing": 18.5,
+            "loss": null
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "seconds": 120,
+        "attack": "system-side-gate",
+        "winner": "system-alley-assault",
+        "reason": "time",
+        "progress": 0.334,
+        "trajectory": "88844a008167fb8f1a0ee9aa",
+        "sides": [
+          {
+            "id": "system-side-gate",
+            "side": "attack",
+            "dense": 3,
+            "longest": 0.5,
+            "idle": 25.25,
+            "five": 0,
+            "missing": 55.5,
+            "loss": null
+          },
+          {
+            "id": "system-alley-assault",
+            "side": "defend",
+            "dense": 15.75,
+            "longest": 12.75,
+            "idle": 26.25,
+            "five": 0,
+            "missing": 31,
+            "loss": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "seed": 81208,
+    "map": "frost-docks",
+    "version": "frontline-map-v3",
+    "first": "system-relay-watch",
+    "winner": "system-relay-watch",
+    "score": [
+      0,
+      2
+    ],
+    "rounds": [
+      {
+        "round": 1,
+        "seconds": 108.95,
+        "attack": "system-relay-watch",
+        "winner": "system-relay-watch",
+        "reason": "delivered",
+        "progress": 1,
+        "trajectory": "86aceaddc6b9413e461bbf8c",
+        "sides": [
+          {
+            "id": "system-prism-crossfire",
+            "side": "defend",
+            "dense": 5,
+            "longest": 1.5,
+            "idle": 6,
+            "five": 0,
+            "missing": 63,
+            "loss": null
+          },
+          {
+            "id": "system-relay-watch",
+            "side": "attack",
+            "dense": 16.5,
+            "longest": 7.25,
+            "idle": 48.25,
+            "five": 0,
+            "missing": 8.75,
+            "loss": null
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "seconds": 123.5,
+        "attack": "system-prism-crossfire",
+        "winner": "system-relay-watch",
+        "reason": "overtime-clear",
+        "progress": 0,
+        "trajectory": "05b6aa283aafdfed3c6c25ba",
+        "sides": [
+          {
+            "id": "system-prism-crossfire",
+            "side": "attack",
+            "dense": 7.25,
+            "longest": 5,
+            "idle": 0,
+            "five": 0,
+            "missing": 93.25,
+            "loss": "destroyed"
+          },
+          {
+            "id": "system-relay-watch",
+            "side": "defend",
+            "dense": 14.25,
+            "longest": 6,
+            "idle": 91.25,
+            "five": 0,
+            "missing": 0,
+            "loss": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "seed": 81209,
+    "map": "tundra-rail",
+    "version": "frontline-map-v3",
+    "first": "system-alley-assault",
+    "winner": "system-alley-assault",
+    "score": [
+      2,
+      0
+    ],
+    "rounds": [
+      {
+        "round": 1,
+        "seconds": 123.2,
+        "attack": "system-alley-assault",
+        "winner": "system-alley-assault",
+        "reason": "delivered",
+        "progress": 1,
+        "trajectory": "3d31926fe4753c4db46fe881",
+        "sides": [
+          {
+            "id": "system-alley-assault",
+            "side": "attack",
+            "dense": 7.5,
+            "longest": 5.25,
+            "idle": 46.5,
+            "five": 0,
+            "missing": 15.75,
+            "loss": null
+          },
+          {
+            "id": "system-iron-curtain",
+            "side": "defend",
+            "dense": 12,
+            "longest": 5.75,
+            "idle": 6,
+            "five": 0,
+            "missing": 65,
+            "loss": null
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "seconds": 120,
+        "attack": "system-iron-curtain",
+        "winner": "system-alley-assault",
+        "reason": "time",
+        "progress": 0.046,
+        "trajectory": "3f31c7a0cbee6ab5470c1781",
+        "sides": [
+          {
+            "id": "system-alley-assault",
+            "side": "defend",
+            "dense": 17.25,
+            "longest": 12.5,
+            "idle": 17.75,
+            "five": 0,
+            "missing": 17.25,
+            "loss": null
+          },
+          {
+            "id": "system-iron-curtain",
+            "side": "attack",
+            "dense": 9.25,
+            "longest": 8.25,
+            "idle": 18.75,
+            "five": 0,
+            "missing": 59.75,
+            "loss": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "seed": 81210,
+    "map": "frost-docks",
+    "version": "frontline-map-v3",
+    "first": "system-relay-watch",
+    "winner": "system-side-gate",
+    "score": [
+      1,
+      2
+    ],
+    "rounds": [
+      {
+        "round": 1,
+        "seconds": 136.5,
+        "attack": "system-relay-watch",
+        "winner": "system-side-gate",
+        "reason": "overtime-clear",
+        "progress": 0.083,
+        "trajectory": "923202cc1a3f1bd451edd104",
+        "sides": [
+          {
+            "id": "system-relay-watch",
+            "side": "attack",
+            "dense": 9.25,
+            "longest": 7.25,
+            "idle": 4.75,
+            "five": 0,
+            "missing": 90.25,
+            "loss": "destroyed"
+          },
+          {
+            "id": "system-side-gate",
+            "side": "defend",
+            "dense": 7.25,
+            "longest": 4.25,
+            "idle": 73.5,
+            "five": 0,
+            "missing": 5.5,
+            "loss": null
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "seconds": 120,
+        "attack": "system-side-gate",
+        "winner": "system-relay-watch",
+        "reason": "time",
+        "progress": 0,
+        "trajectory": "091381253c003d2d2cdde035",
+        "sides": [
+          {
+            "id": "system-relay-watch",
+            "side": "defend",
+            "dense": 22,
+            "longest": 9.5,
+            "idle": 72,
+            "five": 0,
+            "missing": 0,
+            "loss": null
+          },
+          {
+            "id": "system-side-gate",
+            "side": "attack",
+            "dense": 9.75,
+            "longest": 7.25,
+            "idle": 0,
+            "five": 0,
+            "missing": 93.25,
+            "loss": null
+          }
+        ]
+      },
+      {
+        "round": 3,
+        "seconds": 136.5,
+        "attack": "system-relay-watch",
+        "winner": "system-side-gate",
+        "reason": "overtime-clear",
+        "progress": 0.083,
+        "trajectory": "923202cc1a3f1bd451edd104",
+        "sides": [
+          {
+            "id": "system-relay-watch",
+            "side": "attack",
+            "dense": 9.25,
+            "longest": 7.25,
+            "idle": 4.75,
+            "five": 0,
+            "missing": 90.25,
+            "loss": "destroyed"
+          },
+          {
+            "id": "system-side-gate",
+            "side": "defend",
+            "dense": 7.25,
+            "longest": 4.25,
+            "idle": 73.5,
+            "five": 0,
+            "missing": 5.5,
+            "loss": null
+          }
+        ]
+      }
+    ]
+  }
+]

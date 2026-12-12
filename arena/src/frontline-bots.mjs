@@ -1,13 +1,14 @@
 import {createHash,randomInt} from 'node:crypto';
 import {frontlineEffects,frontlineTalentVersion} from './frontline-talents.mjs';
-import {doctrine,receiveOrders} from './frontline-doctrine.mjs';
+import {candidate,receiveOrders} from './frontline-doctrine.mjs';
 
 const presets=[
   ['iron-curtain','铁帷推进队',['shield','machinegun','shotgun','laser','shield']],
   ['side-gate','侧门游骑队',['shield','machinegun','laser','homing','shotgun']],
   ['prism-crossfire','棱镜交叉队',['laser','laser','machinegun','homing','shield']],
   ['alley-assault','短巷突击队',['shotgun','shotgun','shield','homing','machinegun']],
-  ['relay-watch','接力守时队',['shield','homing','machinegun','laser','shotgun']]
+  ['relay-watch','接力守时队',['shield','homing','machinegun','laser','shotgun']],
+  ['wind-shift','逆风调度队',['shield','shotgun','laser','machinegun','homing']]
 ];
 const eq=(field,value)=>({field,op:'eq',value});
 const gte=(field,value)=>({field,op:'gte',value});
@@ -83,18 +84,24 @@ function pageFor(weapon){
   return {...mobile,fire1:3,fire2:3,fire3:3,fire5:3};
 }
 const digest=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex').slice(0,16);
-const teams=presets.map(([id,name,weapons])=>({id:'system-'+id,name,role:'system',userId:null,
-  command:doctrine(id),commandVersion:digest(doctrine(id)),
-  slots:weapons.map((weapon,i)=>{
+export function frontlineCandidate(index,revision){
+  const [id,name,weapons]=presets[index];
+  const slots=weapons.map((weapon,i)=>{
     const strategy=receiveOrders(tactics(id,i+1,weapon),id,i+1,weapon);
-    const strategyVersion=digest(strategy);
     const talents=pageFor(weapon);
-    return {slot:i+1,name:name+'·'+(i+1),weapon,level:30,strategy,strategyVersion,
+    return {slot:i+1,name:name+'·'+(i+1),weapon,level:30,strategy,
       talents,pageVersion:1,effectVersion:frontlineTalentVersion,talentVersion:frontlineTalentVersion,
       effects:frontlineEffects(talents,weapon),
       pageId:null,skinId:['dawn','frost','forge'][i%3]};
-  })
-}));
+  });
+  const command=candidate(id,revision,slots);
+  for(const s of slots)s.strategyVersion=digest(s.strategy);
+  return {id:'system-'+id,name,role:'system',userId:null,command,commandVersion:digest(command),
+    revision,botVersion:digest([command,slots]),slots};
+}
+const selection=[[3,'新手'],[4,'入门'],[1,'新手'],[2,'一般'],[3,'入门'],[3,'一般']];
+const teams=selection.map(([revision,difficulty],i)=>({...frontlineCandidate(i,revision),difficulty}));
+export const frontlineBotCount=teams.length;
 export function drawFrontlineBot(index=randomInt(teams.length)){
   if(!Number.isInteger(index)||index<0||index>=teams.length)throw new RangeError('系统队索引无效');
   return structuredClone(teams[index]);
