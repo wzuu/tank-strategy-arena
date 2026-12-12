@@ -44,3 +44,5 @@ node tools/frontline-finale-balance.mjs frontline-v5 6 > v5.jsonl
 node tools/frontline-finale-balance.mjs compare v4.jsonl v5.jsonl
 node tools/frontline-finale-balance.mjs stress 6 v5.jsonl > stress.jsonl
 ```
+
+独立复测使用另外一组种子，覆盖盐晶的 120 场镜像、冻港的 240 场镜像及 120 场异队换边。命令分别为 `node tools/frontline-finale-balance.mjs frontline-v4 6 holdout > holdout-v4.jsonl` 和 `node tools/frontline-finale-balance.mjs frontline-v5 6 holdout > holdout-v5.jsonl`。使用 `node tools/frontline-finale-balance.mjs compare holdout-v4.jsonl holdout-v5.jsonl holdout` 核对这组结果。

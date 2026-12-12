@@ -7,9 +7,19 @@ import {attack,enterRapidFire,HZ} from '../src/frontline-engine-combat.mjs';
 import {validateFrontlineStrategy,validateFrontlineCommand} from '../src/frontline-rules.mjs';
 import {frontlineVersions} from '../src/frontline-versions.mjs';
 import {simulate} from '../src/simulation.mjs';
+import {runFinaleMatch} from '../tools/frontline-finale-balance.mjs';
 
 const rapid=240*HZ,limit=330*HZ;
 const hold={version:'frontline-v1',rules:[],fallback:{move:'hold',fire:false}};
+test('the offline comparison records both team versions and a naturally triggered finale',()=>{
+  const row=runFinaleMatch({map:'frost-docks',a:5,b:5,seed:913001,first:0},'frontline-v5');
+  assert.equal(row.status,'completed');
+  assert.ok(row.bots[0] && row.bots[0]===row.bots[1]);
+  assert.equal(row.rounds[0].rapid,true);
+  assert.equal(row.rounds[0].reason,'overtime-clear');
+  assert.equal(row.rounds[1].rapid,false);
+});
+
 function contested(mapId='salt-court',weapon='shield'){
   const teams=['red','blue'].map(id=>({id,name:id,slots:Array.from({length:5},(_,i)=>({
     slot:i+1,weapon,name:id+i,strategy:hold
