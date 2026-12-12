@@ -7,7 +7,7 @@ import {lockAccount} from './polar-store-account.mjs';
 import {levelForXp} from '../public/polar-rules.mjs';
 import {frontlineEffects,validateFrontlineStrategy,validateFrontlineTalents,drawFrontlineBot,frontlineRules} from './frontline-rules.mjs';
 import {frontlineVersions,frontlineSettings} from './frontline-versions.mjs';
-import {legacyFrontlineEffects} from './frontline-talents.mjs';
+import {legacyFrontlineEffects,sharedTurnEffects} from './frontline-talents.mjs';
 import {frontlineBotCount} from './frontline-bots.mjs';
 import {allowAiMatch,allowBattle,requireActiveAccount} from './battle-intake.mjs';
 
@@ -143,9 +143,10 @@ export function createFrontlineMatchJob(db,user,body,training,{ai=false}={}){
         const own=await roster(c,user);
         if(!own)throw new HttpError(422,'请先保存有效的五车战队。');
         // Replacing the participant must not upgrade an archived match's talent rules.
-        if(version==='frontline-v1'||version==='frontline-v2'){
+        if(version!==frontlineRules.version){
+          const convert=version==='frontline-v1'||version==='frontline-v2'?legacyFrontlineEffects:sharedTurnEffects;
           for(const slot of own.slots){
-            slot.effects=legacyFrontlineEffects(slot.talents,slot.weapon);
+            slot.effects=convert(slot.talents,slot.weapon);
             slot.effectVersion=settings.talentVersion??'frontline-talents-v1';
           }
         }

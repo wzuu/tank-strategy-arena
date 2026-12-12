@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
-import {frontlineEffects,frontlineTalents,legacyFrontlineEffects,validateFrontlineTalents} from '../src/frontline-talents.mjs';
+import {frontlineEffects,frontlineTalents,sharedTurnEffects,legacyFrontlineEffects,validateFrontlineTalents} from '../src/frontline-talents.mjs';
 import {createFrontlineMatch,advanceFrontlineMatch,frontlineReview,startRound,updateFrontlineObjective} from '../src/frontline-engine.mjs';
 import {attack,advanceShots,HZ} from '../src/frontline-engine-combat.mjs';
 import {frontlineSettings} from '../src/frontline-versions.mjs';
@@ -13,7 +13,7 @@ const page=tree=>Object.fromEntries([1,2,3,4,5,6,7,13].map(i=>[tree+i,i===13?1:i
 const near=(n,v)=>assert.ok(Math.abs(n-v)<1e-8,n+' ≠ '+v);
 function setup(nodes={},version='frontline-v3'){
   const team=id=>({id,slots:Array.from({length:5},(_,i)=>({name:id+i,weapon:'machinegun',strategy:hold,
-    talents:nodes,effects:frontlineEffects(nodes,'machinegun')}))});
+    talents:nodes,effects:(version==='frontline-v6'?frontlineEffects:sharedTurnEffects)(nodes,'machinegun')}))});
   const s=createFrontlineMatch({seed:91,teams:[team('A'),team('B')],mapId:'salt-court',
     firstAttack:'A',rulesSnapshot:frontlineSettings(version)});
   const r=s.round,m=s.map,[a,,,,,b,c]=r.tanks;
@@ -38,14 +38,16 @@ test('all shared nodes have a published effect, weapon scope and a legal talent 
     assert.notDeepEqual(equipped,frontlineEffects({},t.weapons[0]));
     if(t.conditional){
       changed++;
+      assert.equal(equipped[t.effect],t.tier===6?true:t.perRank/100);
+    }else near(equipped[t.effect],1+(t.effect==='reload'?-1:1)*t.perRank/100);
+    if(t.conditional && !['body4','body6','body8','body9'].includes(t.id))
       assert.deepEqual(legacyFrontlineEffects(nodes),legacyFrontlineEffects({}));
-    }else assert.deepEqual(equipped,legacyFrontlineEffects(nodes,t.weapons[0]));
     for(const wrong of ['shield','laser'].filter(w=>!t.weapons.includes(w))){
       assert.ok(t.inactiveReason);
       assert.deepEqual(frontlineEffects(nodes,wrong),frontlineEffects({},wrong));
     }
   }
-  assert.equal(changed,14);
+  assert.equal(changed,18);
 });
 
 test('survival changes one lethal contact, preserves capture, then permits even a same-tick kill',()=>{
@@ -213,7 +215,7 @@ test('current rules restore the same talent charges, frames and reviews across s
     }
   }
   const s=createFrontlineMatch({teams,seed:8125,mapId:'forge-lock'});
-  assert.equal(s.version,'frontline-v5');
+  assert.equal(s.version,'frontline-v6');
   let recovered=structuredClone(s);
   advanceFrontlineMatch(s,1200);
   for(const steps of [137,412,251,400]){
@@ -222,4 +224,90 @@ test('current rules restore the same talent charges, frames and reviews across s
   }
   assert.ok([...s.rounds,s.round].some(r=>r?.events.some(e=>e.type==='talent')));
   assert.equal(JSON.stringify(recovered)===JSON.stringify(s),true);
+});
+
+test('v6 narrows permanent drive stacking and splits turret and chassis bonuses without revising earlier matches',()=>{
+  const nodes={body1:3,body2:3,body3:3,tactic3:3,fire3:2,tactic10:1};
+  const now=frontlineEffects(nodes,'machinegun');
+  near(now.speed,1.075);near(now.turn,1.06);near(now.turretTurn,1.05);
+  const old=sharedTurnEffects(nodes,'machinegun');
+  near(old.speed,1.09);near(old.turn,1.11);assert.equal(old.turretTurn,undefined);
+  for(const version of ['frontline-v3','frontline-v4','frontline-v5','frontline-v6']){
+    const {r,m,a,c}=setup(nodes,version);
+    attack(r,m,a,{},c);
+    near(a.turret,5*(version==='frontline-v6'?1.05:1.11)/HZ);
+  }
+});
+
+test('v6 launch, taking damage and being unseen depend on actual movement, contact and time',()=>{
+  const {s,r,m,a,b,c}=setup({body4:1,body6:1,body8:1,body9:1},'frontline-v6');
+  const move=()=>{
+    const x=a.x;
+    a.angle=0;a.waypoint={x:55,y:a.y};
+    advanceFrontlineMatch(s,1);
+    return (a.x-x)*HZ/r.rules.speed;
+  };
+  near(move(),1.03);
+  r.tick=14;near(move(),1);
+  r.projectiles.push({owner:b.id,teamId:b.teamId,x:a.x-1.1,y:a.y,angle:0,speed:31,kind:'shotgun',volley:1,bounces:0});
+  advanceShots(r,m,{});assert.equal(a.hp,2);
+  near(move(),1.02);
+  r.tick=18;a.waypoint={x:a.x,y:32};
+  advanceFrontlineMatch(s,1);near(a.angle,6*1.04/HZ);
+  b.hp=c.hp=0;r.tick=78;
+  near(move(),1.05);
+  b.hp=3;near(move(),1.03);
+});
+
+test('v6 retarget shortens both clocks once, and the next shot uses the later clock',()=>{
+  for(const [interval,loading,expected] of [[20,12,16],[12,21,17],[0,0,0]]){
+    const {r,m,a,b,c}=setup({fire13:1},'frontline-v6');
+    attack(r,m,a,{fire:true},b);
+    r.tick++;c.x=b.x+2;c.y=b.y;
+    a.nextFire=r.tick+interval;
+    a.reloadUntil=loading?r.tick+loading:0;
+    const at=r.tick;
+    attack(r,m,a,{fire:true},c);
+    assert.equal(a.talent.pending,false);
+    assert.equal(talents(r).length,1);
+    near(talents(r)[0].readySaved,(Math.max(interval,loading)-expected)/HZ);
+    if(expected){
+      assert.equal(r.volley,1);
+      const ready=[a.nextFire,a.reloadUntil];
+      attack(r,m,a,{fire:false},b);attack(r,m,a,{fire:false},c);
+      assert.deepEqual([a.nextFire,a.reloadUntil],ready);
+      r.tick=at+expected-1;attack(r,m,a,{fire:true},c);assert.equal(r.volley,1);
+      r.tick++;attack(r,m,a,{fire:true},c);
+    }
+    assert.equal(r.volley,2);
+    assert.equal(a.talent.lastShot.tick,at+expected);
+    attack(r,m,a,{reload:true},b);
+    assert.equal(a.reloadUntil,r.tick+5*HZ);
+  }
+});
+
+test('v6 aid survives a checkpoint, waits for sight, expires and cannot stack, chain or survive death',()=>{
+  const {s,r,m,a}=setup({tactic13:1},'frontline-v6');
+  const mate=r.tanks[1];
+  Object.assign(mate,{x:a.x+7.2,y:a.y,hp:1});
+  m.walls=[{x:32,y:18,w:.5,h:4}];
+  const pickup=()=>{
+    r.packs=[{x:a.x,y:a.y,id:'test',heal:2,respawn:10,readyTick:0}];
+    a.hp=2;advanceFrontlineMatch(s,1);
+  };
+  pickup();const until=a.talent.aidUntil;assert.equal(until,r.tick+8*HZ);
+  pickup();assert.equal(a.talent.aidUntil,until);
+  const saved=JSON.parse(JSON.stringify(s));
+  saved.map.walls=[];saved.round.tick=until-1;
+  advanceFrontlineMatch(saved,1);
+  assert.equal(saved.round.tanks[1].hp,2);
+  assert.equal(talents(saved.round).length,1);
+  assert.equal(saved.round.tanks[1].talent.aidUntil,undefined);
+  r.tick=until;m.walls=[];advanceFrontlineMatch(s,1);assert.equal(mate.hp,1);
+  m.walls=[{x:32,y:18,w:.5,h:4}];
+  pickup();assert.ok(a.talent.aidUntil>until);
+  a.hp=0;a.respawnTick=r.tick+1;advanceFrontlineMatch(s,1);
+  assert.equal(a.talent.aidUntil,undefined);
+  Object.assign(a,{x:30,y:20});m.walls=[];pickup();assert.equal(mate.hp,2);
+  pickup();assert.equal(mate.hp,2);assert.equal(talents(r).length,1);
 });

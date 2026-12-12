@@ -1,5 +1,5 @@
 import {createHash,randomInt} from 'node:crypto';
-import {frontlineEffects,frontlineTalentVersion} from './frontline-talents.mjs';
+import {frontlineEffects,frontlineTalentVersion,sharedTurnEffects,sharedTurnVersion} from './frontline-talents.mjs';
 import {candidate,receiveOrders} from './frontline-doctrine.mjs';
 
 const presets=[
@@ -83,7 +83,7 @@ const specialists={
   'iron-curtain':[5,'body'],'side-gate':[2,'tactic'],'prism-crossfire':[1,'fire'],
   'alley-assault':[3,'body'],'relay-watch':[2,'tactic'],'wind-shift':[4,'fire']
 };
-function pageFor(weapon,branch){
+function previousPage(weapon,branch){
   const core={body1:3,body2:3,body3:3};
   if(branch==='fire')return {...core,[weapon==='laser'?'fire4':'fire1']:3,
     fire2:3,fire3:3,fire5:3,fire7:3,fire8:3,fire11:2,fire13:1};
@@ -94,16 +94,40 @@ function pageFor(weapon,branch){
   if(weapon==='laser')return {...mobile,fire2:3,fire3:3,fire5:3,tactic1:3};
   return {...mobile,fire1:3,fire2:3,fire3:3,fire5:3};
 }
+// Commit to a role before the match. Supports invest in supply reach and
+// return speed, frontliners in holding the point, gunners in target changes.
+const roles=[
+  ['mobile','gunner','anchor','gunner','anchor'],
+  ['anchor','support','gunner','gunner','anchor'],
+  ['gunner','gunner','support','gunner','anchor'],
+  ['anchor','gunner','anchor','support','gunner'],
+  ['anchor','support','gunner','gunner','anchor'],
+  ['mobile','anchor','gunner','gunner','mobile']
+];
+function rolePage(weapon,role){
+  // These drivers rarely collect packs. Retain their general mobility pages.
+  if(role==='mobile')return previousPage(weapon,null);
+  if(role==='anchor')return {body1:3,body2:3,body3:2,body4:3,body6:3,body8:3,body11:3,body13:1,
+    ...(weapon==='shield'?{tactic2:3,tactic3:3,tactic4:3}:{fire1:3,fire3:3,tactic3:3})};
+  if(role==='support')return {tactic1:3,tactic2:3,tactic3:3,tactic4:3,tactic5:3,tactic8:2,tactic11:3,tactic13:1,
+    ...(weapon==='shield'?{body1:3,body2:3,body3:3}:{fire1:3,fire3:3,fire4:3})};
+  const laser=weapon==='laser';
+  return {[laser?'fire4':'fire1']:3,fire2:3,fire3:3,[laser?'fire5':'fire6']:3,
+    [laser?'fire8':'fire9']:3,fire10:1,fire11:2,[laser?'fire7':'fire12']:2,fire13:1,
+    tactic2:3,tactic3:3,tactic4:3};
+}
 const digest=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex').slice(0,16);
-export function frontlineCandidate(index,revision){
+export function frontlineCandidate(index,revision,archived=false){
+  const version=archived?sharedTurnVersion:frontlineTalentVersion;
+  const convert=archived?sharedTurnEffects:frontlineEffects;
   const [id,name,weapons]=presets[index];
   const [specialist,branch]=specialists[id];
   const slots=weapons.map((weapon,i)=>{
     const strategy=receiveOrders(tactics(id,i+1,weapon),id,i+1,weapon);
-    const talents=pageFor(weapon,i+1===specialist?branch:null);
+    const talents=archived?previousPage(weapon,i+1===specialist?branch:null):rolePage(weapon,roles[index][i]);
     return {slot:i+1,name:name+'·'+(i+1),weapon,level:30,strategy,
-      talents,pageVersion:i+1===specialist?2:1,effectVersion:frontlineTalentVersion,talentVersion:frontlineTalentVersion,
-      effects:frontlineEffects(talents,weapon),
+      talents,pageVersion:archived?(i+1===specialist?2:1):3,effectVersion:version,talentVersion:version,
+      effects:convert(talents,weapon),
       pageId:null,skinId:['dawn','frost','forge'][i%3]};
   });
   const command=candidate(id,revision,slots);
@@ -111,7 +135,12 @@ export function frontlineCandidate(index,revision){
   return {id:'system-'+id,name,role:'system',userId:null,command,commandVersion:digest(command),
     revision,botVersion:digest([command,slots]),slots};
 }
-const selection=[[3,'新手'],[4,'入门'],[1,'新手'],[2,'一般'],[3,'入门'],[3,'一般']];
+const selection=[[3,'新手'],[4,'入门'],[1,'新手'],[2,'入门'],[3,'一般'],[3,'一般']];
+const previousTiers=['新手','入门','新手','一般','入门','一般'];
+// Used only by the offline v4/v5 comparison. Live replays use persisted teams.
+export function archivedFrontlineBot(index){
+  return {...frontlineCandidate(index,selection[index][0],true),difficulty:previousTiers[index]};
+}
 const teams=selection.map(([revision,difficulty],i)=>({...frontlineCandidate(i,revision),difficulty}));
 export const frontlineBotCount=teams.length;
 export function drawFrontlineBot(index=randomInt(teams.length)){

@@ -187,8 +187,8 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     await assert.rejects(stream(0,b.user,'matches/'+replayed.id+'/stream'),{status:404});
     await assert.rejects(stream(0,b.user,undefined,b.user),{status:404});
     const {rows:[training]}=await admin.query('SELECT * FROM frontline_matches WHERE id=$1',[replayed.id]);
-    assert.equal(training.rule_version,'frontline-v5');
-    assert.deepEqual(training.rules_snapshot.overtimePolicy,frontlineSettings('frontline-v5').overtimePolicy);
+    assert.equal(training.rule_version,'frontline-v6');
+    assert.deepEqual(training.rules_snapshot.overtimePolicy,frontlineSettings('frontline-v6').overtimePolicy);
     assert.deepEqual(training.teams,job.teams);assert.equal(training.seed,job.seed);
     assert.equal(training.rules_snapshot.rounds.seconds,112);
     assert.equal(training.map_snapshot.name,'归档版本');
@@ -389,7 +389,7 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     // deadline in a new worker. A duplicate delivery must not credit twice.
     const final=await createFrontlineMatchJob(api,a.user,{requestId:randomUUID()},false);
     const {rows:[claim]}=await worker.query("UPDATE frontline_matches SET status='running',lease_token=$2 WHERE id=$1 RETURNING *",[final.id,randomUUID()]);
-    assert.equal(claim.rule_version,'frontline-v5');
+    assert.equal(claim.rule_version,'frontline-v6');
     assert.deepEqual(claim.teams.map(t=>t.id),[a.id,b.id]);
     const game=createFrontlineMatch({teams:training.teams,firstAttack:a.id,seed:7,mapId:'salt-court',rulesSnapshot:claim.rules_snapshot});
     advanceFrontlineMatch(game,240*HZ);
@@ -410,6 +410,19 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     const details=await getFrontlineMatch(api,a.user,final.id,'frontline');
     assert.equal(details.result.overtimePolicy.limitSeconds,330);
     assert.deepEqual(details.result.score,{[a.id]:1,[b.id]:2});
+
+    // The new garage may replace our team on an archived reference. Recompute
+    // only our bonuses using the archived table, keeping the other side intact.
+    await admin.query(`UPDATE frontline_matches SET rule_version='frontline-v5',rules_snapshot=$2 WHERE id=$1`,
+      [final.id,frontlineSettings('frontline-v5')]);
+    const archivedTrial=await createFrontlineMatchJob(api,a.user,{requestId:randomUUID(),referenceId:final.id,useCurrentTeam:true},true);
+    const {rows:[saved]}=await admin.query('SELECT teams,rules_snapshot FROM frontline_matches WHERE id=$1',[archivedTrial.id]);
+    assert.equal(saved.rules_snapshot.equipment.shotgun.range,12);
+    assert.deepEqual(saved.teams[1],claim.teams[1]);
+    for(const slot of saved.teams[0].slots){
+      assert.equal(slot.effectVersion,'frontline-talents-v2');
+      assert.equal(slot.effects.turretTurn,undefined);
+    }
   }finally{
     if(started)await stopLocalDatabase(server,api,worker,admin);
     await rm(dir,{recursive:true,force:true,maxRetries:4});

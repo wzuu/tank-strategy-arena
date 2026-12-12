@@ -10,7 +10,7 @@ export {drawFrontlineBot,frontlineExample,frontlineSquadExample} from './frontli
 // Stored v4 matches and individually repaired v3 checkpoints share this policy.
 export const detourPolicyV1={version:'objective-detour-v1',intervalSeconds:20,confirmations:3,pauseSeconds:600};
 export const frontlineRules={
-  mode:'frontline',name:'极地战线',version:'frontline-v5',strategyVersion:'frontline-v1',
+  mode:'frontline',name:'极地战线',version:'frontline-v6',strategyVersion:'frontline-v1',
   overtimePolicy:{version:'rapid-fire-v1',intervalSeconds:20,rapidFireSeconds:240,limitSeconds:330,fireInterval:.5},
   projectilePaths:true,balanceVersion:2,speed:5.5,unjam:true,
   commandVersion,commandSchema:frontlineCommandSchema,commandExample:frontlineCommandExample,
@@ -28,7 +28,7 @@ export const frontlineRules={
   },
   captureEquipment:{shotgun:{reload:1.5}},
   equipment:{
-    shotgun:{capacity:2,interval:1.1,reload:1,pellets:5,bounces:3,range:12},
+    shotgun:{capacity:2,interval:1.1,reload:1,pellets:5,bounces:3,range:9},
     laser:{capacity:1,interval:0,reload:1.5,bounces:2},
     homing:{capacity:2,interval:2,reload:2,life:3,bounces:0},
     machinegun:{capacity:10,interval:0.5,reload:5,bounces:6},

@@ -2,7 +2,7 @@ import {paintVehicle,paintIcePickup} from './replay-render.mjs';
 import {projectilePositions} from './frontline-projectiles.mjs';
 import {skinColors} from './skins.mjs';
 import {battleSpeeds} from './live-battle.mjs';
-import {el,button,equipment,frontlineClock as clock,rapidFireText} from './frontline-garage.mjs';
+import {el,button,equipment,frontlineClock as clock,rapidFireText,shotgunRange} from './frontline-garage.mjs';
 
 const colors={red:'#b63e34',blue:'#216398'};
 const terrain={
@@ -227,7 +227,7 @@ function guide(tuning,policy){
     if(key==='shield'){ctx.lineWidth=2;circle(ctx,16,16,11,'#7ad0cc33','#b5ece4');}
     else paintIcePickup(ctx,16,16,icons[key]);
     chip.append(art,el('b',title));
-    const timing=key==='shotgun' && tuning?.shotgun?' 基础射击间隔 '+tuning.shotgun.interval+' 秒，基础装填 '+tuning.shotgun.reload+' 秒。'+(tuning.shotgun.range?'含反弹总射程 '+tuning.shotgun.range+' 单位。':''):'';
+    const timing=key==='shotgun' && tuning?.shotgun?' 基础射击间隔 '+tuning.shotgun.interval+' 秒，基础装填 '+tuning.shotgun.reload+' 秒。'+shotgunRange(tuning.shotgun):'';
     const finale=equipment[key]?rapidFireText(policy,key==='shield'):'';
     const help=el('span',description+timing+finale);help.id='frontline-guide-'+key;help.setAttribute('role','tooltip');chip.setAttribute('aria-describedby',help.id);chip.append(help);(equipment[key]?weapons:health).append(chip);
   }
@@ -402,6 +402,7 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
             entry.trigger={until:event.t+1.6,label:label+' ×'+event.count};
             entry.row.title=entry.name.textContent+' · '+label+' · 第 '+event.count+' 次'+
               (target&&target!==entry?' · '+target.name.textContent:'')+
+              (event.readySaved?' · 提前 '+event.readySaved+' 秒就绪':'')+
               (event.reloadSaved?' · 缩短 '+event.reloadSaved+' 秒':'');
           }
         }

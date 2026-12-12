@@ -63,6 +63,27 @@ export async function testFrontlineBrowser(browser,origin,cookie){
     assert.equal(saved.team.commandFileId,bound);
     assert.ok(saved.team.commandVersion);
     assert.equal(saved.team.tanks.length,5);assert.equal(new Set(saved.team.tanks.map(t=>t.fileId)).size,1);
+    // Preview a mixed page without altering this player's real level or match loadout.
+    const rules=await (await page.request.get(origin+'/api/frontline/rules')).json();
+    assert.equal(rules.version,'frontline-v6');
+    assert.equal(rules.talentVersion,'frontline-talents-v3');
+    const preview=structuredClone(saved);
+    preview.level=30;
+    preview.pages[0].nodes={body1:3,body2:3,body3:3,body4:3,fire3:1,tactic3:3};
+    await page.route('**/api/frontline/state',r=>r.fulfill({json:preview}),{times:1});
+    await page.goto(origin+'/tanks?mode=frontline');
+    const effects=garage.locator('.frontline-talents');
+    await effects.locator('summary').click();
+    assert.match(await effects.innerText(),/常驻移速 \+7\.5% · 车体转速 \+6% · 炮塔转速 \+2%/);
+    assert.match(await effects.innerText(),/中弹机动 × 3/);
+    await garage.getByLabel('武器',{exact:true}).selectOption('shield');
+    assert.match(await effects.innerText(),/本车不生效。护盾车不使用攻击武器/);
+    assert.doesNotMatch(await effects.innerText(),/炮塔转速 \+/);
+    await page.goto(origin+'/talents');
+    await page.locator('[data-node=tactic13]').hover();
+    assert.match(await page.getByRole('tooltip').innerText(),/极地战线 · 补给援护.*8 秒.*7\.2 单位/);
+    assert.equal(rules.equipment.shotgun.range,9);
+    const range='含反弹总射程 9 单位';
     for(const viewport of [{width:1440,height:900},{width:1024,height:650}]){
       await page.setViewportSize(viewport);
       await page.goto(origin+'/tanks?mode=frontline');
@@ -77,7 +98,7 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       await garage.getByLabel('武器',{exact:true}).selectOption('shotgun');
       await garage.getByText(/攻点 1.5 秒，护送 1 秒/).waitFor();
       await garage.getByText(/冻港货线 1 秒，其余地图 1.1 秒/).waitFor();
-      await garage.getByText(/含反弹总射程 12 单位/).waitFor();
+      await garage.getByText(range).waitFor();
       await garage.getByText(/超过 4:00 开启无限火力，攻击装备免装填，开火间隔统一为 0.5 秒/).waitFor();
       await garage.getByText('查看本车天赋效果',{exact:true}).click();
       await garage.getByText(/打空至下一发/).waitFor();
@@ -127,6 +148,9 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       assert.ok(field.height>180 && field.width>300 && field.y>=0 && field.y+field.height<=viewport.height+1,JSON.stringify(field));
       const guide=app.getByRole('button',{name:/范围护盾/});await guide.focus();await guide.getByRole('tooltip').waitFor();
       await snapshot('battle');
+      const shotgun=app.getByRole('button',{name:'散弹',exact:true});
+      await shotgun.focus();
+      assert.ok((await shotgun.getByRole('tooltip').innerText()).includes(range));
       await page.clock.fastForward('00:20');
       await app.getByText('正在等待后续战况…').waitFor();
       assert.equal(await app.locator('.frontline-score strong').textContent(),'0 : 0');
@@ -217,6 +241,8 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       const response=await archived;
       const packet=await response.json();
       assert.equal(response.headers()['content-encoding'],'gzip');
+      assert.equal(packet.result.version,'frontline-v6');
+      assert.equal(packet.result.equipment.shotgun.range,rules.equipment.shotgun.range);
       assert.equal(packet.result.rounds[0].frames.length,0);
       assert.equal(packet.result.rounds[0].events.length,0);
       assert.equal(packet.result.rounds[1].frames[0].t,0);
@@ -311,6 +337,7 @@ export async function testFrontlineBrowser(browser,origin,cookie){
             const tail=query.get('tail')==='1'||recovery,data=structuredClone(packet);
             const part=data.result.rounds[1],base=part.frames[0];
             data.result.version='frontline-v4';
+            data.result.equipment.shotgun.range=12;
             data.result.overtimePolicy={version:'objective-detour-v1',intervalSeconds:20,confirmations:3,pauseSeconds:600};
             data.status=data.result.status=tail?status:'running';
             if(status==='paused')data.result.recovery={round:2,afterSegment:3429,fromTick:4113841};
@@ -326,6 +353,8 @@ export async function testFrontlineBrowser(browser,origin,cookie){
           await app.getByRole('button',{name:recovery?'跳至加时续算':'跳至本局最后一分钟'}).click();
           const transition=app.locator('.frontline-transition');
           await app.locator('.frontline-tools').getByText(recovery?/加时 3428:/:/加时 3427:/).first().waitFor();
+          await shotgun.focus();
+          assert.match(await shotgun.getByRole('tooltip').innerText(),/含反弹总射程 12 单位/);
           assert.equal(await app.locator('.frontline-phase').count(),0);
           await page.clock.fastForward('01:02');
           await transition.getByText(message,{exact:true}).waitFor();

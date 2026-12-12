@@ -12,7 +12,7 @@ import {Worker,parentPort,workerData} from 'node:worker_threads';
 import {createFrontlineMatch,advanceFrontlineMatch,startRound,drainFrontlineSlice} from '../src/frontline-engine.mjs';
 import {HZ} from '../src/frontline-engine-combat.mjs';
 import {frontlineSettings,frontlineVersions} from '../src/frontline-versions.mjs';
-import {drawFrontlineBot} from '../src/frontline-bots.mjs';
+import {archivedFrontlineBot} from '../src/frontline-bots.mjs';
 import {auditDigest} from './frontline-audit.mjs';
 
 function schedule(holdout=false){
@@ -37,7 +37,7 @@ function schedule(holdout=false){
 }
 
 function match(job,version){
-  const {a,b,map,first,seed}=job,teams=[drawFrontlineBot(a),drawFrontlineBot(b)];
+  const {a,b,map,first,seed}=job,teams=[archivedFrontlineBot(a),archivedFrontlineBot(b)];
   if(a===b)teams[1].id+='-mirror';
   const rulesSnapshot=frontlineSettings(version);
   const mapSnapshot=frontlineVersions[version].maps.find(m=>m.id===map);

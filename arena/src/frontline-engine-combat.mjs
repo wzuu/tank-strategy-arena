@@ -1,6 +1,7 @@
 import {distance} from './frontline-maps.mjs';
 import {BODY, SHIELD, nearestWall, rayCircle, clearLine, inRect} from './frontline-physics.mjs';
 
+import {frontlineTalentVersion} from './frontline-talents.mjs';
 import {frontlineRules} from './frontline-rules.mjs';
 
 export const HZ = 20;
@@ -89,6 +90,7 @@ function hitTank(round,map,tank,shot) {
     tank.talent.saved=true;
     tank.hp=1;
   }
+  if(tank.talent && (tank.effects.hitSpeed || tank.effects.hitTurn))tank.talent.hitAt=round.tick;
   round.rules.onCombat?.('hit',round,tank,shot);
   event(round,'hit',{tankId:shot.owner,targetId:tank.id,hp:tank.hp,x:tank.x,y:tank.y});
   if(saved)talentEvent(round,tank,tank,'body13','survive',{hp:1});
@@ -171,8 +173,19 @@ function aimBonus(round,tank,enemy){
       state.ready=round.tick+10*HZ;
       state.boostUntil=round.tick+2*HZ;
       state.retargets++;
-      state.pending=!round.rapidFire;
-      talentEvent(round,tank,enemy,'fire13','retarget',{count:state.retargets,duration:2});
+      const fields={count:state.retargets,duration:2};
+      if(round.rules.talentVersion===frontlineTalentVersion){
+        // Both clocks run in parallel. Only the later deadline controls readiness.
+        const ready=Math.max(round.tick,tank.nextFire,tank.reloadUntil);
+        if(!round.rapidFire){
+          for(const key of ['nextFire','reloadUntil']){
+            const ticks=tank[key]-round.tick;
+            if(ticks>0)tank[key]=round.tick+Math.ceil(ticks*4/5);
+          }
+        }
+        fields.readySaved=(ready-Math.max(round.tick,tank.nextFire,tank.reloadUntil))/HZ;
+      }else state.pending=!round.rapidFire;
+      talentEvent(round,tank,enemy,'fire13','retarget',fields);
       consumeRetarget(round,tank);
     }
   }
@@ -204,7 +217,7 @@ export function attack(round,map,tank,command,enemy,beams) {
   if (!enemy) return;
   const desired=Math.atan2(enemy.y-tank.y,enemy.x-tank.x);
   const bonus=tank.talent?aimBonus(round,tank,enemy):0;
-  tank.turret=towardsAngle(tank.turret,desired,5*((tank.effects.turn??1)+bonus)/HZ);
+  tank.turret=towardsAngle(tank.turret,desired,5*((tank.effects.turretTurn??tank.effects.turn??1)+bonus)/HZ);
   if(config.range && distance(tank,enemy)>config.range+(enemy.shield?SHIELD:BODY)+1e-8)return;
   if (!command.fire || tank.reloadUntil || !tank.ammo || round.tick<tank.nextFire || Math.abs(wrapAngle(desired-tank.turret))>.12) return;
   const volley=++round.volley;

@@ -2,7 +2,7 @@
 import {createHash} from 'node:crypto';
 import snapshots from '../../docs/issue-85/configs.json' with {type:'json'};
 import teams from '../../docs/issue-85/teams.json' with {type:'json'};
-import {frontlineEffects} from '../src/frontline-talents.mjs';
+import {legacyFrontlineEffects} from '../src/frontline-talents.mjs';
 import {distance} from '../src/frontline-maps.mjs';
 import {HZ,isVisible} from '../src/frontline-engine-combat.mjs';
 import {BODY,SHIELD,rayCircle} from '../src/frontline-physics.mjs';
@@ -29,7 +29,7 @@ function candidate(weapon,all){
   // only universally applicable talents. No other rule changes on substitution.
   for(const slot of all?team.slots:[team.slots[0]]){
     slot.weapon=weapon;
-    slot.effects=frontlineEffects(slot.talents,weapon);
+    slot.effects=legacyFrontlineEffects(slot.talents,weapon);
   }
   team.botVersion=createHash('sha256').update(JSON.stringify([team.command,team.slots])).digest('hex').slice(0,16);
   return team;

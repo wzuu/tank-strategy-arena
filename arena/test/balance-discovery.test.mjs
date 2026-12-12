@@ -9,12 +9,12 @@ import {drawPolarBots} from '../src/polar-bots.mjs';
 
 test('the garage and AI get real map-specific continuous fire delays and applicability',()=>{
   const rules=frontlineDiscovery(),pages=rules.talents;
-  assert.equal(rules.version,'frontline-v5');
+  assert.equal(rules.version,'frontline-v6');
   assert.deepEqual(rules.overtimePolicy,{version:'rapid-fire-v1',intervalSeconds:20,rapidFireSeconds:240,limitSeconds:330,fireInterval:.5});
   assert.deepEqual(frontlineSettings('frontline-v4').overtimePolicy,
     {version:'objective-detour-v1',intervalSeconds:20,confirmations:3,pauseSeconds:600});
   assert.equal(frontlineSettings('frontline-v3').overtimePolicy,undefined);
-  assert.equal(rules.talentVersion,'frontline-talents-v2');
+  assert.equal(rules.talentVersion,'frontline-talents-v3');
   assert.equal(pages.length,39);
   for(const t of pages){
     assert.ok(t.applicable && t.weapons.length && t.description);
@@ -25,7 +25,8 @@ test('the garage and AI get real map-specific continuous fire delays and applica
     const state=createFrontlineMatch({teams:[team,other],seed:844,mapId:map.id,rulesSnapshot:frontlineSettings(rules.version)});
     assert.equal(state.map.version,'frontline-map-v6');
     assert.equal(state.rules.objectives[map.mode==='capture'?'captureSeconds':'cartTravelSeconds'],[14,12,70,50][i]);
-    assert.equal(state.rules.equipment.shotgun.range,12);
+    assert.equal(state.rules.equipment.shotgun.range,9);
+    assert.equal(frontlineSettings('frontline-v5').equipment.shotgun.range,12);
     const actual=rules.firingTiming[map.id];
     for(const [key,delay] of Object.entries({laser:1.35,machinegun:4.4,homing:2,shotgun:[1.35,1.35,1,1.1][i]})){
       assert.equal(actual[key].emptyDelayByReduction[12],delay);

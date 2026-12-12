@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createFrontlineMatch} from '../src/frontline-engine.mjs';
 import {attack,advanceShots,HZ} from '../src/frontline-engine-combat.mjs';
 import {BODY,SHIELD} from '../src/frontline-physics.mjs';
-import {frontlineEffects,legacyFrontlineEffects,validateFrontlineTalents} from '../src/frontline-talents.mjs';
+import {frontlineEffects,sharedTurnEffects,legacyFrontlineEffects,validateFrontlineTalents} from '../src/frontline-talents.mjs';
 import {frontlineSettings,frontlineVersions} from '../src/frontline-versions.mjs';
 
 // Identical 30-point page across snapshots. Only the current rules convert
@@ -13,7 +13,7 @@ assert.equal(validateFrontlineTalents(talents,30),null);
 assert.equal(Object.values(talents).reduce((a,b)=>a+b),30);
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' ≠ '+b);
 function fire(d,{version='frontline-v3',origin=30,weapon='shotgun',shield=0}={}){
-  const effects=(version==='frontline-v3'?frontlineEffects:legacyFrontlineEffects)(talents,weapon);
+  const effects=(version==='frontline-v6'?frontlineEffects:version==='frontline-v3'||version==='frontline-v5'?sharedTurnEffects:legacyFrontlineEffects)(talents,weapon);
   const team=id=>({id,slots:Array.from({length:5},(_,i)=>({weapon,talents,effects,name:id+i}))});
   const {round:r,map}=createFrontlineMatch({seed:95,teams:[team('A'),team('B')],firstAttack:'A',
     rulesSnapshot:frontlineSettings(version),mapSnapshot:frontlineVersions[version].maps[0]});
@@ -112,4 +112,21 @@ test('pre-v3 matches retain flight beyond 12 units with the old conversion of th
     assert.equal(a.ammo,1);near(r.projectiles[0].speed,31*1.06);
     finish();assert.equal(b.hp,2);
   }
+});
+
+test('v6 keeps the close burst but stops at 9, including reflected paths and the last partial tick',()=>{
+  const launch=distance=>fire(distance,{version:'frontline-v6'});
+  const nearTarget=launch(3);
+  nearTarget.finish();assert.equal(nearTarget.b.hp,0);
+  const far=launch(10),legacy=fire(10,{version:'frontline-v5'});
+  far.finish();legacy.finish();
+  assert.equal(far.r.volley,0);
+  assert.ok(legacy.b.hp<3);
+  const edge=launch(9+BODY);edge.finish();assert.equal(edge.b.hp,2);
+  const boosted=launch(6.75);
+  near(boosted.r.projectiles[0].speed,31*1.12);
+  boosted.map.walls=[{x:35,y:17,w:1,h:6}];
+  boosted.finish();
+  const [,turn,end]=boosted.r.shotChanges.filter(e=>e.id==='1/2');
+  near(turn.x,35);near(end.x,31);near(end.t,9/(31*1.12));
 });

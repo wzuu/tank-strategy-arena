@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {drawFrontlineBot,frontlineBotCount} from '../src/frontline-bots.mjs';
+import {archivedFrontlineBot,drawFrontlineBot,frontlineBotCount} from '../src/frontline-bots.mjs';
 import {advanceFrontlineMatch,createFrontlineMatch,frontlineReview} from '../src/frontline-engine.mjs';
+import {frontlineSettings} from '../src/frontline-versions.mjs';
 import {legacyFrontlineEffects,validateFrontlineTalents} from '../src/frontline-talents.mjs';
 
 const roles=[
@@ -9,10 +10,10 @@ const roles=[
   [1,'laser','fire13','retarget'],[3,'shield','body13','survive'],
   [2,'homing','tactic13','aid'],[4,'machinegun','fire13','retarget']
 ];
-test('each squad has one legal specialist and keeps the four other passive pages',()=>{
+test('each archived squad has one legal specialist and keeps the four other passive pages',()=>{
   assert.equal(frontlineBotCount,roles.length);
   for(const [index,[slot,weapon,node,effect]] of roles.entries()){
-    const team=drawFrontlineBot(index);
+    const team=archivedFrontlineBot(index);
     for(const tank of team.slots){
       assert.equal(validateFrontlineTalents(tank.talents,30),null);
       assert.equal(Object.values(tank.talents).reduce((n,v)=>n+v,0),30);
@@ -38,8 +39,8 @@ for(const [mapId,seed,pair,expected] of [
   ['tundra-rail',80153,[1,4],[1]]
 ]){
   test('system specialists trigger in normal play on '+mapId+' seed '+seed,()=>{
-    const teams=pair.map(i=>drawFrontlineBot(i));
-    const state=createFrontlineMatch({teams,seed,mapId});
+    const teams=pair.map(i=>archivedFrontlineBot(i));
+    const state=createFrontlineMatch({teams,seed,mapId,rulesSnapshot:frontlineSettings('frontline-v5')});
     advanceFrontlineMatch(state,12000);
     assert.equal(state.status,'completed');
     for(const index of expected){
@@ -64,3 +65,39 @@ for(const [mapId,seed,pair,expected] of [
     }
   });
 }
+
+test('new squads use role pages, with no universal chassis investment or equipment changes',()=>{
+  const trees={fire:0,body:0,tactic:0};
+  let mobile=0;
+  for(let i=0;i<frontlineBotCount;i++){
+    const team=drawFrontlineBot(i),previous=archivedFrontlineBot(i);
+    assert.equal(team.id,previous.id);
+    assert.deepEqual(team.command,previous.command);
+    for(const slot of team.slots){
+      const prior=previous.slots[slot.slot-1];
+      assert.equal(slot.weapon,prior.weapon);assert.deepEqual(slot.strategy,prior.strategy);
+      assert.equal(slot.effectVersion,'frontline-talents-v3');
+      const branch=Object.keys(trees).find(t=>slot.talents[t+'13']);
+      if(branch)trees[branch]++;
+      else {mobile++;assert.deepEqual(slot.talents,prior.talents);}
+      if(branch==='fire')assert.ok(!slot.talents.body1);
+    }
+  }
+  assert.deepEqual(trees,{fire:13,body:10,tactic:4});
+  assert.equal(mobile,3);
+});
+
+test('v6 opening league fixtures exercise all three ultimates with the current AI',()=>{
+  const seen=new Set();
+  for(const [j,seed,first] of [[1,850000,0],[4,850003,1]]){
+    const teams=[drawFrontlineBot(0),drawFrontlineBot(j)];
+    const s=createFrontlineMatch({teams,seed,mapId:'salt-court',firstAttack:teams[first].id});
+    advanceFrontlineMatch(s,20000);
+    for(const round of s.rounds)for(const e of round.events.filter(e=>e.type==='talent')){
+      if(e.effect==='retarget'&&!e.readySaved)continue;
+      if(e.effect==='aid')assert.ok(round.events.some(h=>h.type==='heal'&&h.tankId===e.tankId&&h.t<=e.t&&h.t>=e.t-8));
+      seen.add(e.effect);
+    }
+  }
+  assert.deepEqual(seen,new Set(['retarget','survive','aid']));
+});

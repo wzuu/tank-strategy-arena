@@ -11,9 +11,10 @@ const rule=i=>i<0?'默认':'规则 '+(i+1);
 const task=o=>(tasks[o.task]??'无任务')+(o.route?' · '+routes[o.route]:'');
 const ultimates={body13:'断尾求生',fire13:'转火整备',tactic13:'补给援护'};
 function talentAction(record){
-  const {effect,targetSlot,targetHp,duration,reloadSaved}=record;
+  const {effect,targetSlot,targetHp,duration,reloadSaved,readySaved}=record;
   if(effect==='survive')return '保留 1 血';
-  if(effect==='retarget')return '转向敌方 '+targetSlot+' 号，加快瞄准 '+duration+' 秒';
+  if(effect==='retarget')return '转向敌方 '+targetSlot+' 号，加快瞄准 '+duration+' 秒'+
+    (readySaved?'，提前 '+readySaved+' 秒就绪':readySaved===0?'，就绪时间不变':'');
   if(effect==='reload')return '装填缩短 '+reloadSaved+' 秒';
   if(effect==='aid')return '我方 '+targetSlot+' 号恢复 1 血，现有 '+targetHp+' 血';
   return '天赋生效';

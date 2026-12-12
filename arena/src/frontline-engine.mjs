@@ -3,7 +3,7 @@ import {assignOrders} from './frontline-orders.mjs';
 import {FRONTLINE_MAPS, distance, routeLength, cartPosition} from './frontline-maps.mjs';
 import {BODY, canStand, clearLine, inRect, waypoint, spawnWaypoint, moveTowards, moveCart, movementOrder} from './frontline-physics.mjs';
 import {HZ, EQUIPMENT, weaponPhysics, attack, advanceShots, finishReload, enterRapidFire, event, talentEvent, isVisible, towardsAngle, resolveBeams} from './frontline-engine-combat.mjs';
-import {frontlineTalents,frontlineTalentVersion} from './frontline-talents.mjs';
+import {frontlineTalents,frontlineTalentVersion,sharedTurnVersion} from './frontline-talents.mjs';
 import {movementWaypoint} from './frontline-detour.mjs';
 import {reviewOvertime} from './frontline-overtime.mjs';
 
@@ -32,7 +32,7 @@ function resetTank(tank,p,rules,tick=0) {
   delete tank.jam;
   delete tank.approach;
   delete tank.passage;
-  if(rules.talentVersion===frontlineTalentVersion && triggeredEffects.some(key=>tank.effects[key])){
+  if(rules.talentVersion && triggeredEffects.some(key=>tank.effects[key])){
     // A round owns both once-only effects and the retarget cooldown. Only
     // transient bonuses, aim history and contact timers reset on respawn.
     const {saved=false,aided=false,ready=0,retargets=0}=tank.talent??{};
@@ -79,7 +79,8 @@ export function createFrontlineMatch({seed,teams,mapId,firstAttack,mapSnapshot,r
   const first=firstAttack??teams[Math.floor(random(seed,'side')*2)].id;
   if (!teams.some(team=>team.id===first)) throw new Error('首攻方须为参赛战队');
   const rules=structuredClone({rounds:rulesSnapshot.rounds,objectives:rulesSnapshot.objectives,
-    ...(['frontline-v3','frontline-v4',FRONTLINE_VERSION].includes(rulesSnapshot.version)?{talentVersion:frontlineTalentVersion}:{}),
+    ...(rulesSnapshot.version===FRONTLINE_VERSION?{talentVersion:frontlineTalentVersion}:
+      ['frontline-v3','frontline-v4','frontline-v5'].includes(rulesSnapshot.version)?{talentVersion:sharedTurnVersion}:{}),
     ...(rulesSnapshot.overtimePolicy?{overtimePolicy:rulesSnapshot.overtimePolicy}:{}),
     ...(rulesSnapshot.balanceVersion?{balanceVersion:rulesSnapshot.balanceVersion,speed:rulesSnapshot.speed??5.5,
       unjam:rulesSnapshot.unjam===true}:{}),
@@ -307,11 +308,14 @@ function decide(round,map,visible) {
 
 function motionBonuses(round,map,tank,enemies){
   const {tick}=round,e=tank.effects,state=tank.talent;
-  if(e.contactSpeed && enemies.length){
+  if((e.contactSpeed||e.clearSpeed) && enemies.length){
     if(tick-state.lastSeen>=3*HZ)state.contactUntil=tick+1.5*HZ;
     state.lastSeen=tick;
   }
   let speed=e.speed??1,turn=e.turn??1;
+  if(e.clearSpeed && !enemies.length && tick-state.lastSeen>=3*HZ)speed+=e.clearSpeed;
+  if(e.hitSpeed && tick-state.hitAt<=2*HZ)speed+=e.hitSpeed;
+  if(e.hitTurn && tick-state.hitAt<=HZ)turn+=e.hitTurn;
   if(e.criticalSpeed && tank.hp===1)speed+=e.criticalSpeed;
   if(e.contactSpeed && tick<state.contactUntil)speed+=e.contactSpeed;
   if(e.revivalSpeed && state.spawn && tick-state.spawn<=2*HZ)speed+=e.revivalSpeed;
@@ -326,7 +330,7 @@ function advanceVehicles(round,map) {
   const order=movementOrder(round);
   // Compute team visibility before anyone moves, including stationary
   // observers. An unseen enemy cannot activate a contact bonus.
-  const needsContacts=round.rules.talentVersion && order.some(t=>t.hp>0 && (t.effects.contactSpeed||t.effects.crowdTurn));
+  const needsContacts=round.rules.talentVersion && order.some(t=>t.hp>0 && (t.effects.contactSpeed||t.effects.clearSpeed||t.effects.crowdTurn));
   const before=needsOrders||needsContacts?sight(round,map):null;
   if(needsOrders)decide(round,map,before);
   const bonuses=needsContacts?order.map(t=>t.talent&&t.hp>0?motionBonuses(round,map,t,before[t.teamId]):t.effects):null;
@@ -339,11 +343,19 @@ function advanceVehicles(round,map) {
     const desired=Math.atan2(wp.y-t.y,wp.x-t.x);
     const motion=bonuses?.[i]??(t.talent?motionBonuses(round,map,t,[]):t.effects);
     const angle=towardsAngle(t.angle,desired,6*(motion.turn??1)/HZ);
-    const step=Math.min(distance(t,wp),(round.rules.speed??5.5)*(motion.speed??1)/HZ);
     // The chassis can turn in place at obstacles.
     t.angle=angle;
     if (Math.cos(angle-desired)<.25) continue;
-    moveTowards(round,map,t,{x:t.x+Math.cos(angle)*step,y:t.y+Math.sin(angle)*step},step);
+    const {x,y,talent,effects}=t;
+    // A blocked step cannot burn or refresh the launch window.
+    const starting=effects.startSpeed && talent && (talent.movedAt==null || round.tick-talent.movedAt>HZ);
+    const boost=effects.startSpeed && (starting||round.tick<talent?.startUntil)?effects.startSpeed:0;
+    const step=Math.min(distance(t,wp),(round.rules.speed??5.5)*((motion.speed??1)+boost)/HZ);
+    moveTowards(round,map,t,{x:x+Math.cos(angle)*step,y:y+Math.sin(angle)*step},step);
+    if(effects.startSpeed && talent && (t.x!==x||t.y!==y)){
+      if(starting)talent.startUntil=round.tick+.6*HZ;
+      talent.movedAt=round.tick;
+    }
   }
   const visible=sight(round,map),beams=round.rules.balanceVersion===2?[]:null;
   for (const t of order) {
@@ -359,8 +371,9 @@ function advanceVehicles(round,map) {
 }
 function sharePack(round,map,tank){
   if(!tank.effects.aid || tank.talent.aided)return;
+  const reach=round.rules.talentVersion===frontlineTalentVersion?7.2:4*BODY;
   const ally=round.tanks.filter(t=>t!==tank && t.teamId===tank.teamId && t.hp>0 && t.hp<round.rules.rounds.hp &&
-    distance(tank,t)<=4*BODY+1e-8 && clearLine(map,tank,t))
+    distance(tank,t)<=reach+1e-8 && clearLine(map,tank,t))
     .sort((a,b)=>a.hp-b.hp||distance(a,tank)-distance(b,tank)||a.slot-b.slot)[0];
   if(!ally)return;
   tank.talent.aided=true;
@@ -387,7 +400,15 @@ function pickupsAndRespawns(round,map) {
     event(round,'heal',{tankId:tank.id,packId:p.id,hp:tank.hp,x:p.x,y:p.y});
     if(tank.talent && p.heal>0){
       tank.talent.supplyUntil=round.tick+2*HZ+1;
-      sharePack(round,map,tank);
+      if(round.rules.talentVersion!==frontlineTalentVersion)sharePack(round,map,tank);
+      else if(tank.effects.aid && !tank.talent.aided && !(tank.talent.aidUntil>=round.tick)){
+        tank.talent.aidUntil=round.tick+8*HZ;
+      }
+    }
+  }
+  if(round.rules.talentVersion===frontlineTalentVersion){
+    for(const tank of round.tanks){
+      if(tank.hp>0 && tank.talent?.aidUntil>=round.tick && !tank.talent.aided)sharePack(round,map,tank);
     }
   }
 }

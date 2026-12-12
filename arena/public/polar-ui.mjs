@@ -260,7 +260,10 @@ export function polarDesktop({api,state,navigate,returnToRecord,archiveDownload,
             const status=locked|| (rank>=n.max?'节点已点满。':!free?'本页点数已用完。':'');
             tooltip.replaceChildren(el('strong',n.name+' · '+rank+'/'+n.max),el('p','大乱斗当前效果 · '+effect(rank)),el('p','下一级 · '+(rank===n.max?'已达满级':effect(rank+1))));
             const team=teamTalents?.get(n.id);
-            if(team)tooltip.append(el('p','极地战线 · '+team.description+(team.inactiveReason??'')));
+            if(team){
+              const name=team.description.startsWith(team.name)?'':team.name+' · ';
+              tooltip.append(el('p','极地战线 · '+name+team.description+(team.inactiveReason??'')));
+            }
             if(status)tooltip.append(el('small',status));
             tooltip.hidden=false;b.setAttribute('aria-describedby',tooltip.id);
             const box=b.getBoundingClientRect(),tip=tooltip.getBoundingClientRect(),margin=8;

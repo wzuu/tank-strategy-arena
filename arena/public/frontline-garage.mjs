@@ -2,9 +2,13 @@ import {skinPicker} from './skin-picker.mjs';
 import {openTankRename} from './tank-rename.mjs';
 import {confirmAction} from './confirm-action.mjs';
 import {strategyLabel} from './strategy-label.mjs';
+import {computeTravelBonus} from './frontline-talents.mjs';
 
 export const equipment={shield:'范围护盾',machinegun:'机关枪',shotgun:'散弹',laser:'激光',homing:'追踪弹'};
 export const frontlineClock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+export function shotgunRange(config){
+  return config.range?'含反弹总射程 '+config.range+' 单位。':'';
+}
 export function rapidFireText(policy,shield=false){
   if(!policy?.rapidFireSeconds)return '';
   return '超过 '+frontlineClock(policy.rapidFireSeconds)+' 开启无限火力，'+
@@ -118,17 +122,17 @@ export function frontlineGarage({area,toolbar,account,rules,files:library,api,ow
       const different=rules.maps?.filter(m=>rules.mapTuning?.[m.id]?.equipment?.[tank.weapon]?.interval!=null)??[];
       const intervals=different.map(m=>m.name+' '+rules.mapTuning[m.id].equipment[tank.weapon].interval+' 秒');
       intervals.push((different.length?'其余地图 ':'')+base.interval+' 秒');
-      const standard=capture?'基础装填为攻点 '+(capture.reload??base.reload)+' 秒，护送 '+base.reload+' 秒。两发间隔为'+intervals.join('，')+'。'+(base.range?'含反弹总射程 '+base.range+' 单位。':''):'';
+      const standard=capture?'基础装填为攻点 '+(capture.reload??base.reload)+' 秒，护送 '+base.reload+' 秒。两发间隔为'+intervals.join('，')+'。'+shotgunRange(base):'';
       timing.textContent=standard+finale;
       const nodes=account.pages.find(p=>String(p.id)===String(tank.pageId))?.nodes??{};
       const talents=rules.talents.filter(t=>nodes[t.id]>0);
-      effects.replaceChildren(...talents.map(t=>{
-        const active=t.applicable && (!t.weapons?.length||t.weapons.includes(tank.weapon));
-        return el('li',t.name+' × '+nodes[t.id]+' · '+(active?t.description:'本车不生效。'+(t.inactiveReason??'')));
-      }));
+      const applies=t=>t.applicable && (!t.weapons?.length||t.weapons.includes(tank.weapon));
+      effects.replaceChildren(...talents.map(t=>el('li',t.name+' × '+nodes[t.id]+' · '+
+        (applies(t)?t.description:'本车不生效。'+(t.inactiveReason??'')))));
       if(!talents.length)effects.append(el('li','本页尚未投入天赋点。'));
-      const reduction=talents.filter(t=>t.effect==='reload'&&!t.conditional&&t.weapons.includes(tank.weapon))
+      const total=effect=>talents.filter(t=>t.effect===effect&&!t.conditional&&applies(t))
         .reduce((sum,t)=>sum+t.perRank*nodes[t.id],0);
+      const reduction=total('reload');
       const groups=new Map();
       for(const map of rules.maps??[]){
         const delays=rules.firingTiming?.[map.id]?.[tank.weapon]?.emptyDelayByReduction;
@@ -140,6 +144,14 @@ export function frontlineGarage({area,toolbar,account,rules,files:library,api,ow
       if(groups.size){
         const line=el('li','常驻装填缩短 '+reduction+'% · 打空至下一发（瞄准就绪，不含临时增益'+(finale?'和无限火力':'')+'）');
         for(const [label,maps] of groups)line.append(el('div',maps.join('、')+'　'+label));
+        effects.prepend(line);
+      }
+      if(rules.talentVersion==='frontline-talents-v3' && talents.length){
+        const speed=total('speed'),travel=computeTravelBonus(speed);
+        const stats=['常驻移速 +'+travel+'%','车体转速 +'+total('turn')+'%'];
+        if(tank.weapon!=='shield')stats.push('炮塔转速 +'+total('turretTurn')+'%');
+        const line=el('li',stats.join(' · '));
+        if(speed>travel)line.append(el('div','移速加成合计 '+speed+'%，超过 6% 的部分减半。'));
         effects.prepend(line);
       }
     }
