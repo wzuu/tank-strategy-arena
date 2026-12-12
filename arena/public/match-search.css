@@ -20,10 +20,10 @@
 .match-search[data-phase=archive] .search-contact{position:static;width:auto;height:auto;clip-path:none}
 .match-search[data-phase=intro]{gap:14px;padding:24px 12px;box-sizing:border-box;background:linear-gradient(90deg,transparent,#203e46 30% 70%,transparent)}
 .search-contact{color:#eed2a0;font:600 clamp(20px,3vw,30px)/1.25 Georgia,SimSun,serif}
-.search-field{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;z-index:0;opacity:.30;animation:field-arrive 3s ease-out both}
+.search-field{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;z-index:0;opacity:.30;animation:field-arrive 1.5s ease-out both}
 .match-search[data-phase=intro]>:is(.search-contact,.search-lineup,button){position:relative;z-index:1}
 @keyframes field-arrive{0%{opacity:0}14%,88%{opacity:.30}100%{opacity:.85}}
-.search-lineup{width:min(100%,480px);text-align:center;animation:lineup-arrive .35s ease-out both,lineup-depart .24s ease-in 2.76s forwards}
+.search-lineup{width:min(100%,480px);text-align:center;animation:lineup-arrive .16s ease-out both,lineup-depart .12s ease-in 1.38s forwards}
 .search-lineup ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,45%),1fr));gap:8px;margin:0 0 18px;padding:0;list-style:none}
 .search-lineup li{padding:11px 6px;border-block:1px solid #59777b;background:#132e37;color:#e0eae6;font-weight:bold;overflow-wrap:anywhere}
 .search-lineup li.own{border-color:#bd9d64;color:#f0d39e}.search-lineup li small{margin-left:.55em;color:#d5b77e}

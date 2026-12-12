@@ -4,45 +4,108 @@ import {matchSearch} from './match-search.mjs';
 import {el,button,link,equipment,mobileFrontlineMessage} from './frontline-garage.mjs';
 import {showFrontlineReplay,paintFrontline} from './frontline-replay.mjs';
 
+// Keep the active round and its frame indices stable as new segments arrive.
+function appendSegment(match,packet){
+  const {result,...fields}=packet;
+  Object.assign(match,fields);
+  const replay=match.result;
+  replay.status=result.status;
+  replay.score=result.score;
+  replay.winnerTeamId=result.winnerTeamId;
+  for(const part of result.rounds){
+    const round=replay.rounds[part.number-1];
+    if(!round){replay.rounds.push(part);continue;}
+    const {frames,events,...metadata}=part;
+    Object.assign(round,metadata);
+    for(const frame of frames)round.frames.push(frame);
+    for(const event of events)round.events.push(event);
+  }
+}
+
 export function frontlineDesktop({api,state,navigate,returnToRecord,audio,director}){
   const host=document.getElementById('frontlineApp');
-  let visit=0,search,stopReplay,poll,owner;
+  let visit=0,search,player,poll,owner,controller;
   const desktop=()=>document.body.dataset.polarDesktop==='true';
   const active=ticket=>ticket===visit && location.pathname==='/frontline' && state.user?.id===owner && desktop();
   function close(){
-    visit++;search?.stop();search=null;stopReplay?.();stopReplay=null;clearTimeout(poll);host.replaceChildren();
+    visit++;controller?.abort();search?.stop();search=null;player?.stop();player=null;clearTimeout(poll);host.replaceChildren();
   }
   function errorView(error,retry){
     const box=el('div',null,'frontline-message');box.append(el('p',error.message),button('重试',retry),link('返回大厅','/'));
     host.replaceChildren(box);
   }
-  function waiting(archive){
+  function waiting(archive,id){
     search?.stop();search=matchSearch(Date.now(),()=>navigate('/'),{archive,paintPreview:(canvas,{replay})=>{
       const opening=replay.rounds[0];paintFrontline(canvas,replay,opening,opening.frames[0]);
     }});
     const box=el('section',null,'frontline-wait match-search-panel'),title=el('h2',archive?'正在载入对局':'正在准备战场');
     title.setAttribute('aria-live','polite');box.append(title);
+    if(archive)box.append(button('返回本场详情',()=>returnToRecord(id)));
     if(!archive)box.append(el('p','准备完成后将从第 1 局开场','frontline-job'));
     box.append(search.element);host.replaceChildren(box);
   }
-  async function watch(id,training,archive,ticket){
-    try{
-      const data=await api('/api/frontline/'+(training?'training/':'matches/')+encodeURIComponent(id));
-      if(!active(ticket))return;
-      if(['queued','running','pending'].includes(data.status)){
-        poll=setTimeout(()=>watch(id,training,archive,ticket),1200);return;
-      }
-      if(data.status!=='completed'||!data.result?.rounds?.length)throw Error('比赛暂未产生可观看的回放。');
-      const replay=data.result;
-      if(!archive && search){
+  function watch(id,training,archive,ticket){
+    const path='/api/frontline/'+(training?'training/':'matches/')+encodeURIComponent(id);
+    search.lock();
+    controller=new AbortController();
+    const {signal}=controller;
+    let match,cursor=0,failures=0;
+    function fail(error){
+      if(!active(ticket)||signal.aborted)return;
+      controller.abort();clearTimeout(poll);
+      search?.stop();search=null;player?.stop();player=null;
+      errorView(error,()=>void open());
+    }
+    async function begin(){
+      if(!archive){
+        const replay=match.result;
         const names=replay.teams.flatMap(team=>team.slots.map(t=>team.name+' · '+t.name));
-        if(!await search.ready(names,-1,{width:900,height:576,replay})||!active(ticket))return;
+        if(!await search.ready(names,-1,{width:900,height:576,replay})||!active(ticket)||signal.aborted)return;
       }
       search?.stop();search=null;
-      const round=archive ? Number(new URLSearchParams(location.search).get('round'))||1 : 1;
-      stopReplay=showFrontlineReplay(host,data,{round,training,archive,audio,director,
+      const round=archive?Number(new URLSearchParams(location.search).get('round'))||1:1;
+      player=showFrontlineReplay(host,match,{round,training,archive,audio,director,
         home:()=>navigate('/'),again:()=>start(training,training?{referenceId:id}:{}),back:()=>returnToRecord(id,'frontline')});
-    }catch(error){if(active(ticket)){search?.stop();search=null;errorView(error,()=>void open());}}
+    }
+    async function read(){
+      if(!active(ticket)||signal.aborted)return;
+      // Stop fetching far ahead during unlimited overtime or a suspended tab.
+      const buffered=player?player.bufferedSeconds():match?.result.rounds.reduce((sum,r)=>sum+r.duration,0);
+      if(buffered>180){poll=setTimeout(read,2000);return;}
+      let data;
+      try{
+        const timeout=AbortSignal.timeout(archive?45000:20000);
+        const requestSignal=AbortSignal.any?AbortSignal.any([signal,timeout]):timeout;
+        data=await api(archive?path:path+'/stream?after='+cursor,'GET',undefined,requestSignal);
+      }catch(error){
+        if(!active(ticket)||signal.aborted)return;
+        if(archive || (error.status<500 && error.status!==429))return fail(error);
+        const pause=error.retryAfter*1000 || Math.min(5000,400*2**failures++);
+        poll=setTimeout(read,pause);
+        return;
+      }
+      if(!active(ticket)||signal.aborted)return;
+      failures=0;
+      if(!['queued','running','pending','completed'].includes(data.status))return fail(Error('本场模拟未能完成。'));
+      if(data.result && (archive || data.cursor>cursor)){
+        cursor=data.cursor;
+        if(!match){
+          match=data;
+          if(!match.result.rounds[0]?.frames.length)return fail(Error('比赛缺少开场画面。'));
+          // Fetch ahead during the lineup reveal, before the playback clock starts.
+          void begin().catch(fail);
+        }else{
+          appendSegment(match,data);
+          player?.resume();
+        }
+      }
+      if(data.status==='completed'){
+        if(match?.status!=='completed')fail(Error('未收到完整的比赛结果。'));
+        return;
+      }
+      poll=setTimeout(read,data.more?0:data.result?100:350);
+    }
+    return read();
   }
   function start(training,options={}){
     close();const ticket=visit;
@@ -68,7 +131,7 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
     if(!desktop()){host.replaceChildren(mobileFrontlineMessage());return;}
     if(!owner)return;
     const params=new URLSearchParams(location.search),training=params.has('training'),id=params.get(training?'training':'match');
-    if(id){const archive=params.get('view')==='history';waiting(archive);await watch(id,training,archive,ticket);return;}
+    if(id){const archive=params.get('view')==='history';waiting(archive,id);await watch(id,training,archive,ticket);return;}
     host.textContent='正在读取战队…';
     try{
       const [account,rules]=await Promise.all([api('/api/frontline/state'),api('/api/frontline/rules')]);

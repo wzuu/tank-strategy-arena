@@ -240,7 +240,7 @@ function polygon(ctx,points,fill,line){
   ctx.closePath();ctx.fillStyle=fill;ctx.fill();
   if(line){ctx.strokeStyle=line;ctx.lineWidth=.9;ctx.stroke();}
 }
-export function paintVehicle(ctx,color,dark,skin,rotation,weapon,slot,style){
+export function paintVehicle(ctx,color,dark,skin,rotation,weapon,slot,style,turretLayer){
   const frost=skin==='frost',forge=skin==='forge',dawn=skin==='dawn';
   const trim=style?.trim??(frost?'#c5f4ff':forge?'#f49a62':dawn?'#efd69a':'#c3c5b2');
   const edge='#142329',mid=frost?'#516f88':forge?'#804331':dawn?'#826542':dark;
@@ -277,6 +277,8 @@ export function paintVehicle(ctx,color,dark,skin,rotation,weapon,slot,style){
     }
   }
   ctx.fillStyle=slotAccents[slot];ctx.fillRect(-12,-3,2,6);
+  // A replay can cache the two layers separately and rotate them at display time.
+  if(turretLayer)ctx=turretLayer;
   ctx.rotate(rotation);
   polygon(ctx,[[1,-2.5],[17,-2],[19,-3],[20,-2],[20,2],[17,3],[16,1.6],[1,2.5]],weapon?'#d39742':mid,edge);
   ctx.fillStyle=trim;ctx.fillRect(5,-1.7,12,.9);

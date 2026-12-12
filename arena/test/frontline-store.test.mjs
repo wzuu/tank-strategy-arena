@@ -101,6 +101,13 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     await admin.query(`UPDATE frontline_matches SET map_snapshot=jsonb_set(map_snapshot,'{name}','"归档版本"'),
       rules_snapshot=jsonb_set(rules_snapshot,'{rounds,seconds}','112') WHERE id=$1`,[first.id]);
     const replayed=await createFrontlineMatchJob(api,b.user,{requestId:randomUUID(),referenceId:first.id},true);
+    const stream=(after,user=b.user,path='training/'+replayed.id+'/stream',tool=null)=>
+      frontlineApi({db:api,user,tool,path,params:new URLSearchParams({after}),req:{method:'GET',headers:{}}});
+    await assert.rejects(stream(-1),{status:422});
+    await assert.rejects(stream(1),{status:422});
+    await assert.rejects(stream(0,a.user),{status:404});
+    await assert.rejects(stream(0,b.user,'matches/'+replayed.id+'/stream'),{status:404});
+    await assert.rejects(stream(0,b.user,undefined,b.user),{status:404});
     const {rows:[training]}=await admin.query('SELECT * FROM frontline_matches WHERE id=$1',[replayed.id]);
     assert.deepEqual(training.teams,job.teams);assert.equal(training.seed,job.seed);
     assert.equal(training.rules_snapshot.rounds.seconds,112);
@@ -120,6 +127,16 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     assert.deepEqual(Object.keys(underway.progress).sort(),['overtime','round','score','seconds']);
     assert.ok(underway.progress.seconds>0);
     assert.equal(JSON.parse(gunzipSync(partial.checkpoint)).round.frames.length,0);
+    const opening=await stream(0);
+    assert.equal(opening.cursor,1);assert.equal(opening.more,false);
+    assert.equal(opening.status,'running');assert.equal(opening.result.map.name,'归档版本');
+    assert.equal(opening.userTeamId,b.id);
+    assert.equal(opening.result.rounds[0].frames[0].t,0);
+    assert.equal(opening.result.rounds[0].frames.at(-1).t,12);
+    assert.equal(opening.result.rounds[0].winnerTeamId,null);
+    assert.doesNotMatch(JSON.stringify(opening),/"(?:userId|strategy|rules|talents|effects|ruleIndex|checkpoint|memory|review|lastKnown)"/);
+    const waiting=await stream(opening.cursor);
+    assert.equal(waiting.cursor,1);assert.equal(waiting.result,null);
     await step();
     assert.equal((await admin.query('SELECT segment FROM frontline_matches WHERE id=$1',[replayed.id])).rows[0].segment,2);
     const {processFrontlineSlice}=await import('../src/frontline-store-queue.mjs');
@@ -133,6 +150,30 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     assert.equal(finished.coins,0);assert.equal(finished.xp,0);
     assert.ok(finished.result.rounds.every(r=>r.frames.length>1 && r.events.length>0));
     assert.deepEqual((await getFrontlineState(api,b.user)).coins,25);
+    const repeated=await stream(0);
+    assert.equal(repeated.more,true);assert.equal(repeated.status,'running');
+    assert.deepEqual(repeated.result,opening.result);
+    const rounds=opening.result.rounds;
+    let page=repeated;
+    while(page.more){
+      const next=await stream(page.cursor);
+      assert.ok(next.cursor>page.cursor && next.cursor<=page.cursor+2);
+      for(const part of next.result.rounds){
+        const prior=rounds[part.number-1];
+        if(!prior)rounds.push(part);
+        else rounds[part.number-1]={...part,frames:prior.frames.concat(part.frames),events:prior.events.concat(part.events)};
+      }
+      if(next.more && rounds.length>1){
+        assert.ok(rounds[0].winnerTeamId);
+        assert.equal(rounds[0].attackerId,rounds[1].defenderId);
+        assert.equal(rounds.at(-1).winnerTeamId,null);
+        assert.equal(next.result.winnerTeamId,null);
+      }
+      page=next;
+    }
+    assert.equal(page.status,'completed');
+    assert.deepEqual({...page.result,rounds},finished.result);
+    assert.equal((await stream(page.cursor)).result,null);
     const tied=await createFrontlineMatchJob(api,b.user,{requestId:randomUUID(),referenceId:first.id,mapId:'salt-court'},true);
     const disputed=createFrontlineMatch({seed:7,mapId:'salt-court',teams:training.teams});
     disputed.round.tick=120*HZ-1;
@@ -146,6 +187,11 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     assert.equal(extra.status,'running');assert.equal(extra.progress.overtime,true);
     assert.ok(extra.progress.seconds>120);
     assert.deepEqual(extra.result,null);assert.equal(extra.xp,0);
+    const overtime=await stream(1,b.user,'training/'+tied.id+'/stream');
+    assert.equal(overtime.status,'running');
+    assert.equal(overtime.result.rounds[0].winnerTeamId,null);
+    assert.equal(overtime.progress.overtime,true);
+    assert.equal(overtime.progress.seconds,overtime.result.rounds[0].frames.at(-1).t);
     await admin.query('UPDATE frontline_teams SET elo=2000 WHERE id=$1',[b.id]);
     const solo=await createFrontlineMatchJob(api,a.user,{requestId:randomUUID()},false);
     const {rows:[bot]}=await admin.query('SELECT teams FROM frontline_matches WHERE id=$1',[solo.id]);

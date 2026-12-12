@@ -98,6 +98,7 @@ export async function testRankWaitBrowser(browser,origin) {
       const layer=document.getElementById('rankWaiting'),search=layer.querySelector('.match-search');
       window.stageTimes={};
       const record=new MutationObserver(()=>{
+        if(search.dataset.phase==='locked')window.stageTimes.opponent=search.querySelectorAll('.search-reel b')[1].textContent;
         if(layer.hidden){window.stageTimes.play=performance.now();record.disconnect();}
         else window.stageTimes[search.dataset.phase]??=performance.now();
       });
@@ -105,14 +106,14 @@ export async function testRankWaitBrowser(browser,origin) {
       record.observe(search,{attributes:true,attributeFilter:['data-phase']});
     });
     releaseReplay();
-    const locked=page.locator('#waitSearch [data-phase=locked]');
-    await locked.waitFor();assert.equal(await locked.locator('.search-reel b').nth(1).textContent(),'旗鼓相当的对手');
     const intro=page.locator('#waitSearch .search-lineup');
     await intro.waitFor();assert.deepEqual(await intro.locator('li').allTextContents(),[names[0]+'我',names[1]]);
     assert.equal(await page.locator('#battleTime').textContent(),'0:00');
     await page.waitForFunction(()=>document.querySelector('#rankWaiting').hidden && document.querySelector('#play').textContent==='暂停');
     const times=await page.evaluate(()=>window.stageTimes);
-    assert.ok(times.intro-times.locked>=1050 && times.play-times.intro>=2980,JSON.stringify(times));
+    assert.equal(times.opponent,'旗鼓相当的对手');
+    assert.ok(times.intro>times.locked && times.play-times.intro>=1450,JSON.stringify(times));
+    assert.ok(times.play-times.locked<2500,JSON.stringify(times));
     assert.equal(await page.locator('#round').inputValue(),'0');
     assert.equal(await page.locator('#rankResult').isVisible(),false);
     assert.equal(await page.locator('#rankChange').textContent(),'');

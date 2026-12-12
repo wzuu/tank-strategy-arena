@@ -8,9 +8,26 @@ import {HttpError} from './validation.mjs';
 import {levelForXp} from '../public/polar-rules.mjs';
 import {frontlineVersions} from './frontline-versions.mjs';
 import {frontlineRules} from './frontline-rules.mjs';
+import {frontlineReplay} from './frontline-engine.mjs';
 
 const unzip=promisify(gunzip);
 export const publicTeams=teams=>teams.map(({id,name,slots})=>({id,name,tanks:slots.map(({slot,name,weapon,skinId})=>({slot,name,weapon,skinId}))}));
+async function appendSegments(rounds,chunks,review=false){
+  let last;
+  for(const {part} of chunks){
+    if(!part)continue;
+    for(const section of JSON.parse(await unzip(part))){
+      last=rounds[section.number-1];
+      if(review){
+        for(const entry of section.decisions)last.decisions.push(entry);
+      }else{
+        for(const frame of section.frames)last.frames.push(frame);
+        for(const event of section.events)last.events.push(event);
+      }
+    }
+  }
+  return last;
+}
 export async function getFrontlineMatch(db,user,id,mode,tool=false){
   const {rows:[row]}=await db.query(`SELECT m.id,m.status,m.mode,m.seed,m.teams,m.map_id,m.summary,m.progress,e.slot,e.coins,e.xp,
     CASE WHEN $4 THEN NULL ELSE m.replay END AS data,(SELECT xp_units FROM polar_accounts WHERE user_id=$1) AS account_xp FROM frontline_matches m JOIN frontline_entries e ON e.match_id=m.id
@@ -23,21 +40,58 @@ export async function getFrontlineMatch(db,user,id,mode,tool=false){
     review=tool?row.summary.rounds.map(({number})=>({number,decisions:[]})):null;
     const {rows:chunks}=await db.query(`SELECT CASE WHEN NOT $2 THEN replay WHEN $3::int=0 THEN review_a ELSE review_b END AS part
       FROM frontline_segments WHERE match_id=$1 ORDER BY segment`,[id,tool,row.slot]);
-    for(const {part} of chunks){
-      if(!part)continue;
-      for(const section of JSON.parse(await unzip(part))){
-        const target=(tool?review:data.rounds).find(r=>r.number===section.number);
-        if(tool){for(const entry of section.decisions)target.decisions.push(entry);}
-        else{
-          for(const frame of section.frames)target.frames.push(frame);
-          for(const event of section.events)target.events.push(event);
-        }
-      }
-    }
+    await appendSegments(tool?review:data.rounds,chunks,tool);
   }
   return {id:row.id,maxLevel:levelForXp(Number(row.account_xp)/120)===30,seed:Number(row.seed),status:row.status,progress:row.progress,mode:row.mode,teams:publicTeams(row.teams),userTeamId:teamId,
     role:row.mode==='training'||row.slot===0?'active':'passive',mapId:row.map_id,coins:row.coins,xp:row.xp,
     result:tool?row.summary:data,...(tool?{review}:{})};
+}
+// The worker commits its checkpoint (or final replay header) and the matching
+// segment atomically. Bound the second query by that observed segment so a
+// concurrent completion cannot mix in frames beyond the selected header.
+export async function getFrontlineStream(db,user,id,mode,after){
+  if(!/^(0|[1-9]\d{0,9})$/.test(after) || Number(after)>2147483647)throw new HttpError(422,'回放位置无效。');
+  const start=Number(after);
+  let row;
+  for(const wait of [0,200,400]){
+    if(wait)await delay(wait);
+    const {rows}=await db.query(`SELECT m.status,m.segment,e.slot,e.coins,e.xp,
+      CASE WHEN m.segment>$4 THEN COALESCE(m.replay,m.checkpoint) END AS header,
+      (SELECT xp_units FROM polar_accounts WHERE user_id=$1) AS account_xp
+      FROM frontline_matches m JOIN frontline_entries e ON e.match_id=m.id
+      WHERE e.user_id=$1 AND m.id=$2 AND m.mode=$3`,[user,id,mode,start]);
+    row=rows[0];
+    if(!row)throw new HttpError(404,'找不到本人的比赛。');
+    if(row.segment!==start || row.status==='failed' || row.status==='completed')break;
+  }
+  if(start>row.segment)throw new HttpError(422,'回放位置超出已保存的范围。');
+  if(!row.header || row.status==='failed')return {id,mode,status:row.status,cursor:start,more:false,result:null};
+
+  const cursor=Math.min(row.segment,start+(start===0?1:2));
+  const more=cursor<row.segment;
+  const {rows:chunks}=await db.query(`SELECT replay AS part FROM frontline_segments
+    WHERE match_id=$1 AND segment>$2 AND segment<=$3 ORDER BY segment`,[id,start,cursor]);
+  if(chunks.length!==cursor-start)throw new HttpError(503,'回放片段暂时不可用。');
+  const header=JSON.parse(await unzip(row.header));
+  // Never serialize a worker checkpoint. Use the same spectator projection
+  // as the final replay, excluding private decisions and squad strategies.
+  const result=row.status==='completed'?header:frontlineReplay(header);
+  const current=await appendSegments(result.rounds,chunks);
+  const frame=current.frames.at(-1);
+  if(more || result.status==='running'){
+    // A cut between rounds includes the next round's opening frame. The
+    // last delivered round is always unfinished when another segment exists.
+    result.rounds.length=current.number;
+    Object.assign(current,{winnerTeamId:null,reason:null,stats:[],duration:frame.t});
+    result.status='running';
+    result.winnerTeamId=null;
+    for(const team of result.teams)result.score[team.id]=result.rounds.filter(r=>r.winnerTeamId===team.id).length;
+  }
+  const completed=result.status==='completed';
+  return {id,mode,cursor,more,status:result.status,seed:result.seed,mapId:result.map.id,result,
+    teams:publicTeams(result.teams),userTeamId:result.teams[row.slot].id,role:mode==='training'||row.slot===0?'active':'passive',
+    coins:completed?row.coins:0,xp:completed?row.xp:0,maxLevel:completed && levelForXp(Number(row.account_xp)/120)===30,
+    progress:completed?null:{round:current.number,seconds:frame.t,overtime:frame.objective.overtime,score:result.score}};
 }
 export async function getFrontlineHistory(db,user,params){
   const page=Number(params.get('page')??1);

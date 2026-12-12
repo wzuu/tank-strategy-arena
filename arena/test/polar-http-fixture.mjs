@@ -161,6 +161,7 @@ async function inspectSystemTanks(origin,secret,result,training){
     }
     for(const title of ['极光织幕','熔金曙光']){
       await outfit.getByRole('button',{name:title}).click();
+      assert.equal(await library.getByText('已保存。',{exact:true}).count(),0);
       await library.getByRole('button',{name:'保存',exact:true}).click();
       await library.getByText('已保存。',{exact:true}).waitFor();
       await page.reload();
@@ -275,7 +276,7 @@ async function inspectSystemTanks(origin,secret,result,training){
         let rematch;
         await page.route('**/api/polar/matches',r=>{rematch=r.request().postDataJSON();return r.fulfill({json:{id:record.id}});},{times:1});
         await arena.getByRole('button',{name:'再来一局'}).click();
-        await arena.locator('.match-search[data-phase=locked]').waitFor();
+        await page.waitForFunction(()=>document.querySelector('#polarApp').shadowRoot.querySelector('.match-search[data-phase=locked]'));
         await arena.locator('.search-lineup').waitFor();
         assert.equal(await arena.locator('.search-lineup li').count(),6);
         assert.equal(await arena.getByLabel('六车冰原战场').isVisible(),false);

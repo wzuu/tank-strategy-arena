@@ -321,6 +321,7 @@ function showRankWaiting(match) {
     });
     $('waitSearch').replaceChildren(rankSearch.element);
   }
+  if(match?.id && !submittingChallenge)rankSearch?.lock();
   layer.hidden=!mode;
   if(!mode) return;
   layer.dataset.state=mode;
@@ -1069,7 +1070,9 @@ function pickRound(index) {
   state.round=index;
   archiveRoundEnded=false;
   if(route==='/history' && clipMatch?.kind!=='practice')director.historyRound(state.clip,index,false);
-  videoDownload.select(route==='/history' && clipMatch ? {user:state.user.id,matchId:clipMatch.id,round:index+1} : null);
+  videoDownload.select(route==='/history' && clipMatch ? {
+    user:state.user.id,matchId:clipMatch.id,round:index+1,clip:state.clip,viewer:clipMatch.slot??0
+  } : null);
   state.frame=0;
   battleState='';
   text('roundLabel','第 '+(index+1)+' / '+(state.clip.total??state.clip.rounds.length)+' 局');

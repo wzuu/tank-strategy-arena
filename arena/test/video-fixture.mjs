@@ -106,6 +106,29 @@ export async function testVideos({postgres,workerPool,origin}) {
   const buy=requestId=>web('/api/shop/downloads',{method:'POST',body:{requestId}});
   const balances=async()=>{const q=await quota();return [q.freeRemaining,q.purchasedRemaining,q.remaining];};
   assert.deepEqual(await balances(),[1,0,1]);
+  const localId=randomUUID();
+  const localRequest={matchId:match,round:1,requestId:localId,local:true};
+  const local=async body=>(await (await expect(web('/api/videos',{method:'POST',body}),202)).json()).video;
+  const building=await local(localRequest);
+  assert.ok(building.localReceipt);assert.equal(building.file,null);
+  assert.equal((await quota()).pending,1);
+  assert.equal(await processVideo(workerPool),false);
+  const confirm={...localRequest,localReceipt:building.localReceipt};
+  await expect(web('/api/videos',{method:'POST',who:other,body:confirm}),404);
+  await cancel(building);
+  await expect(web('/api/videos',{method:'POST',body:confirm}),409);
+  assert.deepEqual(await balances(),[1,0,1]);
+  const retried=await local(localRequest);
+  assert.equal(retried.id,building.id);
+  const handoff={...localRequest,localReceipt:retried.localReceipt};
+  const receipts=await Promise.all([local(handoff),local(handoff)]);
+  assert.ok(receipts.every(video=>video.completed));
+  assert.equal((await quota()).completed,1);
+  await postgres.query("UPDATE video_exports SET charged_day=charged_day-1 WHERE id=$1",[building.id]);
+  const fallback=await local({...localRequest,local:false});
+  assert.equal(fallback.id,building.id);assert.equal(fallback.status,'queued');
+  await cancel(fallback);
+  assert.deepEqual(await balances(),[1,0,1]);
   await expect(buy(randomUUID()),409);
   const onlyFree=await Promise.all([reserve(randomUUID()),reserve(randomUUID())]);
   assert.deepEqual(onlyFree.map(r=>r.status).sort(),[202,429]);
@@ -237,6 +260,8 @@ export async function testVideos({postgres,workerPool,origin}) {
   await postgres.query('UPDATE video_exports SET charged_day=charged_day-2 WHERE id=(SELECT id FROM video_exports WHERE user_id=$1 AND request_id=$2)',[owner.id,failId]);
   assert.deepEqual(await balances(),[1,0,1]);
   if(process.env.ARENA_BROWSER_TEST==='1') {
+    // Start the browser scenario with an independent one-minute request window.
+    await postgres.query('DELETE FROM limits WHERE bucket=$1',['video-reserve:'+owner.id]);
     const {chromium}=await import('playwright');
     const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     const context=await browser.newContext({acceptDownloads:true,viewport:{width:1280,height:900}});
@@ -253,10 +278,34 @@ export async function testVideos({postgres,workerPool,origin}) {
       await page.getByRole('heading',{name:'下载第 2 小局回放'}).waitFor();
       const created=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/videos' && r.request().method()==='POST');
       await page.locator('#videoStart').click();
-      await generate((await (await created).json()).video);
+      const requested=(await (await created).json()).video;
+      if(requested.local){
+        // A Chromium build may expose WebCodecs yet lack the platform AAC
+        // encoder. This fixture drives the fallback worker manually.
+        for(let i=0;i<120 && !await page.locator('#videoSave').isVisible();i++){
+          if((await state(requested)).status==='queued'){requested.local=false;break;}
+          await delay(100);
+        }
+      }
+      if(!requested.local)await generate(requested);
       await page.locator('#videoSave').waitFor();
+      if(requested.local){
+        assert.equal((await state(requested)).completed,false);
+        await page.route('**/api/videos',async route=>{
+          if(!route.request().postDataJSON()?.localReceipt)return route.continue();
+          const reply=await route.fetch();
+          assert.equal(reply.status(),202);
+          await route.abort();
+        },{times:1});
+        await page.locator('#videoSave').evaluate(a=>a.addEventListener('click',e=>e.preventDefault(),{once:true}));
+        await page.locator('#videoSave').click();
+        await delay(80);assert.equal((await state(requested)).completed,false);
+      }
       const download=page.waitForEvent('download');await page.locator('#videoSave').click();
       const file=await download;
+      for(let i=0;i<30 && !(await state(requested)).completed;i++)await delay(100);
+      assert.equal((await state(requested)).completed,true);
+      if(requested.local)await page.locator('#videoStatus').getByText(/已交给浏览器保存/).waitFor();
       assert.equal(await file.failure(),null);
       assert.ok(file.suggestedFilename().endsWith('round-2.mp4'));
       const decoded=await page.evaluate(async base64=>{
@@ -291,6 +340,35 @@ export async function testVideos({postgres,workerPool,origin}) {
       await page.locator('#videoEntry').click();
       await page.getByRole('heading',{name:'下载第 1 小局回放'}).waitFor();
       await page.locator('#videoQuota').getByText('今日免费 0 / 1 次 · 已购可用 1 次').waitFor();
+      // Force a real worker boot failure. Reuse the original request and
+      // verify that only the server delivery consumes the purchased credit.
+      if(requested.local){
+        await page.evaluate(()=>{
+          const NativeWorker=window.Worker;
+          window.Worker=class extends NativeWorker{
+            constructor(url,options){
+              if(url==='/video-local.mjs')throw new Error('test worker unavailable');
+              super(url,options);
+            }
+          };
+        });
+        const submissions=[];
+        page.on('request',request=>{
+          if(new URL(request.url()).pathname==='/api/videos' && request.method()==='POST')submissions.push(request.postDataJSON());
+        });
+        const serverJob=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/videos' &&
+          r.request().method()==='POST' && r.request().postDataJSON().local===false);
+        await page.locator('#videoStart').click();
+        const response=await serverJob;
+        assert.equal(response.status(),202,await response.text());
+        const queued=(await response.json()).video;
+        assert.equal(queued.status,'queued');
+        assert.deepEqual(submissions.map(s=>s.local),[true,false]);
+        assert.equal(submissions[0].requestId,submissions[1].requestId);
+        await generate(queued);
+        await page.locator('#videoSave').waitFor();
+        assert.deepEqual(await balances(),[0,0,0]);
+      }
     } finally {await browser.close();}
   }
 }

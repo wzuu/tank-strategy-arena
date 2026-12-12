@@ -5,7 +5,7 @@ import {mobileClient} from './polar-api.mjs';
 import {frontlineRules,frontlineSchema,frontlineExample,frontlineSquadExample} from './frontline-rules.mjs';
 import {FRONTLINE_MAPS} from './frontline-maps.mjs';
 import {getFrontlineState,saveFrontlineTeam,renameFrontlineTank,createFrontlineMatchJob} from './frontline-store.mjs';
-import {getFrontlineHistory,getFrontlineMatch} from './frontline-store-queue.mjs';
+import {getFrontlineHistory,getFrontlineMatch,getFrontlineStream} from './frontline-store-queue.mjs';
 
 const filePath=/^collection\/files(?:\/([^/]+)(\/versions)?)?$/;
 export const frontlineDiscovery=()=>({...frontlineRules,schema:frontlineSchema,example:frontlineExample,squadExample:frontlineSquadExample,
@@ -48,8 +48,12 @@ export async function frontlineApi({db,user,tool,path,req,params,readBody,thrott
   if(method==='GET'){
     if(path==='state')return getFrontlineState(db,user);
     if(path==='history')return getFrontlineHistory(db,user,params);
-    const m=/^(matches|training)\/([^/]+)$/.exec(path);
-    if(m&&uuid(m[2]))return getFrontlineMatch(db,user,m[2],m[1]==='training'?'training':'frontline',Boolean(tool));
+    const m=/^(matches|training)\/([^/]+)(\/stream)?$/.exec(path);
+    if(m&&uuid(m[2])){
+      const mode=m[1]==='training'?'training':'frontline';
+      if(!m[3])return getFrontlineMatch(db,user,m[2],mode,Boolean(tool));
+      if(!tool)return getFrontlineStream(db,user,m[2],mode,params.get('after')??'0');
+    }
   }
   if(method==='POST'){
     const body=await readBody(req);

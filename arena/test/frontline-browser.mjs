@@ -64,14 +64,21 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       await garage.getByRole('button',{name:'保存整队'}).click();await garage.getByText('五辆坦克的出战配置已保存。').waitFor();
       await page.goto(origin+'/modes');await page.locator('[data-choice=frontline]').click();await page.locator('#confirm').click();
       const app=page.locator('#frontlineApp');
-      const matchApi='**/api/frontline/matches/*';
-      await page.route(matchApi,route=>route.fulfill({json:{status:'running',progress:{round:2,seconds:0}}}));
+      const matchApi='**/api/frontline/matches/*/stream?after=0';
+      await page.route(matchApi,route=>route.fulfill({json:{status:'running',cursor:0,result:null,progress:{round:2,seconds:0}}}),{times:1});
+      // Hold the second segment through an initial disconnect and a playback stall.
+      const continuation='**/api/frontline/matches/*/stream?after=1';
+      let attempts=0,release;
+      const gate=new Promise(resolve=>{release=resolve;});
+      await page.route(continuation,async route=>{
+        if(++attempts===1)return route.fulfill({status:503,json:{error:'暂时断开'}});
+        await gate;await route.continue();
+      });
       const progressReceived=page.waitForResponse(matchApi);
       await app.getByRole('button',{name:'开始匹配',exact:true}).click();
       await progressReceived;
       await app.getByText('准备完成后将从第 1 局开场',{exact:true}).waitFor();
       assert.doesNotMatch(await app.innerText(),/第 2 局|比赛进行中/);
-      await page.unroute(matchApi);
       await app.locator('.match-search').waitFor();await snapshot('matching');
       await app.locator('.frontline-battle').waitFor({timeout:90000});
       await app.getByText(/第 1 局 · /).first().waitFor();
@@ -83,7 +90,29 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       assert.ok(field.height>180 && field.width>300 && field.y>=0 && field.y+field.height<=viewport.height+1,JSON.stringify(field));
       const guide=app.getByRole('button',{name:/范围护盾/});await guide.focus();await guide.getByRole('tooltip').waitFor();
       await snapshot('battle');
-      for(let i=0;i<3;i++){await page.clock.fastForward('08:00');await page.clock.fastForward('00:03');}
+      await page.clock.fastForward('00:20');
+      await app.getByText('正在等待后续战况…').waitFor();
+      assert.equal(await app.locator('.frontline-score strong').textContent(),'0 : 0');
+      assert.equal(await app.locator('.frontline-result').count(),0);
+      assert.match(await app.locator('.frontline-tools').innerText(),/0:12/);
+      await page.clock.fastForward('00:10');
+      const nextSegment=page.waitForResponse(async res=>{
+        if(!res.url().includes('/stream?after=1') || !res.ok())return false;
+        return Boolean((await res.json()).result);
+      },{timeout:90000});
+      release();
+      const finish=await nextSegment;
+      assert.equal(finish.headers()['content-encoding'],'gzip');
+      assert.ok(attempts>=2);
+      await page.unroute(continuation);
+      await app.locator('.frontline-transition').waitFor({state:'hidden'});
+      assert.match(await app.locator('.frontline-tools').innerText(),/0:1[2-9]/);
+      assert.match(await app.locator('.frontline-round-label').innerText(),/第 1 局/);
+      for(let i=0;i<24 && !await app.locator('.frontline-result').count();i++){
+        await page.clock.fastForward('08:00');
+        await page.clock.fastForward('00:03');
+        await app.getByText('正在等待后续战况…').waitFor({state:'hidden',timeout:30000});
+      }
       await app.locator('.frontline-result').waitFor();assert.equal(await app.locator('.frontline-result button').count(),2);
       await snapshot('result');const id=new URL(page.url()).searchParams.get('match');
       if(viewport.width===1440){

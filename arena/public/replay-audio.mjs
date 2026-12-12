@@ -186,13 +186,15 @@ export function createReplayAudio({muteButton,volumeInput,volumeLabel,environmen
     }
     index=lo;lastTick=tick;
   }
-  function advance(tick) {
+  function advance(tick,liveCues) {
     if (discardNext || tick<lastTick || tick-lastTick>30) {discardNext=false;seek(tick);return;}
     lastTick=tick;
     const first=index;
     while (index<cues.length && cues[index].tick<=tick) index++;
-    if (first===index) return;
-    cues.slice(first,index).sort((a,b)=>priority[b.type]-priority[a.type]).forEach(play);
+    if (first===index && !liveCues?.length) return;
+    const due=cues.slice(first,index);
+    if(liveCues)due.push(...liveCues);
+    due.sort((a,b)=>priority[b.type]-priority[a.type]).forEach(play);
   }
   function toggleMute(event){muted=!muted;save();unlock(event);}
   muteButton.addEventListener('click',toggleMute);

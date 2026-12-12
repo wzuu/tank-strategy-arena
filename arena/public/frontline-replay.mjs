@@ -60,17 +60,44 @@ function terrainLayer(map){
 const backgrounds=new WeakMap();
 const lerp=(a,b,f)=>a+(b-a)*f;
 const turn=(a,b,f)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*f;
+const vehicleLayers=new WeakMap();
+const vehicleScale=.109,layerSize=44;
+function vehicleLayer(size){
+  const layer=document.createElement('canvas');
+  layer.width=layer.height=size;
+  const ctx=layer.getContext('2d');
+  ctx.translate(size/2,size/2);ctx.scale(size/layerSize,size/layerSize);
+  return ctx;
+}
+function drawVehicle(ctx,slot,tank,side,size){
+  let layers=vehicleLayers.get(slot);
+  if(!layers || layers.side!==side || layers.size!==size || layers.weapon!==tank.weapon){
+    const color=colors[side],skin=skinColors(slot.skinId);
+    const body=vehicleLayer(size),turret=vehicleLayer(size);
+    paintVehicle(body,color,skin?.tank??color,slot.skinId,0,tank.weapon,tank.slot-1,skin?.style,turret);
+    layers={body:body.canvas,turret:turret.canvas,side,size,weapon:tank.weapon};
+    vehicleLayers.set(slot,layers);
+  }
+  const width=layerSize*vehicleScale;
+  ctx.save();ctx.translate(tank.x,tank.y);ctx.rotate(tank.angle);
+  ctx.drawImage(layers.body,-width/2,-width/2,width,width);
+  ctx.rotate((tank.turret??tank.angle)-tank.angle);
+  ctx.drawImage(layers.turret,-width/2,-width/2,width,width);
+  ctx.restore();
+}
 
+const labelOffsets=[[0,-3],[0,2.7],[-2.9,-1.9],[2.9,-1.9],[-2.9,1.8],[2.9,1.8],[0,-5],[0,4.8]];
 function paintCallsigns(ctx,units,map){
   const labels=[];
   for(const {tank:t,side} of units){
     const w=2.75,h=1.8;
     let label,least=Infinity;
-    for(const [dx,dy] of [[0,-3],[0,2.7],[-2.9,-1.9],[2.9,-1.9],[-2.9,1.8],[2.9,1.8],[0,-5],[0,4.8]]){
+    for(const [dx,dy] of labelOffsets){
       const x=Math.max(w/2,Math.min(map.width-w/2,t.x+dx));
       const y=Math.max(h/2,Math.min(map.height-h/2,t.y+dy));
-      const overlap=labels.filter(l=>Math.abs(x-l.x)<w+.1 && Math.abs(y-l.y)<h+.12).length+
-        units.filter(u=>Math.abs(x-u.tank.x)<w/2+1 && Math.abs(y-u.tank.y)<h/2+1).length;
+      let overlap=0;
+      for(const l of labels)if(Math.abs(x-l.x)<w+.1 && Math.abs(y-l.y)<h+.12)overlap++;
+      for(const u of units)if(Math.abs(x-u.tank.x)<w/2+1 && Math.abs(y-u.tank.y)<h/2+1)overlap++;
       if(overlap<least){least=overlap;label={x,y,t,side};}
       if(!overlap)break;
     }
@@ -148,6 +175,7 @@ export function paintFrontline(canvas,replay,round,frame,effects=[],next=frame,f
     ctx.beginPath();ctx.moveTo(p.x-r*.6,p.y);ctx.lineTo(p.x+r*.6,p.y);ctx.moveTo(p.x,p.y-r*.6);ctx.lineTo(p.x,p.y+r*.6);ctx.stroke();
   }
   const units=[];
+  const spriteSize=Math.max(layerSize,Math.ceil(layerSize*vehicleScale*canvas.width/map.width));
   for(const [i,source] of frame.tanks.entries()){
     const dest=next.tanks[i];let t=source;
     if(f && source.hp && dest?.hp && dest.id===source.id){
@@ -155,13 +183,17 @@ export function paintFrontline(canvas,replay,round,frame,effects=[],next=frame,f
         angle:turn(source.angle,dest.angle,f),turret:turn(source.turret??source.angle,dest.turret??dest.angle,f)};
     }
     if(!t.hp)continue;const team=replay.teams.find(v=>v.id===t.teamId),slot=team.slots.find(v=>v.slot===t.slot);
-    const side=t.teamId===round.attackerId?'red':'blue',color=colors[side],skin=skinColors(slot.skinId);
+    const side=t.teamId===round.attackerId?'red':'blue',color=colors[side];
     if(t.shield>0){ctx.lineWidth=.15;circle(ctx,t.x,t.y,2.7,color+'28',color);}
-    ctx.save();ctx.translate(t.x,t.y);ctx.rotate(t.angle);ctx.scale(.109,.109);
-    paintVehicle(ctx,color,skin?.tank??color,slot.skinId,(t.turret??t.angle)-t.angle,t.weapon,t.slot-1,skin?.style);ctx.restore();
+    drawVehicle(ctx,slot,t,side,spriteSize);
     units.push({tank:t,side});
   }
-  for(const p of projectilePositions(map,frame,next,f))circle(ctx,p.x,p.y,p.kind==='homing'?.35:.23,'#503b2c');
+  ctx.beginPath();
+  for(const p of projectilePositions(map,frame,next,f)){
+    const r=p.kind==='homing'?.35:.23;
+    ctx.moveTo(p.x+r,p.y);ctx.arc(p.x,p.y,r,0,Math.PI*2);
+  }
+  ctx.fillStyle='#503b2c';ctx.fill();
   for(const e of effects){
     if(e.type==='laser'){
       ctx.strokeStyle='#fff3aa';ctx.lineWidth=.35;ctx.beginPath();
@@ -205,6 +237,11 @@ function reasonText(round){
 function scoreAt(replay,rounds){
   return replay.teams.map(t=>rounds.filter(r=>r.winnerTeamId===t.id).length).join(' : ');
 }
+const audioTypes={kill:'explosion',hit:'impact',fire:'fire',laser:'fire',heal:'pickup'};
+function soundFor(event){
+  const weapon=event.type==='laser'?'laser':event.weapon==='machinegun'?'gatling':event.weapon==='homing'?'missile':event.weapon;
+  return {tick:event.t*60,type:audioTypes[event.type],weapon};
+}
 export function showFrontlineReplay(host,match,{round:startRound,training,archive,home,back,again,audio,director}){
   const replay=match.result,teams=replay.teams,rounds=replay.rounds;
   const teamName=id=>teams.find(t=>t.id===id)?.name??'';
@@ -246,6 +283,7 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
   resize.observe(canvas);
   const saved=document.getElementById('saveBattleSettings');
   let roundIndex=Math.min(rounds.length,Math.max(1,Math.floor(startRound)))-1,elapsed=0,frameIndex=-1,eventIndex=0,anim=0,prior=0,delay=0,rate=1,stopped=false,recent=[];
+  let buffering=false;
   function controls(){
     speed.textContent=rate+'×';const muted=audio.preferences.muted;
     mute.setAttribute('aria-pressed',String(muted));mute.setAttribute('aria-label',muted?'开启音效':'静音');
@@ -262,8 +300,7 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
     left.textContent=teamHeaders[0].textContent;right.textContent=teamHeaders[1].textContent;
     left.className=teamHeaders[0].className;right.className=teamHeaders[1].className;score.textContent=scoreAt(replay,rounds.slice(0,roundIndex));
     roundLabel.textContent='第 '+round.number+' 局 · '+replay.map.name;
-    const audioTypes={kill:'explosion',hit:'impact',fire:'fire',laser:'fire',heal:'pickup'};
-    audio.setRound({sounds:round.events.filter(e=>audioTypes[e.type]).map(e=>({tick:e.t*60,type:audioTypes[e.type],weapon:e.type==='laser'?'laser':e.weapon==='machinegun'?'gatling':e.weapon==='homing'?'missile':e.weapon}))});
+    audio.setRound(null);
     drawFrame(0);paintFrontline(canvas,replay,round,round.frames[0],recent);
   }
   function drawFrame(index){
@@ -272,7 +309,8 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
     objective.textContent=objectiveText(frame.objective);
     for(const tank of frame.tanks){
       const entry=rows.get(tank.id);
-      entry.value.textContent=equipment[entry.weapon]+' · '+(tank.hp?tank.hp+'/3':'复活 '+Math.ceil(tank.respawnIn)+' 秒');
+      const label=equipment[entry.weapon]+' · '+(tank.hp?tank.hp+'/3':'复活 '+Math.ceil(tank.respawnIn)+' 秒');
+      if(entry.value.textContent!==label)entry.value.textContent=label;
       entry.row.classList.toggle('dead',tank.hp===0);
     }
   }
@@ -302,19 +340,35 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
     if(delay){
       if(now>=delay){delay=0;roundIndex++;transition.hidden=true;drawRound();}
     }else{
-      elapsed+=Math.max(0,(now-prior)/1000)*rate;
+      elapsed=Math.min(round.frames.at(-1).t,elapsed+Math.max(0,(now-prior)/1000)*rate);
       let next=frameIndex;
       while(next+1<round.frames.length && round.frames[next+1].t<=elapsed)next++;
       if(next!==frameIndex)drawFrame(next);
       const frame=round.frames[next],following=round.frames[next+1]??frame;
       const f=following.t>frame.t?(elapsed-frame.t)/(following.t-frame.t):0;
-      while(eventIndex<round.events.length && round.events[eventIndex].t<=elapsed)recent.push(round.events[eventIndex++]);
-      recent=recent.filter(e=>e.t>=elapsed-.36);
+      const sounds=[];
+      while(eventIndex<round.events.length && round.events[eventIndex].t<=elapsed){
+        const event=round.events[eventIndex++];
+        if(event.t>=elapsed-.36)recent.push(event);
+        if(audioTypes[event.type] && event.t>=elapsed-.5)sounds.push(soundFor(event));
+      }
+      while(recent.length && recent[0].t<elapsed-.36)recent.shift();
       paintFrontline(canvas,replay,round,frame,recent,following,f,selected);
-      audio.advance(Math.min(elapsed,round.duration)*60);
-      if(next===round.frames.length-1){
-        if(roundIndex===rounds.length-1){resultView();return;}
+      audio.advance(elapsed*60,sounds);
+      // Forward-only playback retains the current frame for interpolation.
+      // Limit the live buffer even when the round stays contested indefinitely.
+      if(!archive && frameIndex>=240){
+        round.frames.splice(0,frameIndex);frameIndex=0;
+        round.events.splice(0,eventIndex);eventIndex=0;
+      }
+      if(frameIndex===round.frames.length-1){
         const nextRound=rounds[roundIndex+1];
+        if(match.status==='completed' && !nextRound){resultView();return;}
+        if(!round.winnerTeamId || !nextRound?.frames.length){
+          buffering=true;audio.silence();
+          transition.textContent='正在等待后续战况…';transition.hidden=false;
+          return;
+        }
         transition.textContent=teamName(round.winnerTeamId)+'赢得第 '+round.number+' 局 · '+scoreAt(replay,rounds.slice(0,roundIndex+1))+'　下一局 '+teamName(nextRound.attackerId)+'进攻，'+teamName(nextRound.defenderId)+'防守';
         transition.hidden=false;delay=now+2100;audio.silence();
       }
@@ -322,5 +376,16 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
     prior=now;anim=requestAnimationFrame(step);
   }
   drawRound();prior=performance.now();anim=requestAnimationFrame(step);
-  return ()=>{stopped=true;cancelAnimationFrame(anim);resize.disconnect();saved.removeEventListener('click',defaults);audio.setRound(null);audio.restore();};
+  return {
+    bufferedSeconds(){
+      return rounds.slice(roundIndex).reduce((sum,r)=>sum+(r.frames.at(-1)?.t??0),0)-elapsed;
+    },
+    resume(){
+      if(!buffering || stopped)return;
+      buffering=false;transition.hidden=true;prior=performance.now();anim=requestAnimationFrame(step);
+    },
+    stop(){
+      stopped=true;cancelAnimationFrame(anim);resize.disconnect();saved.removeEventListener('click',defaults);audio.setRound(null);audio.restore();
+    }
+  };
 }

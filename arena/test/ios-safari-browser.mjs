@@ -94,13 +94,22 @@ async function verifyMp4(score) {
   if(!visible('#replayMute'))await tap('#replayMore');
   if ($('#replayMute').getAttribute('aria-pressed')==='false') await tap('#replayMute');
   await tap('#videoEntry');
-  await tap('#videoStart');
-  await until(()=>{
-    if (visible('#videoStart') && !$('#videoStart').disabled && $('#videoStart').textContent.includes('重试')) {
-      throw new Error('MP4 export failed: '+$('#videoStatus').textContent);
-    }
-    return visible('#videoSave') && $('#videoSave').href.startsWith('blob:');
-  },'finished MP4 export',180000);
+  // Capture the actual downloadable File for both WebCodecs and HTTP delivery.
+  const createURL=URL.createObjectURL,files=new Map();
+  URL.createObjectURL=function(value){
+    const url=createURL.call(URL,value);
+    if(value instanceof File && value.type==='video/mp4')files.set(url,value);
+    return url;
+  };
+  try {
+    await tap('#videoStart');
+    await until(()=>{
+      if (visible('#videoStart') && !$('#videoStart').disabled && $('#videoStart').textContent.includes('重试')) {
+        throw new Error('MP4 export failed: '+$('#videoStatus').textContent);
+      }
+      return visible('#videoSave') && $('#videoSave').href.startsWith('blob:');
+    },'finished MP4 export',180000);
+  } finally {URL.createObjectURL=createURL;}
   const link=$('#videoSave');
   check(link.download.endsWith('.mp4'),'MP4 filename missing');
   const matchId=link.download.match(/^arena-([a-f0-9-]+)-round-/)?.[1];
@@ -118,10 +127,8 @@ async function verifyMp4(score) {
   await tap('#replayMute');
   seek(Math.max(0,round.frames.findLastIndex(frame=>frame.tick<firstSound.tick)-2));
   // File storage and decoding run inside MobileSafari. No media is uploaded to the runner or a share target.
-  const resource=performance.getEntriesByType('resource').filter(item=>new URL(item.name).pathname.match(/^\/api\/videos\/[\w-]+\/file$/)).at(-1);
-  check(resource,'video delivery URL missing');
-  const response=await fetch(resource.name);
-  const blob=await response.blob();
+  const blob=files.get(link.href);
+  check(blob && blob.name===link.download,'video delivery file missing');
   const openStore=()=>new Promise((resolve,reject)=>{
     const req=indexedDB.open('arena-ios-video',1);
     req.onupgradeneeded=()=>req.result.createObjectStore('downloads');

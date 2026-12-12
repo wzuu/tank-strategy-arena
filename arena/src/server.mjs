@@ -2,6 +2,8 @@ import {inventory,purchaseDownload,purchaseRenameCard,redeem,rename} from './acc
 import {editInTransaction,collection,editCollection,revisions,validateFileFields,aiEditor} from './collection.mjs';
 import {practiceOpponents} from './training-opponents.mjs';
 import {createServer} from 'node:http';
+import {gzip} from 'node:zlib';
+import {promisify} from 'node:util';
 import {frontlineApi,frontlineScope,frontlineDiscovery} from './frontline-api.mjs';
 import {polarApi,polarToolScope} from './polar-api.mjs';
 import {polarSchema,polarExample} from './polar-strategy.mjs';
@@ -41,6 +43,7 @@ const assets = new Map([
   ['/management','management.html'],['/manage-schedule.mjs','manage-schedule.mjs'],['/manage-cdks.mjs','manage-cdks.mjs'],['/management.mjs','management.mjs'],['/management.css','management.css'],['/notice.mjs','notice.mjs'],
   ['/frontline','index.html'],['/strategy-prompt/frontline','frontline-prompt.txt'],['/training-api/frontline','frontline-api.txt'],
   ...['frontline-ui.mjs','frontline-replay.mjs','frontline-projectiles.mjs','frontline-rays.mjs','frontline-garage.mjs','frontline.css'].map(name=>['/'+name,name]),
+  ...['video-scene.mjs','video-local.mjs','video-mp4.mjs'].map(name=>['/'+name,name]),
   ['/polar','index.html'],['/talents','index.html'],['/shop','index.html'], ...['polar-ui.mjs','polar-replay.mjs','polar.css','polar-rules.mjs','generated/validate-polar.mjs','generated/validate-polar-schema.mjs'].map(name=>['/'+name,name]),
   ...['/','/workbench','/tanks','/account','/modes','/setup','/simulation','/battle','/leaderboard','/history'].map(path=>[path,'index.html']),
   ...['room-tabs.mjs','account.mjs','crown.mjs','crown-view.mjs','account-progress.css','account-progress.mjs','battle-hud.css','match-search.css','match-search.mjs','setup.mjs','crown.css','library.mjs','skins.mjs','skin-picker.mjs','strategy-label.mjs','art-dawn.webp','art-frost.webp','art-forge.webp'].map(name=>['/'+name,name]),
@@ -66,6 +69,10 @@ const participantMatch=`
     other.rank_before AS opponent_rank_before,other.rank_after AS opponent_rank_after,lineup.participants
   ${participantTables}`;
 
+const compress=promisify(gzip);
+function acceptsGzip(req){
+  return /\bgzip\b(?!\s*;\s*q=0(?:\.0*)?(?:\s*,|$))/i.test(req.headers['accept-encoding']??'');
+}
 function json(res,value,status=200) {
   res.statusCode=status;
   res.setHeader('Content-Type','application/json; charset=utf-8');
@@ -323,8 +330,14 @@ async function route(req,res) {
   if (!user) throw new HttpError(401,'请先登录。');
   if(path.startsWith('/api/frontline/')){
     const resource=path.slice('/api/frontline/'.length);
-    return json(res,await frontlineApi({db:pool,user:user.id,tool:toolUser,path:resource,req,params:url.searchParams,readBody:requestJson,throttle}),
-      method==='POST' && ['matches','training'].includes(resource)?202:200);
+    const data=await frontlineApi({db:pool,user:user.id,tool:toolUser,path:resource,req,params:url.searchParams,readBody:requestJson,throttle});
+    if(!toolUser && method==='GET' && data.result?.rounds && acceptsGzip(req)){
+      const body=await compress(JSON.stringify(data),{level:1});
+      res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Content-Encoding':'gzip',
+        'Content-Length':body.length,'Cache-Control':'private, no-store','Vary':'Accept-Encoding'});
+      return res.end(body);
+    }
+    return json(res,data,method==='POST' && ['matches','training'].includes(resource)?202:200);
   }
   if(path.startsWith('/api/polar/')){
     const resource=path.slice('/api/polar/'.length);
@@ -432,7 +445,7 @@ async function route(req,res) {
   if (path==='/api/colors' && method==='POST') return json(res,{colors:await saveColors(pool,user.id,await requestJson(req))});
   if (path==='/api/practice/batches' && method==='POST') {
     const body=await requestJson(req);
-    if(req.headers.accept==='application/x-ndjson')return streamPracticeBatch(res,pool,user.id,body,/\bgzip\b(?!\s*;\s*q=0(?:\.0*)?(?:\s*,|$))/i.test(req.headers['accept-encoding']??''));
+    if(req.headers.accept==='application/x-ndjson')return streamPracticeBatch(res,pool,user.id,body,acceptsGzip(req));
     return sendPracticeBatch(res,await createPracticeBatch(pool,user.id,body));
   }
   if (path==='/api/strategy-drafts') {

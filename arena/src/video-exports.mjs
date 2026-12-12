@@ -9,7 +9,7 @@ const today="(statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date";
 const hold="clock_timestamp()+interval '10 minutes'";
 const ticketLife="clock_timestamp()+interval '30 minutes'";
 const rowspec=`id,request_id,match_id,round,status,reserved_until>clock_timestamp() AS reserved,charged_day IS NOT NULL AS paid,
-  quota_source,ticket,ticket_until,octet_length(file) AS bytes,digest`;
+  quota_source,ticket,ticket_until,render_version,octet_length(file) AS bytes,digest`;
 const missing=()=>new HttpError(404,'找不到本人的视频导出。');
 
 async function lock(client,user) {
@@ -40,7 +40,11 @@ async function requireSlot(client,user,row) {
   throw new HttpError(429,'今日免费次数和已购下载次数已用完或已预留。',{code:'download_quota',quota});
 }
 function info(row) {
+  // Local builds reserve the same job without a server file. Their ticket
+  // acknowledges handoff to the browser for this user and this request.
+  const local=row.status==='ready' && !row.bytes && row.reserved && !row.paid;
   return {id:row.id,matchId:row.match_id,round:row.round,status:row.status,completed:row.paid,
+    ...(local?{localReceipt:row.ticket}:{}),
     bytes:row.bytes ?? 0,etag:row.digest ?? null,
     file:row.status==='ready' && row.bytes?'/api/videos/'+row.id+'/file?ticket='+row.ticket:null};
 }
@@ -50,13 +54,32 @@ export async function videoInfo(db,user,id) {
   if (!row) throw missing();
   return {video:info(row),quota:await videoQuota(db,user)};
 }
-export async function reserveVideo(db,user,{matchId,round,requestId}) {
+async function chargeVideo(client,user,job) {
+  const quota=await videoQuota(client,user);
+  // A reservation can cross midnight. Consume an available free slot first.
+  const source=job.quota_source==='purchased' && quota.freeRemaining?'free':job.quota_source;
+  if(source==='purchased'){
+    const spent=await client.query('UPDATE polar_accounts SET download_credits=download_credits-1 WHERE user_id=$1 AND download_credits>0',[user]);
+    if(!spent.rowCount)throw new Error('Missing reserved download credit');
+  }
+  await client.query('UPDATE video_exports SET quota_source=$2,charged_day=$3,reserved_until=NULL WHERE id=$1',[job.id,source,quota.day]);
+}
+
+export async function reserveVideo(db,user,{matchId,round,requestId,local,localReceipt}) {
   if (!uuid(requestId) || !Number.isInteger(round) || round<1 || round>10) throw new HttpError(422,'需要有效的请求 UUID 和局序号。');
   if (!uuid(matchId)) throw missing();
   return transaction(db,async client=>{
     await lock(client,user);
     const {rows:[previous]}=await client.query('SELECT '+rowspec+' FROM video_exports WHERE request_id=$1 AND user_id=$2',[requestId,user]);
     if (previous && (previous.match_id!==matchId.toLowerCase() || previous.round!==round)) throw new HttpError(409,'请求编号已用于另一局。');
+    if(localReceipt!==undefined){
+      if(!previous || !uuid(localReceipt) || previous.ticket!==localReceipt)throw missing();
+      if(!previous.paid){
+        if(previous.status!=='ready' || previous.bytes || !previous.reserved)throw new HttpError(409,'本地导出预留已失效，请重试本次下载。');
+        await chargeVideo(client,user,previous);
+      }
+      return videoInfo(client,user,previous.id);
+    }
     const {rows:[match]}=await client.query(`SELECT h.type FROM ${historySource('all')} WHERE h.id=$2 AND ${hasReplay}
       AND jsonb_array_length(h.rounds)>=$3
       UNION ALL SELECT 'polar' FROM polar_matches m JOIN polar_entries e ON e.match_id=m.id
@@ -72,6 +95,13 @@ export async function reserveVideo(db,user,{matchId,round,requestId}) {
     } else {
       await client.query(`INSERT INTO video_exports(id,user_id,request_id,match_id,kind,round,reserved_until,ticket,ticket_until,quota_source)
         VALUES($1,$2,$3,$4,$5,$6,${hold},$7,${ticketLife},$8)`,[id,user,requestId,matchId,match.type,round,randomUUID(),source]);
+    }
+    if(local===true && (!previous || (previous.render_version===2 && !previous.bytes && previous.status!=='encoding'))){
+      // This transaction has not published a queue entry to the worker.
+      await client.query("UPDATE video_exports SET status='ready' WHERE id=$1",[id]);
+      const result=await videoInfo(client,user,id);
+      result.video.local=true;
+      return result;
     }
     return videoInfo(client,user,id);
   });
@@ -161,16 +191,7 @@ export async function deliverVideo(db,user,id,ticket,req,res) {
       if (end>from) {
         const {rows:[job]}=await client.query(`UPDATE video_exports SET covered=covered+int8multirange(int8range($2,$3,'[)'))
           WHERE id=$1 RETURNING charged_day IS NULL AND covered @> int8range(0,$4,'[)') AS due,quota_source`,[id,from,end,transfer.bytes]);
-        if(success && job.due){
-          const quota=await videoQuota(client,user);
-          // An unpaid purchased reservation may cross midnight or outlive a cancelled free hold.
-          const source=job.quota_source==='purchased' && quota.freeRemaining?'free':job.quota_source;
-          if(source==='purchased'){
-            const spent=await client.query('UPDATE polar_accounts SET download_credits=download_credits-1 WHERE user_id=$1 AND download_credits>0',[user]);
-            if(!spent.rowCount)throw new Error('Missing reserved download credit');
-          }
-          await client.query('UPDATE video_exports SET quota_source=$2,charged_day=$3 WHERE id=$1',[id,source,quota.day]);
-        }
+        if(success && job.due)await chargeVideo(client,user,{id,quota_source:job.quota_source});
       }
       await client.query('DELETE FROM video_deliveries WHERE token=$1',[token]);
       await client.query(`UPDATE video_exports SET reserved_until=CASE WHEN charged_day IS NOT NULL OR status='cancelled' OR NOT $2

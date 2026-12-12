@@ -2,7 +2,8 @@ import {paintBattle} from './replay-render.mjs';
 
 const opponents=['星际争霸职业选手','天梯常客','网吧擂主','周末挑战者','卫冕冠军'];
 const lockedName='旗鼓相当的对手';
-const accelerationTime=2.6,startSpeed=.85,topSpeed=6;
+const accelerationTime=.35,startSpeed=2,topSpeed=9;
+const lockedMs=350,introMs=1500;
 
 // Distance is measured in reel rows. Integrating speed keeps the reel continuous
 // when the server supplies an opponent halfway through a revolution.
@@ -44,13 +45,13 @@ export function matchSearch(since,home,{archive=false,paintPreview}={}){
   function animate(now){
     const elapsed=Math.max(0,(now-start)/1000);
     if(element.dataset.phase==='intro'){
-      const remaining=Math.ceil(3-(now-introAt)/1000);
+      const remaining=Math.ceil((introMs-(now-introAt))/1000);
       if(remaining<=0){resolveReady(true);return;}
       if(countdown.textContent!==String(remaining))countdown.textContent=String(remaining);
     }else if(lockedAt){
-      if(now-lockedAt>=1100){
+      if(roster && now-lockedAt>=lockedMs){
         introAt=now;element.dataset.phase='intro';contact.textContent='本场对阵';
-        element.prepend(field);element.insertBefore(roster,clock);countdown.textContent='3';
+        element.prepend(field);element.insertBefore(roster,clock);countdown.textContent=String(Math.ceil(introMs/1000));
       }
     }else{
       let position=distance(elapsed);
@@ -70,6 +71,13 @@ export function matchSearch(since,home,{archive=false,paintPreview}={}){
   if(archive)element.dataset.phase='archive';
   const timer=setInterval(updateClock,200);
   if(!archive)frame=requestAnimationFrame(animate);
+  // Once a match is accepted, finish the reel while the opening loads.
+  function lock(){
+    if(archive || Number.isFinite(brakeAt))return;
+    brakeAt=Math.max(accelerationTime,(performance.now()-start)/1000);
+    brakeFrom=distance(brakeAt);stopAt=Math.ceil(brakeFrom+1);
+    brakeDuration=2*(stopAt-brakeFrom)/topSpeed;
+  }
   function ready(players,viewer,round,colors){
     if(entered)return entered;
     field=document.createElement('canvas');field.className='search-field';field.setAttribute('aria-hidden','true');
@@ -86,11 +94,9 @@ export function matchSearch(since,home,{archive=false,paintPreview}={}){
     }
     countdown=document.createElement('output');countdown.setAttribute('aria-label','距离开战秒数');
     roster.append(list,countdown);
-    brakeAt=Math.max(accelerationTime,(performance.now()-start)/1000);
-    brakeFrom=distance(brakeAt);stopAt=Math.ceil(brakeFrom+4);
-    brakeDuration=2*(stopAt-brakeFrom)/topSpeed;
+    lock();
     entered=new Promise(resolve=>{resolveReady=resolve;});
     return entered;
   }
-  return {element,ready,stop(){clearInterval(timer);cancelAnimationFrame(frame);resolveReady?.(false);}};
+  return {element,lock,ready,stop(){clearInterval(timer);cancelAnimationFrame(frame);resolveReady?.(false);}};
 }

@@ -6,7 +6,8 @@ import {createFrontlineMatch,advanceFrontlineMatch,frontlineReplay,drainFrontlin
 const {checkpoint,teams,seed,mapId,mapSnapshot,rulesSnapshot}=workerData;
 const pack=value=>gzipSync(JSON.stringify(value),{level:1});
 const state=checkpoint?JSON.parse(gunzipSync(checkpoint)):createFrontlineMatch({teams,seed:Number(seed),mapId,mapSnapshot,rulesSnapshot});
-advanceFrontlineMatch(state,1200);
+// Publish a short opening quickly, then use the normal one-minute slices.
+advanceFrontlineMatch(state,(checkpoint?60:12)*HZ);
 const {rounds:frames,reviews}=drainFrontlineSlice(state);
 const chunk={frames:pack(frames),reviews:teams.map(t=>t.userId?pack(reviews[t.id]):null)};
 if(state.status==='completed'){

@@ -160,6 +160,7 @@ export function polarDesktop({api,state,navigate,returnToRecord,archiveDownload,
   }
   async function watch(id){
     clearTimeout(pollTimer);const token=seq;notice.textContent='';
+    search?.lock();
     try{
       const data=await api('/api/polar/matches/'+encodeURIComponent(id)+'?view=battle');if(!activeVisit(token)||id!==matchId)return;
       if(data.frames?.length && search && !new URLSearchParams(location.search).has('view')){
@@ -185,7 +186,11 @@ export function polarDesktop({api,state,navigate,returnToRecord,archiveDownload,
       const nav=el('nav',undefined,'archive-actions');
       nav.append(action('返回本场详情',back,'archive-button'));
       if(loadedMatch?.frames?.length && loadedMatch.mode==='polar'){
-        nav.append(action('下载',()=>archiveDownload({user:owner,matchId,round:1,polar:true}),'archive-button'));
+        nav.append(action('下载',()=>{
+          const {round,names,colors}=polarField(loadedMatch);
+          const clip={players:names,colors,rounds:[{...round,events:loadedMatch.effects,sounds:loadedMatch.sounds}]};
+          archiveDownload({user:owner,matchId,round:1,polar:true,clip});
+        },'archive-button'));
       }
       wrap.append(nav);archiveNav=nav;
     }

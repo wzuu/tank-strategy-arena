@@ -152,7 +152,8 @@ export function library({state,api,reload}){
       for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(id===item?.id));
       add.setAttribute('aria-pressed',String(!item));
       const title=node('h2',(item?'编辑':'新建')+(fileMode?'策略':'坦克'));
-      const form=node('form');form.className='library-editor '+(fileMode?'file-editor':'tank-editor');form.oninput=()=>{dirty=true;};
+      function markDirty(){dirty=true;notice.textContent='';}
+      const form=node('form');form.className='library-editor '+(fileMode?'file-editor':'tank-editor');form.oninput=markDirty;
       const name=node('input');
       const suggested=fileMode?nextStrategyName(files):'';
       name.required=true;name.maxLength=32;name.value=item?.name??suggested;
@@ -179,7 +180,7 @@ export function library({state,api,reload}){
           try{
             if(file.size>LIMITS.bytes)throw Error('策略文件最大为 32 KiB。');
             const content=await file.text();if(id!==readId)return;
-            source.value=content;dirty=true;
+            source.value=content;markDirty();
             checkSource(content,polar,frontline);
             error.textContent='';
           }catch(e){error.textContent=e.message;}
@@ -227,7 +228,7 @@ export function library({state,api,reload}){
         }
         fields.append(field('绑定策略',file));
         const cards=node('div');
-        skinPicker(cards,skin,key=>{skin=key;dirty=true;},state.user?.colors,wallet.ownedSkins);
+        skinPicker(cards,skin,key=>{skin=key;markDirty();},state.user?.colors,wallet.ownedSkins);
         form.append(cards);
         if(polar && !available.length){
           const link=node('a','创建大乱斗策略');link.href='/workbench?mode=polar';link.dataset.route='';
@@ -273,7 +274,7 @@ export function library({state,api,reload}){
 
       async function update(method){
         if(pending)return;
-        pending=true;error.textContent='';
+        pending=true;error.textContent='';notice.textContent='';
         for(const b of controls.children)b.disabled=true;
         try{
           const body=method==='DELETE'?undefined:payload();
