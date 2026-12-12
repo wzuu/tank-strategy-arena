@@ -68,7 +68,7 @@ export async function testPolarHttp({postgres,request,origin}){
   assert.equal((await expect(ai('collection/files/'+file.id))).name,'新名字');
   const formal='/api/polar/matches';
   const start={desktopWidth:1440,requestId:randomUUID()};
-  await expect(ai('matches','POST',start),403);
+  await expect(ai('matches','POST',{requestId:start.requestId}),403);
   await expect(web(formal,'POST',start,headers),403);
   await expect(web(formal,'POST',start,{'sec-ch-ua-mobile':'?1'}),403);
   await expect(web(formal,'POST',{...start,desktopWidth:390}),403);

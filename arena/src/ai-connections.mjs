@@ -9,6 +9,8 @@ const taskScopes={
   review:['history','strategies'],
   simulate:['strategy_read','simulate'],
   ranked:['ranked'],
+  polar_match:['polar_match'],
+  frontline_match:['frontline_match'],
   polar:['polar','simulate','history','strategies','tanks']
 };
 const claimFormat=/^[A-Za-z0-9_-]{43}$/;

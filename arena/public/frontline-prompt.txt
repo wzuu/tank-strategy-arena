@@ -21,4 +21,4 @@
 
 hasFiringLine 检查本车是否能直视至少一名敌车。source="lastKnown" 搭配 slot 和 x、y 或 seenAt，可按最后观测点和当时的模拟秒数设条件。packAvailable 搭配地图的 packId；在队友视线外既不满足 true 也不满足 false。objectiveDirection 和 objectiveProgress 分别读取目标动态与占点秒数或护送比例。
 
-修改前后使用同一对手配置、种子和地图试跑。复盘按局号、游戏时间、己方槽位、命中规则与动作说明改变效果。报告整场比分和每一局的获胜原因。正式场由玩家在电脑版主动发起。
+修改前后使用同一对手配置、种子和地图试跑。复盘按局号、游戏时间、己方槽位、命中规则与动作说明改变效果。报告整场比分和每一局的获胜原因。仅在玩家明确委托正式参赛、/api/frontline/rules 的 aiMatchesEnabled 为真且有具名个人密钥或 frontline_match 权限时，按 /training-api/frontline 逐场发起正式 5V5 并查摘要。正式场计战绩和奖励。

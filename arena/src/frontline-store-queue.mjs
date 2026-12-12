@@ -30,6 +30,14 @@ async function appendSegments(rounds,chunks,review=false){
   }
   return last;
 }
+export async function getFrontlineMatchSummary(db,user,id){
+  const {rows:[row]}=await db.query(`SELECT m.id,m.status,m.mode,m.seed,m.rule_version AS "ruleVersion",m.map_id AS "mapId",
+    m.teams->(e.slot::int)->>'id' AS "userTeamId",m.progress,m.summary AS result,m.completed_at AS "completedAt",
+    e.slot,e.coins,e.xp FROM frontline_matches m JOIN frontline_entries e ON e.match_id=m.id
+    WHERE m.id=$1 AND e.user_id=$2 AND m.mode='frontline'`,[id,user]);
+  if(!row)throw new HttpError(404,'找不到本人的比赛。');
+  return {...row,seed:Number(row.seed),role:row.slot===0?'active':'passive'};
+}
 export async function getFrontlineMatch(db,user,id,mode,tool=false){
   const {rows:[row]}=await db.query(`SELECT m.id,m.status,m.mode,m.seed,m.teams,m.map_id,m.summary,m.progress,e.slot,e.coins,e.xp,
     CASE WHEN $4 THEN NULL ELSE m.replay END AS data,(SELECT xp_units FROM polar_accounts WHERE user_id=$1) AS account_xp FROM frontline_matches m JOIN frontline_entries e ON e.match_id=m.id

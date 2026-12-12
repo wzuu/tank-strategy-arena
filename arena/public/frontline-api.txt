@@ -1,7 +1,13 @@
 极地战线 · AI 接口
 
 规则与示例：GET /api/frontline/rules。返回 frontline-v1 的策略 schema、example、五份 squadExample、天赋映射、装备、胜利条件与固定地图。策略编写说明见 /strategy-prompt/frontline，首次授权见 /training-api/access。
-以下路径以 /api/v1/account/frontline 为前缀，使用账号授权的 Bearer 凭据。数据以认证账号为准。403 时检查批准的权限。正式比赛由玩家从桌面发起。
+以下路径以 /api/v1/account/frontline 为前缀，使用账号授权的 Bearer 凭据。数据以认证账号为准。403 时检查批准的权限。正式比赛可由桌面玩家发起，也可在开放时委托 AI 发起。
+
+正式 5V5
+先查 GET /api/frontline/rules 的 aiMatchesEnabled。玩家明确委托后，使用具名个人密钥或 frontline_match 配对凭据。其他模式、试跑和管理战队的权限均不含此授权。与桌面端共用开赛限制、匹配和正常战绩、奖励、Elo 规则。
+1. POST /api/v1/account/frontline/matches，Authorization: Bearer <token>，Content-Type: application/json，只传 {"requestId":"<新的 UUID>"}。使用当前完整五车战队，开赛时锁定策略、指挥、装备和天赋。不能指定地图、种子、对手或复用旧场。收到 202 后记录 id。
+2. GET /api/v1/account/frontline/matches/{id}/summary，使用同一凭据。queued、running 时隔 2 秒再查，合法加时可能持续。completed 时记录 mapId、userTeamId、result.score、result.winnerTeamId、result.rounds 各局胜因和贡献、coins 与 xp。failed 时停止并报告。摘要不含策略或决策，完整复盘另需 history。
+3. 按委托场数逐场执行，结算后再开下一场。超时或断线用原 requestId 重试，已知 id 则继续查询，按 id 去重。403 且 code=ai_matches_disabled 表示入口已关闭，已受理场次仍可查。配置错误或停赛时停止并报告。验证策略用 /training。
 
 战场数据
 每秒 20 个模拟步。maps 的 x、y 从地图左上角向右、向下递增。spawns 是出生矩形，target 是圆心与半径，route 按顺序给出资源车路线。目标判定看活车中心，边界算入。出生区内可开火且免伤，离开即失去保护。

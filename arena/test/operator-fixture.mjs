@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {digest} from '../src/validation.mjs';
 import {EXAMPLE} from '../src/strategy-spec.mjs';
 import {testShop} from './shop-fixture.mjs';
+import {testAiMatches} from './ai-matches-fixture.mjs';
 
 export async function testOperator({postgres,request,origin}){
   const user=randomUUID(),secret=randomBytes(32).toString('base64url'),password=randomUUID(),salt=randomUUID();
@@ -37,6 +38,7 @@ export async function testOperator({postgres,request,origin}){
   await call(root+'intake',{body:{open:false,announcement:'维护测试'},source:'https://invalid.test',status:403});
   try{
     await testShop({postgres,request,admin,origin});
+    await testAiMatches({postgres,request,call});
     const state=await call(root+'intake',{body:{open:false,announcement:'维护测试'}});
     assert.equal(state.open,false);
     assert.deepEqual(await call('/api/announcement'),{open:false,announcement:'',pauseReason:'维护测试'});
@@ -116,6 +118,34 @@ export async function testOperator({postgres,request,origin}){
         await p.getByLabel('密码',{exact:true}).fill(password);
         await p.getByRole('button',{name:'登录后台'}).click();await p.locator('#state').getByText('开放开赛').waitFor();
         const approve=label=>p.getByRole('dialog').getByRole('button',{name:label,exact:true}).click();
+        const polarToggle=p.getByRole('switch',{name:'极地大乱斗'});
+        const teamToggle=p.getByRole('switch',{name:/极地战线/});
+        await teamToggle.click();await approve('确认开放');
+        await teamToggle.filter({hasText:'已开放'}).waitFor();
+        assert.equal(await polarToggle.getAttribute('aria-checked'),'false');
+        await p.reload();await teamToggle.filter({hasText:'已开放'}).waitFor();
+        await p.screenshot({path:join(tmpdir(),'operator-ai-matches.png'),fullPage:true});
+        const prompts=await ctx.newPage();
+        await prompts.addInitScript((await import('./ai-prompt-browser.mjs')).captureClipboard);
+        await polarToggle.click();await approve('确认开放');
+        await polarToggle.filter({hasText:'已开放'}).waitFor();
+        await teamToggle.filter({hasText:'已开放'}).waitFor();
+        for(const [mode,label,other] of [['frontline','正式 5V5','正式大乱斗'],['polar','正式大乱斗','正式 5V5']]){
+          await prompts.goto(origin+'/workbench?mode='+mode);
+          await prompts.locator('#accessTab').click();await prompts.locator('#copyAiPrompt').click();
+          const modal=prompts.locator('#promptTask');
+          await modal.getByRole('button',{name:label}).click();
+          assert.equal(await modal.getByRole('button',{name:other}).count(),0);
+          await modal.getByRole('button',{name:'复制 AI 连接指令'}).click();
+          await modal.getByText('已复制，可以发给 AI').waitFor();
+          const text=await prompts.evaluate(()=>window.arenaTestClipboard.at(-1));
+          for(const term of [mode+'_match','/training-api/'+mode,'/api/v1/account/'+mode+'/matches','/summary'])assert.ok(text.includes(term));
+        }
+        await prompts.close();
+        await teamToggle.click();await approve('确认关闭');
+        await teamToggle.filter({hasText:'已关闭'}).waitFor();
+        assert.equal(await polarToggle.getAttribute('aria-checked'),'true');
+        await polarToggle.click();await approve('确认关闭');await polarToggle.filter({hasText:'已关闭'}).waitFor();
         await p.getByRole('button',{name:'撤下公告'}).click();await p.locator('#noticeStatus').getByText('暂无公告').waitFor();
         await p.getByLabel('公告内容').fill('测试预告');await p.getByRole('button',{name:'发布公告'}).click();
         await p.locator('#noticeStatus').getByText(/显示中/).waitFor();
@@ -200,5 +230,5 @@ export async function testOperator({postgres,request,origin}){
       }finally{await browser.close();}
     }
     await call(root+'logout',{body:{}});await call(target,{status:401});
-  }finally{await postgres.query("UPDATE settings SET battle_open=true,announcement='' WHERE id=true");}
+  }finally{await postgres.query("UPDATE settings SET battle_open=true,announcement='',ai_polar_matches=false,ai_frontline_matches=false WHERE id=true");}
 }

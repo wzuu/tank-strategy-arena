@@ -77,6 +77,7 @@ async function modify(db,id,body){
 }
 async function overview(db){
   return (await db.query(`SELECT NOT sc.paused AS open,s.ranked_enabled AS operational,s.announcement,s.notice_start,s.notice_end,sc.notice,s.pause_start,s.pause_end,s.pause_reason,NOT s.battle_open AS pause_set,
+    json_build_object('polar',s.ai_polar_matches,'frontline',s.ai_frontline_matches) AS "aiMatches",
     (SELECT count(*)::int FROM matches WHERE status IN ('queued','running')) AS ranked,
     (SELECT count(*)::int FROM frontline_matches WHERE status IN ('queued','running')) AS frontline,
     (SELECT count(*)::int FROM polar_matches WHERE status IN ('queued','running')) AS polar,
@@ -112,6 +113,15 @@ export async function operatorApi({db,req,res,path,params,readBody,dev,throttle,
     throw new HttpError(401,'请先登录管理后台。');
   if(path==='logout'&&method==='POST'){
     await db.query('DELETE FROM operator_sessions WHERE digest=$1',[digest(token)]);res.setHeader('Set-Cookie',cookie('',0));return {ok:true};
+  }
+  if(method==='POST' && path==='intake/ai-matches'){
+    const {mode,enabled}=await readBody(req,1024);
+    if(!['polar','frontline'].includes(mode)||typeof enabled!=='boolean')throw new HttpError(422,'请选择有效的比赛模式和开关状态。');
+    return transaction(db,async client=>{
+      await client.query('SELECT pg_advisory_xact_lock(812039)');
+      await client.query(mode==='polar'?'UPDATE settings SET ai_polar_matches=$1 WHERE id':'UPDATE settings SET ai_frontline_matches=$1 WHERE id',[enabled]);
+      return overview(client);
+    });
   }
   if(method==='POST' && ['intake/notice','intake/pause'].includes(path)){
     const {clear=false,text,start=null,end=null}=await readBody(req);

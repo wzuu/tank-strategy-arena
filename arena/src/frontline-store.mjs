@@ -8,7 +8,7 @@ import {levelForXp} from '../public/polar-rules.mjs';
 import {frontlineEffects,validateFrontlineStrategy,validateFrontlineTalents,drawFrontlineBot,frontlineRules} from './frontline-rules.mjs';
 import {frontlineVersions,frontlineSettings} from './frontline-versions.mjs';
 import {frontlineBotCount} from './frontline-bots.mjs';
-import {allowBattle,requireActiveAccount} from './battle-intake.mjs';
+import {allowAiMatch,allowBattle,requireActiveAccount} from './battle-intake.mjs';
 
 const weapons=frontlineRules.weapons;
 const tanksSql=`SELECT t.id,t.slot,t.name,t.weapon,t.skin AS "skinId",t.file_id AS "fileId",t.page_id AS "pageId",t.name_chosen,
@@ -110,7 +110,7 @@ async function opponent(c,active){
   }
   return drawFrontlineBot();
 }
-export function createFrontlineMatchJob(db,user,body,training){
+export function createFrontlineMatchJob(db,user,body,training,{ai=false}={}){
   if(!uuid(body.requestId))throw new HttpError(422,'请提供 UUID 请求编号。');
   if(!training && (body.seed!==undefined||body.mapId!==undefined||body.referenceId!==undefined))throw new HttpError(422,'正式地图和对手由系统抽取。');
   if(body.seed!==undefined && (!Number.isInteger(body.seed)||body.seed<1||body.seed>0xffffffff))throw new HttpError(422,'种子无效。');
@@ -126,6 +126,7 @@ export function createFrontlineMatchJob(db,user,body,training){
       if(!prior.same)throw new HttpError(409,'该请求编号已用于其他比赛。');
       return {id:prior.id,status:prior.status};
     }
+    if(ai && !training)await allowAiMatch(c,'frontline');
     await allowBattle(c);
     await requireActiveAccount(c,user);
     let seed=body.seed??randomInt(1,0x100000000);

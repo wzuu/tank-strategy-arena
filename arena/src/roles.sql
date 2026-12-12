@@ -114,7 +114,7 @@ GRANT UPDATE(uses) ON issued_cdks TO arena_api;
 GRANT SELECT ON operator_login TO arena_api;
 GRANT SELECT,INSERT,DELETE ON operator_sessions TO arena_api;
 GRANT SELECT,INSERT ON operator_changes TO arena_api;
-GRANT UPDATE(battle_open,announcement,notice_start,notice_end,pause_start,pause_end,pause_reason) ON settings TO arena_api;
+GRANT UPDATE(battle_open,announcement,notice_start,notice_end,pause_start,pause_end,pause_reason,ai_polar_matches,ai_frontline_matches) ON settings TO arena_api;
 GRANT SELECT ON arena_schedule TO arena_api, arena_worker;
 GRANT DELETE ON polar_pages,polar_skins,polar_tank_skins TO arena_api;
 GRANT SELECT,UPDATE(price,listed) ON shop_products TO arena_api;

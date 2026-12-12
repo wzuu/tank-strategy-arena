@@ -5,4 +5,8 @@
 2. POST /api/v1/ai-connections，JSON 为 {"code":"<配对码>","name":"<玩家可识别的工具名称>","scopes":["strategies","tanks"],"claimSecret":"<领取凭证>"}。按任务选用指令允许的最少权限。响应 202 含 id 与 status。请求丢失可用原始参数重试，同一配对码不会新建第二条申请。
 3. 告知玩家在网页核对名称和权限并点批准。每隔 3 秒 POST /api/v1/ai-connections/{id}/claim，JSON 为 {"claimSecret":"<领取凭证>"}。收到 pending 继续等待，收到 active 和 token 后保存 token 并停止轮询。申请自提交起有效 15 分钟。领取响应丢失可在窗口内用同一凭证重试，返回同一个 token。收到 401 或 409 停止并请玩家重新发起。
 4. 业务调用使用 Authorization: Bearer <token>。配对码与领取凭证只用于接入，请勿写入业务请求、公开输出或日志。遇到 403，请检查批准范围。配对工具参加正式排位时，请玩家在「复制 AI 提示词」中选择「正式排位」，申请 ranked 权限。具名个人 API 密钥也可参赛。
+
+正式大乱斗与 5V5
+GET /api/v1/ai-matches 查看 polar 和 frontline 是否分别开放 AI 开赛。需玩家明确委托。已保存的具名个人密钥可直接使用。配对工具从桌面「策略 → AI 接入 → 复制 AI 提示词」选择「正式大乱斗」或「正式 5V5」，分别申请 polar_match 或 frontline_match。只授权发起该模式正式场、按场次 ID 读取本人战果摘要。授权保持到撤销，后台关闭期间不能新开。原有配点、试跑、复盘和正式排位授权均不能代替。详细调用见 /training-api/polar 和 /training-api/frontline。
+
 权限：polar 读取大乱斗配置、修改指定天赋页，strategy_read 读取策略，strategies 读写策略，tanks 读写坦克，history 读取本人战绩与回放，simulate 创建和读取试跑，ranked 发起正式排位及查询本人排位结果。已接入工具继续使用原凭据；玩家可在 AI 接入页撤销工具。

@@ -11,7 +11,16 @@
 <form class="card" id="pauseSchedule"><h2>暂停新比赛</h2><p id="pauseStatus"></p><label>停赛原因<textarea name="text" rows="3" maxlength="500" required></textarea></label>
 <label>停赛开始<input type="datetime-local" name="start"></label><label>停赛时长<select name="duration"><option value="hour">1 小时</option><option value="custom">自定义结束时间</option><option value="manual">直到手动恢复</option></select></label><label id="pauseEndField" hidden>恢复开赛<input type="datetime-local" name="end"></label><small>使用本地时间。开始留空即刻停赛，进行中的对局可继续完成。</small>
 <div class="line"><button class="primary">保存停赛安排</button><button type="button" id="cancelPause">取消停赛</button></div></form>
-<div class="card"><h2>待完成对局</h2><strong class="metric" id="total"></strong><div id="jobs"></div><p id="drain"></p></div></div></section>
+<div class="card"><h2>待完成对局</h2><strong class="metric" id="total"></strong><div id="jobs"></div><p id="drain"></p></div>
+<section class="card" id="aiMatches" aria-labelledby="aiMatchesTitle">
+<h2 id="aiMatchesTitle">AI 发起正式比赛</h2>
+<p>允许获授权的 AI 使用玩家当前出战配置参赛。正常记录战绩、发放奖励。</p>
+<div>
+<div class="line"><span id="polarMatchLabel">极地大乱斗</span><button type="button" role="switch" aria-labelledby="polarMatchLabel" aria-checked="false" data-match-mode="polar">已关闭</button></div>
+<div class="line"><span id="frontlineMatchLabel">极地战线 · 5V5</span><button type="button" role="switch" aria-labelledby="frontlineMatchLabel" aria-checked="false" data-match-mode="frontline">已关闭</button></div>
+</div>
+<small>停赛期间无法开赛。关闭开关后，已受理的比赛继续结算，玩家手动参赛和 AI 试跑不受影响。</small>
+</section></div></section>
 <section id="accounts" hidden><div class="title"><h1>账号管理</h1></div><div class="columns players"><div class="card"><form id="search"><label>查找账号<input name="q" type="search" placeholder="昵称、登录用户名或账号 ID"></label><button>查询</button></form><div id="list"></div><div class="pages"><button id="prev">上一页</button><button id="next">下一页</button></div></div>
 <div id="detail" class="card"><p>选择账号查看余额、状态和商城物品。</p></div></div></section>
 <section id="products" hidden aria-labelledby="productsTitle">

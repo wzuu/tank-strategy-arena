@@ -288,7 +288,7 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     assert.equal(await pair(1212,1213),b.id);
     assert.equal(await pair(1413,1412),c.id);
     assert.ok(![b.id,c.id].includes(await pair(1413,1414)));
-    assert.throws(()=>frontlineScope('/frontline/matches','POST'),{status:403});
+    assert.equal(frontlineScope('/frontline/matches','POST'),'frontline_match');
 
     async function finishGame(id,winner,roundCount){
       const {rows:[claimed]}=await worker.query("UPDATE frontline_matches SET status='running',lease_token=$2 WHERE id=$1 RETURNING *",[id,randomUUID()]);

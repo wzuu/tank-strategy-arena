@@ -1,11 +1,12 @@
 import {transaction} from './db.mjs';
 import {HttpError,uuid} from './validation.mjs';
 import {aiEditor,revisions,editLibraryFile,listLibraryFiles} from './collection.mjs';
+import {validateAiMatch} from './battle-intake.mjs';
 import {mobileClient} from './polar-api.mjs';
 import {frontlineRules,frontlineSchema,frontlineExample,frontlineSquadExample} from './frontline-rules.mjs';
 import {FRONTLINE_MAPS} from './frontline-maps.mjs';
 import {getFrontlineState,saveFrontlineTeam,renameFrontlineTank,createFrontlineMatchJob} from './frontline-store.mjs';
-import {getFrontlineHistory,getFrontlineMatch,getFrontlineReview,getFrontlineStream} from './frontline-store-queue.mjs';
+import {getFrontlineHistory,getFrontlineMatch,getFrontlineMatchSummary,getFrontlineReview,getFrontlineStream} from './frontline-store-queue.mjs';
 
 const filePath=/^collection\/files(?:\/([^/]+)(\/versions)?)?$/;
 export const frontlineDiscovery=()=>({...frontlineRules,schema:frontlineSchema,example:frontlineExample,squadExample:frontlineSquadExample,
@@ -17,7 +18,8 @@ export function frontlineScope(tail,method){
   if(path==='state' && method==='GET'||path==='team' && method==='POST')return 'tanks';
   if(path==='training' && method==='POST'||/^training\/[^/]+$/.test(path)&&method==='GET')return 'simulate';
   if((path==='history'||/^matches\/[^/]+$/.test(path)) && method==='GET')return 'history';
-  if(path==='matches' && method==='POST')throw new HttpError(403,'正式极地战线由玩家在电脑端发起。');
+  if((path==='matches' && method==='POST') ||
+    (method==='GET' && /^matches\/[^/]+\/summary$/.test(path)))return 'frontline_match';
 }
 export async function frontlineApi({db,user,tool,path,req,params,readBody,throttle}){
   const method=req.method;
@@ -48,6 +50,8 @@ export async function frontlineApi({db,user,tool,path,req,params,readBody,thrott
   if(method==='GET'){
     if(path==='state')return getFrontlineState(db,user);
     if(path==='history')return getFrontlineHistory(db,user,params);
+    const summary=/^matches\/([^/]+)\/summary$/.exec(path);
+    if(tool && summary && uuid(summary[1]))return getFrontlineMatchSummary(db,user,summary[1]);
     const review=/^matches\/([^/]+)\/review$/.exec(path);
     if(!tool && review && uuid(review[1]))return getFrontlineReview(db,user,review[1],params);
     const m=/^(matches|training)\/([^/]+)(\/stream)?$/.exec(path);
@@ -62,9 +66,10 @@ export async function frontlineApi({db,user,tool,path,req,params,readBody,thrott
     if(!tool && (!Number.isInteger(body.desktopWidth)||body.desktopWidth<960))throw new HttpError(403,'该模式暂仅支持电脑版');
     if(path==='team')return saveFrontlineTeam(db,user,body);
     if(path==='team/rename'&&!tool)return renameFrontlineTank(db,user,body);
-    if(path==='training'||path==='matches'&&!tool){
+    if(path==='training'||path==='matches'){
+      if(tool && path==='matches')validateAiMatch(body);
       await throttle('frontline-submit:'+user,30);
-      return createFrontlineMatchJob(db,user,body,path==='training');
+      return createFrontlineMatchJob(db,user,body,path==='training',{ai:Boolean(tool)});
     }
   }
   throw new HttpError(404,'找不到极地战线接口。');

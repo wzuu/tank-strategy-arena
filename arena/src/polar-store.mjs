@@ -1,5 +1,5 @@
 import {defaultTankSkin} from '../public/skins.mjs';
-import {allowBattle,requireActiveAccount} from './battle-intake.mjs';
+import {allowAiMatch,allowBattle,requireActiveAccount} from './battle-intake.mjs';
 import {randomInt,randomUUID} from 'node:crypto';
 import {promisify} from 'node:util';
 import {gzip,gunzip} from 'node:zlib';
@@ -74,6 +74,7 @@ export function createPolarMatch(db,user,body={},options={}) {
       if(!prev.same)throw new HttpError(409,'该请求编号已用于另一场比赛。');
       return jobInfo(prev);
     }
+    if(options.ai && !training)await allowAiMatch(client,'polar');
     const remember=id=>client.query('INSERT INTO polar_requests(user_id,request_id,match_id,request_body) VALUES($1,$2,$3,$4)',[user,requestId,id,request]);
     const {rows:[busy]}=await client.query(`SELECT m.id,m.status,m.mode,m.seed,m.rule_version FROM polar_matches m
       JOIN polar_entries e ON e.match_id=m.id WHERE e.user_id=$1 AND m.mode=$2 AND m.status IN ('queued','running')
@@ -167,6 +168,15 @@ export async function settlePolarMatch(db,job,result){
     }
     return true;
   });
+}
+export async function getPolarMatchSummary(db,user,id){
+  const {rows:[row]}=await db.query(`SELECT m.id,m.mode,m.status,m.seed,m.rule_version,m.standings,m.completed_at,
+    e.slot,e.role,e.place,e.solo_win,e.coin_units,e.xp_units
+    FROM polar_matches m JOIN polar_entries e ON e.match_id=m.id
+    WHERE m.id=$1 AND e.user_id=$2 AND m.mode='polar'`,[id,user]);
+  if(!row)throw new HttpError(404,'找不到本人的大乱斗对局。');
+  return {...jobInfo(row),slot:row.slot,role:row.role,place:row.place,soloWin:row.solo_win,standings:row.standings??[],
+    completedAt:row.completed_at,coins:Number(row.coin_units)/UNITS,xp:Number(row.xp_units)/UNITS};
 }
 export async function getPolarMatch(db,user,id,expectedMode=null,battleOnly=false){
   if(!uuid(id))throw new HttpError(404,'找不到对局。');

@@ -71,9 +71,11 @@ npm run dev
 
 ## 个人训练数据与 AI 密钥
 
-在「复制 AI 提示词」选择任务并填写需求，指令会附上对应模式的规则与接口。大乱斗策略和天赋共用六车规则，排位与练习使用三人规则。首次连接时，玩家核对工具申请的权限并批准；已接入的工具可使用原凭据。[大乱斗接口](arena/public/polar-api.txt) · [排位与练习接口](arena/public/training-api.txt) · [共用授权流程](arena/public/ai-access.txt)
+在「复制 AI 提示词」选择任务并填写需求，指令会附上对应模式的规则与接口。大乱斗策略和天赋共用六车规则，排位与练习使用三人规则。首次连接时，玩家核对工具申请的权限并批准；已接入的工具可使用原凭据。[大乱斗接口](arena/public/polar-api.txt) · [极地战线接口](arena/public/frontline-api.txt) · [排位与练习接口](arena/public/training-api.txt) · [共用授权流程](arena/public/ai-access.txt)
 
 首次接入请复制 AI 连接指令。AI 使用限时配对码提交申请，玩家在「AI 接入」核对工具名称与权限并批准，工具随后自动领取受限凭据。玩家可随时撤销。现有具名个人 API 密钥仍可使用。玩家可在网页发起正式排位，也可委托持有具名个人密钥或已获批「正式排位」权限的 AI 参赛。
+
+管理后台「赛事与公告 → AI 发起正式比赛」可分别开放大乱斗和 5V5。桌面玩家在「策略 → AI 接入 → 复制 AI 提示词」选择「正式大乱斗」或「正式 5V5」，分别授权 `polar_match`、`frontline_match`。具名个人密钥可直接使用。AI 先查 `GET /api/v1/ai-matches`，按模式向 `/api/v1/account/{polar或frontline}/matches` 提交唯一的 `requestId`，通过 `GET .../matches/{id}/summary` 读取战果。使用当前配置并计入正式战绩和奖励。关闭只拦截该模式 AI 新开赛。
 
 ## 据点与平局率对照
 

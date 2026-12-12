@@ -8,6 +8,15 @@ function frontlineLibraryOpen(){
   return document.body.dataset.polarDesktop==='true' && (location.pathname==='/frontline' ||
     (['/workbench','/tanks'].includes(location.pathname) && new URLSearchParams(location.search).get('mode')==='frontline'));
 }
+const officialTasks={
+  polar_match:['用我的当前大乱斗配置打 1 场正式大乱斗，报告名次、击毁数和奖励。','polar'],
+  frontline_match:['用我的当前五车战队打 1 场正式 5V5，报告地图、比分、各局胜因和奖励。','frontline']
+};
+function officialInstruction(task){
+  const mode=officialTasks[task][1],path='/api/v1/account/'+mode+'/matches';
+  return '本次委托会计入正式战绩。仅使用 '+task+' 权限或已有具名个人密钥。先查 /api/'+mode+'/rules 的 aiMatchesEnabled。按委托场数逐场 POST '+path+
+    '，只传 JSON {"requestId":"<每场新 UUID>"}，同场重试用原编号。用 GET '+path+'/{id}/summary 查询到结算再开下一场，按比赛 id 去重。遇到关闭、停赛或权限不足时停止并说明原因。';
+}
 const frontlineTasks={
   create:['用五个固定槽位写一份极地战线策略，安排前排护送、残血交接和侧路偷点。','按 /api/frontline/rules 的示例与 schema 保存 frontline-v1 策略。'],
   optimize:['根据我的极地战线复盘优化当前战队策略。','读取本人使用的策略版本和可见决策，再按委托保存。'],
@@ -15,7 +24,7 @@ const frontlineTasks={
   simulate:['用我的五车战队固定种子试跑极地战线，报告逐局比分和五车贡献。','用本模式试跑接口，报告种子和每局攻守。']
 };
 const tasks={
-  polar:['为我生成一份大乱斗生存策略，把第 2 页天赋配成适合这套策略的生存流，保留其他页。',polarAssets+' 根据委托生成 polar-v1 策略并为指定页分配天赋。配点后报告节点变化和剩余点数。仅在受托试跑或复盘时读取对应对局。正式大乱斗由玩家在电脑端手动开局。'],
+  polar:['为我生成一份大乱斗生存策略，把第 2 页天赋配成适合这套策略的生存流，保留其他页。',polarAssets+' 根据委托生成 polar-v1 策略并为指定页分配天赋。配点后报告节点变化和剩余点数。仅在受托试跑或复盘时读取对应对局。正式参赛另选「正式大乱斗」授权。'],
   create:['帮我生成一份进攻型策略，叫「突袭」，保存到我的策略列表。','按我的要求命名、标注风格并保存策略，告诉我保存的名称。'],
   optimize:['帮我优化「铁壁」。保留防守风格，敌人逼近时优先拉开距离，把修改保存回「铁壁」。','定位原策略文件并保留其风格，按委托保存回同一文件，说明改动。优化闪避时先查本人的 rule 和 steering，再用新引擎的同一批次 compareTo 验证。'],
   review:['读一下我的战绩，找出最近使用「铁壁」的对局。举一局说明它为什么丢分，再据此优化「铁壁」。','读取我自己的战绩和回放，按那场实际使用的策略版本分析。没有相关对局时请说明；仅在我要求时修改策略。'],
@@ -29,7 +38,7 @@ const polarLibraryTasks={
   review:['复盘最近使用「冰原突袭」的大乱斗，找出一场丢分的原因。','先取同策略版本、同天赋配置的最近 30 场摘要，再挑 3～5 场本人回放，用实际场数、局内时间和本人决策解释结果。'],
   simulate:['用我当前的大乱斗坦克做一次六人试跑，告诉我名次和剩余命数。','POST /api/v1/account/polar/training 并通过响应中的 id 读取试跑结果，报告种子、名次和剩余命数。']
 };
-const scopeNames={polar:'读取大乱斗配置与修改天赋页',strategy_read:'读取策略',history:'读取本人战绩与回放',strategies:'读取和管理策略',tanks:'读取和管理坦克',simulate:'运行和读取模拟对战',ranked:'发起正式排位并查看结果（计入赛季积分）'};
+const scopeNames={polar_match:'发起正式大乱斗并查看战果（计入战绩）',frontline_match:'发起正式 5V5 并查看战果（计入战绩）',polar:'读取大乱斗配置与修改天赋页',strategy_read:'读取策略',history:'读取本人战绩与回放',strategies:'读取和管理策略',tanks:'读取和管理坦克',simulate:'运行和读取模拟对战',ranked:'发起正式排位并查看结果（计入赛季积分）'};
 const modelVersionInstruction='每次创建或修改策略时，在请求 JSON 顶层填写 modelVersion，使用运行环境提供的本次实际模型名称和版本。无法确认版本时先向玩家核实。接口若返回 422 且 field 为 modelVersion，补全后重新提交。';
 
 async function pairingText(task){
@@ -52,9 +61,9 @@ async function copyPrompt(prompt){
 export async function copyConnectionPrompt(){
   const prompt=pairingText('create').then(pairing=>[
     '请先了解坦克策略竞技场。',
-    '首次接入请读 '+location.origin+'/training-api/access。收到具体委托后只读取对应模式的资料：大乱斗用 '+location.origin+'/strategy-prompt/polar 和 '+location.origin+'/training-api/polar；排位用 '+location.origin+'/strategy-prompt/ranked 和 '+location.origin+'/training-api/ranked。',
+    '首次接入请读 '+location.origin+'/training-api/access。收到具体委托后只读取对应模式的资料。大乱斗用 '+location.origin+'/strategy-prompt/polar 和 '+location.origin+'/training-api/polar，5V5 用 '+location.origin+'/strategy-prompt/frontline 和 '+location.origin+'/training-api/frontline，排位用 '+location.origin+'/strategy-prompt/ranked 和 '+location.origin+'/training-api/ranked。',
     pairing,
-    '此授权用于按我的要求管理策略和坦克。连接成功后，请等待我的具体需求。如需修改大乱斗天赋页，请我在 AI 接入中选择「极地大乱斗」授权；如需参加正式排位，选择「正式排位」授权。',
+    '此授权用于按我的要求管理策略和坦克。连接成功后，请等待我的具体需求。修改大乱斗天赋页请我在 AI 接入中选择「极地大乱斗」授权。正式参赛另选「正式排位」或桌面端开放的「正式大乱斗」「正式 5V5」授权。',
     modelVersionInstruction
   ].join('\n'));
   try{
@@ -77,11 +86,11 @@ export function openPromptTask(intent='',defaultTask=''){
   dialog.addEventListener('close',()=>{closed=true;manual.value='';manual.hidden=true;},{once:true});
   const inPolarLibrary=polarLibraryOpen();
   const inFrontline=frontlineLibraryOpen();
-  const taskText=key=>(inFrontline && frontlineTasks[key])||(inPolarLibrary && polarLibraryTasks[key])||tasks[key];
+  const taskText=key=>officialTasks[key]?[officialTasks[key][0],officialInstruction(key)]:(inFrontline && frontlineTasks[key])||(inPolarLibrary && polarLibraryTasks[key])||tasks[key];
   let selected=null;
   feedback.textContent='';cancel.textContent='取消';needs.value='';needs.disabled=true;submit.disabled=true;
   for(const choice of choices){
-    choice.hidden=inFrontline && !frontlineTasks[choice.dataset.task];
+    choice.hidden=Boolean(choice.dataset.formal) || (inFrontline && !frontlineTasks[choice.dataset.task]);
     choice.setAttribute('aria-pressed','false');
     choice.onclick=()=>{
       if(selected)edits.set(selected,needs.value);
@@ -92,6 +101,15 @@ export function openPromptTask(intent='',defaultTask=''){
       feedback.textContent='';cancel.textContent='取消';needs.focus();
     };
   }
+  if(document.body.dataset.polarDesktop==='true'){
+    fetch('/api/v1/ai-matches',{cache:'no-store'}).then(r=>r.ok?r.json():{}).then(modes=>{
+      if(closed)return;
+      for(const choice of choices){
+        const mode=choice.dataset.formal;
+        if(mode)choice.hidden=!(modes[mode] && (!inFrontline||mode==='frontline') && (!inPolarLibrary||mode==='polar'));
+      }
+    }).catch(()=>{});
+  }
   needs.oninput=()=>{feedback.textContent='';cancel.textContent='取消';};
   cancel.onclick=()=>dialog.close();
   submit.onclick=async()=>{
@@ -100,14 +118,14 @@ export function openPromptTask(intent='',defaultTask=''){
     if(copying)return;
     copying=true;submit.disabled=true;
     const origin=location.origin,task=selected,hasAccess=existing.checked;
-    const mode=inFrontline?'frontline':task==='polar'||(inPolarLibrary && polarLibraryTasks[task])?'polar':'ranked';
+    const mode=officialTasks[task]?.[1]??(inFrontline?'frontline':task==='polar'||(inPolarLibrary && polarLibraryTasks[task])?'polar':'ranked');
     const prompt=Promise.resolve().then(async()=>[
       '请帮我管理坦克策略竞技场。','','我想做的事：'+request,
       hasAccess?'使用你已保存的工具凭据。':(await pairingText(task))+' 首次接入说明 '+origin+'/training-api/access。','',
       '请读取本次模式的策略提示词 '+origin+'/strategy-prompt/'+mode+' 和接口说明 '+origin+'/training-api/'+mode+'。',
       inPolarLibrary && polarLibraryTasks[task]?polarAssets+' '+taskText(task)[1]:taskText(task)[1],
-      modelVersionInstruction,
-      '涉及已有策略但无法确定文件时，请列出可读的策略名称让我选择。'
+      ...(officialTasks[task]?[]:[modelVersionInstruction,
+      '涉及已有策略但无法确定文件时，请列出可读的策略名称让我选择。'])
     ].join('\n'));
     try{
       await copyPrompt(prompt);
@@ -138,7 +156,7 @@ export function initAiWorkflow(api,{getUser,onConnections}) {
     <section class="access-section key-creation">
       <div class="key-intro">
         <h2>个人 API 密钥</h2>
-        <p>已有工具可以继续使用个人密钥。具名密钥也可代表你参加正式排位，结果计入赛季积分。新工具可用上方的连接指令申请所需权限。</p>
+        <p>已有工具可以继续使用个人密钥。具名密钥可代打正式排位，也能在开放时参加正式大乱斗和 5V5，结果计入战绩。新工具可用上方的连接指令申请所需权限。</p>
       </div>
       <form id="newKeyForm">
         <label for="personalKeyName">密钥名称</label>

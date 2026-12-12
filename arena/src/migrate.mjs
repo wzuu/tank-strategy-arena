@@ -29,7 +29,7 @@ export async function migrate(db) {
       await client.query(await readFile(new URL('034.sql',import.meta.url),'utf8'));
       await client.query('INSERT INTO arena_migrations VALUES(34)');
     }
-    for(const version of [35,36,37,38,39,40,41,42,43,44,45,46]){
+    for(const version of [35,36,37,38,39,40,41,42,43,44,45,46,47]){
       if(applied.has(version))continue;
       await client.query(await readFile(new URL('0'+version+'.sql',import.meta.url),'utf8'));
       await client.query('INSERT INTO arena_migrations VALUES($1)',[version]);

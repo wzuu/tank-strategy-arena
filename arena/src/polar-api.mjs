@@ -1,10 +1,12 @@
 import {HttpError,uuid} from './validation.mjs';
+import {validateAiMatch} from './battle-intake.mjs';
 import {polarCollectionApi,polarCollectionPath} from './polar-garage.mjs';
 import {getPolarAccount,savePolarPage,savePolarConfig,purchasePolarItem,createPolarMatch,
-  getPolarMatch,getPolarHistory,hasPolarOffline,readPolarOffline} from './polar-store.mjs';
+  getPolarMatch,getPolarMatchSummary,getPolarHistory,hasPolarOffline,readPolarOffline} from './polar-store.mjs';
 
 export function polarToolScope(tail,method){
-  if(method==='POST' && tail==='/polar/matches')throw new HttpError(403,'正式大乱斗仅可由玩家在电脑端手动发起。');
+  if((method==='POST' && tail==='/polar/matches') ||
+    (method==='GET' && /^\/polar\/matches\/[^/]+\/summary$/.test(tail)))return 'polar_match';
   const collection=tail.startsWith('/polar/') && polarCollectionPath.exec(tail.slice('/polar/'.length));
   if(collection)return collection[1]==='tanks'?'tanks':method==='GET'?'strategy_read':'strategies';
   if(method==='GET' && tail==='/polar/state')return 'polar';
@@ -28,6 +30,8 @@ export async function polarApi({db,user,tool,path,req,params,readBody,throttle})
     if(path==='offline' && !tool)return hasPolarOffline(db,user);
     if(path==='state')return getPolarAccount(db,user);
     if(path==='history')return getPolarHistory(db,user,params);
+    const summary=/^matches\/([^/]+)\/summary$/.exec(path);
+    if(tool && summary && uuid(summary[1]))return getPolarMatchSummary(db,user,summary[1]);
     const match=/^(matches|training)\/([^/]+)$/.exec(path);
     if(match && uuid(match[2])){
       const expectedMode=match[1]==='training'?'polar-training':tool?'polar':null;
@@ -44,9 +48,10 @@ export async function polarApi({db,user,tool,path,req,params,readBody,throttle})
       (!Number.isInteger(body.desktopWidth)||body.desktopWidth<960))throw new HttpError(403,'请在电脑版界面进行此操作。');
     if(path==='config' && !tool)return savePolarConfig(db,user,body);
     if(path==='shop' && !tool)return purchasePolarItem(db,user,body);
-    if(path==='training'||(path==='matches' && !tool)){
+    if(path==='training'||path==='matches'){
+      if(tool && path==='matches')validateAiMatch(body);
       await throttle('polar-submit:'+user,30);
-      return createPolarMatch(db,user,body,{training:path==='training'});
+      return createPolarMatch(db,user,body,{training:path==='training',ai:Boolean(tool)});
     }
   }
   throw new HttpError(404,'找不到大乱斗接口。');

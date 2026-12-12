@@ -16,7 +16,25 @@ function display(active){
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function button(text,fn,cls){const b=node('button',text,cls);b.type='button';b.onclick=()=>safe(fn);return b;}
 async function safe(fn){try{await fn();}catch(e){feedback(e.message);}}
+const matchSwitches=document.querySelectorAll('[data-match-mode]');
+for(const control of matchSwitches)control.onclick=()=>safe(async()=>{
+  const mode=control.dataset.matchMode,enabled=control.getAttribute('aria-checked')!=='true';
+  const name=$(control.getAttribute('aria-labelledby')).textContent;
+  const accept=enabled?'确认开放':'确认关闭';
+  if(!await confirmAction({title:(enabled?'开放':'关闭')+name+'的 AI 参赛？',accept,
+    description:enabled?'获授权的 AI 可发起正式比赛，正常记录战绩和奖励。':'停止接受此模式的 AI 正式开赛请求。已受理的比赛会继续。'}))return;
+  control.disabled=true;
+  try{
+    activity(await api('intake/ai-matches',{mode,enabled}));
+    feedback(name+' AI 参赛已'+(enabled?'开放':'关闭')+'。');
+  }finally{control.disabled=false;}
+});
 function activity(s){
+  for(const control of matchSwitches){
+    const enabled=s.aiMatches[control.dataset.matchMode];
+    control.setAttribute('aria-checked',String(enabled));
+    control.textContent=enabled?'已开放':'已关闭';
+  }
   schedules.status(s);
   $('state').textContent=!s.operational?'发布维护中':s.open?'开放开赛':'暂停开赛';
   let total=0;$('jobs').replaceChildren();

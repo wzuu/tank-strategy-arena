@@ -278,6 +278,24 @@ button:disabled {
 .sub {
   overflow-wrap:anywhere;
 }
+#aiMatches [role=switch] {
+  display:inline-flex;
+  align-items:center;
+  gap:9px;
+  padding:7px 10px;
+  font-size:14px;
+}
+#aiMatches [role=switch]::before {
+  content:"";
+  width:32px;
+  height:18px;
+  border-radius:10px;
+  background:radial-gradient(circle at 9px 50%,#dfebef 6px,transparent 7px) #536e78;
+}
+#aiMatches [aria-checked=true] {color:#f1dbac;border-color:#c3a66e}
+#aiMatches [aria-checked=true]::before {
+  background:radial-gradient(circle at 23px 50%,#173139 6px,transparent 7px) #e4ce9f;
+}
 #jobs b {
   font-variant-numeric:tabular-nums;
 }

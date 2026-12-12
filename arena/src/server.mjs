@@ -38,7 +38,7 @@ import {ENGINE_VERSION} from '../public/generated/release.mjs';
 import {ACTIVE_SEASON as SEASON,RANKED_MODE,RANKED_ROUNDS,INITIAL_POINTS} from './ranking-mode.mjs';
 
 import {operatorApi} from './operator.mjs';
-import {allowBattle,battleNotice} from './battle-intake.mjs';
+import {aiMatchSettings,allowBattle,battleNotice} from './battle-intake.mjs';
 const assets = new Map([
   ...polarRules.skins.map(({id})=>['/art-'+id+'.webp','generated/art-'+id+'.webp']),
   ['/management','management.html'],['/manage-schedule.mjs','manage-schedule.mjs'],['/manage-cdks.mjs','manage-cdks.mjs'],['/management.mjs','management.mjs'],['/management.css','management.css'],['/notice.mjs','notice.mjs'],
@@ -124,10 +124,10 @@ function secureHeaders(res) {
   res.setHeader('Cross-Origin-Resource-Policy','same-origin');
   if (!config.dev) res.setHeader('Strict-Transport-Security','max-age=31536000');
 }
-const legacyTrainingGuide=['ai-access.txt','polar-api.txt','training-api.txt']
+const legacyTrainingGuide=['ai-access.txt','polar-api.txt','frontline-api.txt','training-api.txt']
   .map(name=>readFileSync(new URL('../public/'+name,import.meta.url),'utf8')).join('\n');
 const rankedAiPrompt=AI_PROMPT+'\n\n玩家要求参加正式排位时，按 /training-api/ranked 的说明使用当前出战坦克参赛，并报告比赛结果。';
-const publicAiPrompt=AI_PROMPT+'\n\n玩家要求参加正式排位时，按 /training-api 的排位说明使用当前出战坦克参赛，并报告比赛结果。极地大乱斗使用自己的坦克与策略目录。处理六人委托时先读 /api/polar/rules 的 schema、天赋表和 example。用 /api/v1/account/polar/collection/files 读取或保存大乱斗策略，用 /api/v1/account/polar/collection/tanks 管理专用坦克并以 fileId 绑定同目录的策略。选择资源前先在目标目录确认 ID。玩家在电脑端手动发起正式大乱斗；AI 按委托管理资产、修改指定天赋页、试跑和复盘。权限及请求示例见 /training-api。';
+const publicAiPrompt=AI_PROMPT+'\n\n玩家要求参加正式排位时，按 /training-api 的排位说明使用当前出战坦克参赛，并报告比赛结果。极地大乱斗使用自己的坦克与策略目录。处理六人委托时先读 /api/polar/rules 的 schema、天赋表和 example。用 /api/v1/account/polar/collection/files 读取或保存大乱斗策略，用 /api/v1/account/polar/collection/tanks 管理专用坦克并以 fileId 绑定同目录的策略。选择资源前先在目标目录确认 ID。仅在玩家明确委托且该模式开放时，AI 可凭对应权限发起正式大乱斗或极地战线。先查看 /api/v1/ai-matches。权限及请求示例见 /training-api。';
 
 async function route(req,res) {
   secureHeaders(res);
@@ -139,7 +139,7 @@ async function route(req,res) {
   const method=req.method;
   if ((method==='GET' || method==='HEAD') && path==='/training-api'){
     res.setHeader('Content-Type','text/plain; charset=utf-8');res.setHeader('Cache-Control','no-cache');
-    return res.end(method==='HEAD'?undefined:'按任务读取：三人排位 /training-api/ranked，极地大乱斗 /training-api/polar，共用授权 /training-api/access。以下为兼容旧指令的完整文档。\n\n'+legacyTrainingGuide);
+    return res.end(method==='HEAD'?undefined:'按任务读取：三人排位 /training-api/ranked，极地大乱斗 /training-api/polar，极地战线 /training-api/frontline，共用授权 /training-api/access。以下为兼容旧指令的完整文档。\n\n'+legacyTrainingGuide);
   }
   if ((method==='GET' || method==='HEAD') && assets.has(path)) {
     const file=assets.get(path);
@@ -158,11 +158,12 @@ async function route(req,res) {
   if (method==='GET' && path==='/api/rules') return json(res,{version:RULE_VERSION,engineVersion:ENGINE_VERSION,scoringVersion:PODIUM,compatibleVersions:COMPATIBLE_RULE_VERSIONS,season:SEASON,rankingMode:RANKED_MODE,rankedRounds:RANKED_ROUNDS,initialPoints:INITIAL_POINTS,text:RULE_TEXT,prompt:rankedAiPrompt,guideUrl:'/training-api/ranked',example:EXAMPLE,schema:publishedSchema,
     polar:{version:polarRules.version,rules:'/api/polar/rules',players:6,rounds:1}});
   if(method==='GET' && path==='/api/announcement')return json(res,await battleNotice(pool));
-  if(method==='GET' && path==='/api/frontline/rules')return json(res,frontlineDiscovery());
+  if(method==='GET' && path==='/api/v1/ai-matches')return json(res,await aiMatchSettings(pool));
+  if(method==='GET' && path==='/api/frontline/rules')return json(res,{...frontlineDiscovery(),aiMatchesEnabled:(await aiMatchSettings(pool)).frontline});
   if(method==='GET' && path==='/api/polar/rules'){
-    const prices=await listedPrices(pool);
+    const [prices,ai]=await Promise.all([listedPrices(pool),aiMatchSettings(pool)]);
     const skins=polarRules.skins.map(s=>({...s,price:prices[s.id]??null,listed:Object.hasOwn(prices,s.id)}));
-    return json(res,{...polarRules,skins,pagePrice:prices.page??null,pageListed:Object.hasOwn(prices,'page'),
+    return json(res,{...polarRules,aiMatchesEnabled:ai.polar,skins,pagePrice:prices.page??null,pageListed:Object.hasOwn(prices,'page'),
       schema:polarSchema,example:polarExample,guideUrl:'/training-api/polar',promptUrl:'/strategy-prompt/polar'});
   }
   if(method==='GET' && (path==='/strategy-prompt'||path==='/strategy-prompt/ranked')){

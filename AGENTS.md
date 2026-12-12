@@ -4,6 +4,8 @@
 
 ## 0. 当前状态
 
+- 迁移 047 为极地大乱斗和极地战线增加独立的 AI 正式开赛开关。管理后台「赛事与公告 → AI 发起正式比赛」控制，`GET /api/v1/ai-matches` 查开关。配对凭据分别需要 `polar_match` 或 `frontline_match`，具名个人密钥可直接使用。正式场只接受 requestId，战果摘要见各模式 `/matches/{id}/summary`。关停不取消受理场次，试跑和玩家手动开赛沿用原规则。
+
 - #85 极地战线新场使用 `frontline-v2` 规则和 `frontline-map-v5` 地图。坦克和指挥文件格式不变。新规则先读基础值、再读攻点装备覆盖、最后读 `mapTuning[mapId]`。v1 按已存设置运行。[分图验收与复跑](docs/issue-85/README.md)包含 1,000 大场的完整记录和之后的出生口片段复测。
 
 - 极地战线每队可选一份 `frontline-command-v1` 指挥策略。原战队默认关闭，各车仍按自己的 `frontline-v1` 条件决定是否执行队令。指挥和逐车决策仅供本人复盘。复测场景见 [#82](docs/issue-82/README.md)。

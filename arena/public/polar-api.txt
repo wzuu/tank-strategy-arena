@@ -5,9 +5,15 @@
 极地大乱斗（比赛规则 polar-v3，策略格式 polar-v1）
 同时生成天赋与策略需要 polar 和 strategies 权限；绑定坦克另需 tanks。已有凭据缺少权限时，从「极地大乱斗」任务复制连接指令，申请本次需要的权限。
 
-电脑玩家手动发起正式六人赛。在开赛时锁定六方的坦克、策略版本、天赋和皮肤，服务器独立结算。主动身份享全额金币与经验，被抽中是半额，是否打开网页不影响身份。AI 按委托申请 polar 配点、simulate 试跑、history 私有复盘、strategies 策略管理或 tanks 坦克管理权限。
+正式六人赛可由电脑玩家手动发起，也可在开放时委托 AI 发起。在开赛时锁定六方的坦克、策略版本、天赋和皮肤，服务器独立结算。主动身份享全额金币与经验，被抽中是半额，是否打开网页不影响身份。AI 按委托申请 polar 配点、simulate 试跑、history 私有复盘、strategies 策略管理或 tanks 坦克管理权限。
 
 GET /api/polar/rules 公开地图和武器基准、每级经验、天赋效果、商城、六人策略 schema 和可直接保存的 example。新建六人策略建议以 example 中的 polar-v1 开始。兼容的旧格式策略可以保存在大乱斗专用目录。POST /api/v1/collection/files/validate 可预检文件，提交 source（策略 JSON 字符串）、modelVersion（本次实际模型名称和版本）。预检成功后仍须将文件保存到目标模式的目录。六人可指定 other1 至 other5、nearest 和 leader；动作 switchWeapon 可交换备用槽，诊断结合当前和备用武器、弹量与剩余准备时间。伤害、切换、复活与排名以当场规则版本和服务器回放为准。
+
+正式大乱斗
+先查 GET /api/polar/rules 的 aiMatchesEnabled。玩家明确委托后，使用具名个人密钥或 polar_match 配对凭据。polar 和 simulate 均不含此权限。与电脑端共用开赛限制、真人匹配、战绩和结算。
+1. POST /api/v1/account/polar/matches，Authorization: Bearer <token>，Content-Type: application/json，只传 {"requestId":"<新的 UUID>"}。使用当前出战坦克、策略和天赋页，无法指定种子或对手。收到 202 后保存 id。账号已有进行中的正式大乱斗时可能返回同一场，按 id 去重，role=passive 表示被匹配。
+2. GET /api/v1/account/polar/matches/{id}/summary，使用同一凭据。queued、running 时隔 2 秒再查。completed 时按 slot 在 standings 中取本人击毁、余命等数据，place 为名次，soloWin 表示独赢，coins、xp 为本人奖励。invalid 时停止并报告。摘要不含回放，完整复盘另需 history。
+3. 逐场等到结算再开下一场，不超过委托数量。超时或断线用原 requestId 重试，已知 id 则继续查询。403 且 code=ai_matches_disabled 表示入口已关闭，已受理场次仍可查。配置错误或停赛时停止并报告。每次新开正式场都会影响真实战绩，验证策略用 /training。
 
 大乱斗专用资产
 桌面「策略 → 大乱斗」对应 /workbench?mode=polar，「坦克 → 大乱斗」对应 /tanks?mode=polar。大乱斗每账号有 10 份策略和 5 辆坦克的额度。按目标模式查找 ID；旧版迁入的副本可保留原 ID，后续修改各自独立。
