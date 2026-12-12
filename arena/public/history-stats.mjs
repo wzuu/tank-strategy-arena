@@ -63,23 +63,24 @@ export function initHistoryStats(api,state) {
     if (!state.user || location.pathname!=='/history') return;
     const next=state.user.id+'/'+state.historyType;
     if (!force && key===next) return;
-    const sameAccount=key.startsWith(state.user.id+'/');
+    const sameFilter=key===next;
     key=next;
     const token=++request;
-    if(!sameAccount){
+    if(!sameFilter){
       shown=null;$('statsData').hidden=true;
       $('historyOverview').textContent='正在读取战绩统计…';
     }
     $('statsRetry').hidden=true;
     $('statsStatus').textContent='正在读取战绩统计…';
     try {
-      const {totals,months}=await api('/api/history/stats?type='+state.historyType+'&frontline='+(document.body.dataset.polarDesktop==='true')+'&polar='+(document.body.dataset.polarDesktop==='true'));
+      const {totals,months}=await api('/api/history/stats?type='+state.historyType);
       if (token!==request || next!==state.user?.id+'/'+state.historyType) return;
-      const labels={all:'全部',frontline:'极地战线',polar:'大乱斗',ranked:'排位',practice:'练习'};
+      const labels={frontline:'极地战线',polar:'大乱斗',ranked:'排位',practice:'练习'};
       $('statsStatus').textContent=totals.games?'':'当前筛选没有已完成的对战。';
       const summary='共 '+totals.games+' 场　'+totals.wins+' 胜 / '+totals.draws+' 平 / '+totals.losses+' 负';
-      $('historyOverview').replaceChildren(...[['总场',totals.games],['胜',totals.wins],['平',totals.draws],['负',totals.losses],['胜率',totals.games?(totals.wins*100/totals.games).toFixed(1)+'%':'—']].map(([label,n])=>{
+      $('historyOverview').replaceChildren(...[['总场',totals.games],['胜',totals.wins,'win'],['平',totals.draws,'draw'],['负',totals.losses,'loss'],['胜率',totals.games?(totals.wins*100/totals.games).toFixed(1)+'%':'—']].map(([label,n,outcome])=>{
         const metric=document.createElement('span'),value=document.createElement('b');
+        if(outcome)value.dataset.outcome=outcome;
         value.textContent=n;metric.append(value,' '+label);return metric;
       }));
       if (!totals.games){shown=null;$('statsData').hidden=true;return;}

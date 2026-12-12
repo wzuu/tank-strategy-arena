@@ -71,7 +71,7 @@ export function polarDesktop({api,state,navigate,returnToRecord,archiveDownload,
   function visibility(){document.body.dataset.polarDesktop=String(withinDesktop());}
   visibility();matchMedia('(min-width:960px)').addEventListener('change',()=>{
     visibility();
-    if(isPolarRoute(location.pathname))void open();if(!withinDesktop() && ['polar','frontline'].includes(state.historyType))$('historyFilters').querySelector('[data-type=all]').click();
+    if(isPolarRoute(location.pathname))void open();if(!withinDesktop() && ['polar','frontline'].includes(state.historyType))$('historyFilters').querySelector('[data-type=ranked]').click();
   });
   async function run(job){
     if(busy || !(withinDesktop()||commonShop()))return;

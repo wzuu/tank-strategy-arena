@@ -74,25 +74,32 @@ function placeLabel(participant,participants){
   if(!participant?.place)return '—';
   return (participants.filter(p=>p.place===participant.place).length>1?'并列第 ':'第 ')+participant.place+' 名';
 }
-function recordPlace(item){
+function outcome(winner,slot){
+  return winner==null?'draw':winner===slot?'win':'loss';
+}
+const outcomeText={win:'胜',draw:'平局',loss:'负'};
+function recordStanding(item){
+  if(item.status!=='completed')return {label:item.status==='invalid'?'已作废':'待结算'};
   const own=item.participants?.find(p=>p.slot===item.slot);
-  if(item.status!=='completed')return item.status==='invalid'?'已作废':'待结算';
-  if(item.kind==='frontline')return item.winner_slot===item.slot?'胜':'负';
-  if(own)return placeLabel(own,item.participants);
-  return item.winner_slot==null?'平局':item.winner_slot===item.slot?'胜':'负';
+  if(item.kind!=='frontline' && own)return {label:placeLabel(own,item.participants),place:own.place};
+  const result=outcome(item.winner_slot,item.slot);
+  return {label:outcomeText[result],result};
+}
+function standingMark({label,place,result},compact=false){
+  const mark=node(compact?'b':'strong',compact && place?place:label,compact?'place-badge':'report-place');
+  if(place)mark.dataset.place=String(place);
+  if(result)mark.dataset.outcome=result;
+  return mark;
 }
 export function recordButton(item,select){
-  const button=node('button',null,'record-choice'),standing=recordPlace(item);
-  const own=item.participants?.find(p=>p.slot===item.slot);
+  const button=node('button',null,'record-choice'),standing=recordStanding(item);
   button.type='button';button.dataset.matchId=item.id;
   const time=item.completed_at??item.queued_at;
-  const place=item.status==='completed'?own?.place:null;
-  const badge=node('b',place??standing,'place-badge');
-  if(place)badge.dataset.place=String(place);
+  const badge=standingMark(standing,true);
   const info=node('span',null,'record-who');
-  info.append(node('strong',item.tank_name+(standing.startsWith('并列')?' · 并列':'')),node('time',time?recordTime(time):'时间未知'));
+  info.append(node('strong',item.tank_name+(standing.label.startsWith('并列')?' · 并列':'')),node('time',time?recordTime(time):'时间未知'));
   const type=item.kind==='frontline'?'极地战线':item.kind==='polar'?'大乱斗':item.kind==='practice'?'练习':'排位';
-  button.setAttribute('aria-label',[item.tank_name,standing,type,time?recordTime(time):''].join(' '));
+  button.setAttribute('aria-label',[item.tank_name,standing.label,type,time?recordTime(time):''].join(' '));
   button.append(badge,info,node('small',type,'type-tag'));
   button.onclick=()=>select(item.id,true);
   return button;
@@ -106,7 +113,7 @@ export function recordReport(item,{when,result,change,play,review}){
   top.append(node('span',type,'record-type'),node('time',time?when(time):'时间未知'));
   const foe=item.kind==='frontline'?item.participants?.find(p=>p.slot!==item.slot):null;
   const label=foe?.id?.startsWith('system-')?[foe.name,'人机',foe.difficulty].filter(Boolean).join(' · '):item.opponent;
-  header.append(top,node('strong',recordPlace(item),'report-place'),node('h2',item.tank_name+' 对 '+(label??'待定')));
+  header.append(top,standingMark(recordStanding(item)),node('h2',item.tank_name+' 对 '+(label??'待定')));
   if(['polar','frontline'].includes(item.kind))header.append(node('p',item.ranked_role==='active'?'主动参赛':'离线参赛'));
   body.append(header,node('h3','整场结算'));
   if(item.kind==='frontline'){
@@ -117,7 +124,9 @@ export function recordReport(item,{when,result,change,play,review}){
     for(const r of rounds){
       const cell=node('li'),winner=teams.find(t=>t.id===r.winnerTeamId),attack=teams.find(t=>t.id===r.attackerId);
       const watch=node('button','观看第 '+r.number+' 局','watch-record');watch.type='button';watch.onclick=()=>play({...item,selectedRound:r.number});
-      cell.append(node('strong','第 '+r.number+' 局'),node('span',(attack?.name??'红方')+'进攻'),node('small',(winner?.name??'胜方')+'获胜'),watch);list.append(cell);
+      const verdict=node('small',(winner?.name??'胜方')+'获胜');
+      if(winner)verdict.dataset.outcome=outcome(winner.slot,item.slot);
+      cell.append(node('strong','第 '+r.number+' 局'),node('span',(attack?.name??'红方')+'进攻'),verdict,watch);list.append(cell);
     }
     body.append(node('h3','逐局结果'),list);
     if(review)body.append(review);
@@ -141,6 +150,7 @@ export function recordReport(item,{when,result,change,play,review}){
     for(const p of [...item.participants].sort((a,b)=>a.place-b.place)){
       const row=rows.insertRow();
       for(const value of [polarParticipantLabel(p)+(p.slot===item.slot?' · 我':''),placeLabel(p,item.participants),p.lives??'—',p.hp??'—',p.eliminatedTick==null?'未出局':polarEliminationTime(p.eliminatedTick),p.kills??'—'])row.append(node('td',value));
+      if(p.place)row.cells[1].dataset.place=String(p.place);
     }
     body.append(table,node('p','本场获得 '+Number(item.ranked_coins).toLocaleString('zh-CN')+' 金币、'+Number(item.xp).toLocaleString('zh-CN')+' 经验'));
   }else if(item.participants?.length){
@@ -152,6 +162,7 @@ export function recordReport(item,{when,result,change,play,review}){
       const row=rows.insertRow();
       const values=[p.name+(p.slot===item.slot?' · 我':''),placeLabel(p,item.participants),displayScore(p.score)];
       for(const value of values)row.append(node('td',value));
+      if(p.place)row.cells[1].dataset.place=String(p.place);
     }
     body.append(table);
     if(practice)body.append(node('p','不计排位','hint'));
@@ -168,8 +179,11 @@ export function recordReport(item,{when,result,change,play,review}){
     rounds.forEach((r,i)=>{
       const cell=node('li'),mine=r.places?.[item.slot];
       const reason=r.scoringVersion && r.outcome==='timeout'?'超时荣誉判定':outcomes[r.outcome];
-      cell.append(node('small','第 '+(i+1)+' 局'),node('strong',mine?
-        (r.places.filter(p=>p===mine).length>1?'并列第 ':'第 ')+mine+' 名':r.winner==null?'平局':r.winner===item.slot?'胜':'负'));
+      const result=outcome(r.winner,item.slot);
+      const verdict=node('strong',mine?(r.places.filter(p=>p===mine).length>1?'并列第 ':'第 ')+mine+' 名':outcomeText[result]);
+      if(mine)verdict.dataset.place=String(mine);
+      else verdict.dataset.outcome=result;
+      cell.append(node('small','第 '+(i+1)+' 局'),verdict);
       if(r.scores)cell.append(node('span',displayScore(r.scores[item.slot])+(r.scoringVersion?' 比赛分':' 净分')));
       cell.append(node('small',reason??'已结束'));
       for(const death of roundDeaths(r)){

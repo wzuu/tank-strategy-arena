@@ -21,9 +21,12 @@ export async function testPersonalization({postgres,request,origin}) {
   assert.deepEqual((await web('/api/colors',{...first,tank:first.tank.toUpperCase()})).colors,first);
   assert.deepEqual((await web('/api/me')).user.colors,first);
   const empty={games:0,wins:0,draws:0,losses:0};
-  assert.deepEqual(await web('/api/history/stats?type=all'),{totals:empty,months:[]});
+  assert.deepEqual(await web('/api/history/stats'),{totals:empty,months:[]});
+  for(const endpoint of ['/api/history','/api/history/stats']){
+    await web(endpoint+'?type=all&polar=true&frontline=true',undefined,422);
+    await web(endpoint+'?type=ranked&type=practice',undefined,422);
+  }
   await web('/api/history/stats?type=wrong',undefined,422);
-  await web('/api/history/stats?type=ranked&type=practice',undefined,422);
   const one=await web('/api/practice',{source:JSON.stringify(EXAMPLE)});
   assert.deepEqual(one.replay.colors[0],first);
   const source=i=>JSON.stringify({...EXAMPLE,fallback:{...EXAMPLE.fallback,minDurationMs:100+i*20}});
@@ -77,30 +80,33 @@ export async function testPersonalization({postgres,request,origin}) {
   await postgres.query(`INSERT INTO entries(match_id,slot,user_id,tank_id,strategy_id,tank_name,match_place)
     SELECT id,own,$2,$3,$4,'配色验收',place FROM jsonb_to_recordset($1) AS r(id uuid,own int,place int)`,
     [JSON.stringify(snapshots),user,tank,original.version.id]);
-  const ranked=await web('/api/history/stats?type=ranked'),all=await web('/api/history/stats');
+  const ranked=await web('/api/history/stats?type=ranked');
+  assert.deepEqual(await web('/api/history/stats'),ranked);
   assert.deepEqual(ranked.months[0],{month:'2020-10',games:30,wins:10,draws:10,losses:10});
   for (const key of Object.keys(empty)) {
     assert.equal(ranked.totals[key],before[key]+(key==='games'?30:10));
-    assert.equal(all.totals[key],ranked.totals[key]+practice[key]);
   }
   assert.equal((await web('/api/history')).matches.length,25);
   const ids=[];
   let cursor;
   do{
-    const query=new URLSearchParams({type:'all',limit:'10'});
+    const query=new URLSearchParams({limit:'10'});
     if(cursor){query.set('before',cursor.id);query.set('beforeTime',cursor.cursor_time);}
     const {matches,hasMore}=await web('/api/history?'+query);
-    assert.equal(matches.length,hasMore?10:all.totals.games-ids.length);
+    assert.ok(matches.every(m=>m.type==='ranked'));
+    assert.equal(matches.length,hasMore?10:ranked.totals.games-ids.length);
     ids.push(...matches.map(match=>match.id));cursor=hasMore?matches.at(-1):null;
   }while(cursor);
-  assert.equal(new Set(ids).size,all.totals.games);
+  assert.equal(new Set(ids).size,ranked.totals.games);
   assert.deepEqual(ids.filter(id=>snapshots.some(s=>s.id===id)),snapshots.map(s=>s.id).sort().reverse());
   if (process.env.ARENA_BROWSER_TEST==='1') {
     const {chromium}=await import('playwright');
     const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     try {
       const {testPersonalizationBrowser}=await import('./personalization-browser.mjs');
-      await testPersonalizationBrowser(browser,origin,{token,all,ranked,practice});
+      await testPersonalizationBrowser(browser,origin,{token,ranked,practice});
+      const {testHistoryModes}=await import('./history-modes-browser.mjs');
+      await testHistoryModes(browser,origin);
     } finally {await browser.close();}
   }
 }

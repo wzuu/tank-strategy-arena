@@ -40,7 +40,7 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
     }});
     const box=el('section',null,'frontline-wait match-search-panel'),title=el('h2',archive?'正在载入对局':'正在准备战场');
     title.setAttribute('aria-live','polite');box.append(title);
-    if(archive)box.append(button('返回本场详情',()=>returnToRecord(id)));
+    if(archive)box.append(button('返回本场详情',()=>returnToRecord(id,'frontline')));
     if(!archive)box.append(el('p','准备完成后将从第 1 局开场','frontline-job'));
     box.append(search.element);host.replaceChildren(box);
   }

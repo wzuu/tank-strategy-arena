@@ -125,7 +125,7 @@ export async function testPolarHttp({postgres,request,origin}){
   assert.deepEqual(await snapshot(),after);
   const expectedKills=[...result.standings].sort((a,b)=>a.slot-b.slot).map(r=>r.kills);
   const archiveKills=async type=>{
-    const {matches}=await expect(web('/api/history?type='+type+'&polar=true&limit=10'));
+    const {matches}=await expect(web('/api/history?type='+type+'&limit=10'));
     return matches.find(m=>m.id===match.id).participants.map(p=>p.kills);
   };
   assert.deepEqual(await archiveKills('polar'),expectedKills);
@@ -134,7 +134,7 @@ export async function testPolarHttp({postgres,request,origin}){
   // A pre-kill-total snapshot must produce the same report from the archived events.
   await postgres.query('UPDATE polar_matches SET standings=$2 WHERE id=$1',
     [match.id,JSON.stringify(result.standings.map(({kills,...row})=>row))]);
-  assert.deepEqual(await archiveKills('all'),expectedKills);
+  assert.deepEqual(await archiveKills('polar'),expectedKills);
   await expect(web(garage+'tanks/'+tank.id,'DELETE'));
   await expect(web(garage+'files/'+file.id,'DELETE'));
   assert.equal((await expect(web('/api/polar/state'))).config.tankId,null);
@@ -190,7 +190,7 @@ async function inspectSystemTanks(origin,secret,result,training){
     await role.selectOption('all');
     await page.locator('#history .record-choice').first().waitFor();
     const blended=await page.request.get(origin+'/api/history?type=all&polar=true&limit=10');
-    assert.ok(blended.ok(),await blended.text());assert.ok((await blended.json()).matches.some(r=>r.id===matchId));
+    assert.equal(blended.status(),422);
     await page.getByRole('tab',{name:'战绩统计'}).click();
     await page.locator('#statsTotals').filter({hasText:'大乱斗'}).waitFor();
     await page.getByRole('tab',{name:'历史战绩'}).click();

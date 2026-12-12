@@ -75,8 +75,16 @@ async function fillLegacyPolarKills(db,match){
   for(const p of match.participants)p.kills??=totals[p.slot];
 }
 
+// Archive views are single-mode. The training export and replay lookup still
+// use historySource('all') internally to locate ranked and practice records.
+export function archiveMode(params){
+  const type=params.get('type')??'ranked';
+  if(!['ranked','practice','polar','frontline'].includes(type) || params.getAll('type').length>1)
+    throw new HttpError(422,'请选择一个战绩模式。');
+  return type;
+}
 export async function listPersonalHistory(db,userId,params) {
-  const type=params.get('type') ?? 'all';
+  const type=archiveMode(params);
   const requested=params.get('limit');
   const size=requested===null?25:Number(requested);
   if(requested!==null && (String(size)!==requested || !Number.isInteger(size) || size<1 || size>25 || params.getAll('limit').length!==1)){
@@ -84,18 +92,18 @@ export async function listPersonalHistory(db,userId,params) {
   }
   const before=params.get('before');
   const time=params.get('beforeTime');
-  if (params.getAll('type').length>1 || ((before!==null || time!==null) &&
-      (!uuid(before) || !time || !Number.isFinite(Date.parse(time))))) throw new HttpError(422,'记录游标或类型无效。');
+  if ((before!==null || time!==null) &&
+      (!uuid(before) || !time || !Number.isFinite(Date.parse(time)))) throw new HttpError(422,'记录游标无效。');
   const role=params.get('role')??'all';
   if(!['all','active','passive'].includes(role))throw new HttpError(422,'参赛身份无效。');
-  const sources=[];
-  if(type!=='polar' && type!=='frontline')sources.push(`    SELECT h.id,h.type,h.kind,h.season,h.status,h.queued_at,COALESCE(h.completed_at,h.queued_at)::text AS cursor_time,h.completed_at,
+  let source;
+  if(type==='ranked' || type==='practice')source=`    SELECT h.id,h.type,h.kind,h.season,h.status,h.queued_at,COALESCE(h.completed_at,h.queued_at)::text AS cursor_time,h.completed_at,
       h.strategy_digest,h.version_name,h.rule_version,h.ranking_mode,h.round_count,h.points_before,h.points_after,h.participants,h.ranked_coins,h.ranked_role,h.xp,
       h.opponent_points_before,h.opponent_points_after,h.opponent_rank_before,h.opponent_rank_after,
       h.decision_review->'summary' AS rule_analysis,h.rounds,h.winner_slot,COALESCE(octet_length(h.replay),0)>0 AS has_replay,h.slot,h.tank_id,h.strategy_id,h.tank_name,h.system_opponent,h.opponent,
       h.rank_before,h.rank_after,h.rating_before,h.rating_after
-    FROM ${historySource(type)}`);
-  if(type==='polar'||(type==='all' && params.get('polar')==='true'))sources.push(`
+    FROM ${historySource(type)}`;
+  else if(type==='polar')source=`
     SELECT m.id,'polar' AS type,m.mode AS kind,NULL AS season,m.status,m.created_at AS queued_at,m.completed_at::text AS cursor_time,m.completed_at,
       NULL AS strategy_digest,NULL AS version_name,m.rule_version,NULL AS ranking_mode,1 AS round_count,NULL AS points_before,NULL AS points_after,
       (SELECT jsonb_agg(jsonb_build_object('slot',p.slot,'name',p.snapshot->>'name','role',p.role,
@@ -108,8 +116,8 @@ export async function listPersonalHistory(db,userId,params) {
       m.replay IS NOT NULL AS has_replay,e.slot,NULL::uuid AS tank_id,NULL::uuid AS strategy_id,e.snapshot->>'name' AS tank_name,
       NULL AS system_opponent,NULL AS opponent,NULL AS rank_before,NULL AS rank_after,NULL AS rating_before,NULL AS rating_after
     FROM polar_entries e JOIN polar_matches m ON m.id=e.match_id WHERE e.user_id=$1 AND m.mode='polar' AND m.status='completed'
-      AND ($5::text='all' OR e.role=$5)`);
-  if(type==='frontline'||type==='all' && params.get('frontline')==='true')sources.push(`
+      AND ($5::text='all' OR e.role=$5)`;
+  else source=`
     SELECT m.id,'frontline' AS type,m.mode AS kind,NULL AS season,m.status,m.created_at AS queued_at,m.completed_at::text AS cursor_time,m.completed_at,
       NULL AS strategy_digest,NULL AS version_name,m.rule_version,NULL AS ranking_mode,jsonb_array_length(m.summary->'rounds') AS round_count,
       NULL AS points_before,NULL AS points_after,
@@ -121,18 +129,18 @@ export async function listPersonalHistory(db,userId,params) {
       TRUE AS has_replay,e.slot,NULL::uuid AS tank_id,NULL::uuid AS strategy_id,m.teams->(e.slot::int)->>'name' AS tank_name,
       NULL AS system_opponent,m.teams->(1-e.slot)->>'name' AS opponent,NULL AS rank_before,NULL AS rank_after,NULL AS rating_before,NULL AS rating_after
     FROM frontline_matches m JOIN frontline_entries e ON e.match_id=m.id WHERE e.user_id=$1 AND m.mode='frontline' AND m.status='completed'
-      AND ($5::text='all' OR CASE WHEN e.slot=0 THEN 'active' ELSE 'passive' END=$5)`);
+      AND ($5::text='all' OR CASE WHEN e.slot=0 THEN 'active' ELSE 'passive' END=$5)`;
   const args=[userId,time,before,requested===null?size:size+1];
-  if(type==='polar'||type==='frontline'||sources.length>1)args.push(role);
+  if(type==='polar'||type==='frontline')args.push(role);
   const start=params.get('startingAt');
   let anchor='';
   if(start!==null){
-    if(!['polar','frontline'].includes(type) || !uuid(start))throw new HttpError(422,'无效的大乱斗战绩位置。');
+    if(!['polar','frontline'].includes(type) || !uuid(start))throw new HttpError(422,'无效的战绩位置。');
     args.push(start);
     if(type==='frontline')anchor=' AND (completed_at,id)<=(SELECT m.completed_at,m.id FROM frontline_matches m JOIN frontline_entries e ON m.id=e.match_id WHERE m.id=$'+args.length+' AND e.user_id=$1)';
     else anchor=' AND (completed_at,id)<=(SELECT m.completed_at,m.id FROM polar_matches m JOIN polar_entries e ON m.id=e.match_id WHERE m.id=$'+args.length+' AND e.user_id=$1)';
   }
-  const {rows}=await db.query(`SELECT * FROM (${sources.join(' UNION ALL ')}) list
+  const {rows}=await db.query(`SELECT * FROM (${source}) list
     WHERE ($2::timestamptz IS NULL OR (COALESCE(completed_at,queued_at),id)<($2,$3::uuid))${anchor}
     ORDER BY COALESCE(completed_at,queued_at) DESC,id DESC LIMIT $4`,args);
   const matches=rows.slice(0,size).map(historyView);

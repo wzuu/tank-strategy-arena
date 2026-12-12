@@ -21,7 +21,7 @@ import {createReplayAudio} from './replay-audio.mjs';
 
 const $ = id => document.getElementById(id);
 const replayAudio=createReplayAudio({muteButton:$('replayMute'),volumeInput:$('replayVolume'),volumeLabel:$('volumePercent')});
-const state={user:null,dev:false,rules:null,loadout:null,historyType:'all',board:null,rankingMode:null,challenge:null,clip:null,frame:0,round:0};
+const state={user:null,dev:false,rules:null,loadout:null,historyType:'ranked',board:null,rankingMode:null,challenge:null,clip:null,frame:0,round:0};
 const text=(id,value)=>{
   $(id).textContent=value;
   if (id==='battleStatus') $(id).hidden=!value;
@@ -555,7 +555,7 @@ async function playMatch(item) {
     retry.onclick=()=>playMatch(item);loading.append(retry);return;
   }
   const type=item.kind==='practice'?'practice':'ranked';
-  if (!replay || selectedRecord!==item.id || route!=='/history' || (state.historyType!=='all' && state.historyType!==type)) return;
+  if (!replay || selectedRecord!==item.id || route!=='/history' || state.historyType!==type) return;
   loading.hidden=true;loading.removeAttribute('aria-busy');
   if (item.kind==='practice') loadClip(replay,'练习对战','不计排位。',null,{tank:item.tank_id,version:item.strategy_id},{},item);
   else loadClip(replay,'排位对战',systemMatchLabel(item),null,null,{},item);
@@ -577,8 +577,8 @@ function selectRecord(id,open=false){
   if(open && phoneScreen.matches)$('backToList').focus();
 }
 function returnToRecord(id,type='polar'){
-  navigate('/history');
-  if(records.some(r=>r.id===id)){selectRecord(id,true);return;}
+  navigate('/history',{record:id});
+  if(state.historyType===type && records.some(r=>r.id===id)){selectRecord(id,true);return;}
   // A freshly opened replay may belong to an older page. Start the archive at that match.
   changeHistoryFilter(type,{at:id}).then(()=>{if(route==='/history' && records.some(r=>r.id===id))selectRecord(id,true);})
     .catch(error=>text('historyStatus',error.message));
@@ -599,7 +599,8 @@ function closeHistoryReplay(){
 async function refreshHistory(page=historyPage){
   if(!state.user || (historyBusy && page===historyPage))return false;
   const type=state.historyType,read=++historyRead,cursor=historyCursors[page];
-  const query=new URLSearchParams({type,limit:'10',frontline:String(document.body.dataset.polarDesktop==='true'),polar:String(document.body.dataset.polarDesktop==='true'),role:$('polarHistoryRole').value});
+  const query=new URLSearchParams({type,limit:'10'});
+  if(type==='polar')query.set('role',$('polarHistoryRole').value);
   if(cursor?.at)query.set('startingAt',cursor.at);
   else if(cursor){
     query.set('before',cursor.id);
@@ -636,12 +637,12 @@ async function refreshHistory(page=historyPage){
 function emptyHistory(type){
   if(type==='polar' && $('polarHistoryRole').value==='passive')return '暂无离线参赛战绩';
   if(type==='polar' && $('polarHistoryRole').value==='active')return '暂无主动参赛战绩';
-  return {frontline:'暂无极地战线战绩',polar:'暂无大乱斗战绩',all:'还没有对战记录。',ranked:'还没有排位记录。',practice:'还没有练习记录。'}[type];
+  return {frontline:'暂无极地战线战绩',polar:'暂无大乱斗战绩',ranked:'还没有排位记录。',practice:'还没有练习记录。'}[type];
 }
 function historyTab(statistics){
   $('polarHistoryRole').hidden=statistics || state.historyType!=='polar';
   selectRoomTab($(statistics?'historyStatsTab':'historyListTab'));
-  text('historyAreaTitle',statistics?'战绩统计':({all:'全部战绩',frontline:'极地战线战绩',polar:'大乱斗战绩',practice:'练习战绩',ranked:'排位战绩'})[state.historyType]);
+  text('historyAreaTitle',statistics?'战绩统计':({frontline:'极地战线战绩',polar:'大乱斗战绩',practice:'练习战绩',ranked:'排位战绩'})[state.historyType]);
   if(statistics){closeHistoryReplay();void stats.refresh();}
 }
 function renderNickname(user){
@@ -829,7 +830,7 @@ async function openLiveMatch() {
     if (loadingLive===match.id) loadingLive=null;
   }
 }
-function mountRoute(path,queryChanged=false) {
+function mountRoute(path,queryChanged=false,freshHistory=false) {
   const address=path;
   document.body.toggleAttribute('data-home-page',address==='/');
   document.body.toggleAttribute('data-frontline-link',address==='/frontline' || (['/workbench','/tanks'].includes(address) && new URLSearchParams(location.search).get('mode')==='frontline'));
@@ -917,6 +918,7 @@ function mountRoute(path,queryChanged=false) {
     void openLiveMatch();
   }
   if (path==='/history' && state.user) {
+    if(freshHistory && !clipMatch && state.historyType!=='ranked')resetHistoryFilter('ranked');
     historyTab(false);
     void stats.refresh(true);
     refreshHistory().catch(error=>text('historyStatus',error.message));
@@ -936,7 +938,7 @@ function navigate(path,entry={}){
   const target=new URL(path,location.origin),queryChanged=target.search!==location.search;
   return guardedNavigation(target.pathname,()=>{
     if(path!==location.pathname+location.search)history.pushState({...entry,arenaIndex:++historyIndex},'',path);
-    mountRoute(target.pathname,queryChanged);return true;
+    mountRoute(target.pathname,queryChanged,target.pathname==='/history' && !entry.record);return true;
   },queryChanged);
 }
 document.addEventListener('click',event=>{
@@ -1564,22 +1566,20 @@ bind('rankReplay','click',()=>{
   savePosition();
   showChallenge();
 },'queueStatus');
-async function changeHistoryFilter(type,cursor=null){
-  if (!type || (type===state.historyType && !cursor && !historyCursors[0]?.at)) return;
+function resetHistoryFilter(type,cursor=null){
   state.historyType=type;
   $('polarHistoryRole').value='all';
-  void stats.refresh();
-  closeHistoryReplay();
   historyRead++;historyBusy=false;historyPage=0;historyCursors=[cursor];historyHasMore=false;historyKey='';
-  $('history').inert=true;$('historyDetail').inert=true;
-  historyTab(!$('historyStats').hidden);pageControls();text('historyStatus','正在读取战绩…');
-  for (const button of $('historyFilters').children) button.setAttribute('aria-pressed',String(type===button.dataset.type));
-  try{await refreshHistory();}
-  catch(e){
-    if(state.historyType===type){records=[];selectRecord(null);$('history').replaceChildren();throw e;}
-  }finally{
-    if(state.historyType===type){$('history').inert=false;$('historyDetail').inert=false;}
-  }
+  records=[];selectRecord(null);$('history').replaceChildren();
+  for(const button of $('historyFilters').children)button.setAttribute('aria-pressed',String(type===button.dataset.type));
+  pageControls();text('historyStatus','正在读取战绩…');
+}
+async function changeHistoryFilter(type,cursor=null){
+  if(!type || (type===state.historyType && !cursor && !historyCursors[0]?.at))return;
+  resetHistoryFilter(type,cursor);
+  void stats.refresh();
+  historyTab(!$('historyStats').hidden);
+  await refreshHistory();
 }
 bind('historyFilters','click',event=>changeHistoryFilter(event.target.closest('[data-type]')?.dataset.type),'historyStatus');
 bind('polarHistoryRole','change',()=>{

@@ -112,7 +112,7 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
   assert.equal(first.fallback,false);
   assert.deepEqual(first.players.slice(0,2),[own.tank.name,initialLeader.tank_name]);
   assert.deepEqual(await standing(),publicBaseline);
-  const browserRows=async(p,type='all')=>(await json(web(p,'/api/history?type='+type),200)).matches;
+  const browserRows=async(p,type='ranked')=>(await json(web(p,'/api/history?type='+type),200)).matches;
   assert.equal((await browserRows(owner,'practice')).length,1);
 
   async function challenge(p,binding) {
@@ -175,8 +175,8 @@ export async function testPlayerWorkflow({postgres,workerPool,request,origin}) {
     assert.ok(traversed.length<=expectedIds.length);
   }
   assert.deepEqual(traversed,expectedIds);
-  const personal=await browserRows(owner);
-  assert.deepEqual(personal.map(row=>row.type).sort(),['practice','practice','ranked']);
+  assert.deepEqual((await browserRows(owner)).map(row=>row.type),['ranked']);
+  assert.deepEqual((await browserRows(owner,'practice')).map(row=>row.type),['practice','practice']);
   const trained=all.find(row=>row.id===second.id);
   assert.deepEqual([trained.type,trained.kind,trained.players,trained.rounds,trained.score],
     ['practice','practice',second.players,second.rounds,second.score]);

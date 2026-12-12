@@ -51,6 +51,7 @@ export async function testPlayerGuide(browser,origin) {
       return (await response.json()).id;
     });
     await navigateTo(page,'/history');
+    await page.locator('#historyFilters [data-type=practice]').click();
     const historyReplay=responseAt('/api/matches/'+batchId+'/replay','GET');
     await chooseRecord(page,page.locator('#history .record-choice').filter({hasText:'练习'}).first());
     await page.locator('.watch-record').click();

@@ -2,7 +2,7 @@ import {openReplaySettings,chooseRecord} from './record-browser.mjs';
 import assert from 'node:assert/strict';
 import {navigateTo,signIn} from './arena-navigation-browser.mjs';
 
-export async function testPersonalizationBrowser(browser,origin,{token,all,ranked,practice}) {
+export async function testPersonalizationBrowser(browser,origin,{token,ranked,practice}) {
   const context=await browser.newContext({viewport:{width:390,height:663}});
   await context.addCookies([{name:'arena_session',value:token,url:origin,httpOnly:true}]);
   const page=await context.newPage();
@@ -21,12 +21,14 @@ export async function testPersonalizationBrowser(browser,origin,{token,all,ranke
     await navigateTo(page,'/workbench');
     assert.equal(await page.locator('#versionList').count(),0);
     await navigateTo(page,'/history');
-    await page.locator('#historyOverview').getByText(all.totals.games+' 总场',{exact:false}).waitFor();
+    assert.equal(await page.locator('#historyFilters [data-type=all]').count(),0);
+    assert.equal(await page.locator('#historyFilters [aria-pressed=true]').textContent(),'排位');
+    await page.locator('#historyOverview').getByText(ranked.totals.games+' 总场',{exact:false}).waitFor();
     await page.locator('#historyStatsTab').click();
     const totals=async(label,data)=>{
       await page.locator('#statsTotals').getByText(label+' · 共 '+data.games+' 场　'+data.wins+' 胜 / '+data.draws+' 平 / '+data.losses+' 负').waitFor();
     };
-    await totals('全部',all.totals);
+    await totals('排位',ranked.totals);
     for (const width of [390,1280]) {
       await page.setViewportSize({width,height:800});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);

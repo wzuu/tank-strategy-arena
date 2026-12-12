@@ -1144,7 +1144,17 @@ body:not([data-home-page]) #arenaPage>.arena-announcement,body[data-live-battle]
 #historyMember :is(.report-toolbar,.report-overview) h2{margin:0;font:600 19px Georgia,"Songti SC",serif;color:var(--archive-gold)}
 #historyOverview{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:0}
 #historyOverview span{padding-inline-start:12px;border-inline-start:1px solid var(--archive-edge)}
-#historyOverview b{font:600 23px Georgia,serif;color:var(--archive-gold);margin-right:5px}
+#historyOverview b{font:600 23px Georgia,serif;color:var(--result-ink,var(--archive-gold));margin-right:5px}
+#historyMember [data-outcome="win"]{--result-ink:#73e8af}
+#historyMember [data-outcome="loss"]{--result-ink:#ff958b}
+#historyMember [data-outcome="draw"]{--result-ink:#e3c793}
+#historyMember [data-place="1"]{--result-ink:#ffdc85}
+#historyMember [data-place="2"]{--result-ink:#dce8f1}
+#historyMember [data-place="3"]{--result-ink:#efa979}
+#historyMember [data-place="4"]{--result-ink:#80c6ff}
+#historyMember [data-place="5"]{--result-ink:#ceabff}
+#historyMember [data-place="6"]{--result-ink:#ee98af}
+#recordReport :is([data-outcome],[data-place]){color:var(--result-ink);font-weight:700}
 .report-toolbar{margin-bottom:12px}.report-toolbar .board-tabs{margin:0}
 .report-filters{margin-inline-start:auto;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
 .report-filters select{min-height:38px}
@@ -1160,12 +1170,20 @@ body:not([data-home-page]) #arenaPage>.arena-announcement,body[data-live-battle]
 #history .record-choice[aria-pressed=true]{border-inline-start-color:#e4be78;background:linear-gradient(110deg,#454a3d,#243e43)}
 .place-badge{
   position:relative;isolation:isolate;flex:none;min-width:30px;min-height:33px;padding:4px 3px 6px;
-  text-align:center;color:#182d33;font:700 16px Georgia,serif;--medal-fill:#a9bdbc
+  text-align:center;color:#182d33;font:700 16px Georgia,serif
 }
 .place-badge::before{
   content:"";position:absolute;z-index:-1;inset:0;clip-path:polygon(0 0,100% 0,100% 72%,50% 100%,0 72%);
-  background:var(--medal-fill);box-shadow:inset 0 1px #ffffff70
+  background:var(--medal-fill,var(--result-ink,#a9bdbc));box-shadow:inset 0 1px #ffffff70
 }
+.place-badge[data-outcome]{font-size:17px;line-height:21px}
+.place-badge[data-outcome="win"]{--medal-fill:linear-gradient(145deg,#87f2c3,#40c492);color:#08382b}
+.place-badge[data-outcome="loss"]{--medal-fill:linear-gradient(145deg,#ffaea3,#ef726b);color:#4c1819}
+.place-badge[data-outcome="draw"]{font-size:13px}
+.place-badge:is([data-place="4"],[data-place="5"],[data-place="6"]){color:#fff}
+.place-badge[data-place="4"]{--medal-fill:#276496}
+.place-badge[data-place="5"]{--medal-fill:#754fa6}
+.place-badge[data-place="6"]{--medal-fill:#92405b}
 .place-badge[data-place="1"]{
   --medal-fill:linear-gradient(125deg,#c18b31 0%,#ffdf82 40%,#fff3c1 51%,#eaba53 64%,#c59037);
   color:#49300b

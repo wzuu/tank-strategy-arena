@@ -162,7 +162,10 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     assert.deepEqual((await report(b.user,'round=2&slot=1')).decisions,[]);
     assert.equal((await report(a.user)).decisions[0].move,'hold');
     assert.equal((await report(a.user)).commanded,false);
-    const params=new URLSearchParams({type:'all',frontline:'true',polar:'true',limit:10});
+    const removed=new URLSearchParams({type:'all',frontline:'true',polar:'true',limit:10});
+    await assert.rejects(listPersonalHistory(api,b.user,removed),{status:422});
+    await assert.rejects(historyStats(api,b.user,removed),{status:422});
+    const params=new URLSearchParams({type:'frontline',limit:10});
     const list=await listPersonalHistory(api,b.user,params);
     assert.equal(list.matches[0].opponent,'甲队');
     assert.equal((await historyStats(api,b.user,params)).totals.losses,1);
