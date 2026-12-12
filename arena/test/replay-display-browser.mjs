@@ -78,8 +78,14 @@ export async function testReplayDisplay(page) {
       assert.ok(Math.abs(canvas.width/canvas.height-836/532)<0.01);
       const viewport=page.viewportSize();assert.ok(canvas.y>=0 && canvas.y+canvas.height<=viewport.height+1);
     };
+    async function resizePlayer(viewport){
+      await page.setViewportSize(viewport);
+      // matchMedia moves the tools after the viewport has resized.
+      const layout=viewport.width<960?'ranked-phone':'battle';
+      await page.locator('#historyPlayer #practice[data-history-layout="'+layout+'"]').waitFor();
+    }
     for(const [width,height] of [[1366,768],[1920,1080],[390,844]]){
-      await page.setViewportSize({width,height});await insideStage();
+      await resizePlayer({width,height});await insideStage();
       if(width>=960){
         assert.equal(await page.locator('#battleTools button:visible').count(),5);
         await openReplaySettings(page);await page.locator('#fullscreen').click();
@@ -88,7 +94,7 @@ export async function testReplayDisplay(page) {
         await page.locator('#openBattleSettings').click();await insideStage();
       }
     }
-    await page.setViewportSize(original);await openReplaySettings(page);
+    await resizePlayer(original);await openReplaySettings(page);
     assert.equal(await page.locator('#lockedId').count(),0);
     await page.locator('#round').selectOption('1');
     await seek(0);
