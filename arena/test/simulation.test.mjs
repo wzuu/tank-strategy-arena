@@ -367,8 +367,7 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
   } finally {
     if (http) await new Promise(resolve=>http.close(resolve));
     await new Promise(resolve=>httpSocket.close(resolve));
-    await Promise.all([worker?.end(),admin?.end(),apiPool?.end()]);
-    if (started) await stopLocalDatabase(pgServer);
+    if (started) await stopLocalDatabase(pgServer,worker,admin,apiPool);
     await rm(directory,{recursive:true,force:true,maxRetries:20,retryDelay:200});
   }
 });

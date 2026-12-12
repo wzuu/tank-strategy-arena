@@ -353,8 +353,7 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     assert.deepEqual([afterBot.coins-beforeBot.coins,afterBot.xp-beforeBot.xp,afterBot.team.elo-beforeBot.team.elo],[100,120,0]);
     assert.equal((await worker.query('SELECT FROM frontline_entries WHERE match_id=$1',[solo.id])).rowCount,1);
   }finally{
-    await Promise.all([api?.end(),worker?.end(),admin?.end()]);
-    if(started)await stopLocalDatabase(server);
+    if(started)await stopLocalDatabase(server,api,worker,admin);
     await rm(dir,{recursive:true,force:true,maxRetries:4});
   }
 });

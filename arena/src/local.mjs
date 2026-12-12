@@ -63,7 +63,6 @@ try {
     child.kill('SIGTERM');
     await stopped;
   }));
-  await admin?.end();
-  if (started) await stopLocalDatabase(database);
+  if (started) await stopLocalDatabase(database,admin);
   await rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:150});
 }

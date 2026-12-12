@@ -143,8 +143,7 @@ test('practice commits before streaming, retries pinned rounds and recovers an e
     await expire();
     assert.equal(await resumePractice(api),false);
   }finally{
-    await Promise.all([api?.end(),admin?.end()]);
-    if(started)await stopLocalDatabase(server);
+    if(started)await stopLocalDatabase(server,api,admin);
     await rm(dir,{recursive:true,force:true,maxRetries:4});
   }
 });

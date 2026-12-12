@@ -228,8 +228,7 @@ test('polar wallets, offline matching, versioned snapshots, six-seat privacy and
     await assert.rejects(createPolarMatch(api,a.user,{requestId:randomUUID()}),{status:409});
     assert.deepEqual((await getPolarMatch(api,a.user,first.id)).decisions,[{privateFor:aSlot}]);
   }finally{
-    await Promise.all([api?.end(),worker?.end(),admin?.end()]);
-    if(started)await stopLocalDatabase(postgres);
+    if(started)await stopLocalDatabase(postgres,api,worker,admin);
     await rm(dir,{recursive:true,force:true,maxRetries:4});
   }
 });
