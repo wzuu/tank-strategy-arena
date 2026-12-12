@@ -9,7 +9,9 @@ import {frontlineApi,frontlineScope,frontlineDiscovery} from './frontline-api.mj
 import {polarApi,polarToolScope} from './polar-api.mjs';
 import {polarSchema,polarExample} from './polar-strategy.mjs';
 import {polarRules} from '../public/polar-rules.mjs';
-import {createReadStream,readFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {randomInt} from 'node:crypto';
 import {isIP} from 'node:net';
 import {pathToFileURL} from 'node:url';
@@ -44,7 +46,7 @@ const assets = new Map([
   ['/management','management.html'],['/manage-schedule.mjs','manage-schedule.mjs'],['/manage-cdks.mjs','manage-cdks.mjs'],['/management.mjs','management.mjs'],['/management.css','management.css'],['/notice.mjs','notice.mjs'],
   ['/frontline','index.html'],['/strategy-prompt/frontline','frontline-prompt.txt'],['/training-api/frontline','frontline-api.txt'],
   ...['frontline-ui.mjs','frontline-replay.mjs','frontline-review.mjs','frontline-projectiles.mjs','frontline-rays.mjs','frontline-garage.mjs','frontline.css'].map(name=>['/'+name,name]),
-  ...['video-scene.mjs','video-local.mjs','video-mp4.mjs'].map(name=>['/'+name,name]),
+  ...['video-scene.mjs','video-local.mjs','video-mp4.mjs','replay-motion.mjs'].map(name=>['/'+name,name]),
   ['/polar','index.html'],['/talents','index.html'],['/shop','index.html'], ...['polar-ui.mjs','polar-replay.mjs','polar.css','polar-rules.mjs','generated/validate-polar.mjs','generated/validate-polar-schema.mjs'].map(name=>['/'+name,name]),
   ...['/','/workbench','/tanks','/account','/modes','/setup','/simulation','/battle','/leaderboard','/history'].map(path=>[path,'index.html']),
   ...['room-tabs.mjs','account.mjs','crown.mjs','crown-view.mjs','account-progress.css','account-progress.mjs','battle-hud.css','match-search.css','match-search.mjs','setup.mjs','crown.css','library.mjs','skins.mjs','skin-picker.mjs','strategy-label.mjs','art-dawn.webp','art-frost.webp','art-forge.webp'].map(name=>['/'+name,name]),
@@ -71,6 +73,43 @@ const participantMatch=`
   ${participantTables}`;
 
 const compress=promisify(gzip);
+// Only the finite, public file allow-list may enter this process-local cache.
+// Production images are immutable. Development uses the edited file each time.
+const publicFiles=new Map();
+async function loadPublicFile(file){
+  const bytes=await readFile(new URL('../public/'+file,import.meta.url));
+  const tag='W/"'+createHash('sha256').update(bytes).digest('base64url')+'"';
+  const compressed=bytes.length>=1024 && !file.endsWith('.webp')?await compress(bytes):null;
+  return {bytes,compressed,tag};
+}
+async function publicFile(req,res,file){
+  let asset=publicFiles.get(file);
+  if(!asset){
+    asset=loadPublicFile(file);
+    if(!config.dev)publicFiles.set(file,asset);
+  }
+  let data;
+  try{data=await asset;}catch{publicFiles.delete(file);throw new HttpError(503,'资源暂不可用。');}
+  res.setHeader('Content-Type',mime[file.split('.').at(-1)]+(file.endsWith('.webp')?'':'; charset=utf-8'));
+  res.setHeader('Cache-Control','no-cache');
+  res.setHeader('ETag',data.tag);
+  if(data.compressed)res.setHeader('Vary','Accept-Encoding');
+  const condition=req.headers['if-none-match'];
+  if(condition && condition.split(',').some(s=>s.trim()==='*' || s.trim().replace(/^W\//,'')===data.tag.slice(2))){
+    res.writeHead(304);return res.end();
+  }
+  const zip=data.compressed && acceptsGzip(req);
+  const body=zip?data.compressed:data.bytes;
+  if(zip)res.setHeader('Content-Encoding','gzip');
+  res.setHeader('Content-Length',body.length);
+  res.end(req.method==='HEAD'?undefined:body);
+}
+async function sendBattle(res,data){
+  const body=await compress(JSON.stringify(data),{level:1});
+  res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Content-Encoding':'gzip',
+    'Content-Length':body.length,'Cache-Control':'private, no-store','Vary':'Accept-Encoding'});
+  res.end(body);
+}
 function acceptsGzip(req){
   return /\bgzip\b(?!\s*;\s*q=0(?:\.0*)?(?:\s*,|$))/i.test(req.headers['accept-encoding']??'');
 }
@@ -142,14 +181,7 @@ async function route(req,res) {
     return res.end(method==='HEAD'?undefined:'按任务读取：三人排位 /training-api/ranked，极地大乱斗 /training-api/polar，极地战线 /training-api/frontline，共用授权 /training-api/access。以下为兼容旧指令的完整文档。\n\n'+legacyTrainingGuide);
   }
   if ((method==='GET' || method==='HEAD') && assets.has(path)) {
-    const file=assets.get(path);
-    res.setHeader('Content-Type',mime[file.split('.').at(-1)]+'; charset=utf-8');
-    res.setHeader('Cache-Control','no-cache');
-    if (method==='HEAD') return res.end();
-    const stream=createReadStream(new URL('../public/'+file,import.meta.url));
-    stream.on('error',()=>{ if (res.headersSent) res.destroy(); else json(res,{error:'资源暂不可用。'},503); });
-    stream.pipe(res);
-    return;
+    return publicFile(req,res,assets.get(path));
   }
   if ((method==='GET' || method==='HEAD') && path==='/health') {
     await pool.query('SELECT 1');
@@ -339,17 +371,15 @@ async function route(req,res) {
     const resource=path.slice('/api/frontline/'.length);
     const data=await frontlineApi({db:pool,user:user.id,tool:toolUser,path:resource,req,params:url.searchParams,readBody:requestJson,throttle});
     if(!toolUser && method==='GET' && data.result?.rounds && acceptsGzip(req)){
-      const body=await compress(JSON.stringify(data),{level:1});
-      res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Content-Encoding':'gzip',
-        'Content-Length':body.length,'Cache-Control':'private, no-store','Vary':'Accept-Encoding'});
-      return res.end(body);
+      return sendBattle(res,data);
     }
     return json(res,data,method==='POST' && ['matches','training'].includes(resource)?202:200);
   }
   if(path.startsWith('/api/polar/')){
     const resource=path.slice('/api/polar/'.length);
-    return json(res,await polarApi({db:pool,user:user.id,tool:toolUser,path:resource,req,params:url.searchParams,readBody:requestJson,throttle}),
-      method==='POST' && ['matches','training'].includes(resource)?202:200);
+    const data=await polarApi({db:pool,user:user.id,tool:toolUser,path:resource,req,params:url.searchParams,readBody:requestJson,throttle});
+    if(!toolUser && method==='GET' && data.frames && url.searchParams.get('view')==='battle' && acceptsGzip(req))return sendBattle(res,data);
+    return json(res,data,method==='POST' && ['matches','training'].includes(resource)?202:200);
   }
   if(!toolUser && path==='/api/account/inventory' && method==='GET')return json(res,await inventory(pool,user.id,true));
   if(!toolUser && path==='/api/account/redeem' && method==='POST'){

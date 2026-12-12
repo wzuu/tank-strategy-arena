@@ -68,7 +68,11 @@ export function createReplayTimeline(round) {
   function tickAt(ms) {
     const t=clamp(ms,0,elapsed),segment=at(t);
     if(!segment || t===elapsed) return end;
-    return segment.from+(t-segment.begin)*segment.rate/tickMs;
+    const tick=segment.from+(t-segment.begin)*segment.rate/tickMs;
+    // A director hold maps the exact kill time back to a physics tick. Avoid
+    // freezing one floating-point fraction before the recorded state change.
+    const nearest=Math.round(tick);
+    return Math.abs(tick-nearest)<1e-8?nearest:tick;
   }
   function timeAt(value) {
     const tick=clamp(value,0,end),segment=segments.find(s=>s.rate && tick<=s.to);

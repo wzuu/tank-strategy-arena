@@ -203,9 +203,24 @@ async function inspectSystemTanks(origin,secret,result,training){
       label(participants[r.slot])+(r.slot===result.slot?' · 我':''),String(r.kills)
     ]));
     await page.clock.install();
+    const stream=page.waitForResponse(r=>r.url().includes('/api/polar/matches/'+matchId+'?view=battle'));
     await page.getByRole('button',{name:'观看回放'}).click();
     await page.waitForURL('**/polar?match='+matchId+'&view=history');
+    const response=await stream;
+    assert.equal(response.headers()['content-encoding'],'gzip');
+    assert.equal(response.headers()['cache-control'],'private, no-store');
     const arena=page.locator('#polarApp');
+    await arena.locator('canvas.ice-map').waitFor();
+    const unrelated=[];
+    const track=r=>{
+      const path=new URL(r.url()).pathname;
+      if(['/api/history','/api/loadout','/api/ai-connections','/api/leaderboard'].includes(path))unrelated.push(path);
+    };
+    page.on('request',track);
+    await page.clock.fastForward(3500);
+    await page.evaluate(()=>fetch('/api/me'));
+    page.off('request',track);
+    assert.deepEqual(unrelated,[]);
     await arena.getByRole('button',{name:'下载',exact:true}).click();
     await page.getByRole('dialog',{name:'下载大乱斗整场回放'}).getByRole('button',{name:'关闭'}).click();
     await arena.getByRole('button',{name:'返回本场详情'}).click();

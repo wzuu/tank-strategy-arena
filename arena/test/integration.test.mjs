@@ -90,6 +90,24 @@ test('PostgreSQL permissions and online match workflow', {timeout:process.env.AR
     }
     let a=await login('a');
     const b=await login('b'),c=await login('c');
+    await t.test('public modules negotiate compressed bodies and conditional reads',async()=>{
+      const path='/generated/validate-schema.mjs';
+      const text=await request(path,{headers:{'Accept-Encoding':'gzip;q=0'}});
+      assert.equal(text.headers.get('content-encoding'),null);
+      const zip=await request(path,{headers:{'Accept-Encoding':'gzip'}});
+      assert.equal(zip.headers.get('content-encoding'),'gzip');
+      assert.equal(zip.headers.get('vary'),'Accept-Encoding');
+      assert.ok(Number(zip.headers.get('content-length'))<Number(text.headers.get('content-length')));
+      assert.equal(await zip.text(),await text.text());
+      const tag=zip.headers.get('etag');
+      assert.ok(tag);
+      const same=await request(path,{headers:{'If-None-Match':tag}});
+      assert.equal(same.status,304);
+      assert.equal(await same.text(),'');
+      const privateRead=await request('/api/me',{cookie:a,headers:{'If-None-Match':'*'}});
+      assert.equal(privateRead.status,200);
+      assert.equal(privateRead.headers.get('cache-control'),'private, no-store');
+    });
     assert.equal((await request('/api/history')).status,401);
     assert.equal((await request('/api/auth/start',{method:'POST',source:'https://other.invalid',body:{}})).status,403);
     const rule=await (await request('/api/rules')).json();

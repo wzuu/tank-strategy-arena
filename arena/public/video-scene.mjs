@@ -1,4 +1,5 @@
 import {paintBattle} from './replay-render.mjs';
+import {createReplayMotion} from './replay-motion.mjs';
 import {createReplayTimeline} from './replay-effects.mjs';
 import {clockTime} from './match-view.mjs';
 import {trioResult,viewerOrder,displayScore} from './trio-score.mjs';
@@ -10,6 +11,7 @@ const font='"Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif';
 export function videoScene(clip,number,viewerSlot,polar){
   const round=clip.rounds[number-1],plan=createReplayTimeline(round);
   if (!round.frames?.length || plan.durationMs>(polar?481000:100000)) throw new Error('Invalid round duration');
+  const motion=createReplayMotion(round);
   const boardHeight=polar?2*Math.round(width*round.height/round.width/2):408;
   const trio=clip.players.length===3,order=viewerOrder(clip.players.length,viewerSlot);
   const prior=clip.rounds.slice(0,number-1);
@@ -19,8 +21,8 @@ export function videoScene(clip,number,viewerSlot,polar){
   let index=0;
   function draw(ctx,i){
     const ms=Math.min(plan.durationMs,i*1000/fps),tick=plan.tickAt(ms);
-    while (index+1<round.frames.length && round.frames[index+1].tick<=tick) index++;
-    const frame=round.frames[index],score=[...before];
+    while (index+1<round.frames.length && round.frames[index+1].tick<=tick+1e-5) index++;
+    const frame=motion.sample(index,tick),score=[...before];
     if (!polar && ms>=plan.durationMs) {
       if (trio) round.scores.forEach((value,slot)=>{score[slot]+=value;});
       else if (round.winner!==null) score[round.winner]++;
@@ -39,7 +41,7 @@ export function videoScene(clip,number,viewerSlot,polar){
     }
     ctx.font='14px '+font;ctx.fillText((polar?'':'第 '+number+' / '+clip.rounds.length+' 局    ')+clockTime(frame.tick),width/2,43);
     ctx.save();ctx.translate(0,header);
-    paintBattle(ctx,width,boardHeight,round,frame,clip.players,plan.effectAt(ms),clip.colors);
+    paintBattle(ctx,width,boardHeight,round,frame,clip.players,plan.effectAt(ms),clip.colors,1,false,motion.recentHits(tick));
     ctx.restore();
   }
   return {round,plan,count,height:boardHeight+header,draw};

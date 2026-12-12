@@ -175,6 +175,10 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     const replayed=await createFrontlineMatchJob(api,b.user,{requestId:randomUUID(),referenceId:first.id},true);
     const stream=(after,user=b.user,path='training/'+replayed.id+'/stream',tool=null)=>
       frontlineApi({db:api,user,tool,path,params:new URLSearchParams({after}),req:{method:'GET',headers:{}}});
+    const archive=(after,round='2',user=b.user,tool=null,headers={})=>
+      frontlineApi({db:api,user,tool,path:'training/'+replayed.id+'/stream',
+        params:new URLSearchParams({after,round}),req:{method:'GET',headers}});
+    await assert.rejects(archive(0),{status:404});
     await assert.rejects(stream(-1),{status:422});
     await assert.rejects(stream(1),{status:422});
     await assert.rejects(stream(0,a.user),{status:404});
@@ -246,6 +250,38 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     assert.equal(page.status,'completed');
     assert.deepEqual({...page.result,rounds},finished.result);
     assert.equal((await stream(page.cursor)).result,null);
+    // The second round starts in segment 3, after 12+60+40 seconds.
+    // No first-round frames, sounds or private data are needed for it.
+    await assert.rejects(archive(0,'2',a.user),{status:404});
+    await assert.rejects(archive(0,'2',b.user,b.user),{status:404});
+    await assert.rejects(archive(0,'2',b.user,null,{'user-agent':'Android'}),{status:403});
+    for(const n of ['','0','4','2.1','NaN'])await assert.rejects(archive(0,n),{status:422});
+    await assert.rejects(archive(1),{status:422});
+    const selected=await archive(0);
+    assert.equal(selected.cursor,3);
+    assert.deepEqual(selected.result.rounds[0],{...finished.result.rounds[0],frames:[],events:[]});
+    assert.equal(selected.result.rounds[1].frames[0].t,0);
+    assert.equal(selected.result.rounds[1].frames.at(-1).t,20);
+    assert.equal(selected.result.rounds[1].winnerTeamId,null);
+    assert.equal(selected.result.winnerTeamId,null);
+    assert.deepEqual([selected.coins,selected.xp],[0,0]);
+    assert.doesNotMatch(JSON.stringify(selected),/"(?:userId|strategy|command|review|decisions|checkpoint|memory|talents|ruleIndex)"/);
+    const rest=finished.result.rounds.map(()=>({frames:[],events:[]}));
+    let part=selected;
+    while(true){
+      for(const r of part.result.rounds){
+        rest[r.number-1].frames.push(...r.frames);
+        rest[r.number-1].events.push(...r.events);
+      }
+      if(!part.more)break;
+      const next=await archive(part.cursor);
+      assert.equal(next.cursor,part.cursor+1);
+      part=next;
+    }
+    assert.deepEqual(part.result.rounds.map((r,i)=>({...r,...rest[i]})),
+      finished.result.rounds.map((r,i)=>i?r:{...r,frames:[],events:[]}));
+    assert.deepEqual(part.result.score,finished.result.score);
+    assert.equal(part.result.winnerTeamId,finished.result.winnerTeamId);
     const tied=await createFrontlineMatchJob(api,b.user,{requestId:randomUUID(),referenceId:first.id,mapId:'salt-court'},true);
     const disputed=createFrontlineMatch({seed:7,mapId:'salt-court',teams:training.teams});
     disputed.round.tick=120*HZ-1;

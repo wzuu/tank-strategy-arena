@@ -3,8 +3,6 @@ import {strategyLabel,strategyIdentity,nextStrategyName} from './strategy-label.
 import {openTankRename} from './tank-rename.mjs';
 import {skinPicker} from './skin-picker.mjs';
 import {MAX_TANKS,MAX_STRATEGIES} from './collection-limits.mjs';
-import validate from './generated/validate.mjs';
-import validatePolar from './generated/validate-polar.mjs';
 import {strategyError} from './strategy-error.mjs';
 import {confirmAction} from './confirm-action.mjs';
 import {defaultTankSkin,skinNames} from './skins.mjs';
@@ -16,7 +14,8 @@ function node(tag,text){
   if(text!==undefined)el.textContent=text;
   return el;
 }
-function checkSource(source,polar,frontline,command){
+const loadValidator=polar=>polar?import('./generated/validate-polar.mjs'):import('./generated/validate.mjs');
+async function checkSource(source,polar,frontline,command){
   if(new TextEncoder().encode(source).length>LIMITS.bytes)throw Error('策略文件最大为 32 KiB。');
   let data;
   try{data=JSON.parse(source);}catch{throw Error('策略必须是有效的 JSON。');}
@@ -27,7 +26,7 @@ function checkSource(source,polar,frontline,command){
   }
   if(['frontline-v1','frontline-command-v1'].includes(data?.version))throw Error('模式不符。五车战队策略请保存到极地战线。');
   if(!polar && data?.version==='polar-v1')throw Error('六人策略请保存到大乱斗策略库。');
-  const validator=data?.version==='polar-v1'?validatePolar:validate;
+  const {default:validator}=await loadValidator(data?.version==='polar-v1');
   if(!validator(data))throw Error(strategyError(validator.errors));
 }
 function field(label,input){
@@ -178,6 +177,7 @@ export function library({state,api,reload}){
         const example=frontline?(command?frontlineRules.commandExample:frontlineRules.example):polar?polarExample:EXAMPLE;
         const source=node('textarea'),initial=JSON.stringify(item?.strategy??example,null,2);
         source.value=initial;source.required=true;source.spellcheck=false;
+        if(!frontline)void loadValidator(polar).catch(()=>{});
         const upload=node('input');upload.type='file';upload.accept='.json,application/json';
         const picker=node('label','选择 JSON 文件'),filename=node('span','尚未选择文件'),fileRow=node('div');
         picker.className='json-picker';picker.append(upload);
@@ -193,9 +193,9 @@ export function library({state,api,reload}){
             if(file.size>LIMITS.bytes)throw Error('策略文件最大为 32 KiB。');
             const content=await file.text();if(id!==readId)return;
             source.value=content;markDirty();
-            checkSource(content,polar,frontline,command);
-            error.textContent='';
-          }catch(e){error.textContent=e.message;}
+            await checkSource(content,polar,frontline,command);
+            if(id===readId)error.textContent='';
+          }catch(e){if(id===readId)error.textContent=e.message;}
           finally{if(id===readId)save.disabled=false;}
         };
         if(item && !item.compatible)form.append(node('p',item.reason));
@@ -291,7 +291,8 @@ export function library({state,api,reload}){
         for(const b of controls.children)b.disabled=true;
         try{
           const body=method==='DELETE'?undefined:payload();
-          if(body?.source!==undefined)checkSource(body.source,polar,frontline,command);
+          if(body?.source!==undefined)await checkSource(body.source,polar,frontline,command);
+          if(state.user?.id!==owner||location.pathname!==path||!form.isConnected)return;
           const result=await api(url,method,body);
           if(state.user?.id!==owner||location.pathname!==path||!form.isConnected)return;
           dirty=false;

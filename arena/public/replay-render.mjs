@@ -162,18 +162,20 @@ export function paintBattle(ctx,width,height,round,frame,players,effect=null,col
     const labelY=Math.max(round.mode==='polar'?15:14*labelScale,y-(round.mode==='polar'?25:21));
     ctx.strokeText(label,center,labelY,limit);ctx.fillText(label,center,labelY,limit);
   }
-  const index=round.frames?.indexOf(frame)??-1;
+  const index=frame.sourceIndex??round.frames?.indexOf(frame)??-1;
   const previous=index>0?round.frames[index-1].bullets:[];
-  for(const [x,y,r,type,owner] of frame.bullets) {
+  for(let i=0;i<frame.bullets.length;i++) {
+    const [x,y,r,type,owner,id]=frame.bullets[i];
     const paint=colors?.[owner];
     if(paint?.skin){
-      let nearest=null,distance=26;
-      for(const prior of previous){
-        if(prior[3]!==type||prior[4]!==owner)continue;
+      // Keep the tail on the current leg, including when two shots cross.
+      let nearest=frame.trails?.[i],distance=nearest?Math.hypot(nearest[0]-x,nearest[1]-y):26;
+      if(!nearest)for(const prior of previous){
+        if(prior[3]!==type||prior[4]!==owner || (id!=null && prior[5]!==id))continue;
         const d=Math.hypot(prior[0]-x,prior[1]-y);
         if(d>0&&d<distance){nearest=prior;distance=d;}
       }
-      if(nearest){
+      if(nearest && distance>0){
         ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(y-nearest[1],x-nearest[0]));
         ctx.strokeStyle=paint.trail;ctx.lineWidth=paint.skin==='frost'?2:3;
         ctx.beginPath();ctx.moveTo(-r,0);ctx.lineTo(-r-Math.min(distance,12),0);ctx.stroke();

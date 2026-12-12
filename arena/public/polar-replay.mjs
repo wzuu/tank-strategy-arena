@@ -1,6 +1,7 @@
 import {compareSurvival} from './polar-rules.mjs';
 import {formatPolarAmount} from './account-progress.mjs';
 import {paintBattle,paintIcePickup,paintVehicle,slotAccents} from './replay-render.mjs';
+import {createReplayMotion} from './replay-motion.mjs';
 import {createReplayTimeline} from './replay-effects.mjs';
 import {polarEliminationTime,polarParticipantLabel} from './match-view.mjs';
 import {battleSpeeds} from './live-battle.mjs';
@@ -85,7 +86,7 @@ function battleResult(match,actions){
 }
 
 export function polarField(match){
-  return {round:{...match.map,frames:match.frames,mode:'polar'},names:match.participants.map(p=>p.name),
+  return {round:{...match.map,frames:match.frames,shotChanges:match.shotChanges,events:match.effects,mode:'polar'},names:match.participants.map(p=>p.name),
     colors:match.participants.map((p,i)=>skinPaint(p.skinId,i))};
 }
 
@@ -107,14 +108,8 @@ export function showPolarReplay(host,match,{actions,atResult=false,audio,directo
   bar.classList.add('ice-hud');bar.hidden=false;
   settings.removeAttribute('aria-controls');settings.removeAttribute('aria-expanded');
   settings.onclick=()=>director.openSettings();
-  const timeline=createReplayTimeline({...round,events:match.effects});
-  const hits=(match.effects??[]).filter(e=>e.type==='hit');
-  const recentHits=[];let firstHit=0,endHit=0;
-  for(const frame of frames){
-    while(endHit<hits.length && hits[endHit].tick<=frame.tick)endHit++;
-    while(firstHit<endHit && hits[firstHit].tick+18<=frame.tick)firstHit++;
-    recentHits.push(hits.slice(firstHit,endHit));
-  }
+  const timeline=createReplayTimeline(round),motion=createReplayMotion(round);
+  let painted,lastEffect;
   const stage=el('div'),sidebar=el('aside'),roster=el('ol'),layout=el('div');
   layout.className='ice-battle';stage.className='ice-stage';roster.className='ice-roster';sidebar.className='ice-sidebar';
   const chips=participants.map((p,i)=>{
@@ -153,13 +148,20 @@ export function showPolarReplay(host,match,{actions,atResult=false,audio,directo
     const defaults=director.defaults;rate=defaults.speed;audio.configure(defaults,event);controls();
   }
   applyDefaults();audio.setRound(round);saved.addEventListener('click',applyDefaults);
-  function draw(i,finished=false){
-    index=i;const frame=frames[i];clock.textContent=time(frame.tick);
+  function draw(i,finished=false,tick=timeline.tickAt(elapsed)){
+    const frame=motion.sample(i,tick),effect=timeline.effectAt(elapsed);
+    if(painted!==frame || lastEffect?.event!==effect?.event || lastEffect?.impact!==effect?.impact){
+      paintBattle(canvas.getContext('2d'),canvas.width,canvas.height,round,frame,names,effect,colors,1.35,false,motion.recentHits(tick));
+    }
+    const refresh=!painted || finished || i!==index || frame.tanks.some((t,n)=>
+      t[4]!==painted.tanks[n][4] || t[8]!==painted.tanks[n][8]);
+    painted=frame;lastEffect=effect;
+    if(!refresh)return;
+    index=i;clock.textContent=time(frame.tick);
     if(map.objective){
       const remaining=Math.ceil((map.objective.activationTick-frame.tick)/60);
       resource.textContent=remaining>0?remaining+' 秒后出现':'已开放';
     }
-    paintBattle(canvas.getContext('2d'),canvas.width,canvas.height,round,frame,names,timeline.effectAt(elapsed),colors,1.35,false,recentHits[i]);
     showDeaths(frame.tick);
     const survival=t=>({lives:t[11],hp:t[8],kills:kills[t[0]],eliminatedTick:outTicks[t[0]]});
     const order=[...frame.tanks].sort((a,b)=>{
@@ -183,9 +185,9 @@ export function showPolarReplay(host,match,{actions,atResult=false,audio,directo
   function step(now){
     elapsed=Math.min(timeline.durationMs,elapsed+(now-prior)*rate);prior=now;
     const tick=timeline.tickAt(elapsed);let next=index;
-    while(next+1<frames.length && frames[next+1].tick<=tick)next++;
+    while(next+1<frames.length && frames[next+1].tick<=tick+1e-5)next++;
     const finished=elapsed>=timeline.durationMs;
-    if(next!==index || finished || next===frames.length-1)draw(next,finished);
+    draw(next,finished,tick);
     audio.advance(tick);
     if(finished)pause();else anim=requestAnimationFrame(step);
   }

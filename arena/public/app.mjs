@@ -16,6 +16,7 @@ import {frontlineDesktop} from './frontline-ui.mjs';
 import {frontlineReview} from './frontline-review.mjs';
 import {polarDesktop,isPolarRoute} from './polar-ui.mjs';
 import {initHistoryStats} from './history-stats.mjs';
+import {createReplayMotion} from './replay-motion.mjs';
 import {createReplayTimeline,replayEffectLabel} from './replay-effects.mjs';
 import {createReplayAudio} from './replay-audio.mjs';
 
@@ -285,7 +286,8 @@ async function verifyAccount() {
   return accountCheck;
 }
 function checkReturningAccount() {
-  verifyAccount().catch(()=>{ /* A later focus or poll retries the identity check. */ });
+  if(state.user)void refreshVisiblePage(true);
+  else verifyAccount().catch(()=>{ /* A later focus or poll retries the identity check. */ });
 }
 window.addEventListener('storage',event=>{
   if (accountKnown && event.key===identitySignal && event.newValue!==(state.user?.id ?? '')) reloadAccount();
@@ -687,14 +689,15 @@ async function initAccount() {
     if(route==='/setup')openSetup();
     if(route==='/account')await accountSettings.open();
     if(['/workbench','/tanks'].includes(route))refreshLibrary();
-    void stats.refresh();
+    if(route==='/history')void stats.refresh();
     pendingRank=readStored('pending-rank');
     if(pendingRank) challengeError='上次排位请求尚未确认。请重试以读取原场。';
     try {
       const id=sessionStorage.getItem('arena-challenge:'+user.id);
       if (id) state.challenge={id};
     } catch { /* Storage can be unavailable in private browsing. */ }
-    await Promise.all([loadLoadout(),refreshHistory(),refreshChallenge(),refreshBoard()]);
+    await Promise.all([loadLoadout(),route==='/history' && refreshHistory(),refreshChallenge(),
+      (route==='/' || route==='/leaderboard') && refreshBoard()]);
   }
   showChallenge();
   if (route==='/workbench') aiWorkflow.refresh();
@@ -702,6 +705,11 @@ async function initAccount() {
 const scoreboard=initScoreboard();
 const canvas=$('battle');
 const ctx=canvas.getContext('2d');
+let canvasWidth=0,paintedFrame,paintedEffect,activeMotion,activeRound;
+new ResizeObserver(([{contentRect}])=>{
+  canvasWidth=contentRect.width;
+  paintedFrame=null;
+}).observe(canvas);
 let speedIndex=0;
 let animation=0;
 let replayTime=null,replayMs=0,archiveRoundEnded=false;
@@ -771,6 +779,7 @@ function clearPlayer() {
   $('replaySound').hidden=true;
   state.clip=null;
   replayTime=null;
+  activeRound=activeMotion=paintedFrame=paintedEffect=null;
   replayMs=0;
   state.frame=0;
   state.round=0;
@@ -887,6 +896,10 @@ function mountRoute(path,queryChanged=false,freshHistory=false) {
   if(path==='/'){
     void refreshMobileAccess();
     void aiWorkflow.refreshConnections();
+    if(state.user){
+      void refreshBoard().catch(e=>text('boardStatus',e.message));
+      if(!pendingTimer && !readingPending)void refreshChallenge().catch(e=>text('queueStatus',e.message));
+    }
   }
   for (const link of document.querySelectorAll('#siteNav a, #mobileArenaNav a')) {
     if (link.pathname===path) link.setAttribute('aria-current','page');
@@ -981,16 +994,22 @@ function arrangeHistoryPlayer(){
 }
 phoneScreen.addEventListener('change',()=>{placeReplayLabels();arrangeHistoryPlayer();});
 function phoneRank(){return route==='/' && phoneScreen.matches;}
-function draw() {
+function draw(tick,subFrame=false) {
   const clip=state.clip ?? sampleClip;
   const round=clip?.rounds[state.round];
-  const frame=round?.frames[state.frame];
+  if(activeRound!==round){
+    activeRound=round;activeMotion=round && createReplayMotion(round);
+    paintedFrame=null;
+  }
+  const at=tick??replayTime?.tickAt(replayMs);
+  const frame=state.clip && at!=null?activeMotion?.sample(state.frame,at):round?.frames[state.frame];
   const effect=currentReplayEffect();
+  const clientWidth=director.active?(canvasWidth || canvas.clientWidth):0;
   if(director.active){
     if(frame) director.clock(frame.tick,round.objective?.activationTick);
-    const width=Math.max(836,Math.round(canvas.clientWidth*Math.min(window.devicePixelRatio||1,2)));
+    const width=Math.max(836,Math.round(clientWidth*Math.min(window.devicePixelRatio||1,2)));
     const height=Math.round(width*(phoneRank() && round?round.height/round.width:532/836));
-    if(canvas.width!==width || canvas.height!==height){canvas.width=width;canvas.height=height;}
+    if(canvas.width!==width || canvas.height!==height){canvas.width=width;canvas.height=height;paintedFrame=null;}
   }else if(round && route==='/history'){
     if(canvas.width!==round.width || canvas.height!==round.height){canvas.width=round.width;canvas.height=round.height;}
     if(frame)director.clock(frame.tick,round.objective?.activationTick);
@@ -999,9 +1018,13 @@ function draw() {
       archiveRoundEnded=ended;director.historyRound(state.clip,state.round,ended);
     }
   }else if(canvas.width!==836 || canvas.height!==532){canvas.width=836;canvas.height=532;}
-  paintBattle(ctx,canvas.width,canvas.height,round,frame,state.clip?.players,effect,state.clip?.colors,
-    director.active?Math.max(1,Math.min(1.85,640/(canvas.clientWidth || 836))):1,phoneRank());
-  if (!frame || (director.active && !phoneRank())) return;
+  const changed=paintedEffect?.event!==effect?.event || paintedEffect?.impact!==effect?.impact;
+  if(!subFrame || changed || frame!==paintedFrame){
+    paintBattle(ctx,canvas.width,canvas.height,round,frame,state.clip?.players,effect,state.clip?.colors,
+      director.active?Math.max(1,Math.min(1.85,640/(clientWidth || 836))):1,phoneRank());
+    paintedFrame=frame;paintedEffect=effect;
+  }
+  if (!frame || (subFrame && !changed) || (director.active && !phoneRank())) return;
   $('seek').value=state.frame;
   text('clock',clockTime(frame.tick));
   if (!state.clip) return;
@@ -1009,7 +1032,7 @@ function draw() {
   const caption=clipLabel+'  '+order.map(slot=>clip.players[slot]).join(' 对 ')+(effect?' · '+replayEffectLabel(effect,clip.players):'');
   if($('replayLabel').textContent!==caption) text('replayLabel',caption);
   const finished=state.frame===round.frames.length-1 && replayMs>=replayTime.durationMs;
-  scoreboard.frame(clip,state.round,state.frame,first,finished);
+  scoreboard.frame(clip,state.round,state.frame,first,finished,frame);
   $('nextPractice').hidden=practiceSource===null || !finished;
   $('nextBatchRound').hidden=!activeBatch || !finished || state.round===clip.rounds.length-1;
   $('repeatBatch').hidden=!activeBatch || !finished || state.round!==clip.rounds.length-1;
@@ -1054,10 +1077,11 @@ function start() {
     const elapsed=Math.max(0,now-last);last=now;
     const replaySpeed=$('practice').dataset.historyLayout==='battle'?director.speed:speed;
     const next=Math.min(replayTime.durationMs,replayMs+(director.active?(phoneRank()?speed:director.speed)*Math.min(200,elapsed):replaySpeed*elapsed));
+    const previous=replayMs,index=state.frame;
     replayMs=director.active?director.frame(now,replayMs,next):next;
     const tick=replayTime.tickAt(replayMs);
     while(state.frame+1<round.frames.length && round.frames[state.frame+1].tick<=tick+.00001) state.frame++;
-    draw();
+    if(previous!==replayMs || !paintedFrame)draw(tick,index===state.frame && replayMs<replayTime.durationMs);
     replayAudio.advance(tick);
     if(replayMs<replayTime.durationMs || (director.active && director.holding)) animation=requestAnimationFrame(render);
     else {
@@ -1762,20 +1786,30 @@ initAccount().catch(accountReadFailed).finally(()=>{
 });
 let cycles=0;
 let refreshing=false;
-setInterval(async()=>{
+async function refreshVisiblePage(returned=false){
   if (!state.user || document.hidden || refreshing || throttled()) return;
   refreshing=true;
   try {
     if (!await verifyAccount()) return;
-    void aiWorkflow.refreshConnections();
-    const [,changed]=await Promise.all([pendingTimer || readingPending ? null : refreshChallenge(),refreshHistory(),loadLoadout(true)]);
-    if(++cycles%4===0 && route==='/history' && historyPage>0)void stats.refresh(true);
-    if (changed || cycles%4===0) await refreshBoard();
-    if(cycles%2===0)void refreshMobileAccess();
+    const home=route==='/';
+    const lobby=home && !isLivePlayer();
+    const historyVisible=route==='/history' && $('historyPlayer').hidden;
+    const editor=route==='/workbench' || route==='/setup';
+    const checkRank=(lobby || unfinished(state.challenge) || pendingRank) && !pendingTimer && !readingPending;
+    if(lobby || editor || route==='/account')void aiWorkflow.refreshConnections();
+    await Promise.all([checkRank && refreshChallenge(),historyVisible && refreshHistory(),
+      (lobby || editor || route==='/tanks') && loadLoadout(true)]);
+    cycles++;
+    if(returned || cycles%4===0){
+      if(historyVisible && (returned || historyPage>0 || !$('historyStats').hidden))void stats.refresh(true);
+      if(lobby || route==='/leaderboard')await refreshBoard();
+    }
+    if(lobby && (returned || cycles%2===0))void refreshMobileAccess();
   } catch(error) {
     // Polling is best effort; a rejected refresh must never blank the arena or
     // overwrite the visible launch feedback.
     if (error.status!==429) text('accountFeedback',error.message);
   }
   finally {refreshing=false;}
-},3000);
+}
+setInterval(()=>void refreshVisiblePage(),3000);

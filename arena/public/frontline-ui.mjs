@@ -30,8 +30,9 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
   function close(){
     visit++;controller?.abort();search?.stop();search=null;player?.stop();player=null;clearTimeout(poll);host.replaceChildren();
   }
-  function errorView(error,retry){
+  function errorView(error,retry,record){
     const box=el('div',null,'frontline-message');box.append(el('p',error.message),button('重试',retry),link('返回大厅','/'));
+    if(record)box.append(button('返回本场详情',()=>returnToRecord(record,'frontline')));
     host.replaceChildren(box);
   }
   function waiting(archive,id){
@@ -46,6 +47,8 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
   }
   function watch(id,training,archive,ticket){
     const path='/api/frontline/'+(training?'training/':'matches/')+encodeURIComponent(id);
+    const round=archive?Number(new URLSearchParams(location.search).get('round')??1):1;
+    const suffix=archive?'&round='+round:'';
     search.lock();
     controller=new AbortController();
     const {signal}=controller;
@@ -54,7 +57,7 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
       if(!active(ticket)||signal.aborted)return;
       controller.abort();clearTimeout(poll);
       search?.stop();search=null;player?.stop();player=null;
-      errorView(error,()=>void open());
+      errorView(error,()=>void open(),archive?id:null);
     }
     async function begin(){
       if(!archive){
@@ -64,7 +67,6 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
         if(!await search.ready(names,-1,{width:900,height:576,replay})||!active(ticket)||signal.aborted)return;
       }
       search?.stop();search=null;
-      const round=archive?Number(new URLSearchParams(location.search).get('round'))||1:1;
       player=showFrontlineReplay(host,match,{round,training,archive,audio,director,
         home:()=>navigate('/'),again:()=>start(training,training?{referenceId:id}:{}),back:()=>returnToRecord(id,'frontline')});
     }
@@ -72,15 +74,17 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
       if(!active(ticket)||signal.aborted)return;
       // Stop fetching far ahead during unlimited overtime or a suspended tab.
       const buffered=player?player.bufferedSeconds():match?.result.rounds.reduce((sum,r)=>sum+r.duration,0);
-      if(buffered>180){poll=setTimeout(read,2000);return;}
+      // An archived request adds at most one 60-second segment. Prefetch
+      // when the remainder can cover a short network stall at high speed.
+      if(buffered>(archive?24:180)){poll=setTimeout(read,archive?500:2000);return;}
       let data;
       try{
         const timeout=AbortSignal.timeout(archive?45000:20000);
         const requestSignal=AbortSignal.any?AbortSignal.any([signal,timeout]):timeout;
-        data=await api(archive?path:path+'/stream?after='+cursor,'GET',undefined,requestSignal);
+        data=await api(path+'/stream?after='+cursor+suffix,'GET',undefined,requestSignal);
       }catch(error){
         if(!active(ticket)||signal.aborted)return;
-        if(archive || (error.status<500 && error.status!==429))return fail(error);
+        if((archive&&!match) || (error.status<500 && error.status!==429))return fail(error);
         const pause=error.retryAfter*1000 || Math.min(5000,400*2**failures++);
         poll=setTimeout(read,pause);
         return;
@@ -88,11 +92,11 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
       if(!active(ticket)||signal.aborted)return;
       failures=0;
       if(!['queued','running','pending','completed'].includes(data.status))return fail(Error('本场模拟未能完成。'));
-      if(data.result && (archive || data.cursor>cursor)){
+      if(data.result && data.cursor>cursor){
         cursor=data.cursor;
         if(!match){
           match=data;
-          if(!match.result.rounds[0]?.frames.length)return fail(Error('比赛缺少开场画面。'));
+          if(match.result.rounds[round-1]?.frames[0]?.t!==0)return fail(Error('比赛缺少开场画面。'));
           // Fetch ahead during the lineup reveal, before the playback clock starts.
           void begin().catch(fail);
         }else{

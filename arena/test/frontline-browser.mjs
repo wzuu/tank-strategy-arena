@@ -132,12 +132,17 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       await app.locator('.frontline-transition').waitFor({state:'hidden'});
       assert.match(await app.locator('.frontline-tools').innerText(),/0:1[2-9]/);
       assert.match(await app.locator('.frontline-round-label').innerText(),/第 1 局/);
-      for(let i=0;i<24 && !await app.locator('.frontline-result').count();i++){
-        await page.clock.fastForward('08:00');
-        await page.clock.fastForward('00:03');
-        await app.getByText('正在等待后续战况…').waitFor({state:'hidden',timeout:30000});
+      async function playToEnd(waiting){
+        for(let i=0;i<24 && !await app.locator('.frontline-result').count();i++){
+          await page.clock.fastForward('08:00');
+          await page.clock.fastForward('00:03');
+          await app.getByText(waiting).waitFor({state:'hidden',timeout:30000});
+        }
+        await app.locator('.frontline-result').waitFor();
       }
-      await app.locator('.frontline-result').waitFor();assert.equal(await app.locator('.frontline-result button').count(),2);
+      await playToEnd('正在等待后续战况…');
+      assert.equal(await app.locator('.frontline-result button').count(),2);
+      const ledger=await app.locator('.frontline-ledger').textContent();
       await snapshot('result');const id=new URL(page.url()).searchParams.get('match');
       if(viewport.width===1440){
         const original=await (await page.request.get(origin+'/api/frontline/matches/'+id)).json();
@@ -171,9 +176,21 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       await panel.locator('tbody tr').first().waitFor();
       await panel.scrollIntoViewIfNeeded();await snapshot('review');
       await panel.locator('summary').click();
+      const archivePath='/api/frontline/matches/'+id,reads=[];
+      const watch=req=>{const url=new URL(req.url());if([archivePath,archivePath+'/stream'].includes(url.pathname))reads.push(url);};
+      page.on('request',watch);
+      const archived=page.waitForResponse(res=>res.url()===origin+archivePath+'/stream?after=0&round=2');
       await page.getByRole('button',{name:'观看第 2 局'}).click();
+      const response=await archived;
+      const packet=await response.json();
+      assert.equal(response.headers()['content-encoding'],'gzip');
+      assert.equal(packet.result.rounds[0].frames.length,0);
+      assert.equal(packet.result.rounds[0].events.length,0);
+      assert.equal(packet.result.rounds[1].frames[0].t,0);
       const label=app.locator('.frontline-round-label'),details=app.getByRole('button',{name:'本场详情'});
       await label.filter({hasText:/第 2 局 · /}).waitFor();
+      const scored=packet.result.teams.map(team=>Number(team.id===packet.result.rounds[0].winnerTeamId)).join(' : ');
+      assert.equal(await app.locator('.frontline-score strong').textContent(),scored);
       for(const width of [viewport.width,1920,960]){
         await page.setViewportSize({width,height:viewport.height});
         const a=await label.boundingBox(),b=await details.boundingBox();
@@ -184,8 +201,17 @@ export async function testFrontlineBrowser(browser,origin,cookie){
           return ink.left>=box.left && ink.right<=box.right;
         }),'history button must contain its label');
       }
-      await details.click();
-      await page.waitForURL('**/history');
+      if(viewport.width===1440){
+        await playToEnd('正在读取后续战况…');
+        assert.equal(await app.locator('.frontline-ledger').textContent(),ledger);
+        assert.equal(reads.length>1,packet.more);
+        for(const [i,url] of reads.entries())assert.equal(Number(url.searchParams.get('after')),i===0?0:packet.cursor+i-1);
+      }else{
+        await details.click();
+        await page.waitForURL('**/history');
+      }
+      page.off('request',watch);
+      assert.ok(reads.length>0 && reads.every(u=>u.pathname===archivePath+'/stream'&&u.searchParams.get('round')==='2'));
     }
     assert.deepEqual(errors,[]);
   }finally{await context.close();}

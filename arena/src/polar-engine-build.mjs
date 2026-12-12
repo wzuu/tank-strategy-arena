@@ -1,3 +1,5 @@
+import {addReplayMotion} from './build-replay-motion.mjs';
+
 // Compile against the same arcade collision and observation code without
 // changing the ranked executable, fingerprint or historical matches.
 export function buildPolarEngine(prelude, core, adapter, controller, mode) {
@@ -44,6 +46,6 @@ export function buildPolarEngine(prelude, core, adapter, controller, mode) {
   shared=replace(shared,'const active=tick>=objective.activationTick;','');
   shared=replace(shared,'const within=p=>Math.hypot(p.x-objective.x,p.y-objective.y)<=objective.radius;','');
   shared=replace(shared,'const inside=gameState.tanks.filter(p=>p.alive && within(p));','');
-  return prelude + core + '\n' + shared + '\nfunction advancePolarProjectiles(dt,dodgeObservers=[]) {\n' +
-    sampled + '}\n' + controller + '\n' + mode;
+  return addReplayMotion(prelude + core + '\n' + shared + '\nfunction advancePolarProjectiles(dt,dodgeObservers=[]) {\n' +
+    sampled + '}\n' + controller + '\n' + mode,true);
 }

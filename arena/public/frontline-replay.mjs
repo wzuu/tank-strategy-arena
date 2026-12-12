@@ -299,6 +299,9 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
   mute.onclick=e=>{audio.configure({...audio.preferences,muted:!audio.preferences.muted},e);controls();};
   settings.onclick=()=>director.openSettings();
   function drawRound(){
+    // Playback is forward only. Keep completed round statistics for the
+    // score and final report, but release all consumed frame data.
+    if(roundIndex>0){rounds[roundIndex-1].frames=[];rounds[roundIndex-1].events=[];}
     const round=rounds[roundIndex];recent=[];eventIndex=0;frameIndex=-1;elapsed=0;
     teamHeaders.forEach((h,i)=>{h.textContent=teams[i].name+' · '+(teams[i].id===round.attackerId?'进攻':'防守');h.className=teams[i].id===round.attackerId?'red':'blue';});
     left.textContent=teamHeaders[0].textContent;right.textContent=teamHeaders[1].textContent;
@@ -319,6 +322,7 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
     }
   }
   function resultView(){
+    rounds[roundIndex].frames=[];rounds[roundIndex].events=[];recent=[];frameIndex=-1;
     resize.disconnect();audio.silence();const result=el('section',null,'frontline-result');
     const winner=el('header',null,'rank-result-hero');winner.append(el('span','全场结束'),el('strong',replay.winnerTeamId===match.userTeamId?'胜利':'落败'),
       el('p',teams[0].name+'　'+scoreAt(replay,rounds)+'　'+teams[1].name),
@@ -360,8 +364,8 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
       paintFrontline(canvas,replay,round,frame,recent,following,f,selected);
       audio.advance(elapsed*60,sounds);
       // Forward-only playback retains the current frame for interpolation.
-      // Limit the live buffer even when the round stays contested indefinitely.
-      if(!archive && frameIndex>=240){
+      // Apply the same limit to live and archived overtime.
+      if(frameIndex>=120){
         round.frames.splice(0,frameIndex);frameIndex=0;
         round.events.splice(0,eventIndex);eventIndex=0;
       }
@@ -370,7 +374,7 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
         if(match.status==='completed' && !nextRound){resultView();return;}
         if(!round.winnerTeamId || !nextRound?.frames.length){
           buffering=true;audio.silence();
-          transition.textContent='正在等待后续战况…';transition.hidden=false;
+          transition.textContent=archive?'正在读取后续战况…':'正在等待后续战况…';transition.hidden=false;
           return;
         }
         transition.textContent=teamName(round.winnerTeamId)+'赢得第 '+round.number+' 局 · '+scoreAt(replay,rounds.slice(0,roundIndex+1))+'　下一局 '+teamName(nextRound.attackerId)+'进攻，'+teamName(nextRound.defenderId)+'防守';

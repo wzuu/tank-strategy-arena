@@ -259,8 +259,8 @@ export function initScoreboard() {
     $('roundEvents').hidden=true;
     $('clipEvents').replaceChildren();
   }
-  function frame(clip,roundIndex,position,first=0,finished=position===clip.rounds[roundIndex].frames.length-1) {
-    const round=clip.rounds[roundIndex],snapshot=round.frames[position];
+  function frame(clip,roundIndex,position,first=0,finished=position===clip.rounds[roundIndex].frames.length-1,snapshot=clip.rounds[roundIndex].frames[position]) {
+    const round=clip.rounds[roundIndex];
     const count=roundIndex+Number(finished),order=viewerOrder(clip.players.length,first);
     if (clip!==previousClip || count!==completedCount) {
       previousClip=clip;

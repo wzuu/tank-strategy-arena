@@ -1,3 +1,5 @@
+import {addReplayMotion} from './build-replay-motion.mjs';
+
 // Attach the observer after the gameplay hash is computed. Recording presentation events
 // must not invalidate queued simulations, start a season or change any gameplay state.
 export function addReplayEventCapture(engine,source) {
@@ -37,6 +39,7 @@ function simulateRound(entries,seed,swap,{stableEvade=true,previousV2=false,prev
   function fireObservedWeapon(tank) {`);
   replace('tank.gatlingLeft--;',"tank.gatlingLeft--; replayObserver.sound(gameState.physicsTickCount,'fire','gatling');");
   replace('tank.itemsPicked += 1;', "tank.itemsPicked += 1; replayObserver.sound(gameState.physicsTickCount,'pickup',p.type);");
+  engine=addReplayMotion(engine);
   replace('if (reflected) b.dodgeLeg++;',
     "if (reflected) { b.dodgeLeg++; replayObserver.sound(gameState.physicsTickCount,'bounce'); }");
   replace('return {...result,objective:roundGrid.objective,','return {...result,...(trainingReports.some(Boolean)?{trainingReports,evidence:replayObserver.evidence()}:{}),events:replayObserver.events(),sounds:replayObserver.sounds,objective:roundGrid.objective,');

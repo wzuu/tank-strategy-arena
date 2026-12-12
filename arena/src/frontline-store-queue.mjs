@@ -9,6 +9,7 @@ import {levelForXp} from '../public/polar-rules.mjs';
 import {frontlineVersions} from './frontline-versions.mjs';
 import {frontlineRules} from './frontline-rules.mjs';
 import {frontlineReplay} from './frontline-engine.mjs';
+import {readFrontlineArchive} from './frontline-archive.mjs';
 
 const unzip=promisify(gunzip);
 export const publicTeams=teams=>teams.map(({id,name,slots,difficulty,botVersion})=>({id,name,
@@ -96,8 +97,9 @@ export async function getFrontlineReview(db,user,id,params){
 // The worker commits its checkpoint (or final replay header) and the matching
 // segment atomically. Bound the second query by that observed segment so a
 // concurrent completion cannot mix in frames beyond the selected header.
-export async function getFrontlineStream(db,user,id,mode,after){
+export async function getFrontlineStream(db,user,id,mode,after,round=null){
   if(!/^(0|[1-9]\d{0,9})$/.test(after) || Number(after)>2147483647)throw new HttpError(422,'回放位置无效。');
+  if(round!==null&&!/^[1-3]$/.test(round))throw new HttpError(422,'回放局号无效。');
   const start=Number(after);
   let row;
   for(const wait of [0,200,400]){
@@ -106,7 +108,7 @@ export async function getFrontlineStream(db,user,id,mode,after){
       CASE WHEN m.segment>$4 THEN COALESCE(m.replay,m.checkpoint) END AS header,
       (SELECT xp_units FROM polar_accounts WHERE user_id=$1) AS account_xp
       FROM frontline_matches m JOIN frontline_entries e ON e.match_id=m.id
-      WHERE e.user_id=$1 AND m.id=$2 AND m.mode=$3`,[user,id,mode,start]);
+      WHERE e.user_id=$1 AND m.id=$2 AND m.mode=$3 AND (NOT $5 OR m.status='completed')`,[user,id,mode,start,round!==null]);
     row=rows[0];
     if(!row)throw new HttpError(404,'找不到本人的比赛。');
     if(row.segment!==start || row.status==='failed' || row.status==='completed')break;
@@ -114,16 +116,26 @@ export async function getFrontlineStream(db,user,id,mode,after){
   if(start>row.segment)throw new HttpError(422,'回放位置超出已保存的范围。');
   if(!row.header || row.status==='failed')return {id,mode,status:row.status,cursor:start,more:false,result:null};
 
-  const cursor=Math.min(row.segment,start+(start===0?1:2));
-  const more=cursor<row.segment;
-  const {rows:chunks}=await db.query(`SELECT replay AS part FROM frontline_segments
-    WHERE match_id=$1 AND segment>$2 AND segment<=$3 ORDER BY segment`,[id,start,cursor]);
-  if(chunks.length!==cursor-start)throw new HttpError(503,'回放片段暂时不可用。');
   const header=JSON.parse(await unzip(row.header));
   // Never serialize a worker checkpoint. Use the same spectator projection
   // as the final replay, excluding private decisions and squad strategies.
   const result=row.status==='completed'?header:frontlineReplay(header);
-  const current=await appendSegments(result.rounds,chunks);
+  let cursor,current;
+  if(round!==null){
+    const page=await readFrontlineArchive(db,id,result.rounds,row.segment,Number(round),start);
+    cursor=page.cursor;
+    for(const part of page.sections){
+      current=result.rounds[part.number-1];
+      current.frames=part.frames;current.events=part.events;
+    }
+  }else{
+    cursor=Math.min(row.segment,start+(start===0?1:2));
+    const {rows:chunks}=await db.query(`SELECT replay AS part FROM frontline_segments
+      WHERE match_id=$1 AND segment>$2 AND segment<=$3 ORDER BY segment`,[id,start,cursor]);
+    if(chunks.length!==cursor-start)throw new HttpError(503,'回放片段暂时不可用。');
+    current=await appendSegments(result.rounds,chunks);
+  }
+  const more=cursor<row.segment;
   const frame=current.frames.at(-1);
   if(more || result.status==='running'){
     // A cut between rounds includes the next round's opening frame. The
