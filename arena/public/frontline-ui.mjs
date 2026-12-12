@@ -166,7 +166,17 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
         trainingBox.append(form);info.append(trainingBox);
       }
       const scene=el('div',null,'frontline-scene'),caption=el('div');
-      caption.append(el('strong','攻点与护送'),el('p','五车对五车 · 交换攻守 · 三局两胜'));scene.append(caption);
+      caption.append(el('strong','攻点与护送'),el('p','五车对五车 · 交换攻守 · 三局两胜'));
+      if(rules.mapTuning){
+        const table=el('dl',null,'frontline-map-times');
+        for(const map of rules.maps){
+          const tune=rules.mapTuning[map.id],goal={...rules.objectives,...tune?.objectives};
+          const target=map.mode==='capture'?'独占 '+goal.captureSeconds+' 秒':'单车护送 '+goal.cartTravelSeconds+' 秒';
+          table.append(el('dt',map.name),el('dd',target+' · 复活 '+(tune?.rounds?.respawnSeconds??rules.rounds.respawnSeconds)+' 秒'));
+        }
+        caption.append(table);
+      }
+      scene.append(caption);
       brief.append(info,scene);box.append(header,brief);host.replaceChildren(box);
     }catch(error){if(active(ticket))errorView(error,()=>open());}
   }

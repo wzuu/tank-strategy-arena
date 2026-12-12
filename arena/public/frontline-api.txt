@@ -4,11 +4,15 @@
 以下路径以 /api/v1/account/frontline 为前缀，使用账号授权的 Bearer 凭据。数据以认证账号为准。403 时检查批准的权限。正式比赛由玩家从桌面发起。
 
 战场数据
-v1 使用每秒 20 个模拟步。maps 的 x、y 从地图左上角向右、向下递增；spawns 是出生矩形，target 是圆心与半径，route 按顺序给出资源车路线。目标判定看活车中心，边界算入。出生区内可开火且免伤，离开即失去保护。
+每秒 20 个模拟步。maps 的 x、y 从地图左上角向右、向下递增。spawns 是出生矩形，target 是圆心与半径，route 按顺序给出资源车路线。目标判定看活车中心，边界算入。出生区内可开火且免伤，离开即失去保护。
 本队任意存活成员在 30 个地图单位内、有无遮挡视线时共享敌情。source="ally" 按本队槽号检查位置、移动意图、血量、武器、弹量、装填、护盾或复活倒计时；source="enemy" 读取当前可见对手，source="lastKnown" 可检查上次目击坐标与模拟秒数。目标警报独立于敌车识别。血包位置固定，视线外的可用状态为未知。
 新版攻点图的 approaches 给出三条有序入点路线。objective、flank、intercept、cover 可指定 route 为 direct（中路）、left（左上）或 right（右下）。省略路线时自主寻路。比赛中可通过条件换路，cover 可守指定入口。
 
-新占点局的散弹基础装填为 1.5 秒，护送为 1 秒，弹匣内两发间隔均为 1 秒。攻点规则在基础 equipment 上应用 captureEquipment，当场取值随建赛快照保存。
+规则版本为 frontline-v2，单车文件继续用 frontline-v1。建赛时依次读取基础 objectives、rounds 和 equipment，在攻点图应用 captureEquipment，再以 mapTuning[mapId] 内的同名字段覆盖对应值。旧场及按原场复跑使用当场快照。
+盐晶中庭独占 16 秒，铸炉水闸独占 10 秒。单车无干扰护送全程在冻港货线为 70 秒，苔原矿轨为 55 秒。冻港双方复活均为 12 秒，其他三图为 10 秒。基础移速为每秒 5.5 单位，天赋另计。
+散弹基础装填为攻点 1.5 秒、护送 1 秒。冻港货线开火间隔为 1 秒，其他三张图为 1.1 秒。装填与开火间隔同时计时。同刻开盾优先于命中判定，同刻已发射的光束即使发射者被击毁也继续结算。
+地图 exits 表示两处出口。队令可在同路的 flanks 候选中按种子选择接近点，护送分前中后三段。决胜局变换出生区内站位，车号和配置不变。复现局面时请保存种子、局号、地图、阵容和规则快照。
+新场结算后，AI 读取战绩和试跑结果时优先使用 result 内的 version、mapVersion、objectives、respawnSeconds 与 equipment。旧版 frontline-v1 对局默认独占 10 秒、单车护送 70 秒、复活 10 秒、散弹间隔 1 秒。历史回放不追补新图数值。
 
 rules 接口的 equipment 给出基础弹匣、射击间隔、装填、反弹次数与护盾冷却，时间单位为秒。每次有效命中扣 1 格，不伤队友或自己。散弹每颗分别结算；同一激光对同车最多命中一次。追踪弹只跟踪可见敌车，三秒到期。护盾半径为 1.5 个车身长度，按第一面被接触的敌盾拦截，同束散弹对同一面盾只扣一次耐久。小包恢复 1 格、大包恢复 2 格，满血保留血包，实际拾取后才开始刷新。
 
@@ -23,7 +27,7 @@ GET /api/frontline/rules 的 commandSchema、commandExample 对应独立指挥�
 
 指挥 rules 按顺序匹配，when 的 1 至 6 项条件全部满足时执行该条 orders，没有命中就执行 fallback 数组。每个数组最多五项，可以为空。同一时刻每辆车只接到一项任务，多辆车可以执行同种任务。task 可选 anchor 主占、push 跟进、support 圈外接应、guard 守门、intercept 前出、flank 侧路入圈、heal 补给、position 指定区域。仅 position 需要 position 字段，传 {x,y}。可选 route 指定 direct、left、right，省略时自动寻路。slot 固定车号，prefer 优先某车，两者互斥。priority 为 0 至 100 的整数，较高的先分配，同优先级先排固定车号，再按声明顺序。分配时兼顾存活、现有任务、在途距离、实际入圈、拥堵和可用补给。seconds 限定该方案连续生效的秒数，可设 0.2 至 120。until 可选 alarm 目标告警、clear 解除告警、arrived 已入圈、relieved 有其他友车到圈，满足即解除该项任务。
 
-队级条件可读地图模式、攻守、已过时间、公开目标、队友状态和上轮意图、共享视野或最后所见。flankSeen 表示侧路队员发现近处守车，保留 4 秒。frontBlocked 表示正面至少两名可见对手或中路队友受阻，保留 5 秒。needsRelief 表示仅一辆友车在圈且仅剩一格血。shieldInUse 表示队友中有车开启护盾。
+队级条件可读地图模式、攻守、已过时间、公开目标、队友状态和上轮意图、共享视野或最后所见。flankSeen 只监测侧路关键点，保留 4 秒。前一轮已派出且未入圈的 flank 车距可见敌车不足 14 单位，同时该敌车距这条路线的 approaches 节点（护送看 lanes）不足 12 单位时触发。threatenedFlank 检查可见敌车是否距任一 lanes 点不足 12 单位。侧路中途还可根据 visibleCount 或单车 hasFiringLine 应急。frontBlocked 表示正面至少两名可见对手或中路队友受阻，保留 5 秒。needsRelief 表示仅一辆友车在圈且仅剩一格血。shieldInUse 表示队友中有车开启护盾。
 
 坦克文件可读 hasOrder、task、orderRoute。move 为 order 时遵循队令的目的地与路线，开火目标、开盾及装填仍由单车决定。没有可用队令时跳过该条，继续匹配后续规则。fallback 本身为 order 且无令则原地待命。紧急规则可放在执行队令前。换边重新分配，复盘的 order 记录 plan（从 0 开始，-1 为默认）、task、route、priority、region、position、destination、reason。following 表示执行，tank-rule 表示单车自行处理，blocked 和 unreachable 表示受阻或不可达，no-pack、expired、released 和 unassigned 表示暂无补给、超时、解除和未分配。
 

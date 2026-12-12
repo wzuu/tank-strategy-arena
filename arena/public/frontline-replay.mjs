@@ -47,7 +47,7 @@ function terrainLayer(map){
   if(map.route?.length){
     ctx.save();ctx.beginPath();
     map.route.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
-    if(map.version==='frontline-map-v3'){
+    if(map.version==='frontline-map-v3'||map.version==='frontline-map-v5'){
       ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle='#a79a71';ctx.lineWidth=1.9;ctx.stroke();
       ctx.strokeStyle='#e2d9bf';ctx.lineWidth=1.55;ctx.stroke();
     }
@@ -210,8 +210,8 @@ export function paintFrontline(canvas,replay,round,frame,effects=[],next=frame,f
   }
   paintCallsigns(ctx,units,map);ctx.restore();
 }
-function objectiveText(o){
-  const label=o.mode==='escort'?'护送 '+Math.round(o.progress*100)+'%':'占点 '+o.progress.toFixed(1)+' / 10 秒';
+function objectiveText(o,rules){
+  const label=o.mode==='escort'?'护送 '+Math.round(o.progress*100)+'%':'占点 '+o.progress.toFixed(1)+' / '+(rules?.captureSeconds??10)+' 秒';
   const status={advance:'推进',reverse:o.mode==='escort'?'倒退':'衰减',contested:'争夺冻结',idle:'无人推进',blocked:o.progress>=1?'终点待清场':'车道受阻'};
   return label+' · '+(status[o.direction]??'');
 }
@@ -271,6 +271,10 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
     panel.append(title,list);sidebar.append(panel);
   }
   sidebar.append(guide(replay.equipment));
+  if(replay.objectives){
+    const goal=replay.map.mode==='capture'?'独占 '+replay.objectives.captureSeconds+' 秒':'单车全程 '+replay.objectives.cartTravelSeconds+' 秒';
+    sidebar.append(el('small',goal+' · 复活 '+replay.respawnSeconds+' 秒','frontline-timing'));
+  }
   field.append(heading,bar,frameBox);layout.append(field,sidebar);host.replaceChildren(layout);
   const resize=new ResizeObserver(([entry])=>{
     const {width,height}=entry.contentRect;
@@ -306,7 +310,7 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
   function drawFrame(index){
     const round=rounds[roundIndex],frame=round.frames[index];frameIndex=index;
     time.textContent=(frame.objective.overtime?'加时 ':'')+clock(frame.t);
-    objective.textContent=objectiveText(frame.objective);
+    objective.textContent=objectiveText(frame.objective,replay.objectives);
     for(const tank of frame.tanks){
       const entry=rows.get(tank.id);
       const label=equipment[entry.weapon]+' · '+(tank.hp?tank.hp+'/3':'复活 '+Math.ceil(tank.respawnIn)+' 秒');

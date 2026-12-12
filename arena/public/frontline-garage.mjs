@@ -108,7 +108,10 @@ export function frontlineGarage({area,toolbar,account,rules,files:library,api,ow
     function preview(){
       const base=rules.equipment[tank.weapon],capture=rules.captureEquipment?.[tank.weapon];
       timing.hidden=!capture;
-      timing.textContent=capture?'基础装填：攻点 '+(capture.reload??base.reload)+' 秒，护送 '+base.reload+' 秒。两发间隔 '+base.interval+' 秒。':'';
+      const different=rules.maps?.filter(m=>rules.mapTuning?.[m.id]?.equipment?.[tank.weapon]?.interval!=null)??[];
+      const intervals=different.map(m=>m.name+' '+rules.mapTuning[m.id].equipment[tank.weapon].interval+' 秒');
+      intervals.push((different.length?'其余地图 ':'')+base.interval+' 秒');
+      timing.textContent=capture?'基础装填为攻点 '+(capture.reload??base.reload)+' 秒，护送 '+base.reload+' 秒。两发间隔为'+intervals.join('，')+'。':'';
       const nodes=account.pages.find(p=>String(p.id)===String(tank.pageId))?.nodes??{};
       const talents=rules.talents.filter(t=>nodes[t.id]>0);
       effects.replaceChildren(...talents.map(t=>{

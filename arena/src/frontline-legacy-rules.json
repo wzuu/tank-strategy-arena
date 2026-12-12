@@ -1,0 +1,104 @@
+{
+  "version": "frontline-v1",
+  "rounds": {
+    "wins": 2,
+    "seconds": 120,
+    "hp": 3,
+    "respawnSeconds": 10
+  },
+  "objectives": {
+    "captureSeconds": 10,
+    "captureDecayPerSecond": 1,
+    "captureOvertimeGrace": 2,
+    "cartTravelSeconds": 70,
+    "cartSpeedScale": [
+      1,
+      1.1,
+      1.2,
+      1.3,
+      1.4
+    ],
+    "cartReverseScale": 0.3,
+    "emptyCartDelay": 5
+  },
+  "equipment": {
+    "shotgun": {
+      "capacity": 2,
+      "interval": 1,
+      "reload": 1,
+      "pellets": 5,
+      "bounces": 3
+    },
+    "laser": {
+      "capacity": 1,
+      "interval": 0,
+      "reload": 1.5,
+      "bounces": 2
+    },
+    "homing": {
+      "capacity": 2,
+      "interval": 2,
+      "reload": 2,
+      "life": 3,
+      "bounces": 0
+    },
+    "machinegun": {
+      "capacity": 10,
+      "interval": 0.5,
+      "reload": 5,
+      "bounces": 6
+    },
+    "shield": {
+      "blocks": 5,
+      "cooldown": 10
+    }
+  },
+  "captureEquipment": {
+    "shotgun": {
+      "reload": 1.5
+    }
+  },
+  "healing": {
+    "small": {
+      "hp": 1,
+      "respawn": 10
+    },
+    "large": {
+      "hp": 2,
+      "respawn": 20
+    }
+  },
+  "rewards": {
+    "active": {
+      "win": {
+        "coins": 100,
+        "xp": 120
+      },
+      "loss": {
+        "coins": 50,
+        "xp": 72
+      }
+    },
+    "passive": {
+      "win": {
+        "coins": 50,
+        "xp": 60
+      },
+      "loss": {
+        "coins": 25,
+        "xp": 36
+      }
+    }
+  },
+  "elo": {
+    "initial": 1000,
+    "windows": [
+      100,
+      200,
+      400
+    ],
+    "k": 24
+  },
+  "talentVersion": "frontline-talents-v1",
+  "projectilePaths": true
+}

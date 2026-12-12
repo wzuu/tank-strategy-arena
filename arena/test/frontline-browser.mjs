@@ -76,6 +76,7 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       await snapshot('garage');
       await garage.getByLabel('武器',{exact:true}).selectOption('shotgun');
       await garage.getByText(/攻点 1.5 秒，护送 1 秒/).waitFor();
+      await garage.getByText(/冻港货线 1 秒，其余地图 1.1 秒/).waitFor();
       await garage.getByLabel('武器',{exact:true}).selectOption(viewport.width===1440?'laser':'homing');
       await garage.getByRole('button',{name:'排位',exact:true}).click();
       const discard=page.getByRole('dialog',{name:'放弃尚未保存的战队配置？'});
@@ -85,6 +86,8 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       assert.equal(await binding.inputValue(),viewport.width===1024?'':bound);
       await page.goto(origin+'/modes');await page.locator('[data-choice=frontline]').click();await page.locator('#confirm').click();
       const app=page.locator('#frontlineApp');
+      await app.getByText('独占 16 秒 · 复活 10 秒',{exact:true}).waitFor();
+      await app.getByText('单车护送 70 秒 · 复活 12 秒',{exact:true}).waitFor();
       const matchApi='**/api/frontline/matches/*/stream?after=0';
       await page.route(matchApi,route=>route.fulfill({json:{status:'running',cursor:0,result:null,progress:{round:2,seconds:0}}}),{times:1});
       // Hold the second segment through an initial disconnect and a playback stall.

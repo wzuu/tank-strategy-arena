@@ -18,12 +18,13 @@ function match(mapId='salt-court', teams=[team('A'),team('B')]) {
 }
 function zoneFixture(mapId='salt-court') {
   const state=match(mapId), {map,round:r}=state;
+  const spawn=new Map(r.tanks.map(t=>[t.id,{x:t.x,y:t.y}]));
   const place=(red,blue)=>{
     const center=r.cart??map.target;
     for(const t of r.tanks) {
       const n=t.color==='red'?red:blue;
       const a=t.slot*2*Math.PI/5+(t.color==='blue'?Math.PI/5:0);
-      Object.assign(t,t.slot<=n?{x:center.x+4*Math.cos(a),y:center.y+4*Math.sin(a)}:{x:45,y:60});
+      Object.assign(t,t.slot<=n?{x:center.x+4*Math.cos(a),y:center.y+4*Math.sin(a)}:spawn.get(t.id));
     }
   };
   const advance=n=>{for(let i=0;i<n;i++){r.tick++;updateFrontlineObjective(r,map);}};
@@ -32,13 +33,14 @@ function zoneFixture(mapId='salt-court') {
 
 test('capture freezes, decays each missing tick and supports handover and last-tick victory',()=>{
   const {r,map,place,advance}=zoneFixture();
-  place(5,0);advance(8*HZ);assert.equal(r.capture,8*HZ);
-  place(1,1);advance(HZ);assert.equal(r.capture,8*HZ);
-  place(0,0);advance(HZ);assert.equal(r.capture,7*HZ);
+  const first=(r.rules.objectives.captureSeconds-2)*HZ;
+  place(5,0);advance(first);assert.equal(r.capture,first);
+  place(1,1);advance(HZ);assert.equal(r.capture,first);
+  place(0,0);advance(HZ);assert.equal(r.capture,first-HZ);
   place(1,0);advance(HZ);
   [r.tanks[0].x,r.tanks[1].x]=[r.tanks[1].x,r.tanks[0].x];
   [r.tanks[0].y,r.tanks[1].y]=[r.tanks[1].y,r.tanks[0].y];
-  advance(HZ);assert.equal(r.capture,9*HZ);
+  advance(HZ);assert.equal(r.capture,first+HZ);
   r.tick=120*HZ-HZ;advance(HZ);
   assert.equal(r.reason,'captured');assert.equal(r.winnerTeamId,r.attackerId);assert.equal(r.overtime,false);
   const edge=zoneFixture();edge.place(0,0);
@@ -58,7 +60,7 @@ test('capture overtime checks continuous absence, preserving the decayed progres
 test('escort uses actual red count, stops for any defender, reverses on blue contact and follows the empty delay',()=>{
   for(let n=1;n<=5;n++){
     const {r,place,advance}=zoneFixture('frost-docks');
-    place(n,0);advance(1);assert.ok(Math.abs(r.travel-r.course/(70*HZ)*(1+(n-1)*.1))<1e-8);
+    place(n,0);advance(1);assert.ok(Math.abs(r.travel-r.course/(r.rules.objectives.cartTravelSeconds*HZ)*(1+(n-1)*.1))<1e-8);
   }
   const {r,map,place,advance}=zoneFixture('frost-docks');
   r.travel=12;r.cart=cartPosition(map.route,r.travel);
@@ -317,9 +319,10 @@ test('a strategy switches lanes after departure and a defender can redeploy from
 });
 
 test('shotgun volleys keep their two-shot rhythm and apply only the accepted capture reload',()=>{
-  const archived=structuredClone(frontlineRules);delete archived.captureEquipment;
+  const archived=structuredClone(frontlineRules);delete archived.captureEquipment;archived.equipment.shotgun.interval=1;
   for(const [mapId,settings,expected] of [
-    ['salt-court',frontlineRules,[1,21,51,71]],['frost-docks',frontlineRules,[1,21,41,61]],
+    ['salt-court',frontlineRules,[1,23,53,75]],['frost-docks',frontlineRules,[1,21,41,61]],
+    ['tundra-rail',frontlineRules,[1,23,45,67]],
     ['salt-court',archived,[1,21,41,61]]]){
     const {round:r,map}=createFrontlineMatch({seed:81,mapId,teams:[team('A'),team('B')],rulesSnapshot:settings});
     const a=r.tanks[0],b=r.tanks[5];Object.assign(a,{x:10,y:30,weapon:'shotgun',ammo:2,turret:0});
@@ -344,7 +347,7 @@ test('four tanks engage in the courtyard while slot five reaches the point unsee
   Object.assign(flanker,{x:68,y:55});
   assert.ok(r.tanks.every(t=>canStand(s.map,t)));
   let stealthTick=null;
-  while(s.round===r && r.tick<50*HZ){
+  while(s.round===r && r.tick<(40+r.rules.objectives.captureSeconds)*HZ){
     advanceFrontlineMatch(s,1);
     if(r.red!==1 || flanker.hp<=0 || distance(flanker,s.map.target)>s.map.target.r || s.round!==r)continue;
     const defenders=observeFrontline(s,blue.id,1);
@@ -371,7 +374,9 @@ test('every roster slot can fire from invulnerable spawn, loses protection when 
     // Swap protection to the shooter's side. The victim is now outside base.
     map.spawns[victim.color]={x:80,y:50,w:4,h:4};
     map.spawns[shooter.color]={x:9,y:29,w:2,h:2};
-    r.tick=HZ;shoot(r,map,shooter,victim);
+    r.tick=shooter.nextFire;
+    assert.equal(r.tick,1.1*HZ);
+    shoot(r,map,shooter,victim);
     for(let i=0;i<3;i++)advanceShots(r,map,visible);
     assert.equal(victim.hp,0);assert.equal(shooter.hp,3);assert.equal(shooter.stats.kills,1);
   }
@@ -401,29 +406,39 @@ test('base corner reflections stay inside the geometry and all cart segments hav
 });
 
 test('both spawn exits pass a five-tank squad with the other gate occupied',()=>{
-  const destinations=[{x:65.5,y:16},{x:84.6,y:34}],gates=[{x:78,y:1.8},{x:98.2,y:17}];
+  const destinations=[{x:65.5,y:16},{x:84.6,y:34}];
   for(const map of FRONTLINE_MAPS)for(const side of ['red','blue'])for(const blocked of [0,1,null]){
     const s=match(map.id),r=s.round;
     const at=p=>side==='blue'?p:{x:100-p.x,y:64-p.y};
     const allies=r.tanks.filter(t=>t.color===side),enemy=r.tanks.find(t=>t.color!==side);
-    if(blocked!==null)Object.assign(enemy,at(gates[blocked]));
+    const gates=map.exits[side];
+    if(blocked!==null)Object.assign(enemy,gates[blocked]);
     for(const [i,t] of allies.entries()){
       const position=at(destinations[blocked===null?i%2:1-blocked]);
       t.strategy={version:'frontline-v1',rules:[],fallback:{move:'position',position,fire:false}};
     }
-    const reached=new Set();
+    const reached=new Set(),doors=new Map();
     for(let i=0;i<24*HZ && reached.size<5;i++){
       advanceFrontlineMatch(s,1);
-      for(const t of allies)if(distance(t,t.strategy.fallback.position)<4)reached.add(t.id);
+      for(const t of allies){
+        const door=gates.findIndex(p=>distance(t,p)<2.7);
+        if(door>=0&&!doors.has(t.id))doors.set(t.id,door);
+        if(distance(t,t.strategy.fallback.position)<4)reached.add(t.id);
+      }
     }
+    assert.deepEqual(allies.map(t=>doors.get(t.id)),allies.map((_,i)=>blocked===null?i%2:1-blocked));
     assert.equal(reached.size,5,map.id+' '+side+' blocked gate '+blocked);
   }
 });
 
-test('mine escort contests the northwest bend and permits a southeast resupply and cut ahead',()=>{
+test('an archived v3 mine escort still contests the bend and permits a southeast resupply and cut ahead',async()=>{
   // Preserve this exact historical route and timing across roster rotations.
   const teams=[initial[2],initial[0]];
-  const s=createFrontlineMatch({seed:81,mapId:'tundra-rail',teams});
+  const {frontlineVersions}=await import('../src/frontline-versions.mjs');
+  const {maps,rules:rulesSnapshot}=frontlineVersions['frontline-v1'];
+  const mapSnapshot=maps.find(m=>m.id==='tundra-rail');
+  assert.equal(mapSnapshot.version,'frontline-map-v3');
+  const s=createFrontlineMatch({seed:81,mapSnapshot,rulesSnapshot,teams});
   advanceFrontlineMatch(s,50*HZ);
   const frames=s.round.frames;
   assert.ok(frames.some(({objective:o})=>o.pos.x<28 && o.pos.y<26 && o.red && o.blue));
@@ -434,4 +449,21 @@ test('mine escort contests the northwest bend and permits a southeast resupply a
     distance(tank(f),{x:69,y:45})<3.2 && f.objective.progress<.68);
   assert.ok(junction>supply);
   assert.ok(frames.slice(supply,junction+1).every(f=>tank(f).hp>0));
+});
+
+test('mine escorts contest the northwest bend while a damaged scout resupplies southeast and cuts ahead',()=>{
+  const red=team('A'),blue=team('B');
+  const drive=(x,y)=>({move:'position',position:{x,y},fire:false});
+  const occupy={move:'objective',fire:false};
+  red.slots[0].strategy={...hold,fallback:occupy};
+  blue.slots[0].strategy={...hold,rules:[{when:[{field:'elapsed',op:'lte',value:20}],do:occupy}],fallback:drive(45,8)};
+  blue.slots[3].strategy={...hold,rules:[{when:[{field:'hp',op:'lt',value:3}],do:drive(85,53)}],fallback:drive(69,45)};
+  const s=match('tundra-rail',[red,blue]),r=s.round;
+  r.tanks.find(t=>t.id==='B/4').hp=1;
+  advanceFrontlineMatch(s,HZ*35);
+  const scout=f=>f.tanks.find(t=>t.id==='B/4');
+  const resupply=r.frames.findIndex(f=>scout(f).hp===3&&distance(scout(f),{x:85,y:53})<3);
+  assert.ok(resupply>0);
+  assert.ok(r.frames.some((f,i)=>i>resupply && distance(scout(f),{x:69,y:45})<3 &&
+    f.objective.pos.x<28 && f.objective.pos.y<26 && f.objective.red && f.objective.blue));
 });

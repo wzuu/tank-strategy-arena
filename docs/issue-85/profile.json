@@ -1,0 +1,411 @@
+{
+  "baseline": "57a9558",
+  "node": "v24.14.1",
+  "platform": "win32",
+  "seed": [
+    857100,
+    857101,
+    857102,
+    857103
+  ],
+  "teams": [
+    [
+      "system-side-gate",
+      "35ba7e53df91a5bb"
+    ],
+    [
+      "system-alley-assault",
+      "33a80a8f32d11719"
+    ]
+  ],
+  "secondsPerSample": 40,
+  "old": [
+    {
+      "digest": "19857f3057899a79d0df9e70abd1caa30f7a59c201571900fabe73ceb46baf96",
+      "first12": 62,
+      "total": 125,
+      "readyMs": 63.03,
+      "wallMs": 141.6
+    },
+    {
+      "digest": "547f5078fe05b90a9bde7eea86f02a826ef1e7acfaccb0dcb5c1bc2617aed362",
+      "first12": 47,
+      "total": 125,
+      "readyMs": 53.84,
+      "wallMs": 134.19
+    },
+    {
+      "digest": "98ea85a5ffe367c7ab67fee278cef92189a7ae22510c2948486d9812ae9aeb59",
+      "first12": 31,
+      "total": 94,
+      "readyMs": 35.77,
+      "wallMs": 106.09
+    },
+    {
+      "digest": "e06a9caad23c928765f4e0698a3fd93db70b4356eead68d71824b2fd81b1414a",
+      "first12": 47,
+      "total": 94,
+      "readyMs": 44.1,
+      "wallMs": 98.99
+    },
+    {
+      "digest": "19857f3057899a79d0df9e70abd1caa30f7a59c201571900fabe73ceb46baf96",
+      "first12": 31,
+      "total": 94,
+      "readyMs": 48.73,
+      "wallMs": 111.17
+    },
+    {
+      "digest": "547f5078fe05b90a9bde7eea86f02a826ef1e7acfaccb0dcb5c1bc2617aed362",
+      "first12": 32,
+      "total": 94,
+      "readyMs": 39.46,
+      "wallMs": 109.79
+    },
+    {
+      "digest": "98ea85a5ffe367c7ab67fee278cef92189a7ae22510c2948486d9812ae9aeb59",
+      "first12": 47,
+      "total": 109,
+      "readyMs": 45.07,
+      "wallMs": 111.24
+    },
+    {
+      "digest": "e06a9caad23c928765f4e0698a3fd93db70b4356eead68d71824b2fd81b1414a",
+      "first12": 47,
+      "total": 94,
+      "readyMs": 45.87,
+      "wallMs": 100.33
+    },
+    {
+      "digest": "19857f3057899a79d0df9e70abd1caa30f7a59c201571900fabe73ceb46baf96",
+      "first12": 47,
+      "total": 109,
+      "readyMs": 48.07,
+      "wallMs": 110.61
+    },
+    {
+      "digest": "547f5078fe05b90a9bde7eea86f02a826ef1e7acfaccb0dcb5c1bc2617aed362",
+      "first12": 46,
+      "total": 93,
+      "readyMs": 45.81,
+      "wallMs": 95.71
+    },
+    {
+      "digest": "98ea85a5ffe367c7ab67fee278cef92189a7ae22510c2948486d9812ae9aeb59",
+      "first12": 47,
+      "total": 110,
+      "readyMs": 42.51,
+      "wallMs": 112.19
+    },
+    {
+      "digest": "e06a9caad23c928765f4e0698a3fd93db70b4356eead68d71824b2fd81b1414a",
+      "first12": 47,
+      "total": 94,
+      "readyMs": 44.91,
+      "wallMs": 104.03
+    },
+    {
+      "digest": "19857f3057899a79d0df9e70abd1caa30f7a59c201571900fabe73ceb46baf96",
+      "first12": 47,
+      "total": 109,
+      "readyMs": 41.73,
+      "wallMs": 107.5
+    },
+    {
+      "digest": "547f5078fe05b90a9bde7eea86f02a826ef1e7acfaccb0dcb5c1bc2617aed362",
+      "first12": 47,
+      "total": 125,
+      "readyMs": 47.13,
+      "wallMs": 116.64
+    },
+    {
+      "digest": "98ea85a5ffe367c7ab67fee278cef92189a7ae22510c2948486d9812ae9aeb59",
+      "first12": 31,
+      "total": 93,
+      "readyMs": 35.15,
+      "wallMs": 98.05
+    },
+    {
+      "digest": "e06a9caad23c928765f4e0698a3fd93db70b4356eead68d71824b2fd81b1414a",
+      "first12": 32,
+      "total": 79,
+      "readyMs": 35.08,
+      "wallMs": 87.74
+    },
+    {
+      "digest": "19857f3057899a79d0df9e70abd1caa30f7a59c201571900fabe73ceb46baf96",
+      "first12": 31,
+      "total": 94,
+      "readyMs": 35.42,
+      "wallMs": 90.04
+    },
+    {
+      "digest": "547f5078fe05b90a9bde7eea86f02a826ef1e7acfaccb0dcb5c1bc2617aed362",
+      "first12": 47,
+      "total": 94,
+      "readyMs": 44.69,
+      "wallMs": 101.95
+    },
+    {
+      "digest": "98ea85a5ffe367c7ab67fee278cef92189a7ae22510c2948486d9812ae9aeb59",
+      "first12": 46,
+      "total": 125,
+      "readyMs": 50.33,
+      "wallMs": 132.16
+    },
+    {
+      "digest": "e06a9caad23c928765f4e0698a3fd93db70b4356eead68d71824b2fd81b1414a",
+      "first12": 63,
+      "total": 125,
+      "readyMs": 57.42,
+      "wallMs": 131.78
+    },
+    {
+      "digest": "19857f3057899a79d0df9e70abd1caa30f7a59c201571900fabe73ceb46baf96",
+      "first12": 47,
+      "total": 125,
+      "readyMs": 45.81,
+      "wallMs": 123.39
+    },
+    {
+      "digest": "547f5078fe05b90a9bde7eea86f02a826ef1e7acfaccb0dcb5c1bc2617aed362",
+      "first12": 62,
+      "total": 109,
+      "readyMs": 49.53,
+      "wallMs": 123.29
+    },
+    {
+      "digest": "98ea85a5ffe367c7ab67fee278cef92189a7ae22510c2948486d9812ae9aeb59",
+      "first12": 32,
+      "total": 94,
+      "readyMs": 42.1,
+      "wallMs": 134.14
+    },
+    {
+      "digest": "e06a9caad23c928765f4e0698a3fd93db70b4356eead68d71824b2fd81b1414a",
+      "first12": 62,
+      "total": 140,
+      "readyMs": 60.28,
+      "wallMs": 141.14
+    }
+  ],
+  "current": [
+    {
+      "digest": "19857f3057899a79d0df9e70abd1caa30f7a59c201571900fabe73ceb46baf96",
+      "first12": 30,
+      "total": 77,
+      "readyMs": 39.75,
+      "wallMs": 104.78
+    },
+    {
+      "digest": "547f5078fe05b90a9bde7eea86f02a826ef1e7acfaccb0dcb5c1bc2617aed362",
+      "first12": 32,
+      "total": 79,
+      "readyMs": 29.22,
+      "wallMs": 82.58
+    },
+    {
+      "digest": "98ea85a5ffe367c7ab67fee278cef92189a7ae22510c2948486d9812ae9aeb59",
+      "first12": 15,
+      "total": 62,
+      "readyMs": 31.16,
+      "wallMs": 80.4
+    },
+    {
+      "digest": "e06a9caad23c928765f4e0698a3fd93db70b4356eead68d71824b2fd81b1414a",
+      "first12": 31,
+      "total": 78,
+      "readyMs": 30.43,
+      "wallMs": 77.64
+    },
+    {
+      "digest": "19857f3057899a79d0df9e70abd1caa30f7a59c201571900fabe73ceb46baf96",
+      "first12": 15,
+      "total": 62,
+      "readyMs": 25.03,
+      "wallMs": 72.04
+    },
+    {
+      "digest": "547f5078fe05b90a9bde7eea86f02a826ef1e7acfaccb0dcb5c1bc2617aed362",
+      "first12": 31,
+      "total": 62,
+      "readyMs": 22.05,
+      "wallMs": 58.27
+    },
+    {
+      "digest": "98ea85a5ffe367c7ab67fee278cef92189a7ae22510c2948486d9812ae9aeb59",
+      "first12": 15,
+      "total": 62,
+      "readyMs": 19.58,
+      "wallMs": 67.17
+    },
+    {
+      "digest": "e06a9caad23c928765f4e0698a3fd93db70b4356eead68d71824b2fd81b1414a",
+      "first12": 31,
+      "total": 78,
+      "readyMs": 24.36,
+      "wallMs": 65.3
+    },
+    {
+      "digest": "19857f3057899a79d0df9e70abd1caa30f7a59c201571900fabe73ceb46baf96",
+      "first12": 31,
+      "total": 63,
+      "readyMs": 24.98,
+      "wallMs": 68.57
+    },
+    {
+      "digest": "547f5078fe05b90a9bde7eea86f02a826ef1e7acfaccb0dcb5c1bc2617aed362",
+      "first12": 16,
+      "total": 62,
+      "readyMs": 24.27,
+      "wallMs": 63.14
+    },
+    {
+      "digest": "98ea85a5ffe367c7ab67fee278cef92189a7ae22510c2948486d9812ae9aeb59",
+      "first12": 0,
+      "total": 47,
+      "readyMs": 23.92,
+      "wallMs": 68.15
+    },
+    {
+      "digest": "e06a9caad23c928765f4e0698a3fd93db70b4356eead68d71824b2fd81b1414a",
+      "first12": 32,
+      "total": 79,
+      "readyMs": 30.25,
+      "wallMs": 75.51
+    },
+    {
+      "digest": "19857f3057899a79d0df9e70abd1caa30f7a59c201571900fabe73ceb46baf96",
+      "first12": 31,
+      "total": 78,
+      "readyMs": 30.26,
+      "wallMs": 71.18
+    },
+    {
+      "digest": "547f5078fe05b90a9bde7eea86f02a826ef1e7acfaccb0dcb5c1bc2617aed362",
+      "first12": 32,
+      "total": 78,
+      "readyMs": 26.7,
+      "wallMs": 70.16
+    },
+    {
+      "digest": "98ea85a5ffe367c7ab67fee278cef92189a7ae22510c2948486d9812ae9aeb59",
+      "first12": 16,
+      "total": 63,
+      "readyMs": 21.81,
+      "wallMs": 65.05
+    },
+    {
+      "digest": "e06a9caad23c928765f4e0698a3fd93db70b4356eead68d71824b2fd81b1414a",
+      "first12": 32,
+      "total": 63,
+      "readyMs": 24.79,
+      "wallMs": 64.66
+    },
+    {
+      "digest": "19857f3057899a79d0df9e70abd1caa30f7a59c201571900fabe73ceb46baf96",
+      "first12": 16,
+      "total": 62,
+      "readyMs": 21.33,
+      "wallMs": 63.89
+    },
+    {
+      "digest": "547f5078fe05b90a9bde7eea86f02a826ef1e7acfaccb0dcb5c1bc2617aed362",
+      "first12": 16,
+      "total": 63,
+      "readyMs": 27.99,
+      "wallMs": 72.04
+    },
+    {
+      "digest": "98ea85a5ffe367c7ab67fee278cef92189a7ae22510c2948486d9812ae9aeb59",
+      "first12": 16,
+      "total": 63,
+      "readyMs": 33.98,
+      "wallMs": 87.38
+    },
+    {
+      "digest": "e06a9caad23c928765f4e0698a3fd93db70b4356eead68d71824b2fd81b1414a",
+      "first12": 47,
+      "total": 94,
+      "readyMs": 39.31,
+      "wallMs": 87.25
+    },
+    {
+      "digest": "19857f3057899a79d0df9e70abd1caa30f7a59c201571900fabe73ceb46baf96",
+      "first12": 31,
+      "total": 77,
+      "readyMs": 28.15,
+      "wallMs": 79.45
+    },
+    {
+      "digest": "547f5078fe05b90a9bde7eea86f02a826ef1e7acfaccb0dcb5c1bc2617aed362",
+      "first12": 16,
+      "total": 79,
+      "readyMs": 29.68,
+      "wallMs": 83.32
+    },
+    {
+      "digest": "98ea85a5ffe367c7ab67fee278cef92189a7ae22510c2948486d9812ae9aeb59",
+      "first12": 31,
+      "total": 78,
+      "readyMs": 32.31,
+      "wallMs": 87.37
+    },
+    {
+      "digest": "e06a9caad23c928765f4e0698a3fd93db70b4356eead68d71824b2fd81b1414a",
+      "first12": 15,
+      "total": 78,
+      "readyMs": 22.55,
+      "wallMs": 76.79
+    }
+  ],
+  "oldSamples": {
+    "trace": 334,
+    "navigation": 1398,
+    "other": 2357,
+    "top": {
+      "anonymous": 714,
+      "decide": 406,
+      "distance": 320,
+      "moveTowards": 306,
+      "advanceVehicles": 272,
+      "waypoint": 225,
+      "nearestCell": 223,
+      "assignOrders": 191,
+      "sight": 187,
+      "rayBox": 159,
+      "contact": 116,
+      "observation": 102
+    }
+  },
+  "currentSamples": {
+    "trace": 250,
+    "navigation": 532,
+    "other": 1547,
+    "top": {
+      "decide": 319,
+      "anonymous": 215,
+      "assignOrders": 180,
+      "advanceVehicles": 174,
+      "waypoint": 161,
+      "clearLine": 151,
+      "distance": 119,
+      "observation": 94,
+      "nearestWall": 87,
+      "canStand": 80,
+      "contact": 77,
+      "rayBox": 76
+    }
+  },
+  "oldMsPerSecond": {
+    "cpu": 2.653125,
+    "navigation": 0.9070845561261923,
+    "trace": 0.21671404988994866
+  },
+  "currentMsPerSecond": {
+    "cpu": 1.7572916666666667,
+    "navigation": 0.4014079719479033,
+    "trace": 0.18863156576499213
+  },
+  "same": true
+}

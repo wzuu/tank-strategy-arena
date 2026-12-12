@@ -8,8 +8,8 @@ export {frontlineEffects,frontlineTalentVersion,validateFrontlineTalents} from '
 export {drawFrontlineBot,frontlineExample,frontlineSquadExample} from './frontline-bots.mjs';
 
 export const frontlineRules={
-  mode:'frontline',name:'极地战线',version:'frontline-v1',strategyVersion:'frontline-v1',
-  projectilePaths:true,
+  mode:'frontline',name:'极地战线',version:'frontline-v2',strategyVersion:'frontline-v1',
+  projectilePaths:true,balanceVersion:2,speed:5.5,unjam:true,
   commandVersion,commandSchema:frontlineCommandSchema,commandExample:frontlineCommandExample,
   talentVersion:frontlineTalentVersion,talents:frontlineTalents,thresholds:talentThresholds,
   weapons:frontlineWeapons,schema:frontlineSchema,example:frontlineExample,squadExample:frontlineSquadExample,
@@ -17,9 +17,15 @@ export const frontlineRules={
   objectives:{captureSeconds:10,captureDecayPerSecond:1,captureOvertimeGrace:2,
     cartTravelSeconds:70,cartSpeedScale:[1,1.1,1.2,1.3,1.4],cartReverseScale:0.3,emptyCartDelay:5},
   rounds:{wins:2,seconds:120,hp:3,respawnSeconds:10},
+  mapTuning:{
+    'salt-court':{objectives:{captureSeconds:16}},
+    'forge-lock':{objectives:{captureSeconds:10}},
+    'frost-docks':{objectives:{cartTravelSeconds:70},rounds:{respawnSeconds:12},equipment:{shotgun:{interval:1}}},
+    'tundra-rail':{objectives:{cartTravelSeconds:55}}
+  },
   captureEquipment:{shotgun:{reload:1.5}},
   equipment:{
-    shotgun:{capacity:2,interval:1,reload:1,pellets:5,bounces:3},
+    shotgun:{capacity:2,interval:1.1,reload:1,pellets:5,bounces:3},
     laser:{capacity:1,interval:0,reload:1.5,bounces:2},
     homing:{capacity:2,interval:2,reload:2,life:3,bounces:0},
     machinegun:{capacity:10,interval:0.5,reload:5,bounces:6},

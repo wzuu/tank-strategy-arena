@@ -1,13 +1,19 @@
 import {frontlineRules} from './frontline-rules.mjs';
 import {FRONTLINE_MAPS} from './frontline-maps.mjs';
 
-// Add a separate entry and runner when changing the engine contract. Accepted
-// jobs keep their runner as well as their original geometry and tuning.
+import legacyMaps from './frontline-legacy-maps.json' with {type:'json'};
+import legacyRules from './frontline-legacy-rules.json' with {type:'json'};
+
+// Both formats use the same slice protocol. Before its first slice, a job
+// carries its own settings. Subsequent slices use only the saved state.
+const runner=new URL('./frontline-run.mjs',import.meta.url);
 export const frontlineVersions={
-  'frontline-v1':{rules:frontlineRules,maps:FRONTLINE_MAPS,runner:new URL('./frontline-run.mjs',import.meta.url)}
+  'frontline-v1':{rules:legacyRules,maps:legacyMaps,runner},
+  'frontline-v2':{rules:frontlineRules,maps:FRONTLINE_MAPS,runner}
 };
 export function frontlineSettings(version){
   const {rules}=frontlineVersions[version];
   const {rounds,objectives,equipment,healing,rewards,elo,talentVersion}=rules;
-  return {version,rounds,objectives,equipment,captureEquipment:rules.captureEquipment,healing,rewards,elo,talentVersion,projectilePaths:rules.projectilePaths};
+  return {version,rounds,objectives,equipment,captureEquipment:rules.captureEquipment,healing,rewards,elo,talentVersion,projectilePaths:rules.projectilePaths,
+    ...(rules.balanceVersion?{balanceVersion:rules.balanceVersion,speed:rules.speed,mapTuning:rules.mapTuning,unjam:rules.unjam}:{})};
 }

@@ -14,7 +14,9 @@ if(state.status==='completed'){
   const replay=frontlineReplay(state);
   const {version,score,winnerTeamId,map}=replay;
   const rounds=replay.rounds.map(({number,attackerId,defenderId,winnerTeamId,reason,duration,stats})=>({number,attackerId,defenderId,winnerTeamId,reason,duration,stats}));
-  parentPort.postMessage({replay:pack(replay),summary:{version,score,winnerTeamId,mapId:map.id,rounds},
+  const {objectives,respawnSeconds,equipment}=replay;
+  parentPort.postMessage({replay:pack(replay),summary:{version,score,winnerTeamId,mapId:map.id,rounds,
+    mapVersion:map.version,objectives,respawnSeconds,equipment},
     chunk});
 }else{
   const {number,tick,overtime}=state.round;

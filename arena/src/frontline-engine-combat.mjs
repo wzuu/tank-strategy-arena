@@ -7,14 +7,16 @@ export const HZ = 20;
 const speeds = {shotgun:31,homing:18,machinegun:32};
 export function weaponPhysics(equipment) {
   return Object.fromEntries(Object.entries(equipment).map(([id,rules])=>
-    [id,{...rules,size:rules.capacity??0,speed:speeds[id]??0}]));
+    [id,{...rules,size:rules.capacity??0,speed:rules.speed??speeds[id]??0}]));
 }
 export const EQUIPMENT = weaponPhysics(frontlineRules.equipment);
 export const SIGHT = 30;
 export const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
 export const towardsAngle = (current,goal,limit) => current + Math.max(-limit,Math.min(limit,wrapAngle(goal-current)));
 export const event = (round,type,fields) => round.events.push({t:round.tick/HZ,type,...fields});
-export const isVisible = (map,viewer,target) => distance(viewer,target)<=SIGHT && clearLine(map,viewer,target);
+export const isVisible = (map,viewer,target) =>
+  Math.abs(viewer.x-target.x)<=SIGHT && Math.abs(viewer.y-target.y)<=SIGHT &&
+  distance(viewer,target)<=SIGHT && clearLine(map,viewer,target);
 
 export function finishReload(tank,tick,equipment=EQUIPMENT) {
   if (tank.reloadUntil && tick>=tank.reloadUntil) {
@@ -22,10 +24,11 @@ export function finishReload(tank,tick,equipment=EQUIPMENT) {
     tank.reloadUntil=0;
   }
 }
-function reload(tank,tick,equipment) {
+function reload(tank,round,equipment) {
   const config=equipment[tank.weapon];
   if (tank.reloadUntil || !config.size || tank.ammo===config.size) return;
-  tank.reloadUntil=tick+Math.max(1,Math.ceil(config.reload*(tank.effects.reload??1)*HZ));
+  tank.reloadUntil=round.tick+Math.max(1,Math.ceil(config.reload*(tank.effects.reload??1)*HZ));
+  round.rules.onCombat?.('reload',round,tank);
 }
 
 function intercept(round,hit,shot) {
@@ -34,6 +37,7 @@ function intercept(round,hit,shot) {
   if (shot.kind==='shotgun' && tank.shieldVolleys.includes(shot.volley)) return;
   if (shot.kind==='shotgun') tank.shieldVolleys.push(shot.volley);
   tank.shield--;
+  round.rules.onCombat?.('block',round,tank,shot);
   if (!tank.shield) {
     tank.shieldReady=round.tick+round.rules.equipment.shield.cooldown*HZ;
     tank.shieldBrokenTick=round.tick;
@@ -44,6 +48,7 @@ function intercept(round,hit,shot) {
 function hitTank(round,map,tank,shot) {
   if (tank.hp<=0 || tank.teamId===shot.teamId || inRect(tank,map.spawns[tank.color])) return;
   tank.hp--;
+  round.rules.onCombat?.('hit',round,tank,shot);
   event(round,'hit',{tankId:shot.owner,targetId:tank.id,hp:tank.hp,x:tank.x,y:tank.y});
   if (tank.hp) return;
   tank.shield=0;tank.respawnTick=round.tick+round.rules.rounds.respawnSeconds*HZ;
@@ -53,13 +58,17 @@ function hitTank(round,map,tank,shot) {
 }
 function contact(round,map,shot,d,limit,laserHit) {
   let hit=nearestWall(map,shot,d,limit);
+  const reach=hit?.t??limit;
+  const margin=SHIELD+1e-6;
+  const left=shot.x+Math.min(0,d.x*reach)-margin,right=shot.x+Math.max(0,d.x*reach)+margin;
+  const top=shot.y+Math.min(0,d.y*reach)-margin,bottom=shot.y+Math.max(0,d.y*reach)+margin;
   const consider=(center,radius,kind,tank)=>{
     const found=rayCircle(shot,d,center,radius,hit?.t??limit);
     if (found && (!hit || found.t<hit.t || (found.t===hit.t && kind==='shield' && hit.kind==='tank'))) hit={...found,kind,tank};
   };
   if (round.cart) consider(round.cart,map.cartBodyRadius,'cart');
   for (const tank of round.tanks) {
-    if (tank.teamId===shot.teamId || tank.hp<=0) continue;
+    if (tank.teamId===shot.teamId || tank.hp<=0 || tank.x<left || tank.x>right || tank.y<top || tank.y>bottom)continue;
     if (tank.shield || (tank.shieldBrokenTick===round.tick && shot.kind==='shotgun' && tank.shieldVolleys.includes(shot.volley))) consider(tank,SHIELD,'shield',tank);
     if (!laserHit?.has(tank.id)) consider(tank,BODY,'tank',tank);
   }
@@ -96,8 +105,11 @@ function trace(round,map,shot,length) {
     } else alive=false;
     if(!laser)markShot(round,shot,round.tick-length/stepLength,alive?'turn':'end');
     if (alive) {
-      shot.x+=Math.cos(shot.angle)*.001;shot.y+=Math.sin(shot.angle)*.001;
-      length-=.001;
+      // A near-corner bounce can be less than .001 from the second wall.
+      // Move less than the ray solver's corner tolerance, never past the step.
+      const nudge=round.rules.balanceVersion===2?Math.min(1e-7,length):.001;
+      shot.x+=Math.cos(shot.angle)*nudge;shot.y+=Math.sin(shot.angle)*nudge;
+      length-=nudge;
     }
   }
   if (points) {
@@ -106,18 +118,19 @@ function trace(round,map,shot,length) {
   }
   return alive;
 }
-export function attack(round,map,tank,command,enemy) {
+export function attack(round,map,tank,command,enemy,beams) {
   const {equipment}=round.rules;
   finishReload(tank,round.tick,equipment);
   const config=equipment[tank.weapon];
   if (tank.weapon==='shield') {
     if (command.shield && !tank.shield && round.tick>=tank.shieldReady) {
       tank.shield=config.blocks;tank.shieldVolleys=[];
+      round.rules.onCombat?.('shield',round,tank);
       event(round,'shield',{tankId:tank.id,x:tank.x,y:tank.y});
     }
     return;
   }
-  if (command.reload) reload(tank,round.tick,equipment);
+  if (command.reload) reload(tank,round,equipment);
   if (!enemy) return;
   const desired=Math.atan2(enemy.y-tank.y,enemy.x-tank.x);
   tank.turret=towardsAngle(tank.turret,desired,5*(tank.effects.turn??1)/HZ);
@@ -125,16 +138,26 @@ export function attack(round,map,tank,command,enemy) {
   const volley=++round.volley;
   tank.ammo--;
   tank.nextFire=round.tick+config.interval*HZ;
+  round.rules.onCombat?.('fire',round,tank,volley,enemy);
   const offsets=tank.weapon==='shotgun'?Array.from({length:config.pellets},(_,i)=>(i-(config.pellets-1)/2)*.095):[0];
   for (const [pellet,offset] of offsets.entries()) {
     const shot={kind:tank.weapon,owner:tank.id,teamId:tank.teamId,x:tank.x,y:tank.y,
       angle:tank.turret+offset,speed:(config.speed??0)*(tank.effects.projectileSpeed??1),volley,
       born:round.tick,bounces:config.bounces,targetId:enemy.id};
     if(round.shotChanges || map.version==='frontline-map-v2' || map.version==='frontline-map-v3')shot.id=volley+'/'+pellet;
-    if (tank.weapon==='laser') trace(round,map,shot,(map.width+map.height)*4);
+    if (tank.weapon==='laser') {
+      if(beams)beams.push(shot);
+      else trace(round,map,shot,(map.width+map.height)*4);
+    }
     else {markShot(round,shot,round.tick-1,'start');round.projectiles.push(shot);}
   }
-  if (!tank.ammo) reload(tank,round.tick,equipment);
+  if (!tank.ammo) reload(tank,round,equipment);
+}
+
+// Commit all fire intents and shield activations before applying instant hits.
+// A tank eliminated by a same-tick beam has still fired its own shot.
+export function resolveBeams(round,map,beams){
+  for(const shot of beams)trace(round,map,shot,(map.width+map.height)*4);
 }
 
 export function advanceShots(round,map,visible) {

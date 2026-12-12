@@ -12,7 +12,13 @@ export function inRect(p, rect) {
 }
 export function canStand(map, p, radius = BODY) {
   if (p.x < radius || p.y < radius || p.x > map.width - radius || p.y > map.height - radius) return false;
-  return !map.walls.some(w => Math.hypot(p.x - clamp(p.x, w.x, w.x + w.w), p.y - clamp(p.y, w.y, w.y + w.h)) < radius - EPS);
+  // Broad phase keeps the exact rounded-corner test for nearby walls.
+  const left=p.x-radius,right=p.x+radius,top=p.y-radius,bottom=p.y+radius;
+  for(const w of map.walls){
+    if(w.x>right || w.x+w.w<left || w.y>bottom || w.y+w.h<top)continue;
+    if(Math.hypot(p.x-clamp(p.x,w.x,w.x+w.w),p.y-clamp(p.y,w.y,w.y+w.h))<radius-EPS)return false;
+  }
+  return true;
 }
 
 export function clearLine(map, a, b, padding = 0) {
@@ -42,6 +48,11 @@ function gridFor(map) {
 }
 function nearestCell(map, grid, p) {
   const cx = clamp(Math.floor(p.x/2), 0, grid.cols-1), cy = clamp(Math.floor(p.y/2), 0, grid.rows-1);
+  // The cell containing p is uniquely nearest away from grid boundaries.
+  // Preserve the row-major tie break at boundaries or when blocked.
+  const center=cy*grid.cols+cx;
+  if(grid.clear[center] && Math.abs(p.x-grid.cells[center].x)<1-EPS &&
+      Math.abs(p.y-grid.cells[center].y)<1-EPS && clearLine(map,p,grid.cells[center],BODY))return center;
   let best = -1, range = Infinity;
   for (let dy=-2;dy<=2;dy++) for (let dx=-2;dx<=2;dx++) {
     const x = cx+dx, y = cy+dy;
@@ -56,15 +67,23 @@ export function waypoint(map, from, to) {
   const grid = gridFor(map);
   const end = nearestCell(map,grid,to), start = nearestCell(map,grid,from);
   if (end < 0 || start < 0) return from;
-  let next = grid.flows.get(end);
+  // Alternate equal-length corridors so vehicles approaching the same
+  // junction can screen different corners without paying extra grid steps.
+  const bias=from.pathSeed==null?0:((from.pathSeed>>>5)+(from.stats?.revives??0))%4;
+  const key=end*4+bias;
+  let next = grid.flows.get(key);
   if (!next) {
     next = new Int32Array(grid.cells.length).fill(-1);
     const queue=[end]; next[end]=end;
-    for (let i=0;i<queue.length;i++) for (const id of grid.links[queue[i]]) {
-      if (next[id] !== -1) continue;
-      next[id]=queue[i];queue.push(id);
+    for (let i=0;i<queue.length;i++){
+      const links=grid.links[queue[i]];
+      for(let j=0;j<links.length;j++){
+        const id=links[(j+bias)%links.length];
+        if (next[id] !== -1) continue;
+        next[id]=queue[i];queue.push(id);
+      }
     }
-    grid.flows.set(end,next);
+    grid.flows.set(key,next);
   }
   if (next[start] < 0) return from;
   let best = grid.cells[start], id = start;
@@ -116,21 +135,48 @@ export function moveTowards(round, map, tank, goal, amount) {
   // Alternate the preferred passing side by slot; tanks cannot occupy the
   // same center. Arrivals at an already occupied destination stay nearby.
   const side = tank.slot%2 ? 1 : -1;
-  for (const offset of [0,.48*side,-.48*side,.95*side,-.95*side,1.45*side,-1.45*side]) {
+  const tryStep=offset=>{
     const p={x:tank.x+Math.cos(angle+offset)*step,y:tank.y+Math.sin(angle+offset)*step};
-    if (!canStand(map,p)) continue;
-    if (round.cart && distance(p,round.cart)<BODY+map.cartBodyRadius) continue;
-    if (round.tanks.some(other => other!==tank && other.hp>0 && distance(other,p)<2*BODY && distance(other,p)<distance(other,tank))) continue;
+    if (!canStand(map,p)) return false;
+    if (round.cart && distance(p,round.cart)<BODY+map.cartBodyRadius) return false;
+    if (round.tanks.some(other => other!==tank && other.hp>0 &&
+      Math.abs(other.x-p.x)<2*BODY && Math.abs(other.y-p.y)<2*BODY &&
+      distance(other,p)<2*BODY && distance(other,p)<distance(other,tank))) return false;
     tank.x=p.x;tank.y=p.y;tank.angle=angle+offset;
-    return;
+    return true;
+  };
+  for (const offset of [0,.48*side,-.48*side,.95*side,-.95*side,1.45*side,-1.45*side]) {
+    if(tryStep(offset)){if(tank.jam)delete tank.jam;return;}
   }
+  // At a tight doorway the last forward-biased sidestep can still point
+  // into a wall. Only intervene after a full second of failed attempts,
+  // including the turn just beyond the door. A held or parked car stays put.
+  if(!round.rules?.unjam || tank.command?.move==='hold'|| !tank.goal || distance(tank,tank.goal)<2*BODY)return;
+  const door=map.exits?.[tank.color]?.find(p=>distance(p,tank)<15);
+  if(!door)return;
+  const ticks=tank.jam?.tick===round.tick-1?tank.jam.ticks+1:1;
+  tank.jam={tick:round.tick,ticks};
+  if(ticks<20)return;
+  // Try a pure wall-tangent step, then reverse one step to yield to the
+  // teammate caught between us and the corner. Both obey normal collisions.
+  const horizontal=Math.abs(Math.cos(angle))>Math.abs(Math.sin(angle));
+  const lateral=horizontal?Math.sign(door.y-tank.y)*Math.PI/2:door.x<tank.x?Math.PI:0;
+  if(tryStep(lateral-angle))return;
+  if(tryStep(Math.PI))tank.angle=angle;
+}
+
+// New matches store the five attackers then the five defenders. Alternate
+// right of way for simultaneous contact, never by requester or account ID.
+export function movementOrder(round){
+  if(round.rules?.balanceVersion!==2 || round.tick%2)return round.tanks;
+  return round.tanks.slice(5).concat(round.tanks.slice(0,5));
 }
 
 // The cart yields if no valid displacement exists for an obstructing tank.
 // Proposals are checked together before the cart or any tank changes position.
 export function moveCart(round, map, next) {
   const required = BODY + map.cartBodyRadius + .01, moves = new Map();
-  for (const tank of round.tanks) {
+  for (const tank of movementOrder(round)) {
     if (tank.hp<=0 || distance(tank,next)>=required) continue;
     const angle = Math.atan2(tank.y-next.y,tank.x-next.x);
     let proposal;
