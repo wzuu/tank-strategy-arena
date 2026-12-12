@@ -127,3 +127,9 @@ GRANT SELECT,UPDATE(status,completed_at,available_at,lease_token,checkpoint,repl
 GRANT SELECT ON frontline_segments TO arena_api;
 GRANT INSERT ON frontline_segments TO arena_worker;
 GRANT SELECT,UPDATE(coins,xp,elo_change) ON frontline_entries TO arena_worker;
+GRANT SELECT,INSERT,UPDATE(done,attempts,lease_token,lease_until),DELETE ON practice_jobs TO arena_api;
+GRANT SELECT,INSERT ON practice_rounds TO arena_api;
+-- The original grants followed the renamed table on upgrades. Only the
+-- compatibility view should be used to read private trial data.
+REVOKE SELECT ON simulation_round_data FROM arena_api;
+GRANT INSERT ON simulation_round_data,simulation_frames TO arena_worker;

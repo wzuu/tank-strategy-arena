@@ -83,7 +83,8 @@ async function overview(db){
     (SELECT count(*)::int FROM polar_matches WHERE status IN ('queued','running')) AS polar,
     (SELECT count(*)::int FROM simulations WHERE status IN ('queued','running')) AS simulations,
     (SELECT count(*)::int FROM pg_locks WHERE database=(SELECT oid FROM pg_database WHERE datname=current_database())
-      AND locktype='advisory' AND classid=0 AND objid=812040 AND objsubid=1 AND granted) AS practice,
+      AND locktype='advisory' AND classid=0 AND objid=812040 AND objsubid=1 AND granted)
+      + (SELECT count(*)::int FROM practice_jobs WHERE attempts<3 OR (lease_token IS NOT NULL AND lease_until>clock_timestamp())) AS practice,
     (SELECT count(*)::int FROM pg_locks WHERE database=(SELECT oid FROM pg_database WHERE datname=current_database())
       AND locktype='advisory' AND classid=0 AND objid=812041 AND objsubid=1 AND granted) AS debug
     FROM settings s JOIN arena_schedule sc USING(id)`)).rows[0];

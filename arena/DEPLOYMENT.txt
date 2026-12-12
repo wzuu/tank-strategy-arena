@@ -54,6 +54,18 @@ X-Real-IP，且无法绕过代理访问应用时，才在 API 环境设置 TRUST
 状态查询、备份与邀请码生成从受控管理员环境执行。
 
 从旧版升级
+
+   迁移 048 的 NOTIFY 用于缩短队列等待。worker 另用一个数据库连接 LISTEN，
+   中断时继续轮询。049 以后先暂停接单，检查 practice_jobs 中 attempts<3 或
+   lease_token 非空且 lease_until 尚未到期的任务，保留旧服务直至这些任务完成。
+   迁移及角色授权完成后，切换流量前使用新镜像和管理连接执行 node src/admin.mjs preflight。
+   若提示不兼容，恢复原镜像继续处理相应版本，保留原请求及存档。
+   战线进行中的合法加时可以在兼容执行器上从已提交片段继续。
+
+   迁移 050 将旧试跑数据保存在 simulation_round_data，旧接口 simulation_rounds
+   继续读写。仅新写入的相同压缩回放共享一份数据。玩家决策与访问权限按原记录分开。
+   使用 node src/admin.mjs storage 查看 30 天试跑分布及表大小。
+   Web 日志的 simulation_download 记录成功输出的局数，不包含凭据或策略。
 1. 用管理员连接执行 npm run admin -- pause。停止所有部署实例中的旧 Web、排位 worker 和 video 编码进程，
    确认旧排位进程均已退出，再迁移或启用新版服务。使用 Compose 时从 arena 目录执行：
      docker compose stop web worker video

@@ -178,7 +178,21 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       await panel.locator('summary').click();
       const archivePath='/api/frontline/matches/'+id,reads=[];
       const watch=req=>{const url=new URL(req.url());if([archivePath,archivePath+'/stream'].includes(url.pathname))reads.push(url);};
+      const received=[];
+      const delivered=res=>{
+        const url=new URL(res.url());
+        if(res.ok() && url.pathname===archivePath+'/stream')received.push(res);
+      };
+      // A failed request has no segment to append. Retry that exact cursor,
+      // and advance once per complete response, including on a slow network.
+      const interrupt=url=>url.pathname===archivePath+'/stream' && url.searchParams.get('round')==='2' && Number(url.searchParams.get('after'))>0;
+      let interrupted;
+      if(viewport.width===1440)await page.route(interrupt,route=>{
+        interrupted=route.request().url();
+        return route.fulfill({status:503,json:{error:'暂时断开'}});
+      },{times:1});
       page.on('request',watch);
+      page.on('response',delivered);
       const archived=page.waitForResponse(res=>res.url()===origin+archivePath+'/stream?after=0&round=2');
       await page.getByRole('button',{name:'观看第 2 局'}).click();
       const response=await archived;
@@ -204,13 +218,27 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       if(viewport.width===1440){
         await playToEnd('正在读取后续战况…');
         assert.equal(await app.locator('.frontline-ledger').textContent(),ledger);
-        assert.equal(reads.length>1,packet.more);
-        for(const [i,url] of reads.entries())assert.equal(Number(url.searchParams.get('after')),i===0?0:packet.cursor+i-1);
+        assert.equal(Boolean(interrupted),packet.more);
+        const parts=[];
+        for(const res of received)if(!await res.finished())parts.push(res);
+        assert.equal(parts.length>1,packet.more);
+        if(packet.more)assert.equal(parts[1].url(),interrupted);
+        let cursor=0,more=true;
+        for(const res of parts){
+          assert.equal(more,true);
+          assert.equal(Number(new URL(res.url()).searchParams.get('after')),cursor);
+          const part=await res.json();
+          assert.equal(part.cursor,cursor===0?packet.cursor:cursor+1);
+          cursor=part.cursor;more=part.more;
+        }
+        assert.equal(more,false);
+        await page.unroute(interrupt);
       }else{
         await details.click();
         await page.waitForURL('**/history');
       }
       page.off('request',watch);
+      page.off('response',delivered);
       assert.ok(reads.length>0 && reads.every(u=>u.pathname===archivePath+'/stream'&&u.searchParams.get('round')==='2'));
     }
     assert.deepEqual(errors,[]);

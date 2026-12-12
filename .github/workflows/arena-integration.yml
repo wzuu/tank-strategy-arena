@@ -1,6 +1,8 @@
 name: Arena integration
 
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -10,7 +12,7 @@ permissions:
 jobs:
   chromium:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: arena
@@ -27,7 +29,14 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
-      - run: node --test --test-force-exit test/frontline-*.test.mjs
+      - name: Run all independent engine, storage and replay suites
+        run: |
+          files=(test/*.test.mjs)
+          cases=()
+          for file in "${files[@]}"; do
+            if [[ "$file" != test/integration.test.mjs ]]; then cases+=("$file"); fi
+          done
+          node --test --test-concurrency=2 --test-force-exit "${cases[@]}"
       # The suite closes its resources. Report the test result before
       # embedded-postgres's process-level exit hook can take over.
       - run: node --test --test-isolation=none --test-force-exit --test-reporter=tap test/integration.test.mjs

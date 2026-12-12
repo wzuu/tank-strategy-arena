@@ -245,6 +245,7 @@ export async function downloadSimulation(db,user,id,params,res) {
   res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store',
     'Content-Disposition':'attachment; filename="simulation-'+id+'.json"'});
   await pipeline(attachment(),res);
+  console.log(JSON.stringify({event:'simulation_download',rounds:rounds.length}));
 }
 
 export async function dryRun(db,user,body){

@@ -29,7 +29,7 @@ import {ownedTank,createTank,saveVersion,trimHistory,listDrafts,saveDraft,bindDr
 import {createChallenge,leaderboard,practiceOpponent} from './ranking.mjs';
 import {simulate} from './simulation.mjs';
 import {sendReplay} from './replay-response.mjs';
-import {createPracticeBatch,sendPracticeBatch,streamPracticeBatch,withPracticeSlot} from './practice-batches.mjs';
+import {createPracticeBatch,sendPracticeBatch,streamPracticeBatch,withPracticeSlot,startPracticeRecovery} from './practice-batches.mjs';
 import {PODIUM} from '../public/trio-score.mjs';
 import {historyView,listPersonalHistory,sendPersonalReplay,participantTables,rankedRewards} from './personal-history.mjs';
 import {COMPATIBLE_RULE_VERSIONS,LEGACY_EXAMPLE,RULE_VERSION,AI_PROMPT,RULE_TEXT,EXAMPLE} from './strategy-spec.mjs';
@@ -617,5 +617,6 @@ export const server=createServer({requestTimeout:12000,headersTimeout:8000},(req
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await pool.query('SELECT 1 FROM settings LIMIT 1');
   server.listen(config.port,config.host,()=>console.log('Arena HTTP listener ready'));
-  for (const signal of ['SIGINT','SIGTERM']) process.once(signal,()=>server.close(()=>pool.end()));
+  const stopRecovery=startPracticeRecovery(pool);
+  for (const signal of ['SIGINT','SIGTERM']) process.once(signal,()=>{stopRecovery();server.close(()=>pool.end());});
 }

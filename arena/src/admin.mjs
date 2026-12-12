@@ -8,8 +8,11 @@ try {
       await client.query('SELECT pg_advisory_xact_lock(812039)');
       await client.query('UPDATE settings SET ranked_enabled=$1 WHERE id=true',[operation==='resume']);
     });
+  } else if (operation==='preflight' || operation==='storage'){
+    const {checkRelease,trialStorage}=await import('./release-check.mjs');
+    console.log(JSON.stringify(await (operation==='preflight'?checkRelease:trialStorage)(pool),null,2));
   } else if (operation!=='status') {
-    throw new Error('Use status, pause or resume');
+    throw new Error('Use status, pause, resume, preflight or storage');
   }
   const {rows:[status]}=await pool.query(`
     SELECT ranked_enabled,(SELECT count(*) FROM queue) AS waiting,

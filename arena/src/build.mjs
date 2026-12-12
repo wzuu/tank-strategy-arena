@@ -1,3 +1,4 @@
+import {WORLD_FIELDS,usesWorldState} from './strategy-spec.mjs';
 import {createCanvas} from '@napi-rs/canvas';
 import {paintPolarPreview} from '../public/polar-replay.mjs';
 import {shopSkins} from '../public/skins.mjs';
@@ -18,6 +19,11 @@ const root = new URL('../public/', import.meta.url);
 const assets = new URL('generated/', root);
 const readSource=async name=>(await readFile(new URL(name,import.meta.url),'utf8')).replaceAll('\r\n','\n');
 let core=await readSource('./engine-source.js');
+// Pin every hook, even where two substitutions share a function.
+function replaceCore(before,after,count=1){
+  if(core.split(before).length!==count+1)throw Error('Unexpected engine hook count: '+before);
+  core=core.replaceAll(before,()=>after);
+}
 function editFunction(name, next, edit) {
   const start = core.indexOf('function ' + name + '(');
   const end = core.indexOf('function ' + next + '(', start + 1);
@@ -51,12 +57,12 @@ editFunction('evaluateActionSafety','evaluateDodgeReaction',text=>text
 // Only extend the current engine. engine-v1 retains its original movement and items.
 const rotation='Math.min(1.3, 0.65 + (activeRules.tankSpeed / 105) * 0.35)';
 const speed='moveCmd > 0 ? activeRules.tankSpeed : activeRules.tankSpeed * 0.72';
-core=core.replaceAll(rotation,'('+rotation+') * ((tank.mobility?.turn ?? 100) / 100)')
-  .replaceAll(speed,'tankTravelSpeed(tank,moveCmd)')
-  .replace('const vx = Math.cos(tank.angle) * activeRules.tankSpeed;', 'const vx = Math.cos(tank.angle) * tankTravelSpeed(tank,1);')
-  .replace('const vy = Math.sin(tank.angle) * activeRules.tankSpeed;', 'const vy = Math.sin(tank.angle) * tankTravelSpeed(tank,1);')
-  .replace('      x: px, y: py, r, c, type,','      x: px, y: py, r, c, type,\n      expiresAt: gameState.powerupExpiry ? gameState.physicsTickCount + arenaSpec.GAME_RULES.powerupLifeSeconds * 60 : null,')
-  .replace('    gameState.powerupSpawnTimer -= dt;',
+replaceCore(rotation,'('+rotation+') * ((tank.mobility?.turn ?? 100) / 100)',2);
+replaceCore(speed,'tankTravelSpeed(tank,moveCmd)',2);
+replaceCore('const vx = Math.cos(tank.angle) * activeRules.tankSpeed;', 'const vx = Math.cos(tank.angle) * tankTravelSpeed(tank,1);');
+replaceCore('const vy = Math.sin(tank.angle) * activeRules.tankSpeed;', 'const vy = Math.sin(tank.angle) * tankTravelSpeed(tank,1);');
+replaceCore('      x: px, y: py, r, c, type,','      x: px, y: py, r, c, type,\n      expiresAt: gameState.powerupExpiry ? gameState.physicsTickCount + arenaSpec.GAME_RULES.powerupLifeSeconds * 60 : null,');
+replaceCore('    gameState.powerupSpawnTimer -= dt;',
     '    if (gameState.powerupExpiry) gameState.powerups = gameState.powerups.filter(item => item.expiresAt > gameState.physicsTickCount);\n    gameState.powerupSpawnTimer -= dt;');
 // Archived duels and trial comparisons keep their original map, perception and observer.
 const duelSpec={GAME_RULES:{mazeSize:'11x7',tankSpeed:105,bulletSpeed:175,fireCooldown:1.1,spawnShield:1.5,
@@ -67,9 +73,9 @@ editFunction('pickSpreadSpawnCells','findNextCellBFS',text=>text.replace('all.pu
 editFunction('spawnPowerup','updateTankAI',text=>text.replace('order.push({ r, c });','if (gameState.grid[r][c].walkable) order.push({r,c});'));
 // A three-way homing pickup keeps the target selected at launch. It continues
 // along its current direction after that sprite is eliminated.
-core=core.replace("      type: 'missile',","      type: 'missile', targetSlot:gameState.tanks.length===3?tank.aimTargetSlot:null,")
-  .replace('if (t.id === m.ownerId && m.age < 0.7)', 'if (m.targetSlot!=null && t.id!==m.targetSlot) continue;\n    if (t.id === m.ownerId && m.age < 0.7)')
-  .replace('gameState.lasers.push({ points: res.points','gameState.lasers.push({ownerId:tank.id, points: res.points');
+replaceCore("      type: 'missile',","      type: 'missile', targetSlot:gameState.tanks.length===3?tank.aimTargetSlot:null,");
+replaceCore('if (t.id === m.ownerId && m.age < 0.7)', 'if (m.targetSlot!=null && t.id!==m.targetSlot) continue;\n    if (t.id === m.ownerId && m.age < 0.7)');
+replaceCore('gameState.lasers.push({ points: res.points','gameState.lasers.push({ownerId:tank.id, points: res.points');
 const engine=prelude+core+'\n'+adapter+'\nexport {simulateRound,createArenaGrid,advanceObjective,selectAction,createStreetMap,roundPlaces,resolveTarget};\n';
 // The rule count cap only governs submission. Retain the original fingerprint
 // input for that field so in-flight matches and trials keep their engine version.
@@ -78,7 +84,13 @@ const fingerprintSchema=structuredClone(SCHEMA);
 for (const branch of [fingerprintSchema.then,fingerprintSchema.else])
   branch.properties.rules.maxItems=fingerprintLimits.rules;
 const preview=buildShotPreview(core);
-const physicsHash=createHash('sha256').update(engine.replaceAll('\r\n','\n')).update(preview).update(JSON.stringify([GAME_RULES,fingerprintLimits,fingerprintSchema])).digest('hex');
+// usesWorldState lives outside the generated core. Preserve the published
+// fingerprint for its original definition and include future behavior changes.
+const worldHash=createHash('sha256').update(JSON.stringify([
+  Object.keys(WORLD_FIELDS).sort(),String(usesWorldState).replaceAll('\r\n','\n')
+])).digest('hex');
+const behavior=worldHash==='a0db61e5a1d7110e30275712a7e30929308cfc8beab67e31fe457dd6edecd706'?'':worldHash;
+const physicsHash=createHash('sha256').update(engine.replaceAll('\r\n','\n')).update(preview).update(JSON.stringify([GAME_RULES,fingerprintLimits,fingerprintSchema])).update(behavior).digest('hex');
 const version=physicsHash==='7e519880edadd062f982e6e75841cef35c57bb60b422cdc13ea8ba2bf9118886'
   ? '63f038a4ce248490caaab827' : physicsHash.slice(0,24);
 // Apply only to the executable, after fingerprinting. A segment beyond the

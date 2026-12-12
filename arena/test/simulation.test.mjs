@@ -272,6 +272,22 @@ test('private background trials pin opponents, seeds, spawns and candidate-only 
     await processSimulationRound(worker);
     const fromLeader=id=>expect(call(a.token,'/'+id+'/replay'),200);
     assert.deepEqual((await fromLeader(leader.id)).replay,(await fromLeader(compare.id)).replay);
+    const ids=[leader.id,compare.id];
+    const {rows:stored}=await admin.query(`SELECT d.simulation_id,d.frame_digest,r.replay
+      FROM simulation_round_data d JOIN simulation_rounds r USING(simulation_id,round)
+      WHERE d.simulation_id=ANY($1::uuid[])`,[ids]);
+    assert.equal(stored.length,2);
+    assert.equal(stored[0].frame_digest.length,32);
+    assert.deepEqual(stored[0].frame_digest,stored[1].frame_digest);
+    const {trialStorage}=await import('../src/release-check.mjs');
+    const {days,totals}=await trialStorage(admin);
+    assert.ok(days.length && Number(totals.new_payload_bytes)>0);
+    assert.ok(days.reduce((sum,r)=>sum+r.rounds,0)>Number(totals.distinct_payloads));
+    // Older jobs retain their own inline payload. Mixing the two formats
+    // must not change the replay or use the other job's review.
+    await admin.query('UPDATE simulation_round_data SET replay=$2,frame_digest=NULL WHERE simulation_id=$1',[leader.id,stored[0].replay]);
+    assert.deepEqual((await fromLeader(leader.id)).replay,(await fromLeader(compare.id)).replay);
+    await expect(call(b.token,'/'+leader.id+'/replay'),404);
     // Rolling workers may serve different engines. Keep an old batch while its worker is present.
     const obsolete=await expect(call(a.token,'',{source,rounds:1}),202);
     await admin.query("UPDATE simulations SET engine_version='obsolete',activity_at=now()-interval '20 minutes' WHERE id=$1",[obsolete.id]);
