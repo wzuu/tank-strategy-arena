@@ -1,5 +1,6 @@
 import {createHash,randomInt} from 'node:crypto';
 import {frontlineEffects,frontlineTalentVersion} from './frontline-talents.mjs';
+import {doctrine,receiveOrders} from './frontline-doctrine.mjs';
 
 const presets=[
   ['iron-curtain','铁帷推进队',['shield','machinegun','shotgun','laser','shield']],
@@ -81,10 +82,12 @@ function pageFor(weapon){
   if(weapon==='laser')return {...mobile,fire2:3,fire3:3,fire5:3,tactic1:3};
   return {...mobile,fire1:3,fire2:3,fire3:3,fire5:3};
 }
+const digest=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex').slice(0,16);
 const teams=presets.map(([id,name,weapons])=>({id:'system-'+id,name,role:'system',userId:null,
+  command:doctrine(id),commandVersion:digest(doctrine(id)),
   slots:weapons.map((weapon,i)=>{
-    const strategy=tactics(id,i+1,weapon);
-    const strategyVersion=createHash('sha256').update(JSON.stringify(strategy)).digest('hex').slice(0,16);
+    const strategy=receiveOrders(tactics(id,i+1,weapon),id,i+1,weapon);
+    const strategyVersion=digest(strategy);
     const talents=pageFor(weapon);
     return {slot:i+1,name:name+'·'+(i+1),weapon,level:30,strategy,strategyVersion,
       talents,pageVersion:1,effectVersion:frontlineTalentVersion,talentVersion:frontlineTalentVersion,

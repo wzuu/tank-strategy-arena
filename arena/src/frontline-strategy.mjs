@@ -1,7 +1,8 @@
 import Ajv from 'ajv';
 
 export const frontlineWeapons=['shield','machinegun','shotgun','laser','homing'];
-const moves=['objective','flank','intercept','health','enemy','hold','cover','ally','position'];
+const moves=['objective','flank','intercept','health','enemy','hold','cover','ally','position','order'];
+export const tasks=['anchor','push','support','guard','intercept','flank','heal','position'];
 const routes=['direct','left','right'];
 const targets=['nearest','weakest','objective',...Array.from({length:5},(_,i)=>'slot'+(i+1))];
 const slot={type:'integer',minimum:1,maximum:5};
@@ -12,7 +13,7 @@ const fields={
   ammo:number,x:number,y:number,elapsed:number,allyOnObjective:number,enemyOnObjective:number,
   visibleCount:number,reloadIn:number,respawnIn:number,shield:number,weapon:frontlineWeapons,intent:moves,
   onObjective:flag,objectiveAlarm:flag,overtime:flag,shieldActive:flag,allyShieldActive:flag,
-  threatenedFlank:flag,nearbyAlly:flag,hasFiringLine:flag
+  threatenedFlank:flag,nearbyAlly:flag,hasFiringLine:flag,hasOrder:flag,task:tasks,orderRoute:routes
 };
 const unitFields=['hp','ammo','x','y','weapon','onObjective','shield','respawnIn','reloadIn','shieldActive'];
 const object=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false});
@@ -28,7 +29,7 @@ action.allOf=[
   {if:{properties:{move:{const:'position'}}},then:{required:['position']}}
 ];
 const comparisons=['eq','lt','lte','gt','gte'];
-const condition={oneOf:Object.entries(fields).flatMap(([field,declaration])=>{
+export const condition={oneOf:Object.entries(fields).flatMap(([field,declaration])=>{
   const value=Array.isArray(declaration)?enumeration(declaration):declaration;
   const numeric=value.type==='integer'||value.type==='number';
   const common={field:{const:field},op:enumeration(numeric?comparisons:['eq']),value};
@@ -78,7 +79,7 @@ function observedValue(condition,observation){
   if(field==='visibleCount')return observation.visibleEnemies?.length;
   return observation[field];
 }
-function matches(condition,observation){
+export function matches(condition,observation){
   const {op,value}=condition;
   const actual=observedValue(condition,observation);
   if(actual==null)return false;
@@ -92,7 +93,13 @@ function matches(condition,observation){
   }
 }
 export function decideFrontline(strategy,observation){
-  const ruleIndex=strategy.rules.findIndex(rule=>rule.when.every(c=>matches(c,observation)));
+  const ruleIndex=strategy.rules.findIndex(rule=>(rule.do.move!=='order'||observation.order) && rule.when.every(c=>matches(c,observation)));
   const command=ruleIndex<0?strategy.fallback:strategy.rules[ruleIndex].do;
-  return {route:'direct',target:'nearest',fire:true,reload:false,shield:false,...command,ruleIndex};
+  const action={route:'direct',target:'nearest',fire:true,reload:false,shield:false,...command,ruleIndex};
+  if(command.move==='order'){
+    if(!observation.order)return {...action,move:'hold'};
+    const {move,route}=observation.order;
+    return {...action,move,route:route??'direct',following:true};
+  }
+  return action;
 }

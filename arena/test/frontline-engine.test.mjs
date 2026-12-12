@@ -6,6 +6,7 @@ import {HZ,attack,advanceShots,finishReload,EQUIPMENT} from '../src/frontline-en
 import {FRONTLINE_MAPS,cartPosition,distance} from '../src/frontline-maps.mjs';
 import {canStand,nearestWall,rayCircle,moveCart} from '../src/frontline-physics.mjs';
 import {drawFrontlineBot} from '../src/frontline-bots.mjs';
+import {initial} from '../tools/frontline-sample.mjs';
 import {frontlineRules} from '../src/frontline-rules.mjs';
 import {projectilePositions} from '../public/frontline-projectiles.mjs';
 
@@ -420,7 +421,8 @@ test('both spawn exits pass a five-tank squad with the other gate occupied',()=>
 });
 
 test('mine escort contests the northwest bend and permits a southeast resupply and cut ahead',()=>{
-  const teams=[drawFrontlineBot(2),drawFrontlineBot(0)];
+  // Preserve this exact historical route and timing across roster rotations.
+  const teams=[initial[2],initial[0]];
   const s=createFrontlineMatch({seed:81,mapId:'tundra-rail',teams});
   advanceFrontlineMatch(s,50*HZ);
   const frames=s.round.frames;

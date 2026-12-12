@@ -1,4 +1,5 @@
 import {decideFrontline,frontlineRules} from './frontline-rules.mjs';
+import {assignOrders} from './frontline-orders.mjs';
 import {FRONTLINE_MAPS, distance, routeLength, cartPosition} from './frontline-maps.mjs';
 import {BODY, canStand, clearLine, inRect, waypoint, spawnWaypoint, moveTowards, moveCart} from './frontline-physics.mjs';
 import {HZ, EQUIPMENT, weaponPhysics, attack, advanceShots, finishReload, event, isVisible, towardsAngle} from './frontline-engine-combat.mjs';
@@ -7,7 +8,7 @@ export const FRONTLINE_VERSION = 'frontline-v1';
 const DECISION_INTERVAL = 4;
 const FRAME_INTERVAL = 5;
 const seconds = ticks => ticks/HZ;
-const rounded = n => Math.round(n*1000)/1000;
+const rounded = n => Math.round(n*1000)/1000||0;
 function random(seed, salt) {
   // Independent draws ensure the first attacker doesn't depend on the map.
   let h=2166136261;
@@ -45,6 +46,7 @@ function startRound(state) {
     cart:state.map.route.length?{...state.map.route[0]}:null,course:routeLength(state.map.route),
     travel:0,capture:0,absent:0,red:0,blue:0,overtime:false,direction:'idle'};
   if(state.rules.projectilePaths)state.round.shotChanges=[];
+  state.round.staff=Object.fromEntries(state.teams.filter(t=>t.command).map(t=>[t.id,{file:t.command,memory:{}}]));
   recordFrame(state.round,state.map);
 }
 export function createFrontlineMatch({seed,teams,mapId,firstAttack,mapSnapshot,rulesSnapshot=frontlineRules}) {
@@ -132,7 +134,7 @@ function nearbyPosition(map,center,radius,tank) {
 }
 function captureApproach(map,tank,cmd,goal){
   const action=cmd.ruleIndex<0?tank.strategy.fallback:tank.strategy.rules[cmd.ruleIndex].do;
-  const route=action.route;
+  const route=cmd.following?cmd.order.route:action.route;
   if(!route){tank.approach=null;return goal;}
   const points=map.approaches[route],gate=points.at(-1);
   // Defenders covering an entrance reach it from their side of the court.
@@ -152,6 +154,20 @@ function captureApproach(map,tank,cmd,goal){
 }
 function destination(round,map,tank,view,cmd,enemy) {
   const pos=objectivePos(round,map);
+  if(cmd.following){
+    const {task,point,route}=cmd.order;
+    if(map.approaches && tank.color==='red' && route && ['anchor','push','flank','guard','intercept','support'].includes(task)){
+      const gate=map.approaches[route].at(-1);
+      if(distance(tank,pos)>map.target.r && distance(tank,gate)>2.35){
+        const p=captureApproach(map,tank,cmd,point);
+        if(p!==point && tank.approach?.next<map.approaches[route].length)return p;
+      }else tank.approach={route,next:map.approaches[route].length};
+    }else if(!map.approaches && task==='flank' && map.lanes[route] && tank.laneDone!==route){
+      if(distance(tank,map.lanes[route])>3)return map.lanes[route];
+      tank.laneDone=route;
+    }
+    return point;
+  }
   let goal=nearbyPosition(map,pos,round.cart?map.cartRadius*.72:map.target.r*.64,tank);
   switch (cmd.move) {
     case 'hold': return {x:tank.x,y:tank.y};
@@ -188,18 +204,34 @@ function destination(round,map,tank,view,cmd,enemy) {
 }
 function decide(round,map,visible) {
   // All strategies consume the same previous-step ally intentions.
-  const pending=[];
+  const pending=[],plans={};
   for (const t of round.tanks.filter(t=>t.hp>0)) {
-    const view=observation(round,map,t,visible), cmd=decideFrontline(t.strategy,view);
+    const view=observation(round,map,t,visible),staff=round.staff?.[t.teamId];
+    const plan=staff?(plans[t.teamId]??=assignOrders(staff.file,view,staff.memory)):null;
+    const order=plan?.orders[t.slot];
+    Object.assign(view,{order,hasOrder:Boolean(order),task:order?.task,orderRoute:order?.route});
+    const cmd=decideFrontline(t.strategy,view);
+    if(cmd.following)cmd.order=order;
     const enemy=selectEnemy(t,view.visibleEnemies,cmd.target,objectivePos(round,map));
-    if (!t.command || t.command.ruleIndex!==cmd.ruleIndex) {
+    const goal=destination(round,map,t,view,cmd,enemy);
+    const wp=spawnWaypoint(map,t,waypoint(map,t,goal),round.tanks);
+    if(plan){
+      const reason=!order?plan.skips[t.slot]??'unassigned':!cmd.following?'tank-rule':
+        order.blocked?'blocked':wp===t && distance(t,goal)>1?'unreachable':'following';
+      cmd.assignment=[plan.plan,order?.index,order?.packId,reason].join('/');
+      cmd.reportAt=t.command?.reportAt??0;
+      cmd.review={plan:plan.plan,task:order?.task??null,priority:order?.priority??null,route:order?.route??null,
+        region:order?.point??null,reason,position:{x:rounded(t.x),y:rounded(t.y)},destination:{x:rounded(goal.x),y:rounded(goal.y)}};
+    }
+    if (!t.command || t.command.ruleIndex!==cmd.ruleIndex || t.command.assignment!==cmd.assignment || (plan && round.tick>=cmd.reportAt)) {
       const own={t:seconds(round.tick),teamId:t.teamId,slot:t.slot,ruleIndex:cmd.ruleIndex,move:cmd.move,route:cmd.route,
         hp:t.hp,onObjective:view.onObjective,allyOnObjective:view.allyOnObjective,enemyOnObjective:view.enemyOnObjective,
         visibleEnemies:view.visibleEnemies.map(e=>({id:e.id,x:rounded(e.x),y:rounded(e.y)}))};
+      if(plan){own.order=cmd.review;cmd.reportAt=round.tick+2*HZ;}
       round.review.push(own);
     }
-    const goal=destination(round,map,t,view,cmd,enemy);
-    pending.push([t,cmd,goal,spawnWaypoint(map,t,waypoint(map,t,goal),round.tanks)]);
+    delete cmd.review;
+    pending.push([t,cmd,goal,wp]);
   }
   for (const [tank,cmd,goal,wp] of pending) {tank.command=cmd;tank.goal=goal;tank.waypoint=wp;}
 }

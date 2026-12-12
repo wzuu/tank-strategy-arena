@@ -69,8 +69,9 @@ function contact(round,map,shot,d,limit,laserHit) {
 // sample. An unfinished interval stays in the serialized round checkpoint.
 function markShot(round,shot,tick,type){
   if(!round.shotChanges)return;
-  round.shotChanges.push({id:shot.id,t:Math.round(tick/HZ*1e6)/1e6,x:Math.round(shot.x*1000)/1000,
-    y:Math.round(shot.y*1000)/1000,...(type==='start'?{kind:shot.kind}:{}),type});
+  // Normalize signed zero exactly as JSON checkpoints do at a map edge.
+  round.shotChanges.push({id:shot.id,t:Math.round(tick/HZ*1e6)/1e6,x:Math.round(shot.x*1000)/1000||0,
+    y:Math.round(shot.y*1000)/1000||0,...(type==='start'?{kind:shot.kind}:{}),type});
 }
 function trace(round,map,shot,length) {
   const laser=shot.kind==='laser', points=laser?[{x:shot.x,y:shot.y}]:null, laserHit=laser?new Set():null;
