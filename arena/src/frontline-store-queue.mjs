@@ -3,7 +3,7 @@ import {promisify} from 'node:util';
 import {gunzip} from 'node:zlib';
 import {setTimeout as delay} from 'node:timers/promises';
 import {transaction} from './db.mjs';
-import {simulate} from './simulation.mjs';
+import {simulate,serialRunner} from './simulation.mjs';
 import {HttpError} from './validation.mjs';
 import {levelForXp} from '../public/polar-rules.mjs';
 import {frontlineVersions} from './frontline-versions.mjs';
@@ -182,14 +182,15 @@ export async function finishFrontlineSlice(db,job,out){
     return true;
   });
 }
-export async function processFrontlineSlice(db){
+export async function processFrontlineSlice(db,run=simulate){
   const {rows:[job]}=await db.query(`UPDATE frontline_matches SET status='running',lease_token=$1,available_at=clock_timestamp()+interval '2 minutes'
     WHERE id=(SELECT id FROM frontline_matches WHERE status IN ('queued','running') AND available_at<=clock_timestamp() AND rule_version=ANY($2::text[])
     ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id,teams,seed,map_id AS "mapId",map_snapshot AS "mapSnapshot",rules_snapshot AS "rulesSnapshot",rule_version,lease_token,mode,checkpoint`,[randomUUID(),Object.keys(frontlineVersions)]);
   if(!job)return false;
+  const started=Date.now();
   let out;
   try{
-    out=await simulate(frontlineVersions[job.rule_version].runner,job);
+    out=await run(frontlineVersions[job.rule_version].runner,job);
   }catch(error){
     console.error('frontline_slice_failed',job.id,error.message);
     // Runner timeouts and externally terminated workers leave the saved tick eligible for another lease.
@@ -199,13 +200,19 @@ export async function processFrontlineSlice(db){
       lease_token=NULL,available_at=clock_timestamp()+interval '2 seconds' WHERE id=$1 AND lease_token=$2`,[job.id,job.lease_token,retryable]);
     return true;
   }
-  await finishFrontlineSlice(db,job,out);
+  const simulated=Date.now();
+  const committed=await finishFrontlineSlice(db,job,out);
+  if(committed && run!==simulate)console.log(JSON.stringify({event:'frontline_slice',opening:!job.checkpoint,
+    completed:!out.checkpoint,simulationMs:simulated-started,commitMs:Date.now()-simulated}));
   return true;
 }
-export async function runFrontlineQueue(db,signal){
-  while(!signal.aborted){
-    try{
-      if(!await processFrontlineSlice(db))await delay(700);
-    }catch(error){console.error('frontline_worker_error',error.code??error.message);await delay(2000);}
-  }
+export async function runFrontlineQueue(db,signal,wait=()=>delay(700)){
+  const runner=serialRunner();
+  try{
+    while(!signal.aborted){
+      try{
+        if(!await processFrontlineSlice(db,runner.run))await wait('frontline_matches');
+      }catch(error){console.error('frontline_worker_error',error.code??error.message);await delay(2000);}
+    }
+  }finally{runner.close();}
 }

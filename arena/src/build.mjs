@@ -81,6 +81,26 @@ const preview=buildShotPreview(core);
 const physicsHash=createHash('sha256').update(engine.replaceAll('\r\n','\n')).update(preview).update(JSON.stringify([GAME_RULES,fingerprintLimits,fingerprintSchema])).digest('hex');
 const version=physicsHash==='7e519880edadd062f982e6e75841cef35c57bb60b422cdc13ea8ba2bf9118886'
   ? '63f038a4ce248490caaab827' : physicsHash.slice(0,24);
+// Apply only to the executable, after fingerprinting. A segment beyond the
+// collision radius AND the best clearance so far cannot affect either result.
+// Keep a unit of slack and recheck the current position after every push.
+function cullDistantWalls(source,polar=false){
+  function guard(x,y,radius){
+    const loop='    for (const w of gameState.walls) {';
+    const closest=`      const cp = closestPointOnSegment(${x}, ${y}, w.x1, w.y1, w.x2, w.y2);`;
+    const anchor=loop+'\n'+closest;
+    if(source.split(anchor).length!==2)throw Error('Wall collision hook changed: '+closest);
+    source=source.replace(anchor,`${loop}
+      const near = ${radius} + 1;
+      if ((${x}+near < w.x1 && ${x}+near < w.x2) || (${x}-near > w.x1 && ${x}-near > w.x2) ||
+          (${y}+near < w.y1 && ${y}+near < w.y2) || (${y}-near > w.y1 && ${y}-near > w.y2)) continue;
+${closest}`);
+  }
+  // Polar already uses a per-tile index for physical tank collisions.
+  if(!polar)guard('tank.x','tank.y','minDist');
+  guard('px','py','minWallDist + Math.max(0, wallMargin)');
+  return source;
+}
 const ajv = new Ajv2020({strict: true, allErrors: false, ownProperties: true, code: {source: true, esm: true}});
 const validator = standaloneCode(ajv, ajv.compile(SCHEMA));
 const polarDeclaration=structuredClone(compatiblePolarSchema);
@@ -107,9 +127,9 @@ await Promise.all([
     bundle:true,format:'esm',minify:true,define:{'process.env.NODE_ENV':'"production"'}
   }),
   copyFile(fileURLToPath(import.meta.resolve('glisse/styles.css')),new URL('glisse.css',assets)),
-  writeFile(new URL('polar-engine.mjs',assets),buildPolarEngine(prelude,core,adapter,
+  writeFile(new URL('polar-engine.mjs',assets),buildPolarEngine(prelude,cullDistantWalls(core,true),adapter,
     await readSource('./polar-engine-controller.js'),await readSource('./polar-engine-round.js')+'\n'+await readSource('./polar-engine-talents.js')+'\n'+await readSource('./polar-engine-preview.js'))),
-  writeFile(new URL('engine.mjs', assets), addReplayEventCapture(engine,await readSource('./training-observer.js')+'\n'+await readSource('./replay-event-capture.js'))+'\n'+preview),
+  writeFile(new URL('engine.mjs', assets), addReplayEventCapture(cullDistantWalls(engine),await readSource('./training-observer.js')+'\n'+await readSource('./replay-event-capture.js'))+'\n'+preview),
   writeFile(new URL('engine-duel-v2.mjs',assets),addDuelReplayEvents(duelEngine)),
   writeFile(new URL('engine-v1.mjs', assets), frozenCore+legacy+'\nexport {simulateRound};\n'),
   writeFile(new URL('strategy-spec.mjs', assets), spec),

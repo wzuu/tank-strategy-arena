@@ -21,6 +21,11 @@ export async function processSimulationRound(db) {
       SELECT id,sweep_id,engine_version,candidate,opponent_strategy,plan,jsonb_array_length(summaries) AS done,attempts FROM simulations
       WHERE status IN ('queued','running') AND engine_version=ANY($1)
         AND NOT EXISTS(SELECT 1 FROM matches WHERE engine_version=ANY($2) AND status IN ('queued','running'))
+        -- Yield to new live jobs, but a stream of arrivals or a long overtime
+        -- cannot keep an otherwise eligible trial from making progress.
+        AND (activity_at < now()-interval '10 seconds' OR (
+          NOT EXISTS(SELECT 1 FROM polar_matches WHERE status IN ('queued','running') AND mode='polar')
+          AND NOT EXISTS(SELECT 1 FROM frontline_matches WHERE status IN ('queued','running') AND mode='frontline' AND segment=0)))
       ORDER BY queued_at,id LIMIT 1`,[[ENGINE_VERSION,PRE_EVADE_ENGINE,PRE_WORLD_ENGINE,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION],[ENGINE_VERSION,PRE_EVADE_ENGINE,PRE_WORLD_ENGINE,LAST_NET_ENGINE,PRE_HONOR_ENGINE_VERSION,CONNECTED_STREET_ENGINE_VERSION,PREVIOUS_TRIO_ENGINE_VERSION,PREVIOUS_DUEL_ENGINE_VERSION,PREVIOUS_V2_ENGINE_VERSION,...PREVIOUS_ENGINE_VERSIONS]]);
     if (!job) return false;
     let peer;
@@ -73,13 +78,13 @@ async function runOne(client,job){
   return true;
 }
 
-export async function runSimulationQueue(db,stopping) {
+export async function runSimulationQueue(db,stopping,wait=()=>delay(800)) {
   while (!stopping()) {
     try {
       if (await processSimulationRound(db)) continue;
     } catch {
       console.error('simulation_round_failed');
     }
-    await delay(800);
+    await wait('simulations');
   }
 }
