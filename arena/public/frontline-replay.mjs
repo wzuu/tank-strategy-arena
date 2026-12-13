@@ -10,7 +10,7 @@ const terrain={
   harbor:['#dce9eb','#a1b9bd','#415962'],mine:['#e1e3d4','#adb29c','#59604d']
 };
 const gear={
-  shield:'随车消耗 5 次拦截，盾消失后冷却 10 秒。',machinegun:'10 发弹匣，每 0.5 秒一发，最多反弹 6 次。',
+  shield:'随车消耗 5 次拦截，盾消失后冷却 10 秒。',machinegun:'最多反弹 6 次。',
   shotgun:'每发 5 颗弹丸，各最多反弹 3 次。',laser:'瞬发光束，最多反射 2 次，同一目标最多受击一次。',
   homing:'追踪可见敌车，3 秒后销毁。',small:'恢复 1 格生命，10 秒刷新。',large:'恢复 2 格生命，20 秒刷新。'
 };
@@ -227,7 +227,9 @@ function guide(tuning,policy){
     if(key==='shield'){ctx.lineWidth=2;circle(ctx,16,16,11,'#7ad0cc33','#b5ece4');}
     else paintIcePickup(ctx,16,16,icons[key]);
     chip.append(art,el('b',title));
-    const timing=key==='shotgun' && tuning?.shotgun?' 基础射击间隔 '+tuning.shotgun.interval+' 秒，基础装填 '+tuning.shotgun.reload+' 秒。'+shotgunRange(tuning.shotgun):'';
+    const gun=tuning?.machinegun;
+    const timing=key==='machinegun'?' 每匣 '+(gun?.capacity??gun?.size??10)+' 发，间隔 '+(gun?.interval??.5)+' 秒，基础装填 '+(gun?.reload??5)+' 秒。':
+      key==='shotgun' && tuning?.shotgun?' 基础射击间隔 '+tuning.shotgun.interval+' 秒，基础装填 '+tuning.shotgun.reload+' 秒。'+shotgunRange(tuning.shotgun):'';
     const finale=equipment[key]?rapidFireText(policy,key==='shield'):'';
     const help=el('span',description+timing+finale);help.id='frontline-guide-'+key;help.setAttribute('role','tooltip');chip.setAttribute('aria-describedby',help.id);chip.append(help);(equipment[key]?weapons:health).append(chip);
   }

@@ -40,6 +40,11 @@ export function equipPolarItem(tank,type){
   const pickup={type,ammo:type==='gatling'?7:1};
   if(!tank.weapon){
     tank.weapon=pickup.type;tank.weaponAmmo=pickup.ammo;
+    if(tank.talents?.tactic13 && tank.firstReserve && !tank.reserve){
+      tank.firstReserve=false;
+      tank.reserve=pickup;
+      return 'stocked';
+    }
     return 'equipped';
   }
   tank.reserve=pickup;

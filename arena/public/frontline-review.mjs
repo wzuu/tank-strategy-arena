@@ -16,7 +16,7 @@ function talentAction(record){
   if(effect==='retarget')return '转向敌方 '+targetSlot+' 号，加快瞄准 '+duration+' 秒'+
     (readySaved?'，提前 '+readySaved+' 秒就绪':readySaved===0?'，就绪时间不变':'');
   if(effect==='reload')return '装填缩短 '+reloadSaved+' 秒';
-  if(effect==='aid')return '我方 '+targetSlot+' 号恢复 1 血，现有 '+targetHp+' 血';
+  if(effect==='aid')return (record.source==='relief'?'争夺接应，':record.source==='pack'?'拾包援护，':'')+'我方 '+targetSlot+' 号恢复 1 血，现有 '+targetHp+' 血';
   return '天赋生效';
 }
 function fill(body,records){

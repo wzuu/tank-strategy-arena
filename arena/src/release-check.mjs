@@ -1,5 +1,5 @@
 import {ENGINE_VERSION} from '../public/generated/release.mjs';
-import {POLAR_VERSION} from '../public/polar-rules.mjs';
+import {polarRunnerVersions} from '../public/polar-rules.mjs';
 import {frontlineVersions} from './frontline-versions.mjs';
 import {RULE_VERSION} from './strategy-spec.mjs';
 
@@ -8,10 +8,10 @@ import {RULE_VERSION} from './strategy-spec.mjs';
 export async function checkRelease(db){
   const {rows:[row]}=await db.query(`
     SELECT NOT ranked_enabled AS paused,
-      (SELECT count(*)::int FROM polar_matches WHERE status IN ('queued','running') AND rule_version<>$1) AS polar,
+      (SELECT count(*)::int FROM polar_matches WHERE status IN ('queued','running') AND rule_version<>ALL($1::text[])) AS polar,
       (SELECT count(*)::int FROM frontline_matches WHERE status IN ('queued','running') AND rule_version<>ALL($2::text[])) AS frontline,
       (SELECT count(*)::int FROM practice_jobs WHERE engine_version<>$3 OR rule_version<>$4) AS practice
-    FROM settings WHERE id`,[POLAR_VERSION,Object.keys(frontlineVersions),ENGINE_VERSION,RULE_VERSION]);
+    FROM settings WHERE id`,[polarRunnerVersions,Object.keys(frontlineVersions),ENGINE_VERSION,RULE_VERSION]);
   if(!row?.paused)throw Error('Pause intake before checking the incoming runners.');
   if(row.polar || row.frontline || row.practice)throw Error('Incompatible pending jobs. Keep the old workers running: '+JSON.stringify(row));
   return row;

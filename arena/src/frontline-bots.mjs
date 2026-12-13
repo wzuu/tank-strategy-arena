@@ -1,6 +1,6 @@
 import {createHash,randomInt} from 'node:crypto';
 import {frontlineEffects,frontlineTalentVersion,sharedTurnEffects,sharedTurnVersion} from './frontline-talents.mjs';
-import {candidate,receiveOrders} from './frontline-doctrine.mjs';
+import {candidate,receiveOrders,reliefDoctrine} from './frontline-doctrine.mjs';
 
 const presets=[
   ['iron-curtain','铁帷推进队',['shield','machinegun','shotgun','laser','shield']],
@@ -117,7 +117,7 @@ function rolePage(weapon,role){
     tactic2:3,tactic3:3,tactic4:3};
 }
 const digest=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex').slice(0,16);
-export function frontlineCandidate(index,revision,archived=false){
+export function frontlineCandidate(index,revision,archived=false,relief=!archived){
   const version=archived?sharedTurnVersion:frontlineTalentVersion;
   const convert=archived?sharedTurnEffects:frontlineEffects;
   const [id,name,weapons]=presets[index];
@@ -131,6 +131,7 @@ export function frontlineCandidate(index,revision,archived=false){
       pageId:null,skinId:['dawn','frost','forge'][i%3]};
   });
   const command=candidate(id,revision,slots);
+  if(relief)reliefDoctrine(command,id,slots);
   for(const s of slots)s.strategyVersion=digest(s.strategy);
   return {id:'system-'+id,name,role:'system',userId:null,command,commandVersion:digest(command),
     revision,botVersion:digest([command,slots]),slots};
@@ -140,6 +141,10 @@ const previousTiers=['新手','入门','新手','一般','入门','一般'];
 // Used only by the offline v4/v5 comparison. Live replays use persisted teams.
 export function archivedFrontlineBot(index){
   return {...frontlineCandidate(index,selection[index][0],true),difficulty:previousTiers[index]};
+}
+export function v6FrontlineBot(index){
+  const [revision,difficulty]=selection[index];
+  return {...frontlineCandidate(index,revision,false,false),difficulty};
 }
 const teams=selection.map(([revision,difficulty],i)=>({...frontlineCandidate(i,revision),difficulty}));
 export const frontlineBotCount=teams.length;

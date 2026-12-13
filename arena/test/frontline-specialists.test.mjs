@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {archivedFrontlineBot,drawFrontlineBot,frontlineBotCount} from '../src/frontline-bots.mjs';
+import {archivedFrontlineBot,v6FrontlineBot,drawFrontlineBot,frontlineBotCount} from '../src/frontline-bots.mjs';
 import {advanceFrontlineMatch,createFrontlineMatch,frontlineReview} from '../src/frontline-engine.mjs';
 import {frontlineSettings} from '../src/frontline-versions.mjs';
 import {legacyFrontlineEffects,validateFrontlineTalents} from '../src/frontline-talents.mjs';
@@ -72,7 +72,8 @@ test('new squads use role pages, with no universal chassis investment or equipme
   for(let i=0;i<frontlineBotCount;i++){
     const team=drawFrontlineBot(i),previous=archivedFrontlineBot(i);
     assert.equal(team.id,previous.id);
-    assert.deepEqual(team.command,previous.command);
+    assert.notDeepEqual(team.command,v6FrontlineBot(i).command);
+    assert.ok(team.command.rules[0].when.some(c=>c.field==='elapsed'&&c.value===108));
     for(const slot of team.slots){
       const prior=previous.slots[slot.slot-1];
       assert.equal(slot.weapon,prior.weapon);assert.deepEqual(slot.strategy,prior.strategy);
@@ -87,11 +88,11 @@ test('new squads use role pages, with no universal chassis investment or equipme
   assert.equal(mobile,3);
 });
 
-test('v6 opening league fixtures exercise all three ultimates with the current AI',()=>{
+test('v6 opening league fixtures retain the original AI and all three ultimates',()=>{
   const seen=new Set();
   for(const [j,seed,first] of [[1,850000,0],[4,850003,1]]){
-    const teams=[drawFrontlineBot(0),drawFrontlineBot(j)];
-    const s=createFrontlineMatch({teams,seed,mapId:'salt-court',firstAttack:teams[first].id});
+    const teams=[v6FrontlineBot(0),v6FrontlineBot(j)];
+    const s=createFrontlineMatch({teams,seed,rulesSnapshot:frontlineSettings('frontline-v6'),mapId:'salt-court',firstAttack:teams[first].id});
     advanceFrontlineMatch(s,20000);
     for(const round of s.rounds)for(const e of round.events.filter(e=>e.type==='talent')){
       if(e.effect==='retarget'&&!e.readySaved)continue;

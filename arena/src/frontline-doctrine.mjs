@@ -52,6 +52,21 @@ export function doctrine(id){
   return {version:commandVersion,rules,fallback:[base,left,right,advance(3),screen(5)]};
 }
 
+// Start the escort handoff before overtime only if fewer than two allies
+// are in contact. Keep the original overtime plan and each squad's routes
+// outside an alarm. An anchor must be assigned before the two receivers.
+export function reliefDoctrine(command,id,slots){
+  const lead=id==='prism-crossfire'?5:id==='alley-assault'?3:1;
+  const support=slots.find(s=>s.talents.tactic13)?.slot;
+  const wing=['side-gate','alley-assault','relay-watch'].includes(id)?'right':'left';
+  const contested=[anchor(lead),push(),push(),screen(support,wing),advance()];
+  const overtime=command.rules[0];
+  command.rules.unshift(rule([attack,escort,{field:'elapsed',op:'gte',value:108},
+    eq('overtime',false),{field:'allyOnObjective',op:'lte',value:1}],...overtime.orders));
+  command.rules.splice(2,0,rule([attack,alarm],...contested),rule([defend,alarm],...contested));
+  return command;
+}
+
 export function receiveOrders(strategy,id,slot,weapon){
   const follow={move:'order',target:weapon==='laser'?'weakest':id==='side-gate'?'nearest':'objective'};
   const has=eq('hasOrder',true),rules=[];

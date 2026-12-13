@@ -13,7 +13,7 @@ const page=tree=>Object.fromEntries([1,2,3,4,5,6,7,13].map(i=>[tree+i,i===13?1:i
 const near=(n,v)=>assert.ok(Math.abs(n-v)<1e-8,n+' ≠ '+v);
 function setup(nodes={},version='frontline-v3'){
   const team=id=>({id,slots:Array.from({length:5},(_,i)=>({name:id+i,weapon:'machinegun',strategy:hold,
-    talents:nodes,effects:(version==='frontline-v6'?frontlineEffects:sharedTurnEffects)(nodes,'machinegun')}))});
+    talents:nodes,effects:(['frontline-v6','frontline-v7'].includes(version)?frontlineEffects:sharedTurnEffects)(nodes,'machinegun')}))});
   const s=createFrontlineMatch({seed:91,teams:[team('A'),team('B')],mapId:'salt-court',
     firstAttack:'A',rulesSnapshot:frontlineSettings(version)});
   const r=s.round,m=s.map,[a,,,,,b,c]=r.tanks;
@@ -215,7 +215,7 @@ test('current rules restore the same talent charges, frames and reviews across s
     }
   }
   const s=createFrontlineMatch({teams,seed:8125,mapId:'forge-lock'});
-  assert.equal(s.version,'frontline-v6');
+  assert.equal(s.version,'frontline-v7');
   let recovered=structuredClone(s);
   advanceFrontlineMatch(s,1200);
   for(const steps of [137,412,251,400]){
@@ -310,4 +310,47 @@ test('v6 aid survives a checkpoint, waits for sight, expires and cannot stack, c
   assert.equal(a.talent.aidUntil,undefined);
   Object.assign(a,{x:30,y:20});m.walls=[];pickup();assert.equal(mate.hp,2);
   pickup();assert.equal(mate.hp,2);assert.equal(talents(r).length,1);
+});
+
+test('v7 contested relief can follow a handoff outside the circle, resets on lost sight and survives slices',()=>{
+  const {s,r,m,a,b}=setup({tactic13:1},'frontline-v7');
+  m.target={x:35,y:20,r:4};
+  const [ ,one,two]=r.tanks;
+  Object.assign(b,{x:38,y:20});
+  Object.assign(one,{hp:3,x:33,y:20});
+  Object.assign(two,{hp:1,x:30,y:24});
+  one.effects={};two.effects={};
+  advanceFrontlineMatch(s,40);
+  assert.equal(a.talent.reliefTicks,40);
+  m.walls=[{x:31.4,y:19,w:.2,h:2}];
+  advanceFrontlineMatch(s,1);
+  assert.equal(a.talent.reliefTicks,0);
+  m.walls=[];
+  advanceFrontlineMatch(s,30);
+  one.y=25;two.x=34;two.y=20;
+  const clone=JSON.parse(JSON.stringify(s));
+  advanceFrontlineMatch(s,29);
+  assert.equal(two.hp,1);
+  advanceFrontlineMatch(s,1);advanceFrontlineMatch(clone,30);
+  assert.equal(two.hp,2);
+  assert.equal(talents(r)[0].source,'relief');
+  assert.deepEqual(talents(r),talents(clone.round));
+  advanceFrontlineMatch(s,180);
+  assert.equal(two.hp,2);
+  assert.equal(talents(r).length,1);
+});
+
+test('v7 keeps the old machinegun and pickup-only aid locked to prior matches',()=>{
+  for(const version of ['frontline-v6','frontline-v7']){
+    const {s,r,m,a,b}=setup({tactic13:1},version);
+    assert.equal(a.ammo,version==='frontline-v6'?10:8);
+    const mate=r.tanks[1];mate.effects={};
+    Object.assign(mate,{hp:1,x:33,y:20});m.target={x:35,y:20,r:4};
+    b.y=30;
+    advanceFrontlineMatch(s,65);
+    assert.equal(mate.hp,1);
+    b.y=20;
+    advanceFrontlineMatch(s,60);
+    assert.equal(mate.hp,version==='frontline-v6'?1:2);
+  }
 });

@@ -143,7 +143,7 @@ export function createFrontlineMatchJob(db,user,body,training,{ai=false}={}){
         const own=await roster(c,user);
         if(!own)throw new HttpError(422,'请先保存有效的五车战队。');
         // Replacing the participant must not upgrade an archived match's talent rules.
-        if(version!==frontlineRules.version){
+        if(version!==frontlineRules.version && version!=='frontline-v6'){
           const convert=version==='frontline-v1'||version==='frontline-v2'?legacyFrontlineEffects:sharedTurnEffects;
           for(const slot of own.slots){
             slot.effects=convert(slot.talents,slot.weapon);

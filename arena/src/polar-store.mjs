@@ -6,7 +6,7 @@ import {gzip,gunzip} from 'node:zlib';
 import {transaction} from './db.mjs';
 import {HttpError,uuid} from './validation.mjs';
 import {drawPolarBots} from './polar-bots.mjs';
-import {levelForXp,polarRules,POLAR_VERSION,xpForLevel,placementXp} from '../public/polar-rules.mjs';
+import {levelForXp,polarRules,POLAR_VERSION,polarRunnerVersions,xpForLevel,placementXp} from '../public/polar-rules.mjs';
 import {eligibleStrategy,lockAccount,UNITS} from './polar-store-account.mjs';
 export {getPolarAccount,savePolarPage,savePolarConfig,purchasePolarItem} from './polar-store-account.mjs';
 
@@ -103,13 +103,13 @@ export function createPolarMatch(db,user,body={},options={}) {
 
 export function leasePolarMatch(db) {
   return transaction(db,async client=>{
-    await client.query(`UPDATE polar_matches SET status='invalid',lease_token=NULL,lease_until=NULL WHERE rule_version=$1
-      AND status='running' AND attempts>=3 AND lease_until<=clock_timestamp()`,[POLAR_RULE_VERSION]);
+    await client.query(`UPDATE polar_matches SET status='invalid',lease_token=NULL,lease_until=NULL WHERE rule_version=ANY($1::text[])
+      AND status='running' AND attempts>=3 AND lease_until<=clock_timestamp()`,[polarRunnerVersions]);
     const {rows:[row]}=await client.query(`UPDATE polar_matches m SET status='running',lease_until=clock_timestamp()+interval '2 minutes',
-      attempts=attempts+1,lease_token=$2 WHERE m.id=(SELECT id FROM polar_matches WHERE rule_version=$1
+      attempts=attempts+1,lease_token=$2 WHERE m.id=(SELECT id FROM polar_matches WHERE rule_version=ANY($1::text[])
         AND (status='queued' OR (status='running' AND lease_until<=clock_timestamp()))
         ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id,status,mode,seed,rule_version,lease_token`,
-      [POLAR_RULE_VERSION,randomUUID()]);
+      [polarRunnerVersions,randomUUID()]);
     if(!row)return null;
     const {rows}=await client.query('SELECT snapshot FROM polar_entries WHERE match_id=$1 ORDER BY slot',[row.id]);
     return {...jobInfo(row),leaseToken:row.lease_token,participants:rows.map(p=>p.snapshot)};

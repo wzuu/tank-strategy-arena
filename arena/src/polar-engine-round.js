@@ -2,7 +2,7 @@ import {createReplayEventCapture} from '../../src/replay-event-capture.js';
 import {collectHealthPack,polarDamage,acceptProjectile,volleyActive,canEquipPolarWeapon,equipPolarItem,swapPolarItem} from '../../src/polar-engine-combat.mjs';
 import {createPolarMap} from '../../src/polar-engine-map.mjs';
 import {polarOutcome,polarStandings} from '../../src/polar-engine-rules.mjs';
-import {TALENTS,POLAR_VERSION,BASE,polarExample} from '../polar-rules.mjs';
+import {TALENTS,POLAR_VERSION,polarRunnerVersions,BASE,polarExample} from '../polar-rules.mjs';
 const polarParams=Object.fromEntries(TALENTS.map(node=>[node.id,node.perRank]));
 const effect=(tank,node)=>levelOf(tank,node)*(polarParams[node]??0);
 const POLAR_ITEM_LIMIT=BASE.itemCap,POLAR_ITEM_LIFE=BASE.itemLifetime*BASE.tickRate;
@@ -40,13 +40,13 @@ function polarPickUp(tank,item) {
   if(isHealth(item.type))return false;
   const result=equipPolarItem(tank,item.type);
   if(!result)return false;
-  if(result==='equipped'){
+  if(result!=='reserved'){
     tank.switchReady=clock()+waitTicks(BASE.equipSeconds*60,polarReadyReduction(tank));
     tank.fireReady=Math.max(tank.fireReady,tank.switchReady);
     tank.fireTimer=(tank.fireReady-clock())/60;
   }
   tank.pickupTick=clock();
-  polarLog('pickup',{slot:tank.id,weapon:item.type,...(result==='reserved'?{reserved:true}:{})});
+  polarLog('pickup',{slot:tank.id,weapon:item.type,...(result==='reserved'?{reserved:true}:result==='stocked'?{stocked:true}:{})});
   return true;
 }
 function polarSwap(tank,automatic=false) {
@@ -199,7 +199,8 @@ function snapshotPolar() {
     laserOwners:gameState.lasers.map(l=>l.ownerId),lasers:gameState.lasers.map(l=>l.points.map(p=>[coord(p.x),coord(p.y)]))};
 }
 
-export function runPolarMatch({seed,participants}) {
+export function runPolarMatch({seed,participants,ruleVersion=POLAR_VERSION}) {
+  if(!polarRunnerVersions.includes(ruleVersion))throw TypeError('Unsupported polar rule version');
   if(!Number.isInteger(seed) || !Array.isArray(participants) || participants.length!==6)
     throw TypeError('Polar match requires an integer seed and six participants');
   gameState={stableEvade:true,roundNumber:1,seasonStats:new Map(),playerTankId:null,gameplaySeed:(seed>>>0)||1};
@@ -215,7 +216,7 @@ export function runPolarMatch({seed,participants}) {
   polarEvents=[];pendingHits=[];itemBag=[];healthSeed=(seed^0x48504b32)>>>0;
   roundMemory=participants.map((p,i)=>{
     const t=gameState.tanks[i],strategy=p.strategy??polarExample;
-    t.talents=p.talents??p.talentPage?.nodes??{};t.baseMobility=strategy.mobility??{forward:100,turn:100,reverse:100};
+    t.firstReserve=ruleVersion!=='polar-v4';t.talents=p.talents??p.talentPage?.nodes??{};t.baseMobility=strategy.mobility??{forward:100,turn:100,reverse:100};
     t.hasMobilityTalents=Object.entries(t.talents).some(([id,n])=>n>0 && (/^body/.test(id) || /^tactic/.test(id)));t.mobility={...t.baseMobility};t.lives=BASE.lives;t.kills=0;t.volleyReady=0;t.escapeUsed=false;t.eliminatedTick=null;
     polarLoadout(t,0);polarLog('spawn',{slot:i,cell:starts[i],hp:t.hp,shieldUntil:t.shieldUntil});
     return polarMemory(strategy,t);
@@ -250,7 +251,7 @@ export function runPolarMatch({seed,participants}) {
   const places=gameState.tanks.map(t=>standings.find(r=>r.slot===t.id).rank);
   const {virtualW:width,virtualH:height}=mazeDim;
   const walls=layout.walls.map(w=>[w.x1,w.y1,w.x2,w.y2]);
-  return {mode:'polar',ruleVersion:POLAR_VERSION,seed,durationTicks:clock(),outcome,standings,places,
+  return {mode:'polar',ruleVersion,seed,durationTicks:clock(),outcome,standings,places,
     winner:places.filter(n=>n===1).length===1?places.indexOf(1):null,
     width,height,walls,map:{width,height,starts,walls},frames,events:[...polarEvents,...dodgeCapture.evidence().dodges].sort((a,b)=>a.tick-b.tick),
     decisions:roundMemory.map(m=>[...new Set([...m.events,...m.swaps])].sort((a,b)=>a.tick-b.tick))};

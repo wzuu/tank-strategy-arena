@@ -210,9 +210,13 @@ test('fixed seed, attacker draw, four distinct maps, alternating sides and two-t
   const teams=[drawFrontlineBot(0),drawFrontlineBot(1)],sizes=new Set(), attackers=new Set();
   for(let seed=0;seed<8;seed++)attackers.add(createFrontlineMatch({teams,seed}).firstAttack);
   assert.equal(attackers.size,2);
-  for(const map of FRONTLINE_MAPS) {
+  const fixtures=FRONTLINE_MAPS.map(map=>({map,seed:81}));
+  // The original four openings now all go to game three. Keep them and
+  // cover the clean sweep with a fixed league opening as well.
+  fixtures.push({map:FRONTLINE_MAPS[0],seed:972001,firstAttack:teams[0].id});
+  for(const {map,seed,firstAttack} of fixtures) {
     const participants=map.id==='forge-lock'?[drawFrontlineBot(4),drawFrontlineBot(3)]:teams;
-    const s=createFrontlineMatch({seed:81,teams:participants,mapId:map.id});
+    const s=createFrontlineMatch({seed,firstAttack,teams:participants,mapId:map.id});
     advanceFrontlineMatch(s,20000);assert.equal(s.status,'completed');
     assert.equal(s.score[s.winnerTeamId],2);sizes.add(s.rounds.length);
     s.rounds.forEach((r,i)=>{

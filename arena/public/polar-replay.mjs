@@ -27,7 +27,7 @@ export function paintPolarPreview(canvas,id){
 function el(tag,label){const n=document.createElement(tag);if(label!==undefined)n.textContent=label;return n;}
 const time=t=>Math.floor(t/3600)+':'+String(Math.floor(t/60)%60).padStart(2,'0');
 
-function itemGuide(){
+function itemGuide(version){
   const guide=el('section');guide.className='ice-guide';
   guide.setAttribute('aria-label','冰原道具图鉴');
   const items=el('ul');
@@ -38,7 +38,8 @@ function itemGuide(){
     ['gatling','加特林','快速连射 7 发，弹道略有散布，每发扣 1 格血。'],
     ['smallHealth','小血包','恢复 1 格血。'],['largeHealth','大血包','恢复 2 格血，最多恢复至 3 格。']
   ]){
-    const row=el('li'),art=el('canvas'),tip=el('span',description);
+    const stock=version==='polar-v5' && !type.endsWith('Health')?' 战地储备每场首次拾取攻击道具时，备用槽获得同款一份。':'';
+    const row=el('li'),art=el('canvas'),tip=el('span',description+stock);
     row.tabIndex=0;tip.id='ice-tip-'+type;tip.setAttribute('role','tooltip');
     row.setAttribute('aria-describedby',tip.id);
     art.width=art.height=64;art.setAttribute('aria-hidden','true');
@@ -116,7 +117,7 @@ export function showPolarReplay(host,match,{actions,atResult=false,audio,directo
     const chip=el('li'),value=el('small'),rank=el('span',i+1);chip.style.setProperty('--accent',slotAccents[i]);
     chip.append(rank,el('b',p.name+(i===match.slot?' · 我':'')),value);roster.append(chip);return {chip,value,rank};
   });
-  const ranking=el('section');ranking.append(el('h3','即时排名'),roster);sidebar.append(ranking,itemGuide());
+  const ranking=el('section');ranking.append(el('h3','即时排名'),roster);sidebar.append(ranking,itemGuide(match.ruleVersion));
   const deaths=match.deaths??[],log=el('section'),lines=el('ol');
   log.className='ice-combat-log';log.append(el('h3','战况'),lines);log.hidden=true;sidebar.append(log);
   const kills=participants.map(()=>0);

@@ -187,8 +187,8 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     await assert.rejects(stream(0,b.user,'matches/'+replayed.id+'/stream'),{status:404});
     await assert.rejects(stream(0,b.user,undefined,b.user),{status:404});
     const {rows:[training]}=await admin.query('SELECT * FROM frontline_matches WHERE id=$1',[replayed.id]);
-    assert.equal(training.rule_version,'frontline-v6');
-    assert.deepEqual(training.rules_snapshot.overtimePolicy,frontlineSettings('frontline-v6').overtimePolicy);
+    assert.equal(training.rule_version,'frontline-v7');
+    assert.deepEqual(training.rules_snapshot.overtimePolicy,frontlineSettings('frontline-v7').overtimePolicy);
     assert.deepEqual(training.teams,job.teams);assert.equal(training.seed,job.seed);
     assert.equal(training.rules_snapshot.rounds.seconds,112);
     assert.equal(training.map_snapshot.name,'归档版本');
@@ -389,7 +389,7 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     // deadline in a new worker. A duplicate delivery must not credit twice.
     const final=await createFrontlineMatchJob(api,a.user,{requestId:randomUUID()},false);
     const {rows:[claim]}=await worker.query("UPDATE frontline_matches SET status='running',lease_token=$2 WHERE id=$1 RETURNING *",[final.id,randomUUID()]);
-    assert.equal(claim.rule_version,'frontline-v6');
+    assert.equal(claim.rule_version,'frontline-v7');
     assert.deepEqual(claim.teams.map(t=>t.id),[a.id,b.id]);
     const game=createFrontlineMatch({teams:training.teams,firstAttack:a.id,seed:7,mapId:'salt-court',rulesSnapshot:claim.rules_snapshot});
     advanceFrontlineMatch(game,240*HZ);

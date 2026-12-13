@@ -79,7 +79,8 @@ export function createFrontlineMatch({seed,teams,mapId,firstAttack,mapSnapshot,r
   const first=firstAttack??teams[Math.floor(random(seed,'side')*2)].id;
   if (!teams.some(team=>team.id===first)) throw new Error('首攻方须为参赛战队');
   const rules=structuredClone({rounds:rulesSnapshot.rounds,objectives:rulesSnapshot.objectives,
-    ...(rulesSnapshot.version===FRONTLINE_VERSION?{talentVersion:frontlineTalentVersion}:
+    ...(rulesSnapshot.reliefSeconds?{reliefSeconds:rulesSnapshot.reliefSeconds}:{}),
+    ...(rulesSnapshot.version===FRONTLINE_VERSION || rulesSnapshot.version==='frontline-v6'?{talentVersion:frontlineTalentVersion}:
       ['frontline-v3','frontline-v4','frontline-v5'].includes(rulesSnapshot.version)?{talentVersion:sharedTurnVersion}:{}),
     ...(rulesSnapshot.overtimePolicy?{overtimePolicy:rulesSnapshot.overtimePolicy}:{}),
     ...(rulesSnapshot.balanceVersion?{balanceVersion:rulesSnapshot.balanceVersion,speed:rulesSnapshot.speed??5.5,
@@ -378,7 +379,33 @@ function sharePack(round,map,tank){
   if(!ally)return;
   tank.talent.aided=true;
   ally.hp++;
-  talentEvent(round,tank,ally,'tactic13','aid',{hp:ally.hp});
+  talentEvent(round,tank,ally,'tactic13','aid',{hp:ally.hp,
+    ...(round.rules.reliefSeconds?{source:tank.talent.aidSource}:{})});
+}
+function readyAid(tank,tick,source){
+  tank.talent.aidUntil=tick+8*HZ;
+  if(source){
+    tank.talent.aidSource=source;
+    tank.talent.reliefTicks=0;
+  }
+}
+function applyAid(round,map){
+  // Use positions after damage and respawns, before the cart moves. The
+  // previous frame's red/blue counts may still include a destroyed holder.
+  let holders;
+  for(const tank of round.tanks){
+    const state=tank.talent;
+    if(!tank.effects.aid || !state || state.aided || tank.hp<=0)continue;
+    if(round.rules.reliefSeconds && !(state.aidUntil>=round.tick)){
+      holders??=round.tanks.filter(t=>onObjective(round,map,t));
+      const supported=holders.some(t=>t.teamId!==tank.teamId) &&
+        holders.some(t=>t!==tank && t.teamId===tank.teamId &&
+          distance(tank,t)<=7.2+1e-8 && clearLine(map,tank,t));
+      state.reliefTicks=supported?(state.reliefTicks??0)+1:0;
+      if(state.reliefTicks>=round.rules.reliefSeconds*HZ)readyAid(tank,round.tick,'relief');
+    }
+    if(state.aidUntil>=round.tick)sharePack(round,map,tank);
+  }
 }
 function pickupsAndRespawns(round,map) {
   for (const t of round.tanks) {
@@ -402,15 +429,11 @@ function pickupsAndRespawns(round,map) {
       tank.talent.supplyUntil=round.tick+2*HZ+1;
       if(round.rules.talentVersion!==frontlineTalentVersion)sharePack(round,map,tank);
       else if(tank.effects.aid && !tank.talent.aided && !(tank.talent.aidUntil>=round.tick)){
-        tank.talent.aidUntil=round.tick+8*HZ;
+        readyAid(tank,round.tick,round.rules.reliefSeconds?'pack':null);
       }
     }
   }
-  if(round.rules.talentVersion===frontlineTalentVersion){
-    for(const tank of round.tanks){
-      if(tank.hp>0 && tank.talent?.aidUntil>=round.tick && !tank.talent.aided)sharePack(round,map,tank);
-    }
-  }
+  if(round.rules.talentVersion===frontlineTalentVersion)applyAid(round,map);
 }
 function endRound(round,teamId,reason) {
   round.winnerTeamId=teamId;round.reason=reason;

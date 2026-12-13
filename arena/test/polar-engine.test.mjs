@@ -22,7 +22,7 @@ const scenarioHook=`
     const snapshot=snapshotPolar;
     snapshotPolar=()=>{
       snapshotPolar=snapshot;
-      setup(gameState,roundGrid,{inspectGameShot,polarEnemyAim,previewGameShot,polarFire,polarSwap,polarTimers,polarEvents});
+      setup(gameState,roundGrid,{inspectGameShot,polarEnemyAim,previewGameShot,polarFire,polarSwap,polarTimers,polarEvents,polarPickUp,polarLoadout});
       return snapshot();
     };
     try{return runPolarMatch(options);}finally{snapshotPolar=snapshot;}
@@ -92,7 +92,7 @@ test('a distant polar volley misses on centre, leads one path and fires without 
     assert.equal(scene.bullets.length,0);
     assert.equal(target.hp,1);
   });
-  assert.equal(replay.ruleVersion,'polar-v4');
+  assert.equal(replay.ruleVersion,'polar-v5');
   assert.equal(replay.decisions[0][0].rule,0);
   assert.equal(replay.decisions[0][0].ammo,4);
   assert.ok(replay.events.some(e=>e.type==='fire' && e.volley && e.tick===1));
@@ -125,6 +125,7 @@ test('polar reserve inherits cooldown and waits for the last burst projectile',(
   assert.throws(()=>runScenario({seed:224,participants},(scene,grid,engine)=>{
     const {shooter}=openRange(scene,grid);
     shooter.talents={tactic13:1};
+    shooter.firstReserve=false; // The first free reserve has already been spent.
     assert.equal(equipPolarItem(shooter,'shotgun'),'equipped');
     assert.equal(equipPolarItem(shooter,'gatling'),'reserved');
     assert.equal(engine.polarFire(shooter),true);
@@ -343,4 +344,43 @@ test('pursuit and retreat compare both completed displacements',()=>{
   const parallel={motion:{x0:0,y0:10,x1:2,y1:10}};
   assert.equal(rangeChange(actor,parallel),0);
   assert.equal(rangeChange(actor,{x:10,y:0}),-2);
+});
+
+test('v5 field stock duplicates only the first collected attack item with independent ammo',()=>{
+  for(const type of ['shotgun','gatling','laser','missile']){
+    const [t]=tanks();
+    Object.assign(t,{firstReserve:true,talents:{tactic13:1},switchReady:0,fireReady:35});
+    assert.equal(equipPolarItem(t,type),'stocked');
+    t.weaponAmmo--;
+    assert.deepEqual(t.reserve,{type,ammo:type==='gatling'?7:1});
+    assert.equal(equipPolarItem(t,'laser'),undefined);
+    t.weapon=null;
+    assert.equal(swapPolarItem(t,20,8),true);
+    assert.equal(t.fireReady,35);
+    t.weapon=null;
+    assert.equal(equipPolarItem(t,type),'equipped');
+    assert.equal(t.reserve,null);
+  }
+  assert.throws(()=>runPolarMatch({ruleVersion:'unknown'}),/version/);
+});
+
+test('field stock respects v4 snapshots, first pickup, readiness and respawn',()=>{
+  const participants=Array.from({length:6},()=>({strategy:hold,talents:{tactic13:1}}));
+  const stop=Symbol();
+  for(const ruleVersion of ['polar-v4','polar-v5']){
+    assert.throws(()=>runScenario({seed:224,participants,ruleVersion},(scene,grid,engine)=>{
+      const {shooter:t}=openRange(scene,grid);
+      engine.polarLoadout(t,0);
+      assert.equal(engine.polarPickUp(t,{type:'largeHealth'}),false);
+      assert.equal(engine.polarPickUp(t,{type:'gatling'}),true);
+      assert.equal(t.reserve?.ammo,ruleVersion==='polar-v5'?7:undefined);
+      assert.equal(t.switchReady,24);
+      assert.equal(engine.polarFire(t),false);
+      assert.equal(engine.polarEvents.filter(e=>e.type==='pickup').length,1);
+      engine.polarLoadout(t,100);
+      assert.equal(engine.polarPickUp(t,{type:'laser'}),true);
+      assert.equal(t.reserve,null);
+      throw stop;
+    }),e=>e===stop);
+  }
 });

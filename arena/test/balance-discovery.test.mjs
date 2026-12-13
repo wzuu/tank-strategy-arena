@@ -9,7 +9,7 @@ import {drawPolarBots} from '../src/polar-bots.mjs';
 
 test('the garage and AI get real map-specific continuous fire delays and applicability',()=>{
   const rules=frontlineDiscovery(),pages=rules.talents;
-  assert.equal(rules.version,'frontline-v6');
+  assert.equal(rules.version,'frontline-v7');
   assert.deepEqual(rules.overtimePolicy,{version:'rapid-fire-v1',intervalSeconds:20,rapidFireSeconds:240,limitSeconds:330,fireInterval:.5});
   assert.deepEqual(frontlineSettings('frontline-v4').overtimePolicy,
     {version:'objective-detour-v1',intervalSeconds:20,confirmations:3,pauseSeconds:600});
@@ -43,7 +43,9 @@ test('the garage and AI get real map-specific continuous fire delays and applica
 
 test('system brawlers evade before firing and resupply at critical HP off a clear line',()=>{
   for(const bot of drawPolarBots(412,12)){
-    const [dodge,collect]=bot.strategy.rules;
+    const [dodge,heal,collect]=bot.strategy.rules;
+    assert.equal(heal.do.powerup,'largeHealth');
+    assert.equal(heal.do.shoot,'never');
     assert.equal(dodge.do.shoot,'never');
     assert.equal(dodge.do.move,'evade');
     assert.equal(collect.do.move,'collect');

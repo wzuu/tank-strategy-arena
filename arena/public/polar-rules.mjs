@@ -1,6 +1,7 @@
 import {shopSkins as POLAR_SKINS} from './skins.mjs';
 export {POLAR_SKINS};
-export const POLAR_VERSION='polar-v4';
+export const POLAR_VERSION='polar-v5';
+export const polarRunnerVersions=['polar-v4',POLAR_VERSION];
 export const BASE=Object.freeze({
   tickRate:60,slots:6,health:3,lives:10,deadlineTick:14400,healthInterval:15,healthCap:2,smallPackChance:0.75,
   spawnProtection:60,respawnDelay:300,forward:125,reverse:80,bodyTurn:3.3,turretTurn:4.5,
@@ -54,7 +55,7 @@ const rows={
     ['补给瞄准',5,'拾取血包恢复生命后 1 秒，炮塔角速度每级增加 5%。'],
     ['击破转移',5,'击毁敌车后 2 秒，前进速度每级增加 5%。'],
     ['混战机动',5,'移动时若 3 格内至少有两辆存活敌车，车体角速度每级增加 5%。'],
-    ['战地储备',0,'解锁备用道具槽。当前道具用尽后自动装备备用道具，机关枪在连射结束后切换。也可主动切换，保留各槽弹量。两种切换均需装备准备并沿用开火冷却。双槽已满时道具留在地面。']
+    ['战地储备',0,'解锁备用道具槽。每场首次拾取攻击道具时，空备用槽额外获得同款一份（机关枪 7 发，其他 1 发）。阵亡清空道具，但不重置领取资格。当前道具用尽后自动装备备用道具，机关枪在连射结束后切换。也可主动切换，保留各槽弹量。两种切换均需装备准备并沿用开火冷却。双槽已满时道具留在地面。']
   ]
 };
 const tiers=[1,1,1,2,2,2,3,3,4,4,5,5,6];
