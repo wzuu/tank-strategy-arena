@@ -1,10 +1,10 @@
 import {decideFrontline,frontlineRules} from './frontline-rules.mjs';
 import {assignOrders} from './frontline-orders.mjs';
 import {FRONTLINE_MAPS, distance, routeLength, cartPosition} from './frontline-maps.mjs';
-import {BODY, canStand, clearLine, inRect, waypoint, spawnWaypoint, moveTowards, moveCart, movementOrder} from './frontline-physics.mjs';
-import {HZ, EQUIPMENT, weaponPhysics, attack, advanceShots, finishReload, enterRapidFire, event, talentEvent, isVisible, towardsAngle, resolveBeams} from './frontline-engine-combat.mjs';
+import {BODY, canStand, clearLine, cartBlocks, directLine, inRect, waypoint, spawnWaypoint, moveTowards, moveCart, movementOrder} from './frontline-physics.mjs';
+import {HZ, EQUIPMENT, weaponPhysics, inWeaponRange, attack, advanceShots, finishReload, enterRapidFire, event, talentEvent, isVisible, towardsAngle, resolveBeams} from './frontline-engine-combat.mjs';
 import {frontlineTalents,frontlineTalentVersion,sharedTurnVersion} from './frontline-talents.mjs';
-import {movementWaypoint} from './frontline-detour.mjs';
+import {movementWaypoint,cartSideStep} from './frontline-detour.mjs';
 import {reviewOvertime} from './frontline-overtime.mjs';
 
 export const FRONTLINE_VERSION = frontlineRules.version;
@@ -79,8 +79,9 @@ export function createFrontlineMatch({seed,teams,mapId,firstAttack,mapSnapshot,r
   const first=firstAttack??teams[Math.floor(random(seed,'side')*2)].id;
   if (!teams.some(team=>team.id===first)) throw new Error('首攻方须为参赛战队');
   const rules=structuredClone({rounds:rulesSnapshot.rounds,objectives:rulesSnapshot.objectives,
+    ...(rulesSnapshot.cartCover && map.mode==='escort'?{cartCover:true}:{}),
     ...(rulesSnapshot.reliefSeconds?{reliefSeconds:rulesSnapshot.reliefSeconds}:{}),
-    ...(rulesSnapshot.version===FRONTLINE_VERSION || rulesSnapshot.version==='frontline-v6'?{talentVersion:frontlineTalentVersion}:
+    ...(['frontline-v6','frontline-v7',FRONTLINE_VERSION].includes(rulesSnapshot.version)?{talentVersion:frontlineTalentVersion}:
       ['frontline-v3','frontline-v4','frontline-v5'].includes(rulesSnapshot.version)?{talentVersion:sharedTurnVersion}:{}),
     ...(rulesSnapshot.overtimePolicy?{overtimePolicy:rulesSnapshot.overtimePolicy}:{}),
     ...(rulesSnapshot.balanceVersion?{balanceVersion:rulesSnapshot.balanceVersion,speed:rulesSnapshot.speed??5.5,
@@ -141,9 +142,10 @@ function squadView(round,map,tank,visible) {
     objectiveAlarm:role==='defend'?round.red>0:round.blue>0,overtime:round.overtime,
     threatenedFlank:enemies.some(e=>Object.values(map.lanes).some(lane=>distance(e,lane)<12))};
 }
-function observation(tank,shared) {
+function observation(tank,shared,rules) {
   return {...shared.allies[tank.slot-1],...shared,
-    hasFiringLine:shared.visibleEnemies.some(e=>isVisible(shared.map,tank,e)),
+    hasFiringLine:shared.visibleEnemies.some(e=>isVisible(shared.map,tank,e) &&
+      (!rules.cartCover || !cartBlocks(shared.map,shared.objective.pos,tank,e))),
     nearbyAlly:shared.allies.some(a=>a.id!==tank.id && a.hp>0 && distance(a,tank)<6),
     allyShieldActive:shared.allies.some(a=>a.id!==tank.id && a.shieldActive)};
 }
@@ -151,11 +153,24 @@ export function observeFrontline(state,teamId,slot) {
   const round=state.round;
   if (!round) return null;
   const tank=round.tanks.find(t=>t.teamId===teamId && t.slot===slot);
-  return tank?structuredClone(observation(tank,squadView(round,state.map,tank,sight(round,state.map)))):null;
+  return tank?structuredClone(observation(tank,squadView(round,state.map,tank,sight(round,state.map)),round.rules)):null;
 }
-function selectEnemy(tank,enemies,selector,pos) {
+function selectEnemy(round,map,tank,enemies,selector,shoot=false) {
+  const pos=objectivePos(round,map);
   if (!enemies.length) return null;
   const designated=selector?.startsWith('slot')?enemies.find(e=>e.slot===Number(selector.slice(4))):null;
+  if(round.rules.cartCover && tank.weapon!=='shield'){
+    // An explicit, visible slot stays locked even behind cover. A blocked
+    // target may still guide movement, never an automatic firing decision.
+    const config=round.rules.equipment[tank.weapon];
+    const clear=e=>directLine(map,pos,tank,e);
+    const ready=e=>inWeaponRange(config,tank,e);
+    if(designated)return (!shoot || (clear(designated) && ready(designated)))?designated:null;
+    const open=enemies.filter(clear),reachable=config.range?open.filter(ready):open;
+    if(reachable.length)enemies=reachable;
+    else if(shoot)return null;
+    else if(open.length)enemies=open;
+  }
   if (designated) return designated;
   const score=t=>selector==='weakest'?t.hp*100+distance(t,tank):distance(t,selector==='objective'?pos:tank);
   return enemies.reduce((a,b)=>score(b)<score(a)?b:a);
@@ -275,14 +290,18 @@ function decide(round,map,visible) {
   // All strategies consume the same previous-step ally intentions.
   const pending=[],plans={},shared={};
   for (const t of round.tanks.filter(t=>t.hp>0)) {
-    const view=observation(t,shared[t.teamId]??=squadView(round,map,t,visible)),staff=round.staff?.[t.teamId];
+    const view=observation(t,shared[t.teamId]??=squadView(round,map,t,visible),round.rules),staff=round.staff?.[t.teamId];
     const plan=staff?(plans[t.teamId]??=assignOrders(staff.file,view,staff.memory)):null;
     const order=plan?.orders[t.slot];
     Object.assign(view,{order,hasOrder:Boolean(order),task:order?.task,orderRoute:order?.route});
     const cmd=decideFrontline(t.strategy,view);
     if(cmd.following)cmd.order=order;
-    const enemy=selectEnemy(t,view.visibleEnemies,cmd.target,objectivePos(round,map));
-    const goal=destination(round,map,t,view,cmd,enemy);
+    const enemy=selectEnemy(round,map,t,view.visibleEnemies,cmd.target);
+    let goal=destination(round,map,t,view,cmd,enemy);
+    if(round.rules.cartCover){
+      const shift=cartSideStep(t,view,cmd,enemy,goal);
+      if(shift){goal=shift;cmd.cartShift=true;}
+    }
     const wp=spawnWaypoint(map,t,waypoint(map,t,goal),round.tanks);
     if(plan){
       const reason=!order?plan.skips[t.slot]??'unassigned':!cmd.following?'tank-rule':
@@ -362,7 +381,7 @@ function advanceVehicles(round,map) {
   for (const t of order) {
     if (t.hp<=0 || !t.command) continue;
     const targets=visible[t.teamId];
-    const enemy=selectEnemy(t,beams?targets:targets.filter(e=>e.hp>0),t.command.target,objectivePos(round,map));
+    const enemy=selectEnemy(round,map,t,beams?targets:targets.filter(e=>e.hp>0),t.command.target,true);
     attack(round,map,t,t.command,enemy,beams);
   }
   if(beams)resolveBeams(round,map,beams);

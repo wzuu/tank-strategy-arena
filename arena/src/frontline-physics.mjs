@@ -1,4 +1,4 @@
-import {rayBox} from '../public/frontline-rays.mjs';
+import {rayBox,rayCircle} from '../public/frontline-rays.mjs';
 export {rayCircle, nearestWall} from '../public/frontline-rays.mjs';
 import {distance} from './frontline-maps.mjs';
 
@@ -28,6 +28,19 @@ export function clearLine(map, a, b, padding = 0) {
   const left=Math.min(a.x,b.x)-padding-EPS,right=Math.max(a.x,b.x)+padding+EPS;
   const top=Math.min(a.y,b.y)-padding-EPS,bottom=Math.max(a.y,b.y)+padding+EPS;
   return !map.walls.some(w => w.x<=right && w.y<=bottom && w.x+w.w>=left && w.y+w.h>=top && rayBox(a,d,w,len,padding));
+}
+
+// Spotting is independent of the cart. A direct shot must reach the
+// target before touching the solid body, using the projectile solver.
+export function cartBlocks(map,cart,from,target,angle){
+  const length=distance(from,target);
+  if(length<=BODY)return false;
+  const d=angle==null?{x:(target.x-from.x)/length,y:(target.y-from.y)/length}:
+    {x:Math.cos(angle),y:Math.sin(angle)};
+  return Boolean(rayCircle(from,d,cart,map.cartBodyRadius,length-BODY));
+}
+export function directLine(map,cart,from,target){
+  return !cartBlocks(map,cart,from,target) && clearLine(map,from,target);
 }
 
 // Static flow fields are derived exclusively from the map geometry. Their
@@ -138,7 +151,7 @@ export function moveTowards(round, map, tank, goal, amount) {
   // Recheck at the instant of movement, even if multiple escorts had a
   // viable exit when their detours were planned on the previous tick.
   const center=round.cart??map.target,radius=round.cart?map.cartRadius:map.target?.r;
-  const stay=tank.detour && tank.color==='red' && distance(tank,center)<=radius+1e-8 &&
+  const stay=tank.command?.cartShift || tank.detour && tank.color==='red' && distance(tank,center)<=radius+1e-8 &&
     !round.tanks.some(t=>t!==tank && t.color==='red' && t.hp>0 && distance(t,center)<=radius+1e-8);
   const tryStep=offset=>{
     const p={x:tank.x+Math.cos(angle+offset)*step,y:tank.y+Math.sin(angle+offset)*step};

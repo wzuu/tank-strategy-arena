@@ -1,5 +1,5 @@
 import {distance} from './frontline-maps.mjs';
-import {BODY, SHIELD, nearestWall, rayCircle, clearLine, inRect} from './frontline-physics.mjs';
+import {BODY, SHIELD, nearestWall, rayCircle, cartBlocks, clearLine, inRect} from './frontline-physics.mjs';
 
 import {frontlineTalentVersion} from './frontline-talents.mjs';
 import {frontlineRules} from './frontline-rules.mjs';
@@ -201,6 +201,9 @@ function shotSpeed(round,tank,enemy){
   state.lastShot={x:tank.x,y:tank.y,tick:round.tick};
   return (e.projectileSpeed??1)+extra;
 }
+export function inWeaponRange(config,tank,enemy){
+  return !config.range || distance(tank,enemy)<=config.range+(enemy.shield?SHIELD:BODY)+1e-8;
+}
 export function attack(round,map,tank,command,enemy,beams) {
   const {equipment}=round.rules;
   finishReload(tank,round.tick,equipment);
@@ -218,8 +221,10 @@ export function attack(round,map,tank,command,enemy,beams) {
   const desired=Math.atan2(enemy.y-tank.y,enemy.x-tank.x);
   const bonus=tank.talent?aimBonus(round,tank,enemy):0;
   tank.turret=towardsAngle(tank.turret,desired,5*((tank.effects.turretTurn??tank.effects.turn??1)+bonus)/HZ);
-  if(config.range && distance(tank,enemy)>config.range+(enemy.shield?SHIELD:BODY)+1e-8)return;
+  if(!inWeaponRange(config,tank,enemy))return;
   if (!command.fire || tank.reloadUntil || !tank.ammo || round.tick<tank.nextFire || Math.abs(wrapAngle(desired-tank.turret))>.12) return;
+  // A turret can still be turning within the allowed aim tolerance.
+  if(round.rules.cartCover && cartBlocks(map,round.cart,tank,enemy,tank.turret))return;
   const volley=++round.volley;
   const speed=tank.talent?shotSpeed(round,tank,enemy):(tank.effects.projectileSpeed??1);
   if(round.rules.overtimePolicy?.rapidFireSeconds)tank.lastFireTick=round.tick;

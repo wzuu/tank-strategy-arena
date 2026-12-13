@@ -13,7 +13,7 @@ const page=tree=>Object.fromEntries([1,2,3,4,5,6,7,13].map(i=>[tree+i,i===13?1:i
 const near=(n,v)=>assert.ok(Math.abs(n-v)<1e-8,n+' ≠ '+v);
 function setup(nodes={},version='frontline-v3'){
   const team=id=>({id,slots:Array.from({length:5},(_,i)=>({name:id+i,weapon:'machinegun',strategy:hold,
-    talents:nodes,effects:(['frontline-v6','frontline-v7'].includes(version)?frontlineEffects:sharedTurnEffects)(nodes,'machinegun')}))});
+    talents:nodes,effects:(['frontline-v6','frontline-v7','frontline-v8'].includes(version)?frontlineEffects:sharedTurnEffects)(nodes,'machinegun')}))});
   const s=createFrontlineMatch({seed:91,teams:[team('A'),team('B')],mapId:'salt-court',
     firstAttack:'A',rulesSnapshot:frontlineSettings(version)});
   const r=s.round,m=s.map,[a,,,,,b,c]=r.tanks;
@@ -215,7 +215,7 @@ test('current rules restore the same talent charges, frames and reviews across s
     }
   }
   const s=createFrontlineMatch({teams,seed:8125,mapId:'forge-lock'});
-  assert.equal(s.version,'frontline-v7');
+  assert.equal(s.version,'frontline-v8');
   let recovered=structuredClone(s);
   advanceFrontlineMatch(s,1200);
   for(const steps of [137,412,251,400]){
@@ -341,7 +341,7 @@ test('v7 contested relief can follow a handoff outside the circle, resets on los
 });
 
 test('v7 keeps the old machinegun and pickup-only aid locked to prior matches',()=>{
-  for(const version of ['frontline-v6','frontline-v7']){
+  for(const version of ['frontline-v6','frontline-v7','frontline-v8']){
     const {s,r,m,a,b}=setup({tactic13:1},version);
     assert.equal(a.ammo,version==='frontline-v6'?10:8);
     const mate=r.tanks[1];mate.effects={};

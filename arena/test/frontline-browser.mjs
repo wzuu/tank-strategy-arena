@@ -65,7 +65,7 @@ export async function testFrontlineBrowser(browser,origin,cookie){
     assert.equal(saved.team.tanks.length,5);assert.equal(new Set(saved.team.tanks.map(t=>t.fileId)).size,1);
     // Preview a mixed page without altering this player's real level or match loadout.
     const rules=await (await page.request.get(origin+'/api/frontline/rules')).json();
-    assert.equal(rules.version,'frontline-v7');
+    assert.equal(rules.version,'frontline-v8');
     assert.equal(rules.talentVersion,'frontline-talents-v3');
     const preview=structuredClone(saved);
     preview.level=30;
@@ -241,7 +241,7 @@ export async function testFrontlineBrowser(browser,origin,cookie){
       const response=await archived;
       const packet=await response.json();
       assert.equal(response.headers()['content-encoding'],'gzip');
-      assert.equal(packet.result.version,'frontline-v7');
+      assert.equal(packet.result.version,'frontline-v8');
       assert.equal(packet.result.equipment.shotgun.range,rules.equipment.shotgun.range);
       assert.equal(packet.result.rounds[0].frames.length,0);
       assert.equal(packet.result.rounds[0].events.length,0);

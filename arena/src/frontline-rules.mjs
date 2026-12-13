@@ -10,7 +10,7 @@ export {drawFrontlineBot,frontlineExample,frontlineSquadExample} from './frontli
 // Stored v4 matches and individually repaired v3 checkpoints share this policy.
 export const detourPolicyV1={version:'objective-detour-v1',intervalSeconds:20,confirmations:3,pauseSeconds:600};
 export const frontlineRules={
-  mode:'frontline',name:'极地战线',version:'frontline-v7',reliefSeconds:3,strategyVersion:'frontline-v1',
+  mode:'frontline',name:'极地战线',version:'frontline-v8',cartCover:true,reliefSeconds:3,strategyVersion:'frontline-v1',
   overtimePolicy:{version:'rapid-fire-v1',intervalSeconds:20,rapidFireSeconds:240,limitSeconds:330,fireInterval:.5},
   projectilePaths:true,balanceVersion:2,speed:5.5,unjam:true,
   commandVersion,commandSchema:frontlineCommandSchema,commandExample:frontlineCommandExample,
@@ -37,5 +37,5 @@ export const frontlineRules={
   rewards:{active:{win:{coins:100,xp:120},loss:{coins:50,xp:72}},
     passive:{win:{coins:50,xp:60},loss:{coins:25,xp:36}}},
   elo:{initial:1000,windows:[100,200,400],k:24},
-  visibility:'队友共享视野。视野外只保留上次观察的位置和模拟时间。血包点位公开，刷新状态仅在视野内更新。'
+  visibility:'队友共享视野。视野外只保留上次观察的位置和模拟时间。护送车挡直射，不挡侦察。血包点位公开，刷新状态仅在视野内更新。'
 };

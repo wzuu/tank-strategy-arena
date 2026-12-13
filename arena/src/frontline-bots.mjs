@@ -117,7 +117,7 @@ function rolePage(weapon,role){
     tactic2:3,tactic3:3,tactic4:3};
 }
 const digest=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex').slice(0,16);
-export function frontlineCandidate(index,revision,era=8){
+export function frontlineCandidate(index,revision,era=9){
   const archived=era===5;
   const version=archived?sharedTurnVersion:frontlineTalentVersion;
   const convert=archived?sharedTurnEffects:frontlineEffects;
@@ -137,6 +137,13 @@ export function frontlineCandidate(index,revision,era=8){
   const command=candidate(id,revision,slots);
   if(era>=7)reliefDoctrine(command,id,slots);
   if(era>=8)objectiveRotation(command,id,slots);
+  // Do not stop a designated receiver short of a contested cart just
+  // because an unrelated enemy is visible from its current position.
+  if(era>=9)for(const tank of slots){
+    if(tank.weapon==='shield')continue;
+    tank.strategy.rules.unshift(order([mode('escort'),eq('task','push'),eq('objectiveDirection','contested')],
+      'order',{target:tank.weapon==='shotgun'?'nearest':'weakest',fire:true}));
+  }
   for(const s of slots)s.strategyVersion=digest(s.strategy);
   return {id:'system-'+id,name,role:'system',userId:null,command,commandVersion:digest(command),
     revision,botVersion:digest([command,slots]),slots};
@@ -154,6 +161,11 @@ export function v6FrontlineBot(index){
 export function v7FrontlineBot(index){
   const [revision,difficulty]=selection[index];
   return {...frontlineCandidate(index,revision,7),difficulty};
+}
+// Last v7 deployment, after the role and handoff refresh.
+export function preCoverFrontlineBot(index){
+  const [revision,difficulty]=selection[index];
+  return {...frontlineCandidate(index,revision,8),difficulty};
 }
 const teams=selection.map(([revision,difficulty],i)=>({...frontlineCandidate(i,revision),difficulty}));
 export const frontlineBotCount=teams.length;

@@ -1,5 +1,5 @@
 import {distance} from './frontline-maps.mjs';
-import {BODY,canStand,clearLine} from './frontline-physics.mjs';
+import {BODY,canStand,clearLine,cartBlocks,directLine} from './frontline-physics.mjs';
 import {HZ} from './frontline-engine-combat.mjs';
 
 // A stationary cart and parked allies can split the objective circle in two.
@@ -11,6 +11,48 @@ function avoids(a,b,center,radius){
   const f=length?Math.max(0,Math.min(1,((center.x-a.x)*dx+(center.y-a.y)*dy)/length)):0;
   return Math.hypot(center.x-a.x-f*dx,center.y-a.y-f*dy)>=radius;
 }
+// A contested escort station is a region, not a fixed coordinate. Try
+// short arcs inside it using only public geometry and observed vehicles.
+// Keep the chosen side until contact opens; never send a holder back to
+// the blind side while it can still engage the same target.
+export function cartSideStep(tank,view,cmd,enemy,goal){
+  if(!enemy || !cmd.fire || tank.weapon==='shield' || !view.onObjective ||
+      view.objective.direction!=='contested' || !['objective','enemy'].includes(cmd.move))return;
+  const {map,objective:{pos}}=view;
+  if(cmd.move==='objective' && distance(goal,pos)>map.cartRadius)return;
+  const previous=tank.command?.cartShift && tank.command.cartTarget===enemy.id;
+  if(!cartBlocks(map,pos,tank,enemy)){
+    if(!previous || !directLine(map,pos,tank,enemy))return;
+    cmd.cartTarget=enemy.id;
+    return {x:tank.x,y:tank.y};
+  }
+  cmd.cartTarget=enemy.id;
+  const dx=tank.x-pos.x,dy=tank.y-pos.y,angle=Math.atan2(dy,dx);
+  const radius=Math.max(map.cartBodyRadius+BODY+1,Math.min(map.cartRadius-.4,Math.hypot(dx,dy)));
+  // Opposite cars prefer the same world half-plane, avoiding a circular chase.
+  const side=previous && tank.command.cartSide || Math.sign(Math.abs(dx)>Math.abs(dy)?dx:-dy) || 1;
+  const others=[...view.allies,...view.visibleEnemies].filter(t=>t.id!==tank.id && t.hp>0);
+  for(const sign of [side,-side]){
+    let last=tank,next;
+    for(let step=1;step<=5;step++){
+      const a=angle+sign*step*.35;
+      const p={x:pos.x+radius*Math.cos(a),y:pos.y+radius*Math.sin(a)};
+      if(!canStand(map,p) || !clearLine(map,last,p,BODY) ||
+          !avoids(last,p,pos,map.cartBodyRadius+BODY-1e-6) ||
+          others.some(t=>!avoids(last,p,t,2*BODY-1e-6)))break;
+      next??=p;
+      if(directLine(map,pos,p,enemy)){
+        cmd.cartSide=sign;
+        return next;
+      }
+      last=p;
+    }
+  }
+  // No clear arc: keep the original in-ring assignment so a receiver
+  // can still arrive and the ordinary obstruction recovery can run.
+  return cmd.move==='objective'?goal:{x:tank.x,y:tank.y};
+}
+
 function intent(tank){
   const c=tank.command;
   if(c?.move!=='objective')return null;

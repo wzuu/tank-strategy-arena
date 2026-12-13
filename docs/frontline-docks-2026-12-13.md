@@ -68,14 +68,14 @@
 
 ## 公开系统队离线复跑
 
-在 arena 目录先构建。每条命令输出每场 JSON 行和小局轨迹摘要。current 表示本次新阵容，frontline-v7 表示上一批阵容，均使用同一 v7 规则。docks 另以独立快照试验 65 秒，不写入正式场。玩家私有策略和战绩不入库。
+在 arena 目录先构建。每条命令输出每场 JSON 行和小局轨迹摘要。pre-cover 表示本次新阵容，frontline-v7 表示上一批阵容，均使用同一 v7 规则。docks 另以独立快照试验 65 秒，不写入正式场。玩家私有策略和战绩不入库。
 
 ```sh
 npm run build
-node tools/frontline-roster-audit.mjs current 4
-node tools/frontline-roster-audit.mjs current 4 3190000 mirror
-node tools/frontline-roster-audit.mjs current 4 2990000
-node tools/frontline-roster-audit.mjs current 4 3090000 previous
-node tools/frontline-roster-audit.mjs current 4 3212000 docks
-node tools/frontline-roster-audit.mjs current 4 3412000 docks
+node tools/frontline-roster-audit.mjs pre-cover 4
+node tools/frontline-roster-audit.mjs pre-cover 4 3190000 mirror
+node tools/frontline-roster-audit.mjs pre-cover 4 2990000
+node tools/frontline-roster-audit.mjs pre-cover 4 3090000 previous
+node tools/frontline-roster-audit.mjs pre-cover 4 3212000 docks
+node tools/frontline-roster-audit.mjs pre-cover 4 3412000 docks
 ```

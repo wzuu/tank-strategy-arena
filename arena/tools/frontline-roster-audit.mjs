@@ -6,19 +6,21 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {Worker,isMainThread,parentPort} from 'node:worker_threads';
-import {archivedFrontlineBot,v6FrontlineBot,v7FrontlineBot,drawFrontlineBot} from '../src/frontline-bots.mjs';
+import {archivedFrontlineBot,v6FrontlineBot,v7FrontlineBot,preCoverFrontlineBot,drawFrontlineBot} from '../src/frontline-bots.mjs';
 import {advanceFrontlineMatch,createFrontlineMatch} from '../src/frontline-engine.mjs';
 import {frontlineSettings,frontlineVersions} from '../src/frontline-versions.mjs';
+import {cartBlocks} from '../src/frontline-physics.mjs';
 import {measure,overview} from './frontline-coverage.mjs';
 
 const [rosterName,count='3',tierSeed,comparison]=process.argv.slice(2);
-const version=rosterName==='current'?'frontline-v7':rosterName;
+// Compare a fixed v7 roster before and after the physics correction.
+const version=({'pre-cover':'frontline-v7','cover-only':'frontline-v8',current:'frontline-v8'})[rosterName]??rosterName;
 if(tierSeed)assert.ok(Number.isSafeInteger(Number(tierSeed)));
-if(comparison==='docks')assert.ok(tierSeed && rosterName==='current');
-else if(comparison)assert.ok(tierSeed && version==='frontline-v7' && ['previous','mirror'].includes(comparison));
-assert.ok(['frontline-v5','frontline-v6','frontline-v7'].includes(version));
+if(comparison==='docks')assert.ok(tierSeed && rosterName==='pre-cover');
+else if(comparison)assert.ok(tierSeed && ['frontline-v7','frontline-v8'].includes(version) && ['previous','mirror'].includes(comparison));
+assert.ok(['frontline-v5','frontline-v6','frontline-v7','frontline-v8'].includes(version));
 const {maps}=frontlineVersions[version];
-const draw={'frontline-v5':archivedFrontlineBot,'frontline-v6':v6FrontlineBot,'frontline-v7':v7FrontlineBot,current:drawFrontlineBot}[rosterName];
+const draw={'frontline-v5':archivedFrontlineBot,'frontline-v6':v6FrontlineBot,'frontline-v7':v7FrontlineBot,'pre-cover':preCoverFrontlineBot,'cover-only':preCoverFrontlineBot,current:drawFrontlineBot}[rosterName];
 assert.ok(draw);
 const roster=Array.from({length:6},(_,i)=>draw(i));
 function schedule(){
@@ -60,8 +62,16 @@ function simulate(job){
   const rulesSnapshot=structuredClone(frontlineSettings(version));
   if(job.variant==='trial65')rulesSnapshot.mapTuning['frost-docks'].objectives.cartTravelSeconds=65;
   const teams=pair.map((i,n)=>({...(job.variant==='original'?v7FrontlineBot(i):roster[i]),id:ids?.[n]??roster[i].id+(pair[0]===pair[1]?'-'+n:'')}));
-  if(job.previous)teams[1]={...(rosterName==='current'?v7FrontlineBot:v6FrontlineBot)(pair[1]),id:teams[1].id};
+  if(job.previous)teams[1]={...(version==='frontline-v8'?preCoverFrontlineBot:rosterName==='pre-cover'?v7FrontlineBot:v6FrontlineBot)(pair[1]),id:teams[1].id};
   const state=createFrontlineMatch({teams,seed,firstAttack:teams[first].id,mapSnapshot:maps[m],rulesSnapshot});
+  const fireByRound=new Map();
+  if(state.round.cart)state.rules.onCombat=(type,r,t,volley,enemy)=>{
+    if(type!=='fire')return;
+    const f=fireByRound.get(r.number)??{shots:0,blocked:0};
+    f.shots++;
+    if(cartBlocks(state.map,r.cart,t,enemy) && cartBlocks(state.map,r.cart,t,enemy,t.turret))f.blocked++;
+    fireByRound.set(r.number,f);
+  };
   advanceFrontlineMatch(state,20000);
   assert.equal(state.status,'completed');
   const rounds=state.rounds.map(r=>{
@@ -69,6 +79,7 @@ function simulate(job){
     const talent=r.events.filter(e=>e.type==='talent');
     const triggers=talent.map(e=>[e.tankId,e.effect,e.readySaved,e.source]);
     const escort=state.map.mode==='escort'?{
+      ...fireByRound.get(r.number),
       peak:Math.max(...r.frames.map(f=>f.objective.progress)),
       contestedQuarterSeconds:r.frames.filter(f=>f.objective.progress>=.25 && f.objective.progress<.5 &&
         f.objective.direction==='contested').length/4,
