@@ -1,23 +1,36 @@
-// node tools/frontline-roster-audit.mjs frontline-v7 4 > results.jsonl
+// node tools/frontline-roster-audit.mjs current 4 > results.jsonl
 // Pass a seed for a separate tier run. Add 'mirror' or 'previous' to
-// compare identical squads or the v7 and v6 orders under the same rules.
+// compare identical squads or the latest and previous orders under the same rules.
+// 'docks' compares original and refreshed v7 squads and the experimental
+// 65-second delivery. The experiment never changes the production snapshot.
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {Worker,isMainThread,parentPort} from 'node:worker_threads';
-import {archivedFrontlineBot,v6FrontlineBot,drawFrontlineBot} from '../src/frontline-bots.mjs';
+import {archivedFrontlineBot,v6FrontlineBot,v7FrontlineBot,drawFrontlineBot} from '../src/frontline-bots.mjs';
 import {advanceFrontlineMatch,createFrontlineMatch} from '../src/frontline-engine.mjs';
 import {frontlineSettings,frontlineVersions} from '../src/frontline-versions.mjs';
 import {measure,overview} from './frontline-coverage.mjs';
 
-const [version,count='3',tierSeed,comparison]=process.argv.slice(2);
+const [rosterName,count='3',tierSeed,comparison]=process.argv.slice(2);
+const version=rosterName==='current'?'frontline-v7':rosterName;
 if(tierSeed)assert.ok(Number.isSafeInteger(Number(tierSeed)));
-if(comparison)assert.ok(tierSeed && version==='frontline-v7' && ['previous','mirror'].includes(comparison));
+if(comparison==='docks')assert.ok(tierSeed && rosterName==='current');
+else if(comparison)assert.ok(tierSeed && version==='frontline-v7' && ['previous','mirror'].includes(comparison));
 assert.ok(['frontline-v5','frontline-v6','frontline-v7'].includes(version));
 const {maps}=frontlineVersions[version];
-const roster=Array.from({length:6},(_,i)=>(version==='frontline-v5'?archivedFrontlineBot:version==='frontline-v6'?v6FrontlineBot:drawFrontlineBot)(i));
+const draw={'frontline-v5':archivedFrontlineBot,'frontline-v6':v6FrontlineBot,'frontline-v7':v7FrontlineBot,current:drawFrontlineBot}[rosterName];
+assert.ok(draw);
+const roster=Array.from({length:6},(_,i)=>draw(i));
 function schedule(){
   if(comparison){
     const jobs=[];
+    if(comparison==='docks'){
+      const m=maps.findIndex(map=>map.id==='frost-docks');
+      for(const variant of ['original','current','trial65'])for(let i=0;i<6;i++)for(let k=0;k<16;k++){
+        jobs.push({kind:comparison,variant,m,seed:Number(tierSeed)+100*i+k,pair:[i,i],first:k%2});
+      }
+      return jobs;
+    }
     const previous=comparison==='previous';
     // Mirrored teams exchange sides in round two. Flipping first attack
     // with the same seed would generate the identical complete trajectory.
@@ -44,25 +57,33 @@ function schedule(){
 
 function simulate(job){
   const {m,first,seed,ids,pair}=job;
-  const teams=pair.map((i,n)=>({...roster[i],id:ids?.[n]??roster[i].id+(pair[0]===pair[1]?'-'+n:'')}));
-  if(job.previous)teams[1]={...v6FrontlineBot(pair[1]),id:teams[1].id};
-  const state=createFrontlineMatch({teams,seed,firstAttack:teams[first].id,mapSnapshot:maps[m],rulesSnapshot:frontlineSettings(version)});
+  const rulesSnapshot=structuredClone(frontlineSettings(version));
+  if(job.variant==='trial65')rulesSnapshot.mapTuning['frost-docks'].objectives.cartTravelSeconds=65;
+  const teams=pair.map((i,n)=>({...(job.variant==='original'?v7FrontlineBot(i):roster[i]),id:ids?.[n]??roster[i].id+(pair[0]===pair[1]?'-'+n:'')}));
+  if(job.previous)teams[1]={...(rosterName==='current'?v7FrontlineBot:v6FrontlineBot)(pair[1]),id:teams[1].id};
+  const state=createFrontlineMatch({teams,seed,firstAttack:teams[first].id,mapSnapshot:maps[m],rulesSnapshot});
   advanceFrontlineMatch(state,20000);
   assert.equal(state.status,'completed');
   const rounds=state.rounds.map(r=>{
     const {heat,hash,att,won,duration}=measure(state,r);
     const talent=r.events.filter(e=>e.type==='talent');
     const triggers=talent.map(e=>[e.tankId,e.effect,e.readySaved,e.source]);
-    return {heat:job.kind==='coverage'?heat:undefined,hash,att,won,duration,triggers};
+    const escort=state.map.mode==='escort'?{
+      peak:Math.max(...r.frames.map(f=>f.objective.progress)),
+      contestedQuarterSeconds:r.frames.filter(f=>f.objective.progress>=.25 && f.objective.progress<.5 &&
+        f.objective.direction==='contested').length/4,
+      reason:r.reason
+    }:{};
+    return {...escort,heat:job.kind==='coverage'?heat:undefined,hash,att,won,duration,triggers};
   });
-  return {...job,version,rounds,win:teams.findIndex(t=>t.id===state.winnerTeamId)};
+  return {...job,version,rosterName,rounds,win:teams.findIndex(t=>t.id===state.winnerTeamId)};
 }
 
 if(isMainThread){
   assert.ok(Number.isInteger(+count)&&+count>0);
   const jobs=schedule(),results=[];
   for(let i=0;i<+count;i++){
-    const worker=new Worker(new URL(import.meta.url),{argv:[version]});
+    const worker=new Worker(new URL(import.meta.url),{argv:[rosterName]});
     const next=()=>worker.postMessage(jobs.shift()??null);
     worker.on('message',data=>{
       results.push(data);
@@ -72,7 +93,7 @@ if(isMainThread){
     next();
   }
   process.on('beforeExit',()=>{
-    assert.equal(results.length,comparison?192:tierSeed?120:348);
+    assert.equal(results.length,comparison==='docks'?288:comparison?192:tierSeed?120:348);
     if(tierSeed)return;
     for(const [m,map] of maps.entries()){
       const rows=kind=>results.filter(g=>g.m===m&&g.kind===kind);

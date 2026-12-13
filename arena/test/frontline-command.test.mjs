@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {drawFrontlineBot,frontlineRules,validateFrontlineCommand,decideFrontline} from '../src/frontline-rules.mjs';
 import {advanceFrontlineMatch,createFrontlineMatch,frontlineReplay} from '../src/frontline-engine.mjs';
+import {v7FrontlineBot} from '../src/frontline-bots.mjs';
 import {assignOrders} from '../src/frontline-orders.mjs';
 import {FRONTLINE_MAPS,distance} from '../src/frontline-maps.mjs';
 import {canStand} from '../src/frontline-physics.mjs';
@@ -90,4 +91,66 @@ test('an unseen enemy cannot redirect a flank, a visible guard can, and commands
   assert.ok(s.round.review.some(r=>r.order?.position && r.order.destination && r.order.reason==='following'));
   assert.ok(s.round.review.some(r=>r.teamId===teams[1].id && !r.order));
   assert.doesNotMatch(JSON.stringify(frontlineReplay(s)),/"(?:command|order|strategy|plan|region|lastKnown)":/);
+});
+
+test('the new roster changes all six commands and upgrades only the advanced loadouts',()=>{
+  for(let i=0;i<6;i++){
+    const old=v7FrontlineBot(i),team=drawFrontlineBot(i);
+    assert.equal(team.id,old.id);
+    assert.equal(team.difficulty,old.difficulty);
+    assert.notEqual(team.commandVersion,old.commandVersion);
+    assert.notEqual(team.botVersion,old.botVersion);
+    if(i<4){
+      for(const [j,tank] of team.slots.entries()){
+        assert.equal(tank.weapon,old.slots[j].weapon);
+        assert.deepEqual(tank.talents,old.slots[j].talents);
+      }
+      continue;
+    }
+    for(const [j,tank] of team.slots.entries()){
+      const before=old.slots[j];
+      assert.equal(tank.weapon,before.weapon==='homing'?'machinegun':before.weapon);
+      if(i===5 && j===0){
+        assert.equal(tank.talents.body13,1);
+        assert.ok(tank.pageVersion>before.pageVersion);
+      }else assert.deepEqual(tank.talents,before.talents);
+    }
+  }
+});
+
+test('intermediate and advanced gunners screen a live holder and return on lost contact, clearance or overtime',()=>{
+  const v=situation(FRONTLINE_MAPS[2]);
+  const observation={...v,hasOrder:true,order:{move:'objective'},hasFiringLine:true,allyOnObjective:1};
+  for(const i of [1,3,4,5]){
+    for(const slot of drawFrontlineBot(i).slots){
+      const move=extra=>decideFrontline(slot.strategy,{...observation,...extra}).move;
+      assert.equal(move({}),!['shield','shotgun'].includes(slot.weapon)?'hold':'objective');
+      for(const reset of [{overtime:true},{allyOnObjective:0},{hasFiringLine:false}])assert.equal(move(reset),'objective');
+    }
+  }
+});
+
+test('wind shift scouts the entry before committing a flank and ends the detour in overtime',()=>{
+  const v=situation(),file=drawFrontlineBot(5).command;
+  const orders=()=>Object.values(assignOrders(file,v,{}).orders);
+  const gate=v.map.approaches.direct.at(-1);
+  v.visibleEnemies=[gate,gate];
+  assert.ok(orders().some(o=>o.task==='flank'&&o.route==='right'));
+  v.overtime=true;
+  assert.ok(!orders().some(o=>o.task==='flank'));
+});
+
+test('novice and intermediate teams only split the escort after a live holder arrives',()=>{
+  for(let i=0;i<4;i++){
+    const v=situation(FRONTLINE_MAPS[2]),file=drawFrontlineBot(i).command;
+    const plan=()=>Object.values(assignOrders(file,v,{}).orders);
+    v.objective.progress=.82;
+    assert.equal(plan().filter(o=>o.task==='push').length,3);
+    v.allyOnObjective=1;
+    Object.assign(v.allies[0],v.objective.pos,{onObjective:true});
+    assert.equal(assignOrders(file,v,{}).orders[1].task,'anchor');
+    assert.equal(plan().filter(o=>o.task==='flank').length,1);
+    v.overtime=true;
+    assert.equal(plan().filter(o=>o.task==='push').length,3);
+  }
 });

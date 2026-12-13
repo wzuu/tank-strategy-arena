@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {archivedFrontlineBot,v6FrontlineBot,drawFrontlineBot,frontlineBotCount} from '../src/frontline-bots.mjs';
+import {archivedFrontlineBot,v6FrontlineBot,v7FrontlineBot,drawFrontlineBot,frontlineBotCount} from '../src/frontline-bots.mjs';
 import {advanceFrontlineMatch,createFrontlineMatch,frontlineReview} from '../src/frontline-engine.mjs';
 import {frontlineSettings} from '../src/frontline-versions.mjs';
 import {legacyFrontlineEffects,validateFrontlineTalents} from '../src/frontline-talents.mjs';
@@ -66,11 +66,11 @@ for(const [mapId,seed,pair,expected] of [
   });
 }
 
-test('new squads use role pages, with no universal chassis investment or equipment changes',()=>{
+test('v7 squads use role pages, with no universal chassis investment or equipment changes',()=>{
   const trees={fire:0,body:0,tactic:0};
   let mobile=0;
   for(let i=0;i<frontlineBotCount;i++){
-    const team=drawFrontlineBot(i),previous=archivedFrontlineBot(i);
+    const team=v7FrontlineBot(i),previous=archivedFrontlineBot(i);
     assert.equal(team.id,previous.id);
     assert.notDeepEqual(team.command,v6FrontlineBot(i).command);
     assert.ok(team.command.rules[0].when.some(c=>c.field==='elapsed'&&c.value===108));

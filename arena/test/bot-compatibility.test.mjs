@@ -17,7 +17,7 @@ const {version,base,talents,weapons,healing}=polarRules;
 const approved={
   ranked:['abab2c305420984c7579927e','28a0b4b5f5ce1dbd'],
   polar:['10aedce31fceb1d7','e3ed285b3b4cccab'],
-  frontline:['5bf9203919349dd2','caa3a09f3cf2d958']
+  frontline:['5bf9203919349dd2','6e4821a31fc1575e']
 };
 const live={
   ranked:[ENGINE_VERSION,digest(rankedSystemOpponents)],

@@ -67,6 +67,56 @@ export function reliefDoctrine(command,id,slots){
   return command;
 }
 
+// Once an ally is in the circle, cover from a clear firing line. Losing
+// sight, losing contact or entering overtime restores movement immediately.
+function coverHolder({strategy,weapon}){
+  const gun=weapon!=='shield';
+  strategy.rules=strategy.rules.filter(r=>r.do.move!=='order');
+  strategy.rules.unshift({when:[eq('hasOrder',true)],do:{move:'order',target:'nearest',fire:gun,shield:!gun}});
+  if(gun && weapon!=='shotgun'){
+    strategy.rules.unshift({when:[eq('hasFiringLine',true),
+      {field:'allyOnObjective',op:'gte',value:1},eq('overtime',false)],do:{move:'hold',target:'nearest',fire:true}});
+  }
+}
+
+// The final leg leaves a fourth receiver near the cart, without giving up
+// the outside screen. The two advanced teams commit sooner on contact.
+export function objectiveRotation(command,id,slots){
+  const relay=id==='relay-watch';
+  if(!relay && id!=='wind-shift'){
+    if(id==='side-gate'||id==='alley-assault'){
+      for(const tank of slots)if(tank.weapon!=='shield')coverHolder(tank);
+    }
+    const lead=id==='prism-crossfire'?5:id==='alley-assault'?3:1;
+    // The point holder gets first choice. Only send a wing once someone
+    // is actually inside, and close ranks again if contact is lost.
+    const route=id==='side-gate'||id==='alley-assault'?'right':'left';
+    const scout=id==='side-gate'?5:id==='alley-assault'?1:3;
+    command.rules.unshift(
+      rule([attack,eq('overtime',false),{field:'allyOnObjective',op:'gte',value:1}],
+        anchor(lead),push(),job('flank',scout,route),screen(null,route==='left'?'right':'left'),advance()),
+      rule([escort,attack,{field:'objectiveProgress',op:'gte',value:.75}],
+        anchor(lead),push(),push(),push(),screen()));
+    return;
+  }
+
+  const covered={field:'allyOnObjective',op:'gte',value:2};
+  const normal=eq('overtime',false),base=anchor(1);
+  const receivers=[base,push(),push(),push(),push()];
+  const priorities=relay?[
+    rule([covered,eq('objectiveAlarm',false),normal],base,job('heal'),push(),push(),push()),
+    rule([eq('needsRelief',true)],base,push(),screen(2),post('right'),advance()),
+    rule([attack,capture,{field:'visibleCount',op:'gte',value:1}],...receivers),
+    rule([defend,capture],...receivers)
+  ]:[
+    rule([attack,capture,eq('frontBlocked',true),eq('allyOnObjective',0),normal],
+      base,push(),push(),push(),job('flank',2,'right'))
+  ];
+  command.rules.unshift(...priorities,rule([alarm],...receivers),rule([escort,attack],...receivers));
+
+  for(const tank of slots)coverHolder(tank);
+}
+
 export function receiveOrders(strategy,id,slot,weapon){
   const follow={move:'order',target:weapon==='laser'?'weakest':id==='side-gate'?'nearest':'objective'};
   const has=eq('hasOrder',true),rules=[];
