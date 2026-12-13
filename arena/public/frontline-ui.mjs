@@ -36,8 +36,9 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
     if(record)box.append(button('返回本场详情',()=>returnToRecord(record,'frontline')));
     host.replaceChildren(box);
   }
-  function waiting(archive,id){
-    search?.stop();search=matchSearch(Date.now(),()=>navigate('/'),{archive,paintPreview:(canvas,{replay})=>{
+  function waiting(archive,id,training){
+    const timing=archive||training?{}:{minimumMs:5000,introMs:3000};
+    search?.stop();search=matchSearch(Date.now(),()=>navigate('/'),{archive,...timing,paintPreview:(canvas,{replay})=>{
       const opening=replay.rounds[0];paintFrontline(canvas,replay,opening,opening.frames[0]);
     }});
     const box=el('section',null,'frontline-wait match-search-panel'),title=el('h2',archive?'正在载入对局':'正在准备战场');
@@ -71,7 +72,7 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
       player=showFrontlineReplay(host,match,{round,training,archive,audio,director,jumpRound,
         seek:(number,from)=>{
           close();
-          waiting(archive,id);
+          waiting(archive,id,training);
           void watch(id,training,archive,visit,number,from);
         },
         home:()=>navigate('/'),again:()=>start(training,training?{referenceId:id}:{}),back:()=>returnToRecord(id,'frontline')});
@@ -79,10 +80,10 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
     async function read(){
       if(!active(ticket)||signal.aborted)return;
       // Stop fetching far ahead during unlimited overtime or a suspended tab.
+      // Count available presentation time, not simulated time. At 3x a
+      // 60-second archive segment only buys 20 seconds of playback.
       const buffered=player?player.bufferedSeconds():match?.result.rounds.reduce((sum,r)=>sum+r.duration,0);
-      // An archived request adds at most one 60-second segment. Prefetch
-      // when the remainder can cover a short network stall at high speed.
-      if(buffered>(archive?24:180)){poll=setTimeout(read,archive?500:2000);return;}
+      if(buffered>(archive?30:90)){poll=setTimeout(read,500);return;}
       let data;
       try{
         const timeout=AbortSignal.timeout(archive?45000:20000);
@@ -126,7 +127,9 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
         if(match?.status!=='completed')fail(Error('未收到完整的比赛结果。'));
         return;
       }
-      poll=setTimeout(read,data.more?0:data.result?100:350);
+      // Request the first continuation immediately, even if the worker
+      // was still computing it when the opening was served.
+      poll=setTimeout(read,data.more || (data.result && cursor===1)?0:data.result?100:350);
     }
     return read();
   }
@@ -138,7 +141,7 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
     try{payload=JSON.parse(sessionStorage.getItem(key));}catch{}
     payload??={requestId:crypto.randomUUID(),...options};
     sessionStorage.setItem(key,JSON.stringify(payload));
-    waiting(false);
+    waiting(false,null,training);
     api('/api/frontline/'+(training?'training':'matches'),'POST',{...payload,desktopWidth:innerWidth}).then(data=>{
       sessionStorage.removeItem(key);
       if(!active(ticket))return;
@@ -154,7 +157,7 @@ export function frontlineDesktop({api,state,navigate,returnToRecord,audio,direct
     if(!desktop()){host.replaceChildren(mobileFrontlineMessage());return;}
     if(!owner)return;
     const params=new URLSearchParams(location.search),training=params.has('training'),id=params.get(training?'training':'match');
-    if(id){const archive=params.get('view')==='history';waiting(archive,id);await watch(id,training,archive,ticket);return;}
+    if(id){const archive=params.get('view')==='history';waiting(archive,id,training);await watch(id,training,archive,ticket);return;}
     host.textContent='正在读取战队…';
     try{
       const [account,rules]=await Promise.all([api('/api/frontline/state'),api('/api/frontline/rules')]);

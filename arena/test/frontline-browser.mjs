@@ -133,12 +133,14 @@ export async function testFrontlineBrowser(browser,origin,cookie){
         await gate;await route.continue();
       });
       const progressReceived=page.waitForResponse(matchApi);
+      const started=await page.evaluate(()=>performance.now());
       await app.getByRole('button',{name:'开始匹配',exact:true}).click();
       await progressReceived;
       await app.getByText('准备完成后将从第 1 局开场',{exact:true}).waitFor();
       assert.doesNotMatch(await app.innerText(),/第 2 局|比赛进行中/);
       await app.locator('.match-search').waitFor();await snapshot('matching');
       await app.locator('.frontline-battle').waitFor({timeout:90000});
+      assert.ok(await page.evaluate(()=>performance.now())-started>=5000,'5v5 must show matchmaking for at least five seconds');
       await app.getByText(/第 1 局 · /).first().waitFor();
       assert.equal(await app.locator('.frontline-roster li').count(),10);
       const identify=app.locator('.frontline-roster button').first();
@@ -301,6 +303,9 @@ export async function testFrontlineBrowser(browser,origin,cookie){
           data.result.rounds.length=2;
           part.duration=next?330:240;
           part.frames=(next?[240.25,329.75,330]:[0,120,240]).map(t=>({...base,t,objective:{...base.objective,overtime:t>=120}}));
+          if(!next){
+            part.frames[1].tanks=base.tanks.map(t=>t.teamId===part.attackerId?{...t,hp:0,respawnIn:10}:t);
+          }
           part.events=next?[{type:'rapidFire',t:240.05}]:[];
           part.reason=next?'overtime-limit':null;
           data.result.winnerTeamId=part.winnerTeamId=next?part.defenderId:null;
@@ -312,8 +317,10 @@ export async function testFrontlineBrowser(browser,origin,cookie){
         assert.equal(await phase.isVisible(),false);
         await page.clock.fastForward('02:01');
         await phase.getByText('2:00',{exact:true}).waitFor();
+        await app.locator('.frontline-respawn').filter({hasText:/进攻方首车复活/}).waitFor();
         await page.clock.fastForward('02:01');
         await app.getByText('正在读取后续战况…').waitFor();
+        assert.equal(await app.locator('.frontline-respawn').isVisible(),false);
         await page.clock.fastForward('00:30');
         assert.match(await phase.textContent(),/距无限火力0:00/);
         continueFinale();

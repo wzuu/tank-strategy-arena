@@ -255,6 +255,8 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
   heading.append(left,score,right);
   const canvas=el('canvas');canvas.width=replay.map.width*10;canvas.height=replay.map.height*10;canvas.setAttribute('aria-label',replay.map.name+' · 十车战场');
   const frameBox=el('div',null,'frontline-canvas'),transition=el('div',null,'frontline-transition');transition.setAttribute('role','status');transition.hidden=true;frameBox.append(canvas,transition);
+  const respawn=el('div',null,'frontline-respawn');
+  respawn.hidden=true;respawn.setAttribute('role','timer');frameBox.append(respawn);
   const bar=document.getElementById('battleTools').cloneNode(true),time=bar.querySelector('#battleTime'),objective=bar.querySelector('#battleResource'),
     speed=bar.querySelector('#battleSpeed'),mute=bar.querySelector('#battleMute'),settings=bar.querySelector('#openBattleSettings');
   for(const child of [bar,...bar.querySelectorAll('[id]')])child.removeAttribute('id');
@@ -332,6 +334,18 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
     audio.setRound(null);
     drawFrame(0);paintFrontline(canvas,replay,round,round.frames[0],recent);
   }
+  // A wiped team may spend several seconds waiting while the defenders
+  // hold still. Show the first real respawn on the simulation clock only.
+  let respawns=[];
+  function showRespawns(){
+    const message=respawns.map(({side,at})=>{
+      const tenths=Math.max(1,Math.ceil((at-elapsed)*10-1e-6));
+      return side+'首车复活 '+(tenths/10).toFixed(1)+' 秒';
+    }).join('　');
+    if(respawn.textContent!==message)respawn.textContent=message;
+    const hidden=message.length===0;
+    if(respawn.hidden!==hidden)respawn.hidden=hidden;
+  }
   function drawFrame(index){
     const round=rounds[roundIndex],frame=round.frames[index];frameIndex=index;
     // The last frame remains on screen while the next segment loads. The
@@ -346,6 +360,14 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
         remaining.textContent=clock(Math.max(0,Math.ceil((rapid?policy.limitSeconds:policy.rapidFireSeconds)-frame.t)));
       }
     }
+    respawns=[];
+    for(const team of teams){
+      const members=frame.tanks.filter(t=>t.teamId===team.id);
+      if(members.length===5 && members.every(t=>!t.hp && t.respawnIn>0)){
+        respawns.push({side:team.id===round.attackerId?'进攻方':'防守方',at:frame.t+Math.min(...members.map(t=>t.respawnIn))});
+      }
+    }
+    showRespawns();
     time.textContent=(frame.objective.overtime?'加时 ':'')+clock(frame.t);
     objective.textContent=objectiveText(frame.objective,replay.objectives);
     for(const tank of frame.tanks){
@@ -381,7 +403,9 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
   function step(now){
     if(stopped)return;const round=rounds[roundIndex];
     if(delay){
-      if(now>=delay){delay=0;roundIndex++;transition.hidden=true;drawRound();}
+      if(now>=delay){
+        delay=0;roundIndex++;transition.hidden=true;transition.classList.remove('between-rounds');drawRound();
+      }
     }else{
       elapsed=Math.min(round.frames.at(-1).t,elapsed+Math.max(0,(now-prior)/1000)*rate);
       let next=frameIndex;
@@ -412,6 +436,7 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
         if(audioTypes[event.type] && event.t>=elapsed-.5)sounds.push(soundFor(event));
       }
       if(next!==frameIndex)drawFrame(next);
+      else if(respawns.length)showRespawns();
       while(recent.length && recent[0].t<elapsed-.36)recent.shift();
       paintFrontline(canvas,replay,round,frame,recent,following,f,selected);
       audio.advance(elapsed*60,sounds);
@@ -425,19 +450,20 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
         const nextRound=rounds[roundIndex+1];
         if(match.status==='completed' && !nextRound){resultView();return;}
         if(!nextRound&&(match.status==='stalled'||match.status==='paused')){
-          audio.silence();jump.hidden=recovery.hidden=true;
+          audio.silence();respawn.hidden=true;jump.hidden=recovery.hidden=true;
           transition.replaceChildren(el('strong',match.status==='stalled'?'僵局无结果':'技术暂停，进度已保存'),
             el('p','本场未结算，不计战绩和奖励。'),button('返回大厅',home));
           transition.hidden=false;
           return;
         }
         if(!round.winnerTeamId || !nextRound?.frames.length){
-          buffering=true;audio.silence();
+          buffering=true;respawn.hidden=true;audio.silence();
           transition.textContent=archive?'正在读取后续战况…':'正在等待后续战况…';transition.hidden=false;
           return;
         }
         jump.hidden=recovery.hidden=true;
         transition.textContent=teamName(round.winnerTeamId)+'赢得第 '+round.number+' 局 · '+scoreAt(replay,rounds.slice(0,roundIndex+1))+'　下一局 '+teamName(nextRound.attackerId)+'进攻，'+teamName(nextRound.defenderId)+'防守';
+        respawn.hidden=true;transition.classList.add('between-rounds');
         transition.hidden=false;delay=now+2100;audio.silence();
       }
     }
@@ -446,7 +472,7 @@ export function showFrontlineReplay(host,match,{round:startRound,training,archiv
   drawRound();prior=performance.now();anim=requestAnimationFrame(step);
   return {
     bufferedSeconds(){
-      return rounds.slice(roundIndex).reduce((sum,r)=>sum+(r.frames.at(-1)?.t??0),0)-elapsed;
+      return (rounds.slice(roundIndex).reduce((sum,r)=>sum+(r.frames.at(-1)?.t??0),0)-elapsed)/rate;
     },
     resume(){
       if(!stopped&&!delay)showJump();

@@ -167,7 +167,9 @@ export async function getFrontlineStream(db,user,id,mode,after,round=null,tail=n
       current.frames=part.frames;current.events=part.events;
     }
   }else{
-    cursor=Math.min(row.segment,start+(start===0?1:2));
+    // Keep the first refill small. The client has only twelve simulated
+    // seconds buffered and cannot play a partially downloaded JSON body.
+    cursor=Math.min(row.segment,start+(start<=1?1:2));
     const {rows:chunks}=await db.query(`SELECT replay AS part FROM frontline_segments
       WHERE match_id=$1 AND segment>$2 AND segment<=$3 ORDER BY segment`,[id,start,cursor]);
     if(chunks.length!==cursor-start)throw new HttpError(503,'回放片段暂时不可用。');

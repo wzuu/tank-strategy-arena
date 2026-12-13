@@ -238,6 +238,7 @@ test('frontline file, roster, snapshot, wallet, replay ownership and retry use r
     while(page.more){
       const next=await stream(page.cursor);
       assert.ok(next.cursor>page.cursor && next.cursor<=page.cursor+2);
+      if(page.cursor===1)assert.equal(next.cursor,2);
       for(const part of next.result.rounds){
         const prior=rounds[part.number-1];
         if(!prior)rounds.push(part);

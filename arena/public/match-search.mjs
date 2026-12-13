@@ -3,7 +3,7 @@ import {paintBattle} from './replay-render.mjs';
 const opponents=['星际争霸职业选手','天梯常客','网吧擂主','周末挑战者','卫冕冠军'];
 const lockedName='旗鼓相当的对手';
 const accelerationTime=.35,startSpeed=2,topSpeed=9;
-const lockedMs=350,introMs=1500;
+const lockedMs=350;
 
 // Distance is measured in reel rows. Integrating speed keeps the reel continuous
 // when the server supplies an opponent halfway through a revolution.
@@ -12,8 +12,9 @@ function distance(seconds){
   return startSpeed*ramp+(topSpeed-startSpeed)*ramp*ramp/(2*accelerationTime)+topSpeed*(seconds-ramp);
 }
 
-export function matchSearch(since,home,{archive=false,paintPreview}={}){
+export function matchSearch(since,home,{archive=false,paintPreview,minimumMs=0,introMs=1500}={}){
   const element=document.createElement('div');
+  element.style.setProperty('--intro-duration',introMs+'ms');
   element.className='match-search';element.dataset.phase='search';
   element.innerHTML='<div class="search-wheel" aria-hidden="true"><div class="search-scope"><i></i></div><div class="search-bezel"><div class="search-window"><div class="search-reel"><b></b><b></b><b></b><b></b></div></div></div></div><strong class="search-contact" role="status"></strong><span class="search-time"></span><button type="button" hidden>返回首页</button>';
   const rotor=element.querySelector('.search-scope i'),reel=element.querySelector('.search-reel'),rows=[...reel.children];
@@ -49,7 +50,7 @@ export function matchSearch(since,home,{archive=false,paintPreview}={}){
       if(remaining<=0){resolveReady(true);return;}
       if(countdown.textContent!==String(remaining))countdown.textContent=String(remaining);
     }else if(lockedAt){
-      if(roster && now-lockedAt>=lockedMs){
+      if(roster && now-lockedAt>=lockedMs && now-start>=minimumMs-introMs){
         introAt=now;element.dataset.phase='intro';contact.textContent='本场对阵';
         element.prepend(field);element.insertBefore(roster,clock);countdown.textContent=String(Math.ceil(introMs/1000));
       }
@@ -74,7 +75,10 @@ export function matchSearch(since,home,{archive=false,paintPreview}={}){
   // Once a match is accepted, finish the reel while the opening loads.
   function lock(){
     if(archive || Number.isFinite(brakeAt))return;
-    brakeAt=Math.max(accelerationTime,(performance.now()-start)/1000);
+    // Reserve time for the real lineup. Spend the rest of a fast match
+    // spinning, rather than leaving a static locked reel on screen.
+    const earliestBrake=(minimumMs-introMs-lockedMs)/1000-2/topSpeed;
+    brakeAt=Math.max(accelerationTime,earliestBrake,(performance.now()-start)/1000);
     brakeFrom=distance(brakeAt);stopAt=Math.ceil(brakeFrom+1);
     brakeDuration=2*(stopAt-brakeFrom)/topSpeed;
   }

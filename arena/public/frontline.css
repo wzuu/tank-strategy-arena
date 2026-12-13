@@ -87,6 +87,10 @@ body[data-route="/frontline"] #frontlinePage[hidden],
 .frontline-canvas{position:relative;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;border:1px solid #5b7070;background:#11252a}
 .frontline-canvas canvas{width:100%;height:100%;object-fit:contain}
 .frontline-transition{position:absolute;left:0;right:0;bottom:30%;background:#172e35ed;border-block:1px solid #b59e66;color:#ffe2a4;padding:16px;text-align:center}
+.frontline-respawn{position:absolute;bottom:4%;left:50%;transform:translateX(-50%);pointer-events:none;padding:5px 12px;border:1px solid #b59e66;border-radius:4px;background:#142e38ed;color:#ffe2a4;white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums}
+.frontline-transition.between-rounds::after{content:"";position:absolute;bottom:0;left:0;right:0;height:3px;background:#efd29b;transform-origin:left;animation:frontline-next-round 2.1s linear}
+@keyframes frontline-next-round{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){.frontline-transition.between-rounds::after{animation:none}}
 .frontline-sidebar{overflow:auto;display:grid;align-content:start;gap:9px;min-height:0;padding:0 5px 0 0;scrollbar-width:thin}
 .frontline-sidebar h3{font-size:14px;margin:0 0 4px!important}
 .frontline-roster{padding:0;list-style:none;font-size:13px}
